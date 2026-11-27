@@ -64,6 +64,8 @@ import {
   Collection,
   CommandEntity,
   ComputedImageFormat,
+  Diagnostic,
+  DiagnosticConcern,
   EligibleTagsInstruction,
   EmbeddingInstruction,
   Extension,
@@ -72,6 +74,7 @@ import {
   ExtensionAiModel,
   ExtensionAndManual,
   ExtensionCategory,
+  ExtensionDiagnostic,
   ExtensionGenerationOptions,
   ExtensionIdImageEmbeddingName,
   extensionIdSchema,
@@ -80,6 +83,7 @@ import {
   ExtensionImageFeature,
   ExtensionImageFeatureName,
   ExtensionImageTag,
+  ExtensionInformation,
   ExtensionsConfiguration,
   ExtensionSettings,
   ExtensionState,
@@ -97,6 +101,7 @@ import {
   ImageMetadata,
   ImageResizeRender,
   ImageTag,
+  Information,
   integerIdSchema,
   IntegerIdType,
   ManifestCapabilityId,
@@ -119,6 +124,7 @@ import {
   SearchMediaUrlResult,
   SearchParameters,
   SearchTagsResult,
+  technicalLongRelaxedSchema,
   technicalSchema
 } from "../dtos/app.dtos";
 import {
@@ -127,6 +133,7 @@ import {
   CollectionService,
   ExtensionService,
   ExtensionStateChangeOptions,
+  ExtensionStatusService,
   ImageAttachmentService,
   ImageService,
   MarketplaceService,
@@ -157,7 +164,13 @@ const noContentApiResponseOptions: ApiResponseOptions =
   };
 
 
-const mismatchingAPISecretAndExtensionIdentifiers = "Mismatching API secret and extension identifiers";
+function checkExtensionOwnership(policyContext: PolicyContext, id: string)
+{
+  if (policyContext.extensionId !== undefined && policyContext.extensionId !== id)
+  {
+    throw new ForbiddenException("Mismatching API secret and extension identifiers");
+  }
+}
 
 const miscellaneousResourceName: string = "miscellaneous";
 
@@ -503,7 +516,7 @@ const extensionResourceName: string = "extension";
 export class ExtensionController
 {
 
-  constructor(private readonly extensionService: ExtensionService)
+  constructor(private readonly extensionService: ExtensionService, private readonly extensionStatusService: ExtensionStatusService)
   {
     logger.debug("Instantiating an ExtensionController");
   }
@@ -768,10 +781,7 @@ export class ExtensionController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionSettingsRead ]))
   async getSettings(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType): Promise<ExtensionSettings>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== id)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, id);
     return await this.extensionService.getSettings(id);
   }
 
@@ -797,10 +807,7 @@ export class ExtensionController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionSettingsWrite ]))
   async setSettings(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Body() settings: ExtensionSettings): Promise<void>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== id)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, id);
     return await this.extensionService.setSettings(id, settings);
   }
 
@@ -822,10 +829,7 @@ export class ExtensionController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionSettingsWrite ]))
   async resetSettings(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType): Promise<ExtensionSettings>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== id)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, id);
     return await this.extensionService.resetSettings(id);
   }
 
@@ -882,11 +886,210 @@ export class ExtensionController
     items: AiModel, exceptionFactory
   })) models: AiModel[]): Promise<ExtensionAiModel[]>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== id)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, id);
     return await this.extensionService.setAiModels(id, models);
+  }
+
+  @Get("listInformation")
+  @ApiOperation(
+    {
+      summary: "Lists the runtime information reported by all extensions",
+      description: "Returns the runtime information reported by all installed extensions."
+    }
+  )
+  @ApiResponse(
+    {
+      status: OK,
+      description: "The runtime information reported by extensions",
+      type: ExtensionInformation,
+      isArray: true
+    }
+  )
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionStatusRead ]))
+  async listInformation(): Promise<ExtensionInformation[]>
+  {
+    return await this.extensionStatusService.listInformation();
+  }
+
+  @Put(":id/setInformation")
+  @ApiOperation(
+    {
+      summary: "Sets the runtime information for an extension",
+      description: "Overwrites the runtime information for an extension and returns it."
+    }
+  )
+  @ApiParam({ name: "id", description: "The extension identifier", schema: extensionIdSchema, required: true })
+  @ApiBody(
+    {
+      description: "The extension runtime information",
+      type: Information,
+      required: true
+    }
+  )
+  @ApiResponse(
+    {
+      status: OK,
+      description: "The runtime information stored for the extension",
+      type: ExtensionInformation
+    }
+  )
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionStatusWrite ]))
+  async setInformation(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Body() information: Information): Promise<ExtensionInformation>
+  {
+    checkExtensionOwnership(policyContext, id);
+    return await this.extensionStatusService.setInformation(id, information);
+  }
+
+  @Delete(":id/deleteInformation")
+  @ApiOperation(
+    {
+      summary: "Deletes the runtime information for an extension",
+      description: "Removes the runtime information previously reported by an extension."
+    }
+  )
+  @ApiParam({ name: "id", description: "The extension identifier", schema: extensionIdSchema, required: true })
+  @ApiProduces(types.txt)
+  @Header(headers.response.CONTENT_TYPE, types.txt)
+  @HttpCode(NO_CONTENT)
+  @ApiResponse(noContentApiResponseOptions)
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionStatusWrite ]))
+  async deleteInformation(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType): Promise<void>
+  {
+    checkExtensionOwnership(policyContext, id);
+    return await this.extensionStatusService.deleteInformation(id);
+  }
+
+  @Get("listDiagnostics")
+  @ApiOperation(
+    {
+      summary: "Lists the diagnostics reported by all extensions",
+      description: "Returns the runtime diagnostics reported by all installed extensions."
+    }
+  )
+  @ApiResponse(
+    {
+      status: OK,
+      description: "The runtime diagnostics reported by extensions",
+      type: ExtensionDiagnostic,
+      isArray: true
+    }
+  )
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionStatusRead ]))
+  async listDiagnostics(): Promise<ExtensionDiagnostic[]>
+  {
+    return await this.extensionStatusService.listDiagnostics();
+  }
+
+  @Put(":id/setDiagnostics")
+  @ApiOperation(
+    {
+      summary: "Sets the diagnostics for an extension",
+      description: "Overwrites all diagnostics previously reported by an extension and returns them. An empty array clears them."
+    }
+  )
+  @ApiParam({ name: "id", description: "The extension identifier", schema: extensionIdSchema, required: true })
+  @ApiBody(
+    {
+      description: "The diagnostics reported for the extension",
+      schema:
+        {
+          type: "array",
+          items: { $ref: getSchemaPath(Diagnostic) },
+          minItems: 0,
+          maxItems: ExtensionDiagnostic.PER_EXTENSION_DIAGNOSTICS_MAXIMUM
+        },
+      required: true
+    }
+  )
+  @ApiResponse(
+    {
+      status: OK,
+      description: "The extension diagnostics stored after the overwrite",
+      type: ExtensionDiagnostic,
+      isArray: true
+    }
+  )
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionStatusWrite ]))
+  async setDiagnostics(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Body(new ParseArrayPipe({
+    items: Diagnostic, exceptionFactory
+  })) diagnostics: Diagnostic[]): Promise<ExtensionDiagnostic[]>
+  {
+    checkExtensionOwnership(policyContext, id);
+    return await this.extensionStatusService.setDiagnostics(id, diagnostics, false);
+  }
+
+  @Put(":id/appendDiagnostics")
+  @ApiOperation(
+    {
+      summary: "Appends diagnostics for an extension",
+      description: "Appends diagnostics for an extension, updating existing entries with a matching key in place, and returns all stored diagnostics for the extension."
+    }
+  )
+  @ApiParam({ name: "id", description: "The extension identifier", schema: extensionIdSchema, required: true })
+  @ApiBody(
+    {
+      description: "The diagnostics to append for the extension",
+      schema:
+        {
+          type: "array",
+          items: { $ref: getSchemaPath(Diagnostic) },
+          minItems: 1,
+          maxItems: ExtensionDiagnostic.PER_EXTENSION_DIAGNOSTICS_MAXIMUM
+        },
+      required: true
+    }
+  )
+  @ApiResponse(
+    {
+      status: OK,
+      description: "The extension diagnostics stored after the append",
+      type: ExtensionDiagnostic,
+      isArray: true
+    }
+  )
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionStatusWrite ]))
+  async appendDiagnostics(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Body(new ParseArrayPipe({
+    items: Diagnostic, exceptionFactory
+  })) diagnostics: Diagnostic[]): Promise<ExtensionDiagnostic[]>
+  {
+    checkExtensionOwnership(policyContext, id);
+    return await this.extensionStatusService.setDiagnostics(id, diagnostics, true);
+  }
+
+  @Delete(":id/deleteDiagnostics")
+  @ApiOperation(
+    {
+      summary: "Deletes diagnostics for an extension",
+      description: "Removes diagnostics previously reported by an extension, optionally filtered by key and/or concern. If no filter is provided, clears all diagnostics for the extension."
+    }
+  )
+  @ApiParam({ name: "id", description: "The extension identifier", schema: extensionIdSchema, required: true })
+  @ApiQuery(
+    {
+      name: "key",
+      description: "The diagnostic key to remove",
+      schema: technicalLongRelaxedSchema,
+      required: false
+    }
+  )
+  @ApiQuery(
+    {
+      name: "concern",
+      description: "The diagnostic concern to remove",
+      enum: DiagnosticConcern,
+      enumName: "DiagnosticConcern",
+      required: false
+    }
+  )
+  @ApiProduces(types.txt)
+  @Header(headers.response.CONTENT_TYPE, types.txt)
+  @HttpCode(NO_CONTENT)
+  @ApiResponse(noContentApiResponseOptions)
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionStatusWrite ]))
+  async deleteDiagnostics(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Query("key") key?: string, @Query("concern") concern?: DiagnosticConcern): Promise<void>
+  {
+    checkExtensionOwnership(policyContext, id);
+    return await this.extensionStatusService.deleteDiagnostics(id, key, concern);
   }
 
   @Get(":id/getCaptionInstructions")
@@ -908,10 +1111,7 @@ export class ExtensionController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionSettingsRead ]))
   async getCaptionInstructions(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType): Promise<CaptionInstruction[]>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== id)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, id);
     return await this.extensionService.getCaptionInstructions(id);
   }
 
@@ -947,10 +1147,7 @@ export class ExtensionController
     items: CaptionInstruction, exceptionFactory
   })) captionInstructions: CaptionInstruction[]): Promise<CaptionInstruction[]>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== id)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, id);
     return await this.extensionService.setCaptionInstructions(id, captionInstructions);
   }
 
@@ -973,10 +1170,7 @@ export class ExtensionController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionSettingsRead ]))
   async getEligibleTagsInstructions(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType): Promise<EligibleTagsInstruction[]>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== id)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, id);
     return await this.extensionService.getEligibleTagsInstructions(id);
   }
 
@@ -1012,10 +1206,7 @@ export class ExtensionController
     items: EligibleTagsInstruction, exceptionFactory
   })) eligibleTagsInstructions: EligibleTagsInstruction[]): Promise<EligibleTagsInstruction[]>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== id)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, id);
     return await this.extensionService.setEligibleTagsInstructions(id, eligibleTagsInstructions);
   }
 
@@ -1038,10 +1229,7 @@ export class ExtensionController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionSettingsRead ]))
   async getEmbeddingInstructions(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType): Promise<EmbeddingInstruction[]>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== id)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, id);
     return await this.extensionService.getEmbeddingInstructions(id);
   }
 
@@ -1077,10 +1265,7 @@ export class ExtensionController
     items: EmbeddingInstruction, exceptionFactory
   })) embeddingInstructions: EmbeddingInstruction[]): Promise<EmbeddingInstruction[]>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== id)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, id);
     return await this.extensionService.setEmbeddingInstructions(id, embeddingInstructions);
   }
 
@@ -1128,10 +1313,7 @@ export class ExtensionController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionRun ]))
   async runProcessCommand(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Query("commandId") commandId: string, @Body() parameters: Record<string, any> | undefined): Promise<void>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== id)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, id);
     return await this.extensionService.runCommand(CommandEntity.Process, id, commandId, parameters, undefined);
   }
 
@@ -1156,10 +1338,7 @@ export class ExtensionController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionRun ]))
   async runImageCommand(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Query("commandId") commandId: string, @Body() parameters: RunCommandParameters): Promise<void>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== id)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, id);
     return await this.extensionService.runCommand(CommandEntity.Images, id, commandId, parameters.command, parameters.search);
   }
 
@@ -1189,10 +1368,7 @@ export class ExtensionController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionChromeExtensionInstall ]))
   async installChromeExtension(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Query("chromeExtensionName") chromeExtensionName: string, @Body() archive: Buffer): Promise<void>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== id)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, id);
     return await this.extensionService.installChromeExtension(id, chromeExtensionName, archive);
   }
 
@@ -1577,10 +1753,7 @@ export class RepositoryController
   @CheckPolicies(withOneOfPolicies([ ApiScope.RepositoryEnsure ]))
   async ensure(@RequestPolicyContext() policyContext: PolicyContext, @Query("extensionId") extensionId: string, @Query("name") name: string, @Query("comment") comment?: string): Promise<Repository>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== extensionId)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, extensionId);
     return await this.repositoryService.ensure(extensionId, name, comment);
   }
 
@@ -2610,10 +2783,7 @@ export class ImageController
     items: ImageFeature, exceptionFactory
   })) features: ImageFeature[]): Promise<void>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== extensionId)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, extensionId);
     return await this.imageService.setFeatures(id, extensionId, features, false);
   }
 
@@ -2649,10 +2819,7 @@ export class ImageController
     items: ImageFeature, exceptionFactory
   })) features: ImageFeature[]): Promise<void>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== extensionId)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, extensionId);
     return await this.imageService.setFeatures(id, extensionId, features, true);
   }
 
@@ -2742,10 +2909,7 @@ export class ImageController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageTagWrite ]))
   async setTags(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Query("extensionId") extensionId: ExtensionIdType, @Body() tags: ImageTag[]): Promise<void>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== extensionId)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, extensionId);
     return await this.imageService.setTags(id, extensionId, tags, false);
   }
 
@@ -2779,10 +2943,7 @@ export class ImageController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageTagWrite ]))
   async ensureTags(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Query("extensionId") extensionId: ExtensionIdType, @Body() tags: ImageTag[]): Promise<void>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== extensionId)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, extensionId);
     return await this.imageService.setTags(id, extensionId, tags, true);
   }
 
@@ -2896,10 +3057,7 @@ export class ImageController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageEmbeddingWrite ]))
   async setEmbeddings(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Query("extensionId") extensionId: ExtensionIdType, @Body(new ParseArrayPipe({ items: ImageEmbedding })) embeddings: ImageEmbedding[]): Promise<void>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== extensionId)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, extensionId);
     return await this.imageService.setEmbeddings(id, extensionId, embeddings);
   }
 
@@ -2936,10 +3094,7 @@ export class ImageController
     exceptionFactory
   })) embeddings: ImageEmbedding[]): Promise<void>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== extensionId)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, extensionId);
     return await this.imageService.setEmbeddings(id, extensionId, embeddings, true);
   }
 
@@ -3201,10 +3356,7 @@ export class ImageAttachmentController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageAttachmentWrite ]))
   async create(@RequestPolicyContext() policyContext: PolicyContext, @Query("imageId") imageId: string, @Query("extensionId") extensionId: ExtensionIdType, @Query("mimeType") mimeType: string, @Body() payload: Buffer): Promise<string>
   {
-    if (policyContext.extensionId !== undefined && policyContext.extensionId !== extensionId)
-    {
-      throw new ForbiddenException(mismatchingAPISecretAndExtensionIdentifiers);
-    }
+    checkExtensionOwnership(policyContext, extensionId);
     return this.imageAttachmentService.create(imageId, extensionId, mimeType, payload);
   }
 

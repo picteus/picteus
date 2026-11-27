@@ -32,6 +32,8 @@ import {
   semverPattern,
   shortTechnicalIdPattern,
   shortTechnicalSchema,
+  technicalLongRelaxedPattern,
+  technicalLongRelaxedSchema,
   technicalShortRelaxedPattern,
   technicalShortRelaxedSchema,
   technicalVeryLongRelaxedPattern,
@@ -1491,6 +1493,291 @@ export class ExtensionSettings
   @NotEquals(null)
   @Expose()
   readonly value: Json;
+
+}
+
+@ApiSchema({ description: "Information submitted by an extension for display on its detail screen" })
+export class Information
+{
+
+  constructor(content: string)
+  {
+    this.content = content;
+  }
+
+  @ApiProperty(
+    {
+      description: "The Markdown content to display on the extension detail screen",
+      type: String,
+      minLength: 1,
+      maxLength: FieldLengths.l4k,
+      required: true,
+      example: "# Runtime status\n\nConnected to `http://localhost:11434` (GPU acceleration enabled)."
+    }
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(FieldLengths.l4k)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly content: string;
+
+}
+
+@ApiSchema({ description: "Runtime information stored for an extension" })
+export class ExtensionInformation extends Information
+{
+
+  constructor(extensionId: ExtensionIdType, content: string, date: number)
+  {
+    super(content);
+    this.extensionId = extensionId;
+    this.date = date;
+  }
+
+  @ApiProperty(
+    {
+      ...extensionIdSchema,
+      description: "The identifier of the extension",
+      type: "string",
+      required: true
+    }
+  )
+  @IsString()
+  @Matches(extensionIdPattern)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly extensionId: ExtensionIdType;
+
+  @ApiProperty(
+    {
+      description: "The date of the last information update",
+      type: "integer",
+      format: "int64",
+      required: true,
+      example: 1761384334302
+    }
+  )
+  @IsInt()
+  @Type(() => Number)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly date: number;
+
+}
+
+/**
+ * All possible severities for an extension diagnostic.
+ */
+export enum DiagnosticSeverity
+{
+  Warning = "warning",
+  Error = "error"
+}
+
+/**
+ * All possible functional concerns qualifying an extension diagnostic.
+ */
+export enum DiagnosticConcern
+{
+  Configuration = "configuration",
+  Prerequisite = "prerequisite",
+  Connectivity = "connectivity",
+  Authentication = "authentication",
+  Quota = "quota",
+  Performance = "performance",
+  Compatibility = "compatibility",
+  Runtime = "runtime",
+  Other = "other"
+}
+
+@ApiSchema({ description: "A warning or error diagnostic submitted by an extension" })
+export class Diagnostic
+{
+
+  constructor(severity: DiagnosticSeverity, concern: DiagnosticConcern, title: string, key?: string, explanation?: string, action?: string)
+  {
+    this.severity = severity;
+    this.concern = concern;
+    this.title = title;
+    this.key = key;
+    this.explanation = explanation;
+    this.action = action;
+  }
+
+  @ApiProperty(
+    {
+      description: "The diagnostic severity",
+      enum: DiagnosticSeverity,
+      enumName: "DiagnosticSeverity",
+      required: true,
+      example: DiagnosticSeverity.Warning
+    }
+  )
+  @IsEnum(DiagnosticSeverity)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly severity: DiagnosticSeverity;
+
+  @ApiProperty(
+    {
+      description: "The functional concern qualified by the diagnostic",
+      enum: DiagnosticConcern,
+      enumName: "DiagnosticConcern",
+      required: true,
+      example: DiagnosticConcern.Connectivity
+    }
+  )
+  @IsEnum(DiagnosticConcern)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly concern: DiagnosticConcern;
+
+  @ApiProperty(
+    {
+      description: "A concise user-facing headline summarizing the diagnostic",
+      type: String,
+      minLength: 1,
+      maxLength: FieldLengths.l128,
+      required: true,
+      example: "Unable to reach the Ollama server"
+    }
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(FieldLengths.l128)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly title: string;
+
+  @ApiProperty(
+    {
+      ...technicalLongRelaxedSchema,
+      description: "An optional stable key unique within the extension, enabling idempotent updates on append and targeted deletion",
+      type: "string",
+      required: false,
+      example: "ollama-unreachable"
+    }
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(FieldLengths.l64)
+  @Matches(technicalLongRelaxedPattern)
+  @IsOptional()
+  @Expose()
+  readonly key?: string;
+
+  @ApiProperty(
+    {
+      description: "Optional detailed explanation, such as upstream error text or troubleshooting context",
+      type: String,
+      minLength: 1,
+      maxLength: FieldLengths.l4k,
+      required: false,
+      example: "The HTTP request to http://localhost:11434 failed with ECONNREFUSED."
+    }
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(FieldLengths.l4k)
+  @IsOptional()
+  @Expose()
+  readonly explanation?: string;
+
+  @ApiProperty(
+    {
+      description: "Optional short indication of the action the user should take to resolve the diagnostic",
+      type: String,
+      minLength: 1,
+      maxLength: FieldLengths.l64,
+      required: false,
+      example: "Start the Ollama server"
+    }
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(FieldLengths.l64)
+  @IsOptional()
+  @Expose()
+  readonly action?: string;
+
+}
+
+@ApiSchema({ description: "A diagnostic reported by an extension, enriched with owner and timestamps" })
+@ApiExtraModels(Diagnostic)
+export class ExtensionDiagnostic extends Diagnostic
+{
+
+  // The maximum number of diagnostics an extension can report
+  static readonly PER_EXTENSION_DIAGNOSTICS_MAXIMUM = 32;
+
+  constructor(
+    extensionId: ExtensionIdType,
+    severity: DiagnosticSeverity,
+    concern: DiagnosticConcern,
+    title: string,
+    creationDate: number,
+    updateDate: number,
+    key?: string,
+    explanation?: string,
+    action?: string
+  )
+  {
+    super(severity, concern, title, key, explanation, action);
+    this.extensionId = extensionId;
+    this.creationDate = creationDate;
+    this.updateDate = updateDate;
+  }
+
+  @ApiProperty(
+    {
+      ...extensionIdSchema,
+      description: "The identifier of the extension which reported the diagnostic",
+      type: "string",
+      required: true
+    }
+  )
+  @IsString()
+  @Matches(extensionIdPattern)
+  @IsDefined()
+  @Expose()
+  readonly extensionId: ExtensionIdType;
+
+  @ApiProperty(
+    {
+      description: "The date the diagnostic was first recorded",
+      type: "integer",
+      format: "int64",
+      required: true,
+      example: 1761384334302
+    }
+  )
+  @IsInt()
+  @Type(() => Number)
+  @IsDefined()
+  @Expose()
+  readonly creationDate: number;
+
+  @ApiProperty(
+    {
+      description: "The date the diagnostic was last updated",
+      type: "integer",
+      format: "int64",
+      required: true,
+      example: 1761384334302
+    }
+  )
+  @IsInt()
+  @Type(() => Number)
+  @IsDefined()
+  @Expose()
+  readonly updateDate: number;
 
 }
 

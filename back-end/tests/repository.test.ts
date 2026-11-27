@@ -123,9 +123,7 @@ describe("Repository", () =>
       fs.copyFileSync(filePath, path.join(directoryPath, path.basename(filePath)));
     }
 
-    const notifierService = base.getNotifierService();
-    const listener = base.computeEventListener();
-    notifierService.once(EventEntity.Repository, RepositoryEventAction.Created, undefined, listener);
+    const listener = base.registerEventListener(EventEntity.Repository, RepositoryEventAction.Created, undefined, true);
     const url = fileWithProtocol + directoryPath + "/";
     const name = "name-" + randomUUID();
     const comment = "An interesting repository";
@@ -143,11 +141,7 @@ describe("Repository", () =>
     {
       synchronizationHolder.release();
     }
-    await waitForExpect(() =>
-    {
-      expect(listener).toHaveBeenCalledTimes(1);
-    });
-    expect(listener).toHaveBeenCalledWith(EventEntity.Repository + NotifierService.delimiter + RepositoryEventAction.Created, { id: repository.id });
+    await base.waitForEvent(listener, EventEntity.Repository, RepositoryEventAction.Created, { id: repository.id });
 
     expect(repository.type).toBe(Defaults.locationType);
     expect(repository.url).toBe(url.substring(0, url.length - 1));
@@ -382,21 +376,16 @@ describe("Repository", () =>
       // We assess with valid parameters
       const names = [ `${repository.name}-updated`, undefined ];
       const comments = [ `${repository.comment}-updated`, undefined ];
-      const notifierService = base.getNotifierService();
       for (const name of names)
       {
         for (const comment of comments)
         {
-          const listener = base.computeEventListener();
-          notifierService.once(EventEntity.Repository, RepositoryEventAction.Updated, undefined, listener);
+          const listener = base.registerEventListener(EventEntity.Repository, RepositoryEventAction.Updated, undefined, true);
           const updatedRepository = await base.getRepositoryController().update(repository.id, name, comment);
           expect(updatedRepository.name).toBe(name === undefined ? repository.name : name);
           expect(updatedRepository.comment).toBe(comment === undefined ? repository.comment : comment);
           repository = updatedRepository;
-          await waitForExpect(() =>
-          {
-            expect(listener).toHaveBeenCalledTimes(1);
-          });
+          await base.waitForEvent(listener, EventEntity.Repository, RepositoryEventAction.Updated, { id: repository.id });
         }
       }
     }
@@ -697,16 +686,10 @@ describe("Repository", () =>
     expect(result.items.length).toBe(1);
     const imageSummary = result.items[0];
 
-    const notifier = base.getNotifierService();
-    const listener = base.computeEventListener();
-    notifier.once(EventEntity.Image, ImageEventAction.Renamed, undefined, listener);
+    const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.Renamed, undefined, true);
     const newFilePath = path.join(path.join(imageFilePath, ".."), `${path.basename(imageFilePath)}.${toFileExtension(imageSummary.format)}`);
     fs.renameSync(imageFilePath, newFilePath);
-    await waitForExpect(() =>
-    {
-      expect(listener).toHaveBeenCalledTimes(1);
-    });
-    expect(listener).toHaveBeenCalledWith(EventEntity.Image + NotifierService.delimiter + ImageEventAction.Renamed, { id: imageSummary.id });
+    await base.waitForEvent(listener, EventEntity.Image, ImageEventAction.Renamed, { id: imageSummary.id });
   });
 
   test("Synchronize", async () =>
@@ -742,11 +725,9 @@ describe("Repository", () =>
       const result = await base.getImageController().searchSummaries(SearchParameters.withRepositoryIdAndSearchCriteria(id));
       preexistingImage = await base.getImageController().get(result.items[0].id);
     }
-    const notifier = base.getNotifierService();
     {
       // We add a file
-      const listener = base.computeEventListener();
-      notifier.once(EventEntity.Image, ImageEventAction.Created, undefined, listener);
+      const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.Created, undefined, true);
       fs.copyFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName), newlyAddedFilePath);
       const secondSynchronizationHolder = holdSynchronization();
       try
@@ -763,11 +744,7 @@ describe("Repository", () =>
 
       const result = await base.getImageController().searchSummaries(SearchParameters.withRepositoryIdAndSearchCriteria(id));
       expect(result.items.length).toBe(2);
-      await waitForExpect(() =>
-      {
-        expect(listener).toHaveBeenCalledTimes(1);
-      });
-      expect(listener).toHaveBeenCalledWith(EventEntity.Image + NotifierService.delimiter + ImageEventAction.Created, { id: (result.items.find(imageSummary => imageSummary.url === fileWithProtocol + newlyAddedFilePath))!.id });
+      await base.waitForEvent(listener, EventEntity.Image, ImageEventAction.Created, { id: (result.items.find(imageSummary => imageSummary.url === fileWithProtocol + newlyAddedFilePath))!.id });
     }
     {
       // We delete a file
@@ -777,24 +754,18 @@ describe("Repository", () =>
         id: "default",
         values: [ 1, 2, 3 ]
       } ]);
-      const listener = base.computeEventListener();
-      notifier.once(EventEntity.Image, ImageEventAction.Deleted, undefined, listener);
+      const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.Deleted, undefined, true);
       fs.rmSync(preexistingFilePath);
       await base.getRepositoryController().synchronize(id);
       await base.waitUntilRepositoryReady(id);
       const result = await base.getImageController().searchSummaries(SearchParameters.withRepositoryIdAndSearchCriteria(id));
       expect(result.items.length).toBe(1);
-      await waitForExpect(() =>
-      {
-        expect(listener).toHaveBeenCalledTimes(1);
-      });
-      expect(listener).toHaveBeenCalledWith(EventEntity.Image + NotifierService.delimiter + ImageEventAction.Deleted, { id: preexistingImage.id });
+      await base.waitForEvent(listener, EventEntity.Image, ImageEventAction.Deleted, { id: preexistingImage.id });
       expect(await base.getVectorDatabaseAccessor().getEmbeddings(preexistingImage.id, extensionId)).toEqual([]);
     }
     {
       // We update a file and change its metadata
-      const listener = base.computeEventListener();
-      notifier.once(EventEntity.Image, ImageEventAction.Updated, undefined, listener);
+      const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.Updated, undefined, true);
       const filePath = newlyAddedFilePath;
       const accessDate = fs.statSync(filePath).atime;
       const exifDate = new Date();
@@ -826,11 +797,7 @@ describe("Repository", () =>
       const exif = JSON.parse(image.metadata.exif!);
       expect(exif["DateTimeOriginal"]).toBe(exifDate.toISOString());
       expect(exif["OffsetTimeOriginal"]).toBe(exifDateOffset);
-      await waitForExpect(() =>
-      {
-        expect(listener).toHaveBeenCalledTimes(1);
-      });
-      expect(listener).toHaveBeenCalledWith(EventEntity.Image + NotifierService.delimiter + ImageEventAction.Updated, { id: image.id });
+      await base.waitForEvent(listener, EventEntity.Image, ImageEventAction.Updated, { id: image.id });
     }
   }, base.largeTimeoutInMilliseconds);
 
@@ -845,30 +812,19 @@ describe("Repository", () =>
 
     const id = repository.id;
     await base.waitUntilRepositoryReady(id);
-    const notifierService = base.getNotifierService();
-    const modeListener = base.computeEventListener();
-    notifierService.once(EventEntity.Repository, RepositoryEventAction.Mode, RepositoryMode.Watching, modeListener);
+    const modeListener = base.registerEventListener(EventEntity.Repository, RepositoryEventAction.Mode, RepositoryMode.Watching, true);
     const updatedRepository = await base.getRepositoryController().setMode(id, RepositoryMode.Watching);
     expect(updatedRepository.mode).toBe(RepositoryMode.Watching);
-    await waitForExpect(() =>
-    {
-      expect(modeListener).toHaveBeenCalledTimes(1);
-    });
-    expect(modeListener).toHaveBeenCalledWith(EventEntity.Repository + NotifierService.delimiter + RepositoryEventAction.Mode + NotifierService.stateDelimiter + RepositoryMode.Watching, { id });
+    await base.waitForEvent(modeListener, EventEntity.Repository, RepositoryEventAction.Mode, { id }, RepositoryMode.Watching);
     await checkActivity(id, RepositoryActivityKind.Watching);
 
     let newlyAddedImageSummary: ImageSummary;
     {
       // We add a file
-      const listener = base.computeEventListener();
-      notifierService.once(EventEntity.Image, ImageEventAction.Created, undefined, listener);
+      const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.Created, undefined, true);
       fs.copyFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName), newlyAddedFilePath);
       newlyAddedImageSummary = await base.waitUntilImage(id, newlyAddedFilePath, true);
-      await waitForExpect(() =>
-      {
-        expect(listener).toHaveBeenCalledTimes(1);
-      });
-      expect(listener).toHaveBeenCalledWith(EventEntity.Image + NotifierService.delimiter + ImageEventAction.Created, { id: newlyAddedImageSummary.id });
+      await base.waitForEvent(listener, EventEntity.Image, ImageEventAction.Created, { id: newlyAddedImageSummary.id });
     }
     {
       // We delete a file
@@ -879,23 +835,17 @@ describe("Repository", () =>
         id: "default",
         values: [ 1, 2, 3 ]
       } ]);
-      const listener = base.computeEventListener();
-      notifierService.once(EventEntity.Image, RepositoryEventAction.Deleted, undefined, listener);
+      const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.Deleted, undefined, true);
       const imageSummary = await base.waitUntilImage(id, preexistingFilePath, false, () =>
       {
         fs.rmSync(preexistingFilePath);
       });
-      await waitForExpect(() =>
-      {
-        expect(listener).toHaveBeenCalledTimes(1);
-      });
-      expect(listener).toHaveBeenCalledWith(EventEntity.Image + NotifierService.delimiter + ImageEventAction.Deleted, { id: imageSummary.id });
+      await base.waitForEvent(listener, EventEntity.Image, ImageEventAction.Deleted, { id: imageSummary.id });
       expect(await base.getVectorDatabaseAccessor().getEmbeddings(preexistingImage.id, extensionId)).toEqual([]);
     }
     {
       // We update a file
-      const listener = base.computeEventListener();
-      notifierService.once(EventEntity.Image, ImageEventAction.Updated, undefined, listener);
+      const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.Updated, undefined, true);
       // We ensure the timestamp is strictly in the future to avoid sub-second or filesystem resolution collisions
       const futureDate = new Date(Math.max(Date.now(), newlyAddedImageSummary.fileDates.modificationDate) + 2_000);
       if (process.platform === "linux")
@@ -908,14 +858,10 @@ describe("Repository", () =>
 
       const image = await base.getImageController().get(newlyAddedImageSummary.id);
       expect(image.modificationDate).toBeGreaterThan(newlyAddedImageSummary.modificationDate);
-      expect(image.fileDates.modificationDate).toBeGreaterThan(newlyAddedImageSummary.fileDates.modificationDate);
+      expect(image.fileDates.modificationDate).toBeGreaterThan(newlyAddedImageSummary.modificationDate);
       expect(image.creationDate).toBe(newlyAddedImageSummary.creationDate);
       expect(image.fileDates.creationDate).toBe(newlyAddedImageSummary.fileDates.creationDate);
-      await waitForExpect(() =>
-      {
-        expect(listener).toHaveBeenCalledTimes(1);
-      });
-      expect(listener).toHaveBeenCalledWith(EventEntity.Image + NotifierService.delimiter + ImageEventAction.Updated, { id: image.id });
+      await base.waitForEvent(listener, EventEntity.Image, ImageEventAction.Updated, { id: image.id });
     }
   }, base.largeTimeoutInMilliseconds);
 
@@ -978,28 +924,20 @@ describe("Repository", () =>
       expect(activities[0].id).toEqual(id);
       expect(activities[0].kind).toEqual(RepositoryActivityKind.None);
       const serviceError = new ServiceError(`The repository with id '${repository.id}' is not available`, BAD_REQUEST, base.badParameterCode);
-      await expect(async () =>
-      {
-        await base.getRepositoryController().storeImage(repository.id, "name", undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName)));
-      }).rejects.toThrow(serviceError);
-      await expect(async () =>
-      {
-        await base.getRepositoryController().synchronize(repository.id);
-      }).rejects.toThrow(serviceError);
-      await expect(async () =>
-      {
-        await base.getRepositoryController().setMode(repository.id, RepositoryMode.Watching);
-      }).rejects.toThrow(serviceError);
+      await base.expectAllToReject(
+        [
+          () => base.getRepositoryController().storeImage(repository.id, "name", undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName))),
+          () => base.getRepositoryController().synchronize(repository.id),
+          () => base.getRepositoryController().setMode(repository.id, RepositoryMode.Watching)
+        ],
+        serviceError
+      );
       // We verify that disabling an unavailable repository succeeds
-      const disabledListener = base.computeEventListener();
-      base.getNotifierService().once(EventEntity.Repository, RepositoryEventAction.Mode, RepositoryMode.Disabled, disabledListener);
+      const disabledListener = base.registerEventListener(EventEntity.Repository, RepositoryEventAction.Mode, RepositoryMode.Disabled, true);
       const disabledRepository = await base.getRepositoryController().setMode(repository.id, RepositoryMode.Disabled);
       expect(disabledRepository.mode).toEqual(RepositoryMode.Disabled);
       expect(disabledRepository.available).toEqual(false);
-      await waitForExpect(() =>
-      {
-        expect(disabledListener).toHaveBeenCalledTimes(1);
-      });
+      await base.waitForEvent(disabledListener, EventEntity.Repository, RepositoryEventAction.Mode, { id: repository.id }, RepositoryMode.Disabled);
       // We verify that re-enabling an unavailable repository while its directory is still missing fails
       await expect(async () =>
       {
@@ -1034,14 +972,13 @@ describe("Repository", () =>
     try
     {
       await base.getRepositoryController().synchronize(id);
-      await expect(async () =>
-      {
-        await base.getRepositoryController().setMode(id, RepositoryMode.Watching);
-      }).rejects.toThrow(new ServiceError(`The repository with id '${id}' is synchronizing`, BAD_REQUEST, base.badParameterCode));
-      await expect(async () =>
-      {
-        await base.getRepositoryController().storeImage(id, "name", undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName)));
-      }).rejects.toThrow(new ServiceError(`The repository with id '${id}' is synchronizing`, BAD_REQUEST, base.badParameterCode));
+      await base.expectAllToReject(
+        [
+          () => base.getRepositoryController().setMode(id, RepositoryMode.Watching),
+          () => base.getRepositoryController().storeImage(id, "name", undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName)))
+        ],
+        new ServiceError(`The repository with id '${id}' is synchronizing`, BAD_REQUEST, base.badParameterCode)
+      );
     }
     finally
     {
@@ -1050,8 +987,7 @@ describe("Repository", () =>
 
     await base.waitUntilRepositoryReady(id);
     // We verify that setting the same mode throws a bad parameter error
-    const modeListener = base.computeEventListener();
-    base.getNotifierService().once(EventEntity.Repository, RepositoryEventAction.Mode, undefined, modeListener);
+    const modeListener = base.registerEventListener(EventEntity.Repository, RepositoryEventAction.Mode, undefined, true);
     await expect(async () =>
     {
       await base.getRepositoryController().setMode(id, RepositoryMode.Enabled);
@@ -1095,33 +1031,31 @@ describe("Repository", () =>
     await base.getImageController().setEmbeddings(Base.allPolicyContext, image2.id, extension.manifest.id, [ new ImageEmbedding("repo2Embedding", [ 0, 1, 0 ]) ]);
 
     // We disable repository1
-    const disabledListener = base.computeEventListener();
-    base.getNotifierService().once(EventEntity.Repository, RepositoryEventAction.Mode, RepositoryMode.Disabled, disabledListener);
+    const disabledListener = base.registerEventListener(EventEntity.Repository, RepositoryEventAction.Mode, RepositoryMode.Disabled, true);
     const disabledRepository1 = await base.getRepositoryController().setMode(repository1.id, RepositoryMode.Disabled);
     expect(disabledRepository1.mode).toBe(RepositoryMode.Disabled);
     expect(RepositoryWatcher.get(repository1.id)).toBeUndefined();
-    await waitForExpect(() =>
-    {
-      expect(disabledListener).toHaveBeenCalledTimes(1);
-    });
-    expect(disabledListener).toHaveBeenCalledWith(EventEntity.Repository + NotifierService.delimiter + RepositoryEventAction.Mode + NotifierService.stateDelimiter + RepositoryMode.Disabled, { id: repository1.id });
+    await base.waitForEvent(disabledListener, EventEntity.Repository, RepositoryEventAction.Mode, { id: repository1.id }, RepositoryMode.Disabled);
     await checkActivity(repository1.id, RepositoryActivityKind.None);
 
     const disabledError = new ServiceError(`The repository with id '${repository1.id}' is disabled`, BAD_REQUEST, base.badParameterCode);
 
-    // We verify that repository write operations on disabled repository1 fail
-    await expect(base.getRepositoryController().synchronize(repository1.id)).rejects.toThrow(disabledError);
-    await expect(base.getRepositoryController().renameImage(repository1.id, image1.id, "newName", undefined)).rejects.toThrow(disabledError);
-    await expect(base.getRepositoryController().storeImage(repository1.id, "newImage", undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.gifImageFileName)))).rejects.toThrow(disabledError);
-    await expect(base.getRepositoryController().getImageByUrl(image1.url)).rejects.toThrow(disabledError);
-
-    // We verify that single-image operations on image1 fail
-    await expect(base.getImageController().get(image1.id)).rejects.toThrow(disabledError);
-    await expect(base.getImageController().getMetadata(image1.id)).rejects.toThrow(disabledError);
-    await expect(base.getImageController().getAllTags(image1.id)).rejects.toThrow(disabledError);
-    await expect(base.getImageController().getAllFeatures(image1.id)).rejects.toThrow(disabledError);
-    await expect(base.getImageController().getAllEmbeddings(image1.id)).rejects.toThrow(disabledError);
-    await expect(base.getImageController().setTags(Base.allPolicyContext, image1.id, extension.manifest.id, [ "otherTag" ])).rejects.toThrow(disabledError);
+    // We verify that repository write operations and single-image operations on disabled repository1 fail
+    await base.expectAllToReject(
+      [
+        () => base.getRepositoryController().synchronize(repository1.id),
+        () => base.getRepositoryController().renameImage(repository1.id, image1.id, "newName", undefined),
+        () => base.getRepositoryController().storeImage(repository1.id, "newImage", undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.gifImageFileName))),
+        () => base.getRepositoryController().getImageByUrl(image1.url),
+        () => base.getImageController().get(image1.id),
+        () => base.getImageController().getMetadata(image1.id),
+        () => base.getImageController().getAllTags(image1.id),
+        () => base.getImageController().getAllFeatures(image1.id),
+        () => base.getImageController().getAllEmbeddings(image1.id),
+        () => base.getImageController().setTags(Base.allPolicyContext, image1.id, extension.manifest.id, [ "otherTag" ])
+      ],
+      disabledError
+    );
 
     // We verify that search operations exclude disabled repository1
     const allSearchResult = await base.getImageController().searchSummaries({});
@@ -1139,15 +1073,11 @@ describe("Repository", () =>
     expect(embeddingsNames).toEqual([ { extensionId: extension.manifest.id, name: "repo2Embedding" } ]);
 
     // We re-enable repository1 and verify that visibility is restored immediately since it is already Ready
-    const enabledListener = base.computeEventListener();
-    base.getNotifierService().once(EventEntity.Repository, RepositoryEventAction.Mode, RepositoryMode.Enabled, enabledListener);
+    const enabledListener = base.registerEventListener(EventEntity.Repository, RepositoryEventAction.Mode, RepositoryMode.Enabled, true);
     const reenabledRepository1 = await base.getRepositoryController().setMode(repository1.id, RepositoryMode.Enabled);
     expect(reenabledRepository1.mode).toBe(RepositoryMode.Enabled);
     expect(reenabledRepository1.state).toBe(RepositoryState.Ready);
-    await waitForExpect(() =>
-    {
-      expect(enabledListener).toHaveBeenCalledTimes(1);
-    });
+    await base.waitForEvent(enabledListener, EventEntity.Repository, RepositoryEventAction.Mode, { id: repository1.id }, RepositoryMode.Enabled);
 
     const restoredSearchResult = await base.getImageController().searchSummaries({});
     expect(restoredSearchResult.totalCount).toBe(3);
@@ -1192,11 +1122,8 @@ describe("Repository", () =>
       };
     const collection = await base.getCollectionController().create("name", undefined, filter);
 
-    const notifierService = base.getNotifierService();
-    const repositoryListener = base.computeEventListener();
-    notifierService.once(EventEntity.Repository, RepositoryEventAction.Deleted, undefined, repositoryListener);
-    const imageListener = base.computeEventListener();
-    notifierService.on(EventEntity.Image, ImageEventAction.Deleted, undefined, imageListener);
+    const repositoryListener = base.registerEventListener(EventEntity.Repository, RepositoryEventAction.Deleted, undefined, true);
+    const imageListener = base.registerEventListener(EventEntity.Image, ImageEventAction.Deleted);
     await base.getRepositoryController().delete(repositoryId);
 
     expect((await base.getImageController().searchSummaries({})).items.length).toBe(0);
@@ -1210,13 +1137,8 @@ describe("Repository", () =>
       expect(updatedCollection.filter.origin?.ids).toEqual([]);
       expect(updatedCollection.filter.criteria).toEqual(filter.criteria);
     }
-    await waitForExpect(() =>
-    {
-      expect(imageListener).toHaveBeenCalledTimes(1);
-    });
-    expect(imageListener).toHaveBeenCalledWith(EventEntity.Image + NotifierService.delimiter + ImageEventAction.Deleted, { id: imageSummary.id });
-    expect(repositoryListener).toHaveBeenCalledTimes(1);
-    expect(repositoryListener).toHaveBeenCalledWith(EventEntity.Repository + NotifierService.delimiter + RepositoryEventAction.Deleted, { id: repositoryId });
+    await base.waitForEvent(imageListener, EventEntity.Image, ImageEventAction.Deleted, { id: imageSummary.id });
+    base.expectEvent(repositoryListener, EventEntity.Repository, RepositoryEventAction.Deleted, { id: repositoryId });
 
     await expect(async () =>
     {
@@ -1427,10 +1349,9 @@ describe("Repository", () =>
           const originalTags = deepCopy(await exiftool.read(bufferFilePath));
           const originalApplicationMetadata = await readApplicationMetadata(buffer, imageFormat);
           expect(originalApplicationMetadata).toBeUndefined();
-          const listener = base.computeEventListener();
-          base.getNotifierService().once(EventEntity.Image, ImageEventAction.Created, undefined, listener);
+          const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.Created, undefined, true);
           const image = await base.getRepositoryController().storeImage(repository.id, nameWithoutExtension, undefined, stringifiedMetadata, parentImageId, sourceUrl, inceptionDateMilliseconds, buffer);
-          expect(listener).toHaveBeenCalledWith(EventEntity.Image + NotifierService.delimiter + ImageEventAction.Created, { id: image.id });
+          base.expectEvent(listener, EventEntity.Image, ImageEventAction.Created, { id: image.id });
           imagesCount++;
           expect(image.repositoryId).toBe(repository.id);
           expect(image.format).toBe(imageFormat);

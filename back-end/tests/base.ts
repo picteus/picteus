@@ -69,10 +69,15 @@ import {
 } from "../src/dtos/app.dtos";
 import {
   ActionState,
+  CollectionEventAction,
   EventEntity,
+  EventStateDoubleWildcardType,
   ExtensionEventAction,
+  ImageEventAction,
   NotifierService,
-  RepositoryEventAction
+  ProcessEventAction,
+  RepositoryEventAction,
+  TextEventAction
 } from "../src/services/notifierService";
 import { ExtensionService } from "../src/services/extensionServices";
 import { readMetadata, writeMetadata } from "../src/services/utils/images";
@@ -362,9 +367,30 @@ export class Core
     return `${requirementsStatement} ${signalStatement} ${signalAbortionStatement} ${writeEnvironmentVariableStatement} ${mainFunctionStatement} ${mainFunctionInvocation}`;
   }
 
+  async expectAllToReject(operations: (() => Promise<unknown>)[], expectedError: Error | (new (...args: never[]) => Error)): Promise<void>
+  {
+    for (const operation of operations)
+    {
+      await expect(async () =>
+      {
+        await operation();
+      }).rejects.toThrow(expectedError);
+    }
+  }
+
 }
 
 export type ListenerMock = jest.Mock<(command: string, value: object, marker?: string, onResult?: (value: object) => void) => Promise<void>>;
+
+export type EventActionByEntity =
+  {
+    [EventEntity.Process]: ProcessEventAction | EventStateDoubleWildcardType;
+    [EventEntity.Extension]: ExtensionEventAction | EventStateDoubleWildcardType;
+    [EventEntity.Repository]: RepositoryEventAction | EventStateDoubleWildcardType;
+    [EventEntity.Collection]: CollectionEventAction | EventStateDoubleWildcardType;
+    [EventEntity.Image]: ImageEventAction | EventStateDoubleWildcardType;
+    [EventEntity.Text]: TextEventAction | EventStateDoubleWildcardType;
+  };
 
 export class ExtensionBasisBuilder
 {
@@ -875,6 +901,59 @@ export class Base extends Core
     });
   }
 
+  registerEventListener<Entity extends EventEntity>(entity: Entity, action: EventActionByEntity[Entity], state?: string, once: boolean = false): ListenerMock
+  {
+    const listener = this.computeEventListener();
+    const notifierService = this.getNotifierService();
+    if (once === true)
+    {
+      notifierService.once(entity, action, state, listener);
+    }
+    else
+    {
+      notifierService.on(entity, action, state, listener);
+    }
+    return listener;
+  }
+
+  expectEvent<Entity extends EventEntity>(
+    listener: ListenerMock,
+    entity: Entity,
+    action: EventActionByEntity[Entity],
+    payload: object,
+    state?: string,
+    expectedCalls: number = 1,
+    marker?: string
+  ): void
+  {
+    expect(listener).toHaveBeenCalledTimes(expectedCalls);
+    const event = NotifierService.buildEvent(entity, action, state);
+    if (marker !== undefined)
+    {
+      expect(listener).toHaveBeenLastCalledWith(event, payload, marker);
+    }
+    else
+    {
+      expect(listener).toHaveBeenLastCalledWith(event, payload);
+    }
+  }
+
+  async waitForEvent<Entity extends EventEntity>(
+    listener: ListenerMock,
+    entity: Entity,
+    action: EventActionByEntity[Entity],
+    payload: object,
+    state?: string,
+    expectedCalls: number = 1,
+    marker?: string
+  ): Promise<void>
+  {
+    await waitForExpect(() =>
+    {
+      this.expectEvent(listener, entity, action, payload, state, expectedCalls, marker);
+    });
+  }
+
 }
 
 class ExtensionChecker
@@ -990,12 +1069,9 @@ export class ExtensionBuilder extends ExtensionBasisBuilder
     {
       this.base.prepareEmptyDirectory(this.extensionId, path.join(this.extensionDirectoryPath, ".."));
     }
-    this.installedListener = this.base.computeEventListener();
-    this.base.getNotifierService().on(EventEntity.Extension, ExtensionEventAction.Installed, undefined, this.installedListener);
-    this.processStartedListener = this.base.computeEventListener();
-    this.base.getNotifierService().on(EventEntity.Extension, ExtensionEventAction.Process, ActionState.Started, this.processStartedListener);
-    this.errorListener = this.base.computeEventListener();
-    this.base.getNotifierService().on(EventEntity.Extension, ExtensionEventAction.Error, undefined, this.errorListener);
+    this.installedListener = this.base.registerEventListener(EventEntity.Extension, ExtensionEventAction.Installed);
+    this.processStartedListener = this.base.registerEventListener(EventEntity.Extension, ExtensionEventAction.Process, ActionState.Started);
+    this.errorListener = this.base.registerEventListener(EventEntity.Extension, ExtensionEventAction.Error);
   }
 
   computeSimpleManifest(javascriptFilePath?: string, viaNode?: boolean, willNotRespondToTermination?: boolean, processStartedExecutable ?: string, javaScriptCode?: string, settings?: Record<string, any>, ui?: ManifestUserInterface, environmentVariable?: string): Manifest
@@ -1120,17 +1196,12 @@ export class ExtensionBuilder extends ExtensionBasisBuilder
 
   async waitUntilExtensionInstalled(): Promise<void>
   {
-    await waitForExpect(() =>
-    {
-      expect(this.installedListener).toHaveBeenCalledTimes(1);
-    });
-    expect(this.installedListener).toHaveBeenCalledWith(EventEntity.Extension + NotifierService.delimiter + ExtensionEventAction.Installed, { id: this.extensionId });
+    await this.base.waitForEvent(this.installedListener, EventEntity.Extension, ExtensionEventAction.Installed, { id: this.extensionId });
   }
 
   checkExtensionProcessStarted(): void
   {
-    expect(this.processStartedListener).toHaveBeenCalledTimes(1);
-    expect(this.processStartedListener).toHaveBeenCalledWith(EventEntity.Extension + NotifierService.delimiter + ExtensionEventAction.Process + NotifierService.stateDelimiter + ActionState.Started, { id: this.extensionId });
+    this.base.expectEvent(this.processStartedListener, EventEntity.Extension, ExtensionEventAction.Process, { id: this.extensionId }, ActionState.Started);
   }
 
   async checkExtensionRunning(checkStartedFile: boolean = true, checkImageTouchedFile: boolean = true, environment: {

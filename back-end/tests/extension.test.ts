@@ -6,6 +6,7 @@ import { buffer } from "node:stream/consumers";
 import zlib from "node:zlib";
 import { randomUUID } from "node:crypto";
 
+import { ForbiddenException } from "@nestjs/common";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from "@jest/globals";
 import waitForExpect from "wait-for-expect";
 import fastCartesian from "fast-cartesian";
@@ -25,18 +26,25 @@ import {
   AiModelModality,
   applicationXGzipMimeType,
   CommandEntity,
+  Diagnostic,
+  DiagnosticConcern,
+  DiagnosticSeverity,
   ExtensionActivityState,
   ExtensionAiModel,
   ExtensionCategory,
+  ExtensionDiagnostic,
   ExtensionGenerationOptions,
+  ExtensionInformation,
   ExtensionSettings,
   ExtensionState,
+  FieldLengths,
   fileWithProtocol,
   ImageEmbedding,
   ImageFeature,
   ImageFeatureFormat,
   ImageFeatureType,
   ImageFormat,
+  Information,
   Manifest,
   ManifestCapability,
   ManifestCapabilityCaptionsDetails,
@@ -55,7 +63,7 @@ import {
   UserInterfaceAnchor
 } from "../src/dtos/app.dtos";
 import { ServiceError } from "../src/app.exceptions";
-import { AuthenticationGuard } from "../src/app.guards";
+import { ApiScope, AuthenticationGuard, PolicyContext } from "../src/app.guards";
 import { ExtensionRegistry, ImageAttachmentService } from "../src/services/app.service";
 import {
   ActionState,
@@ -755,7 +763,7 @@ describe("Extensions", () =>
     zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(manifest), "utf8"));
     await testApiInstall(builder, manifest, zip.toBuffer(), undefined, async () =>
     {
-      expect(builder.errorListener).toHaveBeenCalledWith(EventEntity.Extension + NotifierService.delimiter + ExtensionEventAction.Error, {
+      base.expectEvent(builder.errorListener, EventEntity.Extension, ExtensionEventAction.Error, {
         id: manifest.id,
         message: `The start of the process of the extension with id '${manifest.id}' related to the event 'process.started' failed`
       });
@@ -768,30 +776,22 @@ describe("Extensions", () =>
     const manifest = builder.computeSimpleManifest(undefined, false, true, undefined, `const process = require('process'); setTimeout(() => { console.info('Exiting process with id \\'' + process.pid + '\\''); process.exit(1); }, ${timeoutInMilliseconds});`);
     const zip = new AdmZip();
     zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(manifest), "utf8"));
-    const stoppedListener = base.computeEventListener();
-    base.getNotifierService().on(EventEntity.Extension, ExtensionEventAction.Process, ActionState.Stopped, stoppedListener);
+    const stoppedListener = base.registerEventListener(EventEntity.Extension, ExtensionEventAction.Process, ActionState.Stopped);
     await testApiInstall(builder, manifest, zip.toBuffer(), undefined, async () =>
     {
-      await waitForExpect(async () =>
-      {
-        expect(builder.errorListener).toHaveBeenCalledTimes(1);
-      });
-      expect(builder.errorListener).toHaveBeenCalledWith(EventEntity.Extension + NotifierService.delimiter + ExtensionEventAction.Error, {
+      await base.waitForEvent(builder.errorListener, EventEntity.Extension, ExtensionEventAction.Error, {
         id: manifest.id,
         message: `The process of the extension with id '${manifest.id}' regarding the 'process.started' event has exited 3 times in a row, it will not be restarted anymore`
       });
       const maximumAttemptsCount = 3;
-      expect(builder.processStartedListener).toHaveBeenCalledTimes(maximumAttemptsCount);
-      expect(builder.processStartedListener).toHaveBeenCalledWith(EventEntity.Extension + NotifierService.delimiter + ExtensionEventAction.Process + NotifierService.stateDelimiter + ActionState.Started, { id: manifest.id });
-      expect(stoppedListener).toHaveBeenCalledTimes(maximumAttemptsCount);
-      expect(stoppedListener).toHaveBeenCalledWith(EventEntity.Extension + NotifierService.delimiter + ExtensionEventAction.Process + NotifierService.stateDelimiter + ActionState.Stopped, { id: manifest.id });
+      base.expectEvent(builder.processStartedListener, EventEntity.Extension, ExtensionEventAction.Process, { id: manifest.id }, ActionState.Started, maximumAttemptsCount);
+      base.expectEvent(stoppedListener, EventEntity.Extension, ExtensionEventAction.Process, { id: manifest.id }, ActionState.Stopped, maximumAttemptsCount);
     });
   });
 
   test.each(testEnabledStates)("install with %s state", async (state: ExtensionState) =>
   {
-    const listener = base.computeEventListener();
-    base.getNotifierService().once(EventEntity.Extension, ExtensionEventAction.Installed, undefined, listener);
+    base.registerEventListener(EventEntity.Extension, ExtensionEventAction.Installed, undefined, true);
     const builder = new ExtensionBuilder(base, false, "../started.txt");
     const manifest = builder.computeSimpleManifest();
     const zip = new AdmZip();
@@ -968,8 +968,7 @@ describe("Extensions", () =>
 
   test("update", async () =>
   {
-    const listener = base.computeEventListener();
-    base.getNotifierService().once(EventEntity.Extension, ExtensionEventAction.Updated, undefined, listener);
+    const listener = base.registerEventListener(EventEntity.Extension, ExtensionEventAction.Updated, undefined, true);
     const extensionId = "id";
     const firstBuilder = new ExtensionBuilder(base, false, "../started-1.txt", extensionId);
     const firstJavaScriptFilePath = path.join(base.getWorkingDirectoryPath(), ExtensionBuilder.javaScriptFileName);
@@ -1017,10 +1016,7 @@ describe("Extensions", () =>
       zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(secondManifest), "utf8"));
       secondArchive = zip.toBuffer();
       await base.getExtensionController().update(secondBuilder.extensionId, ExtensionState.Enabled, secondArchive);
-      await waitForExpect(() =>
-      {
-        expect(listener).toHaveBeenCalledWith(EventEntity.Extension + NotifierService.delimiter + ExtensionEventAction.Updated, { id: manifest.id });
-      });
+      await base.waitForEvent(listener, EventEntity.Extension, ExtensionEventAction.Updated, { id: manifest.id });
       await secondBuilder.checkExtensionState(ExtensionState.Enabled);
 
       {
@@ -1076,8 +1072,7 @@ describe("Extensions", () =>
 
   test("uninstall", async () =>
   {
-    const listener = base.computeEventListener();
-    base.getNotifierService().once(EventEntity.Extension, ExtensionEventAction.Uninstalled, undefined, listener);
+    const listener = base.registerEventListener(EventEntity.Extension, ExtensionEventAction.Uninstalled, undefined, true);
     const builder = new ExtensionBuilder(base, false, "../started.txt");
     const javaScriptFilePath = path.join(base.getWorkingDirectoryPath(), ExtensionBuilder.javaScriptFileName);
     const key = "key";
@@ -1126,10 +1121,7 @@ describe("Extensions", () =>
       expect(await base.getVectorDatabaseAccessor().getEmbeddings(imageId, id)).toEqual(embeddings);
     }
     await base.getExtensionController().uninstall(id);
-    await waitForExpect(() =>
-    {
-      expect(listener).toHaveBeenCalledWith(EventEntity.Extension + NotifierService.delimiter + ExtensionEventAction.Uninstalled, { id: manifest.id });
-    });
+    await base.waitForEvent(listener, EventEntity.Extension, ExtensionEventAction.Uninstalled, { id: manifest.id });
     {
       // We check that the features, their attachments, and the embeddings, the settings and the AI models attached to the extension are deleted
       expect(await base.getRegularDatabaseProvider().imageFeature.findMany({ where: { extensionId: id } })).toEqual([]);
@@ -2011,15 +2003,10 @@ describe("Extensions", () =>
     zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(manifest), "utf8"));
     await testApiInstall(builder, manifest, zip.toBuffer(), undefined, async () =>
     {
-      const listener = base.computeEventListener();
-      base.getNotifierService().on(EventEntity.Extension, ExtensionEventAction.Settings, undefined, listener);
+      const listener = base.registerEventListener(EventEntity.Extension, ExtensionEventAction.Settings);
       const value = { [key1]: "value1", [key2]: { [key2SubKey]: 12.345 } };
       await base.getExtensionController().setSettings(Base.allPolicyContext, manifest.id, new ExtensionSettings(value));
-      expect(listener).toHaveBeenCalledTimes(1);
-      expect(listener).toHaveBeenCalledWith(EventEntity.Extension + NotifierService.delimiter + ExtensionEventAction.Settings, {
-        id: manifest.id,
-        value
-      }, manifest.id);
+      base.expectEvent(listener, EventEntity.Extension, ExtensionEventAction.Settings, { id: manifest.id, value }, undefined, 1, manifest.id);
       expect((await base.getExtensionController().getSettings(Base.allPolicyContext, manifest.id)).value).toEqual(value);
 
       // We test faulty parameters
@@ -2246,6 +2233,382 @@ describe("Extensions", () =>
         const models = await base.getExtensionController().listAiModels();
         expect(models).toEqual(sortItems(extension2Models.map(model => generateAiModel(model, extension2Id))));
       }
+    }
+  });
+
+  test("Information", async () =>
+  {
+    const extension1Id = "extension1";
+    const extension2Id = "extension2";
+    const inexistentId = "inexistentId";
+    const extensionController = base.getExtensionController();
+    await installSimpleExtensions([ extension1Id, extension2Id ]);
+
+    const informationListener = base.registerEventListener(EventEntity.Extension, ExtensionEventAction.Information);
+    expect(await extensionController.listInformation()).toEqual([]);
+
+    {
+      // We assess with invalid parameters
+      await base.expectAllToReject(
+        [
+          () => extensionController.setInformation(Base.allPolicyContext, inexistentId, new Information("Hello")),
+          () => extensionController.deleteInformation(Base.allPolicyContext, inexistentId)
+        ],
+        new ServiceError(`The parameter 'id' with value '${inexistentId}' is invalid because there is no extension with that identifier`, BAD_REQUEST, base.badParameterCode)
+      );
+      await base.expectAllToReject(
+        [
+          () => extensionController.setInformation(Base.allPolicyContext, extension1Id, new Information("")),
+          () => extensionController.setInformation(Base.allPolicyContext, extension1Id, new Information("a".repeat(FieldLengths.l4k + 1)))
+        ],
+        ServiceError
+      );
+      expect(await extensionController.listInformation()).toEqual([]);
+      expect(informationListener).not.toHaveBeenCalled();
+    }
+
+    {
+      // We assess setting, aggregating, overwriting, and deleting information
+      const firstContent = "## Runtime status\n\nConnected to `http://localhost:11434`.";
+      const firstInformation = await extensionController.setInformation(Base.allPolicyContext, extension1Id, new Information(firstContent));
+      expect(firstInformation).toEqual({ extensionId: extension1Id, content: firstContent, date: expect.any(Number) });
+      base.expectEvent(informationListener, EventEntity.Extension, ExtensionEventAction.Information, { id: extension1Id }, undefined, 1);
+      expect(await extensionController.listInformation()).toEqual([ firstInformation ]);
+
+      const secondContent = "Second extension status";
+      const secondInformation = await extensionController.setInformation(Base.allPolicyContext, extension2Id, new Information(secondContent));
+      expect(secondInformation).toEqual({
+        extensionId: extension2Id,
+        content: secondContent,
+        date: expect.any(Number)
+      });
+      base.expectEvent(informationListener, EventEntity.Extension, ExtensionEventAction.Information, { id: extension2Id }, undefined, 2);
+      expect(await extensionController.listInformation()).toEqual([ firstInformation, secondInformation ]);
+
+      // We wait briefly so the updated timestamp advances
+      await base.wait(10);
+      const updatedContent = "## Runtime status\n\nReconnected.";
+      const updatedInformation = await extensionController.setInformation(Base.allPolicyContext, extension1Id, new Information(updatedContent));
+      expect(updatedInformation).toEqual({
+        extensionId: extension1Id,
+        content: updatedContent,
+        date: expect.any(Number)
+      });
+      expect(updatedInformation.date).toBeGreaterThanOrEqual(firstInformation.date);
+      base.expectEvent(informationListener, EventEntity.Extension, ExtensionEventAction.Information, { id: extension1Id }, undefined, 3);
+      expect(await extensionController.listInformation()).toEqual([ updatedInformation, secondInformation ]);
+
+      // We delete the first extension's information and check idempotence
+      await extensionController.deleteInformation(Base.allPolicyContext, extension1Id);
+      base.expectEvent(informationListener, EventEntity.Extension, ExtensionEventAction.Information, { id: extension1Id }, undefined, 4);
+      expect(await extensionController.listInformation()).toEqual([ secondInformation ]);
+
+      // A second delete on an absent entry must succeed without emitting an extra event
+      await extensionController.deleteInformation(Base.allPolicyContext, extension1Id);
+      expect(informationListener).toHaveBeenCalledTimes(4);
+      expect(await extensionController.listInformation()).toEqual([ secondInformation ]);
+    }
+  });
+
+  test("Diagnostics", async () =>
+  {
+    const extension1Id = "extension1";
+    const extension2Id = "extension2";
+    const inexistentId = "inexistentId";
+    const extensionController = base.getExtensionController();
+    await installSimpleExtensions([ extension1Id, extension2Id ]);
+
+    const diagnosticsListener = base.registerEventListener(EventEntity.Extension, ExtensionEventAction.Diagnostics);
+    expect(await extensionController.listDiagnostics()).toEqual([]);
+
+    {
+      // We assess with invalid parameters
+      await base.expectAllToReject(
+        [
+          () => extensionController.setDiagnostics(Base.allPolicyContext, inexistentId, []),
+          () => extensionController.appendDiagnostics(Base.allPolicyContext, inexistentId, [
+            new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Runtime, "Issue")
+          ]),
+          () => extensionController.deleteDiagnostics(Base.allPolicyContext, inexistentId)
+        ],
+        new ServiceError(`The parameter 'id' with value '${inexistentId}' is invalid because there is no extension with that identifier`, BAD_REQUEST, base.badParameterCode)
+      );
+
+      await expect(async () =>
+      {
+        await extensionController.appendDiagnostics(Base.allPolicyContext, extension1Id, []);
+      }).rejects.toThrow(new ServiceError("The diagnostics must contain at least one item when appending", BAD_REQUEST, base.badParameterCode));
+
+      const invalidSeverity = "invalid" as unknown as DiagnosticSeverity;
+      const invalidConcern = "invalid" as unknown as DiagnosticConcern;
+      const invalidDiagnostics: Diagnostic[] =
+        [
+          new Diagnostic(invalidSeverity, DiagnosticConcern.Runtime, "Title"),
+          new Diagnostic(DiagnosticSeverity.Warning, invalidConcern, "Title"),
+          new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Runtime, ""),
+          new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Runtime, "a".repeat(FieldLengths.l128 + 1)),
+          new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Runtime, "Title", ""),
+          new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Runtime, "Title", "invalid key with space"),
+          new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Runtime, "Title", "a".repeat(FieldLengths.l64 + 1)),
+          new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Runtime, "Title", undefined, ""),
+          new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Runtime, "Title", undefined, "a".repeat(FieldLengths.l4k + 1)),
+          new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Runtime, "Title", undefined, undefined, ""),
+          new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Runtime, "Title", undefined, undefined, "a".repeat(FieldLengths.l64 + 1))
+        ];
+
+      await base.expectAllToReject(
+        [
+          ...invalidDiagnostics.map(invalidDiagnostic => () => extensionController.setDiagnostics(Base.allPolicyContext, extension1Id, [ invalidDiagnostic ])),
+          () => extensionController.appendDiagnostics(Base.allPolicyContext, extension1Id, [ new Diagnostic(invalidSeverity, DiagnosticConcern.Runtime, "Title") ]),
+          () => extensionController.appendDiagnostics(Base.allPolicyContext, extension1Id, [ new Diagnostic(DiagnosticSeverity.Error, invalidConcern, "Title") ]),
+          () => extensionController.deleteDiagnostics(Base.allPolicyContext, extension1Id, "invalid key", undefined),
+          () => extensionController.deleteDiagnostics(Base.allPolicyContext, extension1Id, "a".repeat(FieldLengths.l64 + 1), undefined),
+          () => extensionController.deleteDiagnostics(Base.allPolicyContext, extension1Id, undefined, invalidConcern),
+          () => extensionController.setDiagnostics(
+            Base.allPolicyContext,
+            extension1Id,
+            createNumberedDiagnostics(ExtensionDiagnostic.PER_EXTENSION_DIAGNOSTICS_MAXIMUM + 1, DiagnosticConcern.Runtime, "Diagnostic")
+          )
+        ],
+        ServiceError
+      );
+
+      // Duplicate keys in a single setDiagnostics or appendDiagnostics call
+      const duplicateKeyDiagnostics: Diagnostic[] =
+        [
+          new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Connectivity, "First", "dup-key"),
+          new Diagnostic(DiagnosticSeverity.Error, DiagnosticConcern.Runtime, "Second", "dup-key")
+        ];
+      await base.expectAllToReject(
+        [
+          () => extensionController.setDiagnostics(Base.allPolicyContext, extension1Id, duplicateKeyDiagnostics),
+          () => extensionController.appendDiagnostics(Base.allPolicyContext, extension1Id, duplicateKeyDiagnostics)
+        ],
+        new ServiceError("The diagnostics contain duplicate keys", BAD_REQUEST, base.badParameterCode)
+      );
+
+      expect(await extensionController.listDiagnostics()).toEqual([]);
+      expect(diagnosticsListener).not.toHaveBeenCalled();
+    }
+
+    {
+      // We assess overwrite, keyed in-place append, unkeyed append, cap enforcement, aggregation, and targeted deletion
+      const initialDiagnostics = await extensionController.setDiagnostics(Base.allPolicyContext, extension1Id, [
+        new Diagnostic(
+          DiagnosticSeverity.Warning,
+          DiagnosticConcern.Connectivity,
+          "Unable to reach Ollama",
+          "ollama-unreachable",
+          "Connection refused on localhost:11434.",
+          "Start the Ollama server."
+        ),
+        new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Performance, "Running on CPU only")
+      ]);
+      expect(initialDiagnostics).toHaveLength(2);
+      expect(initialDiagnostics[0]).toEqual(
+        {
+          extensionId: extension1Id,
+          severity: DiagnosticSeverity.Warning,
+          concern: DiagnosticConcern.Connectivity,
+          title: "Unable to reach Ollama",
+          key: "ollama-unreachable",
+          explanation: "Connection refused on localhost:11434.",
+          action: "Start the Ollama server.",
+          creationDate: expect.any(Number),
+          updateDate: expect.any(Number)
+        }
+      );
+      expect(initialDiagnostics[0].creationDate).toEqual(initialDiagnostics[0].updateDate);
+      expect(initialDiagnostics[1].creationDate).toEqual(initialDiagnostics[1].updateDate);
+      base.expectEvent(diagnosticsListener, EventEntity.Extension, ExtensionEventAction.Diagnostics, { id: extension1Id }, undefined, 1);
+
+      // We wait briefly so the updated entry's updateDate advances
+      await base.wait(10);
+      const appendedDiagnostics = await extensionController.appendDiagnostics(Base.allPolicyContext, extension1Id, [
+        new Diagnostic(
+          DiagnosticSeverity.Error,
+          DiagnosticConcern.Authentication,
+          "Invalid API token",
+          "ollama-unreachable",
+          "The server returned 401 Unauthorized.",
+          "Update your API token in settings."
+        ),
+        new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Prerequisite, "Missing default model", "missing-model"),
+        new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Performance, "High memory usage")
+      ]);
+      expect(appendedDiagnostics).toHaveLength(4);
+      // Keyed update preserved its original index and creationDate while updating all mutable fields and updateDate
+      expect(appendedDiagnostics[0]).toEqual(
+        {
+          extensionId: extension1Id,
+          severity: DiagnosticSeverity.Error,
+          concern: DiagnosticConcern.Authentication,
+          title: "Invalid API token",
+          key: "ollama-unreachable",
+          explanation: "The server returned 401 Unauthorized.",
+          action: "Update your API token in settings.",
+          creationDate: initialDiagnostics[0].creationDate,
+          updateDate: expect.any(Number)
+        }
+      );
+      expect(appendedDiagnostics[0].updateDate).toBeGreaterThan(appendedDiagnostics[0].creationDate);
+      expect(appendedDiagnostics[1]).toEqual(initialDiagnostics[1]);
+      expect(appendedDiagnostics[2].key).toEqual("missing-model");
+      expect(appendedDiagnostics[2].creationDate).toEqual(appendedDiagnostics[2].updateDate);
+      expect(appendedDiagnostics[3].title).toEqual("High memory usage");
+      expect(appendedDiagnostics[3].creationDate).toEqual(appendedDiagnostics[3].updateDate);
+      base.expectEvent(diagnosticsListener, EventEntity.Extension, ExtensionEventAction.Diagnostics, { id: extension1Id }, undefined, 2);
+
+      // Exceeding the per-extension cap on append must fail atomically without mutating existing diagnostics
+      await expect(async () =>
+      {
+        await extensionController.appendDiagnostics(
+          Base.allPolicyContext,
+          extension1Id,
+          createNumberedDiagnostics(ExtensionDiagnostic.PER_EXTENSION_DIAGNOSTICS_MAXIMUM - appendedDiagnostics.length + 1, DiagnosticConcern.Other, "Overflow")
+        );
+      }).rejects.toThrow(ServiceError);
+      expect(await extensionController.listDiagnostics()).toEqual(appendedDiagnostics);
+      expect(diagnosticsListener).toHaveBeenCalledTimes(2);
+
+      // Aggregation across multiple extensions
+      const extension2Diagnostics = await extensionController.setDiagnostics(Base.allPolicyContext, extension2Id, [
+        new Diagnostic(DiagnosticSeverity.Error, DiagnosticConcern.Configuration, "Missing endpoint", "missing-endpoint")
+      ]);
+      base.expectEvent(diagnosticsListener, EventEntity.Extension, ExtensionEventAction.Diagnostics, { id: extension2Id }, undefined, 3);
+      expect(await extensionController.listDiagnostics()).toEqual([ ...appendedDiagnostics, ...extension2Diagnostics ]);
+
+      // Deleting with non-matching key + concern combination must be a no-op without emitting
+      await extensionController.deleteDiagnostics(Base.allPolicyContext, extension1Id, "ollama-unreachable", DiagnosticConcern.Connectivity);
+      expect(diagnosticsListener).toHaveBeenCalledTimes(3);
+      expect(await extensionController.listDiagnostics()).toHaveLength(5);
+
+      // Deleting with matching key + concern, by key only, and by concern only
+      await extensionController.deleteDiagnostics(Base.allPolicyContext, extension1Id, "ollama-unreachable", DiagnosticConcern.Authentication);
+      base.expectEvent(diagnosticsListener, EventEntity.Extension, ExtensionEventAction.Diagnostics, { id: extension1Id }, undefined, 4);
+      expect(await extensionController.listDiagnostics()).toEqual([
+        appendedDiagnostics[1],
+        appendedDiagnostics[2],
+        appendedDiagnostics[3],
+        ...extension2Diagnostics
+      ]);
+
+      await extensionController.deleteDiagnostics(Base.allPolicyContext, extension1Id, "missing-model", undefined);
+      base.expectEvent(diagnosticsListener, EventEntity.Extension, ExtensionEventAction.Diagnostics, { id: extension1Id }, undefined, 5);
+      expect(await extensionController.listDiagnostics()).toEqual([
+        appendedDiagnostics[1],
+        appendedDiagnostics[3],
+        ...extension2Diagnostics
+      ]);
+
+      await extensionController.deleteDiagnostics(Base.allPolicyContext, extension1Id, undefined, DiagnosticConcern.Performance);
+      base.expectEvent(diagnosticsListener, EventEntity.Extension, ExtensionEventAction.Diagnostics, { id: extension1Id }, undefined, 6);
+      expect(await extensionController.listDiagnostics()).toEqual(extension2Diagnostics);
+
+      // Deleting on an extension with no diagnostics left is a no-op without emitting
+      await extensionController.deleteDiagnostics(Base.allPolicyContext, extension1Id);
+      expect(diagnosticsListener).toHaveBeenCalledTimes(6);
+
+      // Re-add diagnostics on extension1 and clear all via deleteDiagnostics without filters
+      await extensionController.setDiagnostics(Base.allPolicyContext, extension1Id, [
+        new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Quota, "Quota low")
+      ]);
+      base.expectEvent(diagnosticsListener, EventEntity.Extension, ExtensionEventAction.Diagnostics, { id: extension1Id }, undefined, 7);
+      await extensionController.deleteDiagnostics(Base.allPolicyContext, extension1Id);
+      base.expectEvent(diagnosticsListener, EventEntity.Extension, ExtensionEventAction.Diagnostics, { id: extension1Id }, undefined, 8);
+      expect(await extensionController.listDiagnostics()).toEqual(extension2Diagnostics);
+
+      // Clearing via setDiagnostics(id, [])
+      expect(await extensionController.setDiagnostics(Base.allPolicyContext, extension2Id, [])).toEqual([]);
+      base.expectEvent(diagnosticsListener, EventEntity.Extension, ExtensionEventAction.Diagnostics, { id: extension2Id }, undefined, 9);
+      expect(await extensionController.listDiagnostics()).toEqual([]);
+    }
+  });
+
+  test("Status ownership and lifecycle", async () =>
+  {
+    const extension1Id = "extension1";
+    const extension2Id = "extension2";
+    const extensionController = base.getExtensionController();
+    await installSimpleExtensions([ extension1Id, extension2Id ]);
+
+    {
+      // We verify cross-extension ownership isolation across all five mutation endpoints
+      const extension1PolicyContext: PolicyContext =
+        {
+          extensionId: extension1Id,
+          scopes: [ ApiScope.ExtensionStatusWrite ]
+        };
+
+      await extensionController.setInformation(extension1PolicyContext, extension1Id, new Information("Own info"));
+      await extensionController.setDiagnostics(extension1PolicyContext, extension1Id, [
+        new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Runtime, "Own diagnostic", "own-key")
+      ]);
+      await extensionController.appendDiagnostics(extension1PolicyContext, extension1Id, [
+        new Diagnostic(DiagnosticSeverity.Error, DiagnosticConcern.Runtime, "Own appended diagnostic")
+      ]);
+      await extensionController.deleteDiagnostics(extension1PolicyContext, extension1Id, "own-key", undefined);
+      await extensionController.deleteInformation(extension1PolicyContext, extension1Id);
+
+      await base.expectAllToReject(
+        [
+          () => extensionController.setInformation(extension1PolicyContext, extension2Id, new Information("Cross info")),
+          () => extensionController.deleteInformation(extension1PolicyContext, extension2Id),
+          () => extensionController.setDiagnostics(extension1PolicyContext, extension2Id, []),
+          () => extensionController.appendDiagnostics(extension1PolicyContext, extension2Id, [
+            new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Runtime, "Cross diagnostic")
+          ]),
+          () => extensionController.deleteDiagnostics(extension1PolicyContext, extension2Id)
+        ],
+        ForbiddenException
+      );
+    }
+
+    {
+      // We verify lifecycle cleanup on pause and uninstall
+      await extensionController.setInformation(Base.allPolicyContext, extension1Id, new Information("Info 1"));
+      const extension2Information = await extensionController.setInformation(Base.allPolicyContext, extension2Id, new Information("Info 2"));
+      await extensionController.setDiagnostics(Base.allPolicyContext, extension1Id, [
+        new Diagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Runtime, "Diag 1")
+      ]);
+      const extension2Diagnostics = await extensionController.setDiagnostics(Base.allPolicyContext, extension2Id, [
+        new Diagnostic(DiagnosticSeverity.Error, DiagnosticConcern.Configuration, "Diag 2")
+      ]);
+
+      const informationListener = base.registerEventListener(EventEntity.Extension, ExtensionEventAction.Information);
+      const diagnosticsListener = base.registerEventListener(EventEntity.Extension, ExtensionEventAction.Diagnostics);
+
+      async function expectLifecycleCleanup(
+        operation: () => Promise<void>,
+        clearedExtensionId: string,
+        remainingInformation: ExtensionInformation[],
+        remainingDiagnostics: ExtensionDiagnostic[]
+      ): Promise<void>
+      {
+        informationListener.mockClear();
+        diagnosticsListener.mockClear();
+        await operation();
+        expect(await extensionController.listInformation()).toEqual(remainingInformation);
+        expect(await extensionController.listDiagnostics()).toEqual(remainingDiagnostics);
+        base.expectEvent(informationListener, EventEntity.Extension, ExtensionEventAction.Information, { id: clearedExtensionId });
+        base.expectEvent(diagnosticsListener, EventEntity.Extension, ExtensionEventAction.Diagnostics, { id: clearedExtensionId });
+      }
+
+      // Pausing extension1 clears only extension1's information and diagnostics and emits once for each
+      await expectLifecycleCleanup(
+        () => extensionController.changeState(extension1Id, ExtensionState.Paused),
+        extension1Id,
+        [ extension2Information ],
+        extension2Diagnostics
+      );
+
+      // Uninstalling extension2 clears its information and diagnostics without double-emitting
+      await expectLifecycleCleanup(
+        () => extensionController.uninstall(extension2Id),
+        extension2Id,
+        [],
+        []
+      );
     }
   });
 
@@ -2698,6 +3061,22 @@ describe("Extensions", () =>
       ioClient.close();
     }
   });
+
+  async function installSimpleExtensions(extensionIds: string[]): Promise<void>
+  {
+    for (const extensionId of extensionIds)
+    {
+      const manifest = new ExtensionBuilder(base, false, undefined, extensionId, extensionId).computeSimpleManifest();
+      const zip = new AdmZip();
+      zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(manifest), "utf8"));
+      await base.getExtensionController().install(ExtensionState.Enabled, false, zip.toBuffer());
+    }
+  }
+
+  function createNumberedDiagnostics(count: number, concern: DiagnosticConcern, titlePrefix: string): Diagnostic[]
+  {
+    return Array.from({ length: count }, (_value, index) => new Diagnostic(DiagnosticSeverity.Warning, concern, `${titlePrefix} ${index}`));
+  }
 
   async function testApiInstall(builder: ExtensionBuilder, manifest: Manifest, archive: Buffer, state: ExtensionState = ExtensionState.Enabled, callback?: () => Promise<void>, checkStarted: boolean = true): Promise<void>
   {

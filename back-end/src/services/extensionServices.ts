@@ -116,6 +116,7 @@ import { WatcherEvent, WatcherTerminator, watchPath } from "./utils/pathWatcher"
 import { RegularDatabaseService } from "./regularDatabaseService";
 import { VectorDatabaseAccessor } from "./vectorDatabaseAccessor";
 import { ExtendedManifest, ExtensionArchiveReader, ExtensionMessage, ExtensionRegistry } from "./extensionRegistry";
+import { ExtensionStatusService } from "./extensionStatusService";
 import { ExtensionGenerator } from "./extensionGenerator";
 import { ImageAttachmentService } from "./imageAttachmentService";
 import { ExtensionTaskExecutor } from "./extensionTaskExecutor";
@@ -653,7 +654,7 @@ export class ExtensionService
 
   private readonly pendingImageEventPromises: Set<Promise<unknown>> = new Set<Promise<unknown>>();
 
-  constructor(private readonly regularDatabaseService: RegularDatabaseService, private readonly vectorDatabaseAccessor: VectorDatabaseAccessor, private readonly extensionRegistry: ExtensionRegistry, private readonly extensionTaskExecutor: ExtensionTaskExecutor, @Inject(forwardRef(() => ImageAttachmentService)) private readonly imageAttachmentService: ImageAttachmentService, private readonly hostService: HostService, private readonly notifierService: NotifierService, private readonly moduleRef: ModuleRef)
+  constructor(private readonly regularDatabaseService: RegularDatabaseService, private readonly vectorDatabaseAccessor: VectorDatabaseAccessor, private readonly extensionRegistry: ExtensionRegistry, private readonly extensionStatusService: ExtensionStatusService, private readonly extensionTaskExecutor: ExtensionTaskExecutor, @Inject(forwardRef(() => ImageAttachmentService)) private readonly imageAttachmentService: ImageAttachmentService, private readonly hostService: HostService, private readonly notifierService: NotifierService, private readonly moduleRef: ModuleRef)
   {
     logger.debug("Instantiating an ExtensionService");
   }
@@ -1035,6 +1036,7 @@ export class ExtensionService
     this.perExtensionIdConnections.delete(id);
     this.perExtensionIdRunnables.delete(id);
     this.errorExtensionIds.delete(id);
+    this.extensionStatusService.clear(id, false);
     this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Uninstalled, undefined, { id });
   }
 
@@ -2312,9 +2314,11 @@ export class ExtensionService
     {
       await this.extensionsManager?.stopProcesses([ id ]);
       AuthenticationGuard.unregisterExtensionApiKeys(id);
+      this.extensionStatusService.clear(id, true);
     }
     else
     {
+      this.extensionStatusService.clear(id, true);
       await this.extensionsManager?.startProcesses([ AuthenticationGuard.registerExtensionApiKey(id) ]);
       if (withSynchronisation === true)
       {

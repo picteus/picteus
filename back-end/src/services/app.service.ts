@@ -19,6 +19,7 @@ import {
   ExtensionsUiServer,
   StateChangeOptions as ExtensionStateChangeOptions
 } from "./extensionServices";
+import { ExtensionStatusService } from "./extensionStatusService";
 import { MarketplaceService } from "./marketplaceService";
 import { ExtensionTaskExecutor } from "./extensionTaskExecutor";
 import { ImageService, SearchFileStats, SearchService } from "./imageServices";
@@ -42,6 +43,7 @@ export {
   ExtensionRegistry,
   ExtensionService,
   ExtensionStateChangeOptions,
+  ExtensionStatusService,
   ExtensionTaskExecutor,
   ExtensionsUiServer,
   GenerativeAIService,

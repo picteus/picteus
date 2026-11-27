@@ -20,6 +20,13 @@ Extension endpoints install, build, compile, configure, run, and remove Picteus 
 | `PUT` | `/extension/{id}/resetSettings` | Resets extension settings. |
 | `GET` | `/extension/listAiModels` | Lists AI models declared by installed extensions. |
 | `PUT` | `/extension/{id}/setAiModels` | Sets the AI models declared by an extension. |
+| `GET` | `/extension/listInformation` | Lists runtime information reported by installed extensions. |
+| `PUT` | `/extension/{id}/setInformation` | Sets the runtime information reported by an extension. |
+| `DELETE` | `/extension/{id}/deleteInformation` | Deletes the runtime information reported by an extension. |
+| `GET` | `/extension/listDiagnostics` | Lists runtime diagnostics reported by installed extensions. |
+| `PUT` | `/extension/{id}/setDiagnostics` | Overwrites the runtime diagnostics reported by an extension. |
+| `PUT` | `/extension/{id}/appendDiagnostics` | Appends or updates runtime diagnostics reported by an extension. |
+| `DELETE` | `/extension/{id}/deleteDiagnostics` | Deletes runtime diagnostics reported by an extension. |
 | `GET` | `/extension/{id}/getCaptionInstructions` | Gets the extension's caption instructions. |
 | `PUT` | `/extension/{id}/setCaptionInstructions` | Sets the extension's caption instructions. |
 | `GET` | `/extension/{id}/getEligibleTagsInstructions` | Gets the extension's eligible-tag instructions. |
@@ -42,6 +49,15 @@ whether it is enabled and should run automatically during image indexing. Captio
 include their question; eligible-tag instructions include the candidate tags.
 
 For embedding behavior and model modalities, see [Embeddings](../embedding.md#model-instructions). Endpoint payloads and scopes are defined in the [generated API reference](reference/picteus).
+
+## Runtime information and diagnostics
+
+Running extensions can publish ephemeral runtime status held in memory by the back-end:
+
+- **runtime information** — a Markdown summary written via `PUT /extension/{id}/setInformation`, cleared via `DELETE /extension/{id}/deleteInformation`, and listed across installed extensions via `GET /extension/listInformation`;
+- **runtime diagnostics** — structured warnings and errors qualified by severity and concern, replaced atomically via `PUT /extension/{id}/setDiagnostics`, appended or updated in place by optional key via `PUT /extension/{id}/appendDiagnostics`, removed selectively or in full via `DELETE /extension/{id}/deleteDiagnostics`, and listed across installed extensions via `GET /extension/listDiagnostics`.
+
+Both stores are cleared when an extension stops, restarts, or is uninstalled — and on back-end shutdown — while diagnostics reported before an unexpected process crash are retained until the extension is stopped or restarted. Extension API keys receive write access scoped to their own extension identifier; listing across extensions requires the `extension:status:read` scope. Endpoint payloads, limits, and scopes are defined in the [generated API reference](reference/picteus).
 
 ## Extension synchronization
 

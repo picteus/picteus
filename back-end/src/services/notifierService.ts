@@ -40,6 +40,8 @@ export enum ExtensionEventAction
   Versions = "versions",
   Ready = "ready",
   Settings = "settings",
+  Information = "information",
+  Diagnostics = "diagnostics",
   Error = "error",
   Log = "log",
   Notification = "notification",

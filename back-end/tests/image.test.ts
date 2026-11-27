@@ -72,8 +72,7 @@ import {
 import { ServiceError } from "../src/app.exceptions";
 import { ImageAttachmentService } from "../src/services/app.service";
 import { Base, Core, Defaults, ImageFeeder } from "./base";
-import { EventEntity, ImageEventAction, NotifierService } from "../src/services/notifierService";
-import waitForExpect from "wait-for-expect";
+import { EventEntity, ImageEventAction } from "../src/services/notifierService";
 import { ChromaServerInstance, startChromaServer } from "./utils/chromaServer";
 import { pickPort } from "pick-port";
 import { getPythonFilePath, pythonVersion } from "../src/services/utils/pythonWrapper";
@@ -952,16 +951,10 @@ describe("Image with module", () =>
     }
     {
       // We assess with an existing image, omitting shouldDeleteFile (defaults to false)
-      const notifier = base.getNotifierService();
-      const listener = base.computeEventListener();
-      notifier.once(EventEntity.Image, ImageEventAction.Deleted, undefined, listener);
+      const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.Deleted, undefined, true);
       await base.getImageController().delete(image.id);
       expect(fs.existsSync(image.url.substring(fileWithProtocol.length))).toEqual(true);
-      await base.waitUntil(async () =>
-      {
-        return listener.mock.calls.length === 1;
-      });
-      expect(listener).toHaveBeenCalledWith(EventEntity.Image + NotifierService.delimiter + ImageEventAction.Deleted, { id: image.id });
+      await base.waitForEvent(listener, EventEntity.Image, ImageEventAction.Deleted, { id: image.id });
       expect((await base.getImageController().searchSummaries({})).items.length).toBe(0);
       expect((await base.getRegularDatabaseProvider().imageMetadata.findMany()).length).toBe(0);
       expect((await base.getRegularDatabaseProvider().imageTag.findMany()).length).toBe(0);
@@ -1317,13 +1310,9 @@ describe("Image with module", () =>
         const xmlImageFeature = new ImageFeature(ImageFeatureType.OTHER, ImageFeatureFormat.XML, "xml", `<element attribute="value"></element>`);
         const uiImageFeature = new ImageFeature(ImageFeatureType.OTHER, ImageFeatureFormat.UI, "ui", `{"schemaVersion":"1.0","elements":[{"value":"This is a string","type":"string","representation":"plain"}]}`);
         const imageFeatures = [ stringImageFeature, integerImageFeature, floatImageFeature, booleanImageFeature, markdownImageFeature, jsonImageFeature, yamlImageFeature, xmlImageFeature, uiImageFeature ];
-        const listener = base.computeEventListener();
-        base.getNotifierService().once(EventEntity.Image, ImageEventAction.FeaturesUpdated, undefined, listener);
+        const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.FeaturesUpdated, undefined, true);
         await base.getImageController().setFeatures(Base.allPolicyContext, imageId, extensionId, imageFeatures);
-        await waitForExpect(() =>
-        {
-          expect(listener).toHaveBeenCalledWith(EventEntity.Image + NotifierService.delimiter + ImageEventAction.FeaturesUpdated, { id: imageId });
-        });
+        await base.waitForEvent(listener, EventEntity.Image, ImageEventAction.FeaturesUpdated, { id: imageId });
         const image = await base.getImageController().get(imageId);
         expect(image.features.length).toBe(imageFeatures.length);
         for (let index = 0; index < image.features.length; index++)
@@ -1533,14 +1522,10 @@ describe("Image with module", () =>
           expect((await base.getImageController().get(imageId)).tags).toEqual(emptyTags);
         }
         {
-          const listener = base.computeEventListener();
-          base.getNotifierService().once(EventEntity.Image, ImageEventAction.TagsUpdated, undefined, listener);
+          const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.TagsUpdated, undefined, true);
           await base.getImageController().ensureTags(Base.allPolicyContext, imageId, extensionId, [ tag1 ]);
           await checkTags([ tag1 ]);
-          await waitForExpect(() =>
-          {
-            expect(listener).toHaveBeenCalledWith(EventEntity.Image + NotifierService.delimiter + ImageEventAction.TagsUpdated, { id: imageId });
-          });
+          await base.waitForEvent(listener, EventEntity.Image, ImageEventAction.TagsUpdated, { id: imageId });
         }
         {
           await base.getImageController().setTags(Base.allPolicyContext, imageId, extensionId, emptyTags);
@@ -1704,13 +1689,9 @@ describe("Image with module", () =>
       expect(emptyEmbeddings.embeddings).toEqual([]);
     }
     {
-      const listener = base.computeEventListener();
-      base.getNotifierService().once(EventEntity.Image, ImageEventAction.EmbeddingsUpdated, undefined, listener);
+      const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.EmbeddingsUpdated, undefined, true);
       await base.getImageController().setEmbeddings(Base.allPolicyContext, imageId, extensionId, imageEmbeddings);
-      await waitForExpect(() =>
-      {
-        expect(listener).toHaveBeenCalledWith(EventEntity.Image + NotifierService.delimiter + ImageEventAction.EmbeddingsUpdated, { id: imageId });
-      });
+      await base.waitForEvent(listener, EventEntity.Image, ImageEventAction.EmbeddingsUpdated, { id: imageId });
       const updatedImageEmbeddings = await base.getImageController().getEmbeddings(imageId, extensionId);
       expect(updatedImageEmbeddings.id).toEqual(extensionId);
       expectEmbedding(updatedImageEmbeddings.embeddings, imageEmbeddings);
