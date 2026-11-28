@@ -17,8 +17,9 @@ from picteus_extension_sdk import PicteusExtension, InstructionReturnedError, Co
     IntentNotification, ActionIntent, IntentAction, ProcessCommandIntent, \
     IntentProcessCommand, ToastIntent, IntentToast, Versions, CommandParameters, OpenBrowserIntent, IntentOpenBrowser, \
     UiContainerBuilder, IntentImagesContent
-from picteus_ws_client import Image, ImageResizeRender, ImageFormat, ImageFeature, ImageFeatureType, ImageFeatureFormat, \
-    ImageFeatureValue, SearchRange, SearchFilter, SearchSorting, SearchSortingProperty, SearchParameters
+from picteus_ws_client import Diagnostic, DiagnosticConcern, DiagnosticSeverity, Image, ImageResizeRender, \
+    ImageFormat, ImageFeature, ImageFeatureType, ImageFeatureFormat, ImageFeatureValue, Information, SearchRange, \
+    SearchFilter, SearchSorting, SearchSortingProperty, SearchParameters
 
 
 # noinspection method-may-be-static
@@ -42,6 +43,13 @@ class PythonExtension(PicteusExtension):
         if communicator is not None:
             communicator.send_log(f"The {self.to_string()} is ready", "info")
             communicator.send_notification({"key": "value"})
+        manifest = PicteusExtension.get_manifest()
+        self.get_extension_api().extension_set_information(
+            id=self.extension_id,
+            information=Information(
+                content=f"The **{manifest.name}** extension (v{manifest.version}) is up and running."
+            )
+        )
 
     async def on_settings(self, communicator: Communicator, value: SettingsValue) -> None:
         communicator.send_log(
@@ -150,6 +158,8 @@ class PythonExtension(PicteusExtension):
             await self._handle_action(communicator, parameters)
         elif command_id == "application":
             await self._handle_application(communicator)
+        elif command_id == "status":
+            await self._handle_status(parameters)
 
     def _on_image_touched(self, communicator: Communicator, image_id: str) -> None:
         communicator.send_log(f"The image was touched", "info")
@@ -227,7 +237,8 @@ class PythonExtension(PicteusExtension):
             entity_summaries.append(f"hero image '{hero_image_id}'")
         if len(reference_image_ids) > 0:
             entity_summaries.append(f"{len(reference_image_ids)} reference image(s)")
-        entity_summary_text: str = f" Selected assets: {', '.join(entity_summaries)}." if len(entity_summaries) > 0 else ""
+        entity_summary_text: str = f" Selected assets: {', '.join(entity_summaries)}." if len(
+            entity_summaries) > 0 else ""
 
         intent_parameters: Dict[str, Any] = {
             "type": "object",
@@ -563,6 +574,26 @@ class PythonExtension(PicteusExtension):
                 size="l",
                 document=IntentUrlContent(url=result + "/index.html"),
                 buttons=IntentDialogButtons(yes="Close"))))
+
+    async def _handle_status(self, parameters: CommandParameters) -> None:
+        status: Dict[str, Any] = parameters["status"]
+        if "content" in status and status["content"] is not None:
+            self.get_extension_api().extension_set_information(
+                id=self.extension_id,
+                information=Information(content=status["content"])
+            )
+        else:
+            diagnostic = Diagnostic(
+                severity=DiagnosticSeverity(status["severity"]),
+                concern=DiagnosticConcern(status["concern"]),
+                title=status["title"],
+                explanation=status["explanation"],
+                action=status["action"]
+            )
+            self.get_extension_api().extension_append_diagnostics(
+                id=self.extension_id,
+                diagnostic=[diagnostic]
+            )
 
 
 asyncio.run(PythonExtension().run())

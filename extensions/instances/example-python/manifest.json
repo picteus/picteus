@@ -620,6 +620,119 @@
           "ui": {
             "iconUri": "/ui/icons/application.svg"
           }
+        },
+        {
+          "id": "status",
+          "on": {
+            "entity": "Process"
+          },
+          "parameters": {
+            "type": "object",
+            "properties": {
+              "status": {
+                "type": "object",
+                "title": "Status",
+                "description": "Choose whether to simulate extension runtime information or a diagnostic.",
+                "oneOf": [
+                  {
+                    "title": "Information",
+                    "properties": {
+                      "content": {
+                        "type": "string",
+                        "title": "Content (Markdown)",
+                        "description": "Markdown content displayed in the extension information banner (1-4096 characters).",
+                        "minLength": 1,
+                        "maxLength": 4096,
+                        "default": "The **Python example** extension is connected to `http://localhost:11434` and ready to process images.",
+                        "ui": {
+                          "widget": "textarea"
+                        }
+                      }
+                    },
+                    "required": [
+                      "content"
+                    ]
+                  },
+                  {
+                    "title": "Diagnostic",
+                    "properties": {
+                      "severity": {
+                        "type": "string",
+                        "title": "Severity",
+                        "description": "The diagnostic severity level.",
+                        "enum": [
+                          "warning",
+                          "error"
+                        ],
+                        "default": "warning"
+                      },
+                      "concern": {
+                        "type": "string",
+                        "title": "Concern",
+                        "description": "The functional concern qualified by the diagnostic.",
+                        "enum": [
+                          "configuration",
+                          "prerequisite",
+                          "connectivity",
+                          "authentication",
+                          "quota",
+                          "performance",
+                          "compatibility",
+                          "runtime",
+                          "other"
+                        ],
+                        "default": "connectivity"
+                      },
+                      "title": {
+                        "type": "string",
+                        "title": "Title",
+                        "description": "A concise user-facing headline summarizing the diagnostic (1-128 characters).",
+                        "minLength": 1,
+                        "maxLength": 128,
+                        "default": "Unable to reach the simulated service"
+                      },
+                      "explanation": {
+                        "type": "string",
+                        "title": "Explanation (Markdown)",
+                        "description": "Optional detailed explanation or troubleshooting context rendered as Markdown (up to 4096 characters).",
+                        "maxLength": 4096,
+                        "default": "The HTTP request to `http://localhost:11434/api/status` failed with `ECONNREFUSED`. Check that the local service is running.",
+                        "ui": {
+                          "widget": "textarea"
+                        }
+                      },
+                      "action": {
+                        "type": "string",
+                        "title": "Recommended action",
+                        "description": "Optional short indication of the action the user should take (up to 64 characters).",
+                        "maxLength": 64,
+                        "default": "Start the local service or update the extension settings."
+                      }
+                    },
+                    "required": [
+                      "severity",
+                      "concern",
+                      "title"
+                    ]
+                  }
+                ]
+              }
+            },
+            "required": [
+              "status"
+            ]
+          },
+          "specifications": [
+            {
+              "locale": "en",
+              "label": "Status",
+              "name": "Simulate status",
+              "description": "Simulates extension runtime information or a diagnostic using the extension status API."
+            }
+          ],
+          "ui": {
+            "iconUri": "/ui/icons/status.svg"
+          }
         }
       ]
     }

@@ -156,3 +156,18 @@ Serves the bundled example web application and opens it within Picteus.
 The extension serves `application.zip` and passes the IDs of up to 20 most recently imported images as application
 settings. It then opens the bundle's `index.html` in an embedded frame. The example application can use the Picteus web
 services; this command itself does not change image data.
+
+## status
+
+Simulates sending extension runtime information or a diagnostic through the extension status API.
+
+### Details
+
+Choose either **Information** or **Diagnostic** directly in the command form, adjust the pre-filled defaults if desired,
+and run the command:
+
+- **Information**: publishes Markdown `content` via `extension_set_information`, displaying it in the extension overview
+  banner;
+- **Diagnostic**: appends a diagnostic with `severity`, `concern`, `title`, and optional Markdown `explanation` and
+  `action` via `extension_append_diagnostics`, displaying it in the extension diagnostics banner.
+

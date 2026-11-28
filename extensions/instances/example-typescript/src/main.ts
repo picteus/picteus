@@ -4,6 +4,8 @@ import * as path from "node:path";
 import {
   type CommandParameters,
   Communicator,
+  DiagnosticConcern,
+  DiagnosticSeverity,
   ImageFeatureFormat,
   ImageFeatureType,
   ImageFormat,
@@ -53,6 +55,13 @@ class TypeScriptExtension extends PicteusExtension
       communicator.sendLog(`The ${this.toString()} is ready`, "info");
       communicator.sendNotification({ key: "value" });
     }
+    const manifest = PicteusExtension.getManifest();
+    await this.getExtensionApi().extensionSetInformation({
+      id: this.extensionId,
+      information: {
+        content: `The **${manifest.name}** extension (v${manifest.version}) is up and running.`
+      }
+    });
   }
 
   protected async onSettings(communicator: Communicator, _value: SettingsValue): Promise<void>
@@ -218,6 +227,10 @@ class TypeScriptExtension extends PicteusExtension
     else if (commandId === "application")
     {
       await this.handleApplication(communicator);
+    }
+    else if (commandId === "status")
+    {
+      await this.handleStatus(parameters);
     }
   }
 
@@ -395,7 +408,7 @@ class TypeScriptExtension extends PicteusExtension
                 description: "Tags associated with the generated assets.",
                 items:
                   {
-                    type: "string",
+                    type: "string"
                   },
                 uniqueItems: true,
                 ui:
@@ -788,6 +801,31 @@ class TypeScriptExtension extends PicteusExtension
           buttons: { yes: "Close" }
         }
     });
+  }
+
+  private async handleStatus(parameters: CommandParameters): Promise<void>
+  {
+    const status = parameters["status"] as Record<string, unknown> | undefined;
+    if (status["content"] !== undefined)
+    {
+      await this.getExtensionApi().extensionSetInformation({
+        id: this.extensionId,
+        information: { content: status["content"] as string }
+      });
+    }
+    else
+    {
+      await this.getExtensionApi().extensionAppendDiagnostics({
+        id: this.extensionId,
+        diagnostic: [ {
+          severity: status["severity"] as DiagnosticSeverity,
+          concern: status["concern"] as DiagnosticConcern,
+          title: status["title"] as string,
+          explanation: status["explanation"] as string,
+          action: status["action"] as string
+        } ]
+      });
+    }
   }
 
 }
