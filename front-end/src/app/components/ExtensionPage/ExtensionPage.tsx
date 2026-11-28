@@ -12,6 +12,8 @@ import {
   useConfirmAction,
   useExtension,
   useExtensionActivities,
+  useExtensionDiagnostics,
+  useExtensionInformation,
   useExtensionInstructions,
   useExtensionLifecycleActions,
   useExtensions,
@@ -88,6 +90,8 @@ export default function ExtensionPage({
   const { data: extensions = [] } = useExtensions();
   const { data: marketplaceExtensions = [] } = useMarketplaceExtensions();
   const { data: activities = [] } = useExtensionActivities();
+  const { data: allInformation = [] } = useExtensionInformation();
+  const { data: allDiagnostics = [] } = useExtensionDiagnostics();
   const { data: allAiModels = [] } = useAiModels();
 
   const {
@@ -120,6 +124,20 @@ export default function ExtensionPage({
 
   const activity = useMemo(() => activities.find(candidate => candidate.id === extensionId),
     [ activities, extensionId ]
+  );
+
+  const extensionInformation = useMemo(
+    () => (installedExtension !== undefined
+      ? allInformation.find(candidate => candidate.extensionId === extensionId)
+      : undefined),
+    [ installedExtension, allInformation, extensionId ]
+  );
+
+  const extensionDiagnostics = useMemo(
+    () => (installedExtension !== undefined
+      ? allDiagnostics.filter(candidate => candidate.extensionId === extensionId)
+      : []),
+    [ installedExtension, allDiagnostics, extensionId ]
   );
 
   const {
@@ -262,6 +280,7 @@ export default function ExtensionPage({
     extension: installedExtension,
     marketplaceExtension,
     activity,
+    diagnostics: extensionDiagnostics,
     isInstalled: installedExtension !== undefined,
     status: ExtensionsService.deriveStatus(installedExtension, activity, isInstalling, isUpdating),
     availableUpdateVersion: ExtensionsService.findMarketplaceUpdateVersion(installedExtension, marketplaceExtension)
@@ -366,6 +385,8 @@ export default function ExtensionPage({
               <ExtensionOverviewTab
                 manifest={manifest}
                 extension={installedExtension}
+                diagnostics={extensionDiagnostics}
+                information={extensionInformation}
                 manualMarkdown={extensionManualMarkdown}
                 hasSettings={canAccessSettings}
                 instructionCapabilities={instructionCapabilities}

@@ -16,6 +16,8 @@ import {
   ExtensionApiExtensionResetSettingsRequest,
   ExtensionApiExtensionSetSettingsRequest,
   ExtensionApiExtensionUpdateRequest,
+  ExtensionDiagnostic,
+  ExtensionInformation,
   ExtensionsConfiguration,
   ExtensionSettings,
   ManifestCapabilityId
@@ -120,6 +122,32 @@ export function useExtensionActivities(): UseQueryResult<ExtensionActivity[], Er
       queryFn: (): Promise<ExtensionActivity[]> =>
       {
         return ExtensionsService.activities();
+      }
+    }
+  );
+}
+
+export function useExtensionInformation(): UseQueryResult<ExtensionInformation[], Error>
+{
+  return useQuery(
+    {
+      queryKey: queryKeys.extensions.information,
+      queryFn: (): Promise<ExtensionInformation[]> =>
+      {
+        return ExtensionsService.listInformation();
+      }
+    }
+  );
+}
+
+export function useExtensionDiagnostics(): UseQueryResult<ExtensionDiagnostic[], Error>
+{
+  return useQuery(
+    {
+      queryKey: queryKeys.extensions.diagnostics,
+      queryFn: (): Promise<ExtensionDiagnostic[]> =>
+      {
+        return ExtensionsService.listDiagnostics();
       }
     }
   );
@@ -259,6 +287,8 @@ export function useUpdateExtensionMutation(): UseMutationResult<Extension, Error
       {
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.all });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.detail(updatedExtension.manifest.id) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.information });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.diagnostics });
       }
     }
   );
@@ -278,6 +308,8 @@ export function useUninstallExtensionMutation(): UseMutationResult<void, Error, 
       {
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.all });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.aiModels });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.information });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.diagnostics });
         void queryClient.removeQueries({ queryKey: queryKeys.extensions.detail(extensionId) });
         void queryClient.removeQueries({ queryKey: queryKeys.extensions.settings(extensionId) });
         void queryClient.removeQueries({ queryKey: queryKeys.extensions.instructions(extensionId) });
@@ -300,6 +332,8 @@ export function useChangeExtensionStateMutation(): UseMutationResult<void, Error
       {
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.all });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.detail(parameters.id) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.information });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.diagnostics });
       }
     }
   );

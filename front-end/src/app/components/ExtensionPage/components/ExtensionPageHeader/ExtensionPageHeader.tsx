@@ -78,6 +78,7 @@ export default function ExtensionPageHeader({
       <Group gap="md" align="center" wrap="nowrap">
         <ExtensionStatusPill
           status={item.status}
+          diagnostics={item.diagnostics}
           availableUpdateVersion={item.availableUpdateVersion}
           onUpdateClick={
             extension !== undefined && item.availableUpdateVersion !== undefined

@@ -99,6 +99,7 @@ export default function ExtensionCard({
           <Box flex="0 0 auto">
             <ExtensionStatusPill
               status={item.status}
+              diagnostics={item.diagnostics}
               availableUpdateVersion={item.availableUpdateVersion}
               onUpdateClick={extension !== undefined && item.availableUpdateVersion !== undefined
                 ? () => onMarketplaceUpdate(extension, item.availableUpdateVersion!)

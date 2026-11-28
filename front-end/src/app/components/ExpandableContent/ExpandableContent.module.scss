@@ -1,0 +1,14 @@
+.root {
+  &[data-has-spoiler]:not([data-expanded]) .content {
+    -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent 100%);
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 32px), transparent 100%);
+  }
+}
+
+.control {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 500;
+  line-height: var(--mantine-line-height-xs);
+  height: auto;
+  margin-top: 4px;
+}

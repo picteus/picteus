@@ -17,6 +17,8 @@ export const queryKeys =
     all: [ "extensions" ] as const,
     detail: (extensionId: string) => [ "extensions", extensionId ] as const,
     activities: [ "extensions", "activities" ] as const,
+    information: [ "extensions", "information" ] as const,
+    diagnostics: [ "extensions", "diagnostics" ] as const,
     aiModels: [ "extensions", "aiModels" ] as const,
     settings: (extensionId: string) => [ "extensions", extensionId, "settings" ] as const,
     instructions: (extensionId: string) => [ "extensions", extensionId, "instructions" ] as const

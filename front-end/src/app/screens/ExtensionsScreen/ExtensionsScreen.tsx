@@ -8,6 +8,7 @@ import {
   Extension,
   ExtensionActivity as ApiExtensionActivity,
   ExtensionCategory,
+  ExtensionDiagnostic,
   ExtensionState,
   MarketplaceExtension
 } from "@picteus/ws-client";
@@ -23,6 +24,7 @@ import { useActionModalContext } from "app/context";
 import {
   useCatalogViewSettings,
   useExtensionActivities,
+  useExtensionDiagnostics,
   useExtensionLifecycleActions,
   useExtensions,
   useMarketplaceExtensions,
@@ -100,6 +102,7 @@ function ExtensionsScreenContent(): ReactElement
     refetch: refetchMarketplace
   } = useMarketplaceExtensions();
   const { data: activities = [], refetch: refetchActivities } = useExtensionActivities();
+  const { data: diagnostics = [], refetch: refetchDiagnostics } = useExtensionDiagnostics();
 
   const {
     installingIds,
@@ -150,12 +153,31 @@ function ExtensionsScreenContent(): ReactElement
     void refetchExtensions();
     void refetchMarketplace();
     void refetchActivities();
-  }, [ refetchExtensions, refetchMarketplace, refetchActivities ]);
+    void refetchDiagnostics();
+  }, [ refetchExtensions, refetchMarketplace, refetchActivities, refetchDiagnostics ]);
 
   const activitiesById = useMemo<Map<string, ApiExtensionActivity>>(
     () => new Map(activities.map(activity => [ activity.id, activity ])),
     [ activities ]
   );
+
+  const perExtensionIdDiagnosticsMap = useMemo<Map<string, ExtensionDiagnostic[]>>(() =>
+  {
+    const grouped = new Map<string, ExtensionDiagnostic[]>();
+    for (const diagnostic of diagnostics)
+    {
+      const existing = grouped.get(diagnostic.extensionId);
+      if (existing !== undefined)
+      {
+        existing.push(diagnostic);
+      }
+      else
+      {
+        grouped.set(diagnostic.extensionId, [ diagnostic ]);
+      }
+    }
+    return grouped;
+  }, [ diagnostics ]);
 
   const allItems = useMemo<UnifiedExtensionItemType[]>(() =>
   {
@@ -178,6 +200,7 @@ function ExtensionsScreenContent(): ReactElement
         extension,
         marketplaceExtension,
         activity,
+        diagnostics: perExtensionIdDiagnosticsMap.get(id),
         isInstalled: true,
         status: ExtensionsService.deriveStatus(extension, activity, installingIds.has(id), updatingIds.has(id)),
         availableUpdateVersion: ExtensionsService.findMarketplaceUpdateVersion(extension, marketplaceExtension)
@@ -201,7 +224,15 @@ function ExtensionsScreenContent(): ReactElement
     }
 
     return items;
-  }, [ extensions, marketplaceExtensions, isMarketplaceError, activitiesById, installingIds, updatingIds ]);
+  }, [
+    extensions,
+    marketplaceExtensions,
+    isMarketplaceError,
+    activitiesById,
+    perExtensionIdDiagnosticsMap,
+    installingIds,
+    updatingIds
+  ]);
 
   const scopeCounts = useMemo<ExtensionsScopeCountsType>(() =>
   {

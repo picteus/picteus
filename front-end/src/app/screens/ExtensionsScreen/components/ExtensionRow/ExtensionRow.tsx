@@ -84,6 +84,7 @@ export default function ExtensionRow({
       <Table.Td>
         <ExtensionStatusPill
           status={item.status}
+          diagnostics={item.diagnostics}
           availableUpdateVersion={item.availableUpdateVersion}
           onUpdateClick={extension !== undefined && item.availableUpdateVersion !== undefined
             ? () => onMarketplaceUpdate(extension, item.availableUpdateVersion!)

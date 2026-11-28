@@ -111,6 +111,7 @@ export { default as ExtensionMenu } from "./ExtensionMenu/ExtensionMenu.tsx";
 export { default as InstallOrUpdateExtension } from "./InstallOrUpdateExtension/InstallOrUpdateExtension.tsx";
 export { default as MarketplaceUpdateModal } from "./MarketplaceUpdateModal/MarketplaceUpdateModal.tsx";
 export { default as FlexScrollArea } from "./FlexScrollArea/FlexScrollArea.tsx";
+export { default as ExpandableContent } from "./ExpandableContent/ExpandableContent.tsx";
 export {
   default as ExtensionPage,
   createOpenExtensionNavigationState,

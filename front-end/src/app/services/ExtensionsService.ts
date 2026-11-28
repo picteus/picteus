@@ -1,6 +1,7 @@
 import { TFunction } from "i18next";
 import {
   CaptionInstruction,
+  DiagnosticSeverity,
   EligibleTagsInstruction,
   EmbeddingInstruction,
   Extension,
@@ -28,6 +29,8 @@ import {
   ExtensionApiExtensionUninstallRequest,
   ExtensionApiExtensionUpdateRequest,
   ExtensionCategory,
+  ExtensionDiagnostic,
+  ExtensionInformation,
   ExtensionsConfiguration,
   ExtensionSettings,
   ExtensionState,
@@ -100,6 +103,16 @@ async function resetSettings(parameters: ExtensionApiExtensionResetSettingsReque
 async function activities(): Promise<ExtensionActivity[]>
 {
   return extensionApi.extensionActivities();
+}
+
+async function listInformation(): Promise<ExtensionInformation[]>
+{
+  return extensionApi.extensionListInformation();
+}
+
+async function listDiagnostics(): Promise<ExtensionDiagnostic[]>
+{
+  return extensionApi.extensionListDiagnostics();
 }
 
 async function runImageCommand(parameters: ExtensionApiExtensionRunImageCommandRequest): Promise<void>
@@ -412,12 +425,21 @@ export type ExtensionDerivedStatusType =
 
 export type ExtensionFilterableStatusType = "running" | "starting" | "paused" | "error";
 
+export type ExtensionDiagnosticsSummaryType = {
+  readonly totalCount: number;
+  readonly errorCount: number;
+  readonly warningCount: number;
+  readonly highestSeverity: DiagnosticSeverity | undefined;
+  readonly sortedDiagnostics: readonly ExtensionDiagnostic[];
+};
+
 export type UnifiedExtensionItemType = {
   readonly id: string;
   readonly manifest: Manifest;
   readonly extension?: Extension;
   readonly marketplaceExtension?: MarketplaceExtension;
   readonly activity?: ExtensionActivity;
+  readonly diagnostics?: readonly ExtensionDiagnostic[];
   readonly isInstalled: boolean;
   readonly status: ExtensionDerivedStatusType;
   readonly availableUpdateVersion?: string;
@@ -591,6 +613,79 @@ function matchesSearch(manifest: Manifest, normalizedSearch: string): boolean
   return searchableFields.some(field => field.toLowerCase().includes(normalizedSearch));
 }
 
+const diagnosticSeveritySortOrder: Record<DiagnosticSeverity, number> = {
+  [DiagnosticSeverity.Error]: 0,
+  [DiagnosticSeverity.Warning]: 1
+};
+
+function sortExtensionDiagnostics(diagnostics: readonly ExtensionDiagnostic[]): ExtensionDiagnostic[]
+{
+  return [ ...diagnostics ].sort((firstDiagnostic, secondDiagnostic) =>
+  {
+    const severityDelta =
+      diagnosticSeveritySortOrder[firstDiagnostic.severity] - diagnosticSeveritySortOrder[secondDiagnostic.severity];
+    if (severityDelta !== 0)
+    {
+      return severityDelta;
+    }
+    const updateDateDelta = secondDiagnostic.updateDate - firstDiagnostic.updateDate;
+    if (updateDateDelta !== 0)
+    {
+      return updateDateDelta;
+    }
+    return secondDiagnostic.creationDate - firstDiagnostic.creationDate;
+  });
+}
+
+function summarizeExtensionDiagnostics(
+  diagnostics: readonly ExtensionDiagnostic[] | undefined
+): ExtensionDiagnosticsSummaryType
+{
+  if (diagnostics === undefined || diagnostics.length === 0)
+  {
+    return {
+      totalCount: 0,
+      errorCount: 0,
+      warningCount: 0,
+      highestSeverity: undefined,
+      sortedDiagnostics: []
+    };
+  }
+
+  const sortedDiagnostics = sortExtensionDiagnostics(diagnostics);
+  let errorCount = 0;
+  let warningCount = 0;
+  for (const diagnostic of sortedDiagnostics)
+  {
+    if (diagnostic.severity === DiagnosticSeverity.Error)
+    {
+      errorCount += 1;
+    }
+    else
+    {
+      warningCount += 1;
+    }
+  }
+
+  return {
+    totalCount: sortedDiagnostics.length,
+    errorCount,
+    warningCount,
+    highestSeverity: errorCount > 0 ? DiagnosticSeverity.Error : DiagnosticSeverity.Warning,
+    sortedDiagnostics
+  };
+}
+
+function getDiagnosticSortRank(diagnostics: readonly ExtensionDiagnostic[] | undefined): number
+{
+  if (diagnostics === undefined || diagnostics.length === 0)
+  {
+    return 2;
+  }
+  const hasError = diagnostics.some(diagnostic => diagnostic.severity === DiagnosticSeverity.Error);
+  return hasError === true ? 0 : 1;
+}
+
 function compareItems(
   firstItem: UnifiedExtensionItemType,
   secondItem: UnifiedExtensionItemType,
@@ -605,6 +700,11 @@ function compareItems(
     if (statusDelta !== 0)
     {
       return direction * statusDelta;
+    }
+    const diagnosticDelta = getDiagnosticSortRank(firstItem.diagnostics) - getDiagnosticSortRank(secondItem.diagnostics);
+    if (diagnosticDelta !== 0)
+    {
+      return direction * diagnosticDelta;
     }
     return firstItem.manifest.name.localeCompare(secondItem.manifest.name);
   }
@@ -681,6 +781,8 @@ export default {
   deriveStatus,
   findMarketplaceUpdateVersion,
   matchesSearch,
+  sortExtensionDiagnostics,
+  summarizeExtensionDiagnostics,
   compareItems,
   hasSettings,
   hasMissingRequiredSettings,
@@ -700,6 +802,8 @@ export default {
   setSettings,
   resetSettings,
   listAiModels,
+  listInformation,
+  listDiagnostics,
   getCaptionInstructions,
   setCaptionInstructions,
   getEligibleTagsInstructions,

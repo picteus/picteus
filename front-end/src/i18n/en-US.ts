@@ -251,6 +251,8 @@ export default {
     retry: "Retry",
     show: "Show",
     hide: "Hide",
+    showMore: "Show more",
+    showLess: "Show less",
     addToSelection: "Add to selection",
     removeFromSelection: "Remove from selection"
   },
@@ -540,7 +542,11 @@ export default {
       aiModelTagsAuto: "tags on new images",
       aiModelTagsManual: "tags when you run them",
       aiModelEmbeddingsAuto: "embeddings on new images",
-      aiModelEmbeddingsManual: "embeddings when you run them"
+      aiModelEmbeddingsManual: "embeddings when you run them",
+      showMoreDiagnostics_one: "Show {{count}} more diagnostic",
+      showMoreDiagnostics_other: "Show {{count}} more diagnostics",
+      showFewerDiagnostics: "Show fewer diagnostics",
+      diagnosticActionLabel: "Suggested action:"
     },
     commands: {
       headerNote: "What each command does, word for word from the extension.",
@@ -787,6 +793,25 @@ export default {
       installing: "Installing…",
       updating: "Updating…"
     },
+    diagnosticConcerns: {
+      configuration: "Configuration",
+      prerequisite: "Prerequisite",
+      connectivity: "Connectivity",
+      authentication: "Authentication",
+      quota: "Quota",
+      performance: "Performance",
+      compatibility: "Compatibility",
+      runtime: "Runtime",
+      other: "Other"
+    },
+    diagnostics: {
+      errorCount_one: "{{count}} error",
+      errorCount_other: "{{count}} errors",
+      warningCount_one: "{{count}} warning",
+      warningCount_other: "{{count}} warnings",
+      mixedCount: "{{errors}}, {{warnings}}",
+      moreCount: "+{{count}} more"
+    },
     updatePill: "Update {{version}}",
     byAuthorVersion: "By {{author}} • v{{version}}",
     versionOnly: "v{{version}}",
@@ -867,6 +892,8 @@ export default {
         stopped: "The extension '{{id}}' was disconnected"
       },
       error: "An error occurred in the extension",
+      information: "The extension '{{id}}' updated its status information",
+      diagnostics: "The extension '{{id}}' updated its diagnostics",
       info: "The extension sent an informational message",
       fatal: "The extension has been stopped due too many process stops",
       notification: "The extension has send a notification",
