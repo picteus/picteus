@@ -30,7 +30,6 @@ type RsfjFormType = {
   onValidationChange?: (isValid: boolean) => void;
 };
 
-type UIProperty = { property: string, ui: JsonType };
 const uiPropertyKeys = [ "ui", "ui.widget", "ui:widget" ] as const;
 
 // We extract and delete UI configuration declared via nested "ui", dot-notated "ui.widget", or colon-notated "ui:widget"
@@ -56,34 +55,84 @@ function extractPropertyUi(childProperty: JsonType): JsonType
   return ui;
 }
 
-function stripAndExtractParametersUiProperties(parameters: JsonType): UIProperty[]
+function isPlainObject(value: unknown): value is JsonType
 {
-  const uis: UIProperty[] = [];
-  const properties = parameters.properties;
-  if (properties !== undefined)
+  return value !== null && typeof value === "object" && Array.isArray(value) === false;
+}
+
+// Normalizes float and double schema types to standard JSON Schema number
+function normalizeNumericSchemaType(schemaNode: JsonType): void
+{
+  if (schemaNode.type === "float" || schemaNode.type === "double")
   {
-    for (const property in properties)
+    if (schemaNode.format === undefined)
     {
-      const childProperty = properties[property];
-      const ui: JsonType = extractPropertyUi(childProperty);
+      schemaNode.format = schemaNode.type;
+    }
+    schemaNode.type = "number";
+  }
+}
 
-      // We normalize float and double schema types to standard JSON Schema number
-      if (childProperty.type === "float" || childProperty.type === "double")
-      {
-        if (childProperty.format === undefined)
-        {
-          childProperty.format = childProperty.type;
-        }
-        childProperty.type = "number";
-      }
+// Extracts UI options for either a single child schema or an array of schemas, preserving positional entries ("{}") so RJSF's MultiSchemaField and tuple items align by index
+function extractChildUiSchema(schemaOrArray: JsonType): UiSchema | UiSchema[] | undefined
+{
+  if (Array.isArray(schemaOrArray) === true)
+  {
+    const extracted = schemaOrArray.map((entry: JsonType) => extractUiSchemaRecursive(entry, false));
+    return extracted.some((entry: UiSchema | undefined) => entry !== undefined) === true
+      ? extracted.map((entry: UiSchema | undefined) => entry ?? {})
+      : undefined;
+  }
+  return extractUiSchemaRecursive(schemaOrArray, false);
+}
 
-      if (ui !== undefined)
+// Recursively strips custom "ui" properties from a JSON Schema node, normalizes float/double types, and builds a matching nested RJSF uiSchema
+function extractUiSchemaRecursive(schemaNode: JsonType, isRoot: boolean): UiSchema | undefined
+{
+  if (isPlainObject(schemaNode) === false)
+  {
+    return undefined;
+  }
+
+  normalizeNumericSchemaType(schemaNode);
+
+  const nodeUiSchema: UiSchema = {};
+  if (isRoot === false)
+  {
+    const ui: JsonType = extractPropertyUi(schemaNode);
+    if (ui !== undefined)
+    {
+      nodeUiSchema["ui:options"] = ui;
+      const widgetName = isPlainObject(ui) === true ? ui.widget : undefined;
+      if (typeof widgetName === "string" && widgetName.length > 0)
       {
-        uis.push({ property, ui });
+        nodeUiSchema["ui:widget"] = widgetName;
       }
     }
   }
-  return uis;
+
+  if (isPlainObject(schemaNode.properties) === true)
+  {
+    for (const propertyName in schemaNode.properties)
+    {
+      const childUiSchema = extractUiSchemaRecursive(schemaNode.properties[propertyName], false);
+      if (childUiSchema !== undefined)
+      {
+        nodeUiSchema[propertyName] = childUiSchema;
+      }
+    }
+  }
+
+  for (const nestedKey of [ "items", "oneOf", "anyOf" ] as const)
+  {
+    const nestedUiSchema = extractChildUiSchema(schemaNode[nestedKey]);
+    if (nestedUiSchema !== undefined)
+    {
+      nodeUiSchema[nestedKey] = nestedUiSchema;
+    }
+  }
+
+  return Object.keys(nodeUiSchema).length > 0 ? nodeUiSchema : undefined;
 }
 
 // We recursively flatten "allOf" schemas by merging inner schema properties into the outer schema. The json-schema-merge-allof library used by RJSF drops "enum" when the outer schema lacks an "enum" property because it computes the intersection of enum values across all schemas. We perform a shallow merge so that "enum" (and other properties) are preserved, then recursively walk the schema tree (properties, items, oneOf, anyOf).
@@ -148,19 +197,7 @@ export function extractSchemaAndUiSchema(parameters: object): {
 {
   const deepCopiedParameters: RJSFSchema = JSON.parse(JSON.stringify(parameters));
   const flattenedSchema = flattenAllofRecursive(deepCopiedParameters) as RJSFSchema;
-  const uiProperties = stripAndExtractParametersUiProperties(flattenedSchema);
-  const uiSchema: UiSchema = {};
-  uiProperties.forEach((uiProperty: UIProperty) =>
-  {
-    const widgetName = typeof uiProperty.ui === "object" && uiProperty.ui !== null
-      ? (uiProperty.ui as Record<string, unknown>).widget
-      : undefined;
-
-    uiSchema[uiProperty.property] = {
-      "ui:options": uiProperty.ui,
-      ...(widgetName ? { "ui:widget": widgetName as string } : {})
-    };
-  });
+  const uiSchema: UiSchema = extractUiSchemaRecursive(flattenedSchema, true) ?? {};
   return { schema: flattenedSchema, uiSchema };
 }
 
@@ -271,14 +308,7 @@ function ensureSchemaBooleanDefaultValuesInPlace(schema: RJSFSchema): RJSFSchema
       {
         property.default = false;
       }
-      if (property.type === "float" || property.type === "double")
-      {
-        if (property.format === undefined)
-        {
-          property.format = property.type;
-        }
-        property.type = "number";
-      }
+      normalizeNumericSchemaType(property);
       if (property.type === "object")
       {
         ensureSchemaBooleanDefaultValuesInPlace(property);
