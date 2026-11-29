@@ -57,8 +57,7 @@ export function useInstallMarketplaceExtensionMutation(): UseMutationResult<
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.all });
         void queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.all });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.activities });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.information });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.diagnostics });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.reports });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.aiModels });
       }
     }
@@ -84,8 +83,7 @@ export function useUpdateMarketplaceExtensionMutation(): UseMutationResult<
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.all });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.detail(updatedExtension.manifest.id) });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.activities });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.information });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.diagnostics });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.reports });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.aiModels });
         void queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.all });
       }

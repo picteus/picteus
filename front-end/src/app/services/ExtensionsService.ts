@@ -10,6 +10,7 @@ import {
   ExtensionAiModel,
   ExtensionAndManual,
   ExtensionApi,
+  ExtensionApiExtensionAssessRequest,
   ExtensionApiExtensionChangeStateRequest,
   ExtensionApiExtensionGenerateRequest,
   ExtensionApiExtensionGetCaptionInstructionsRequest,
@@ -30,7 +31,7 @@ import {
   ExtensionApiExtensionUpdateRequest,
   ExtensionCategory,
   ExtensionDiagnostic,
-  ExtensionInformation,
+  ExtensionReport,
   ExtensionsConfiguration,
   ExtensionSettings,
   ExtensionState,
@@ -105,14 +106,14 @@ async function activities(): Promise<ExtensionActivity[]>
   return extensionApi.extensionActivities();
 }
 
-async function listInformation(): Promise<ExtensionInformation[]>
+async function listReports(): Promise<ExtensionReport[]>
 {
-  return extensionApi.extensionListInformation();
+  return extensionApi.extensionListReports();
 }
 
-async function listDiagnostics(): Promise<ExtensionDiagnostic[]>
+async function assess(parameters: ExtensionApiExtensionAssessRequest): Promise<void>
 {
-  return extensionApi.extensionListDiagnostics();
+  return extensionApi.extensionAssess(parameters);
 }
 
 async function runImageCommand(parameters: ExtensionApiExtensionRunImageCommandRequest): Promise<void>
@@ -802,8 +803,8 @@ export default {
   setSettings,
   resetSettings,
   listAiModels,
-  listInformation,
-  listDiagnostics,
+  listReports,
+  assess,
   getCaptionInstructions,
   setCaptionInstructions,
   getEligibleTagsInstructions,

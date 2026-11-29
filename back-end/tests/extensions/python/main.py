@@ -6,7 +6,8 @@ from dataclasses import asdict
 from typing import Dict, Any, List, Optional
 
 from picteus_extension_sdk import PicteusExtension, Communicator, \
-    SettingsValue, Versions, EventValue, EventName
+    SettingsValue, SetupReason, Versions, EventValue, EventName
+from picteus_ws_client import Information, Report
 
 blotter_file_path = os.path.join(os.getcwd(), "blotter.json")
 blotter_events: List[Dict[str, Any]] = []
@@ -33,9 +34,9 @@ def save_blotter_file(id: str, value: Optional[Dict[str, Any]]) -> None:
 
 class TestPythonExtension(PicteusExtension):
 
-    async def initialize(self) -> bool:
-        result = await super().initialize()
-        save_blotter_file("initialize", None)
+    async def on_initialize(self) -> bool:
+        result = await super().on_initialize()
+        save_blotter_file("onInitialize", None)
         return result
 
     async def on_upgrade(self, communicator: Communicator, versions: Versions) -> None:
@@ -44,17 +45,27 @@ class TestPythonExtension(PicteusExtension):
         if "--failOnUpgrade" in sys.argv:
             raise Exception("onUpgrade")
 
-    async def on_ready(self, communicator: Optional[Communicator]) -> None:
-        await super().on_ready(communicator)
-        save_blotter_file("onReady", None)
+    async def on_setup(self, communicator: Communicator, value: SettingsValue, reason: SetupReason) -> None:
+        await super().on_setup(communicator, value, reason)
+        save_blotter_file("onSetup", {"reason": str(reason), "value": value})
+        if reason == SetupReason.START and "--failOnSetupStart" in sys.argv:
+            raise Exception("onSetupStart")
+        if reason == SetupReason.SETTINGS and value.get("parameter") == "failOnSetupSettings":
+            raise Exception("onSetupSettings")
+
+    async def on_assess(self, communicator: Communicator, value: SettingsValue) -> None:
+        await super().on_assess(communicator, value)
+        save_blotter_file("onAssess", {"value": value})
+        if value.get("parameter") == "failOnAssess":
+            raise Exception("onAssess")
+        report = Report(information=Information(content="Assessed successfully"), diagnostics=[])
+        await self.run_in_executor(
+            lambda: self.get_extension_api().extension_set_report(id=self.extension_id, report=report)
+        )
 
     async def on_terminate(self) -> None:
         await super().on_terminate()
         save_blotter_file("onTerminate", None)
-
-    async def on_settings(self, communicator: Communicator, value: SettingsValue) -> None:
-        await super().on_settings(communicator, value)
-        save_blotter_file("onSettings", value)
 
     async def on_event(self, communicator: Communicator, event: EventName, value: EventValue) -> Any | None:
         return await super().on_event(communicator, event, value)

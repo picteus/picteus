@@ -10,7 +10,8 @@ import {
   ImageFormat,
   ImageResizeRender,
   PicteusExtension,
-  type SettingsValue
+  type SettingsValue,
+  SetupReason
 } from "@picteus/extension-sdk";
 
 import { OpenAiClient } from "./openAiClient.js";
@@ -23,14 +24,24 @@ class OpenAiExtension extends PicteusExtension
 
   private openAiClient?: OpenAiClient;
 
-  protected async onReady(communicator?: Communicator): Promise<void>
+  protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    await this.setup(communicator, await this.getSettings());
-  }
+    const apiKey: string = value["apiKey"];
+    this.maximumTokens = value["maximumTokens"];
 
-  protected async onSettings(communicator: Communicator, value: SettingsValue): Promise<void>
-  {
-    await this.setup(communicator, value);
+    this.openAiClient = apiKey === undefined ? undefined : new OpenAiClient(apiKey);
+
+    if (reason === SetupReason.Start)
+    {
+      try
+      {
+        await this.sendAvailableAiModels();
+      }
+      catch (error: unknown)
+      {
+        communicator.sendLog(`Could not fetch the models dynamically from the OpenAI API. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
+      }
+    }
   }
 
   protected async onComputeImageEligibleTags(communicator: Communicator, imageId: string, eligibleTags: ComputeImageEligibleTags[]): Promise<void>
@@ -144,21 +155,6 @@ class OpenAiExtension extends PicteusExtension
         )
       }
     );
-  }
-
-  private async setup(communicator: Communicator | undefined, value: SettingsValue): Promise<void>
-  {
-    const openAiApiKey: string = value["apiKey"];
-    this.maximumTokens = value["maximumTokens"];
-    this.openAiClient = openAiApiKey === undefined ? undefined : new OpenAiClient(openAiApiKey);
-    try
-    {
-      await this.sendAvailableAiModels();
-    }
-    catch (error: unknown)
-    {
-      communicator?.sendLog(`Could not fetch the models dynamically from the OpenAI API. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
-    }
   }
 
   private async sendAvailableAiModels(): Promise<void>

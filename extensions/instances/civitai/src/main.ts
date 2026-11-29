@@ -17,7 +17,9 @@ import {
   type Repository,
   SearchFeatureComparisonOperator,
   SearchFeatureLogicalOperator,
-  SearchOriginNature
+  SearchOriginNature,
+  type SettingsValue,
+  SetupReason
 } from "@picteus/extension-sdk";
 
 import { CivitaiClient, CivitaiImage, CivitaiRetrieveImageOptions } from "./civitaiClient.js";
@@ -31,9 +33,12 @@ class CivitaiExtension extends PicteusExtension
 
   private repository?: Repository;
 
-  protected async onReady(communicator?: Communicator): Promise<void>
+  protected async onSetup(communicator: Communicator, _value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    await this.ensureRepository(communicator);
+    if (reason === SetupReason.Start)
+    {
+      await this.ensureRepository(communicator);
+    }
   }
 
   protected async onImagesCommand(communicator: Communicator, commandId: string, imageIds: string[], _parameters: CommandParameters): Promise<void>

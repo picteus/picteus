@@ -5,7 +5,7 @@ from typing import Any, List, Optional
 
 from PIL import Image
 from PIL.ImageFile import ImageFile
-from picteus_extension_sdk import PicteusExtension, Communicator, SettingsValue, IntentImage, \
+from picteus_extension_sdk import PicteusExtension, Communicator, SettingsValue, SetupReason, IntentImage, \
     ImagesIntent, IntentImages, Helper, CommandParameters, IntentImagesContent
 from picteus_ws_client import Repository, Image as PicteusImage, ImageFeature, ImageFeatureType, ImageFeatureFormat, \
     ImageFormat, ApplicationMetadata, ApplicationMetadataItem, ApplicationMetadataItemValue, GenerationRecipe, \
@@ -21,11 +21,8 @@ class BriaExtension(PicteusExtension):
         self._model: str = "briaai/RMBG-1.4"
         self._pipe: Optional[Any] = None
 
-    async def on_ready(self, communicator: Optional[Communicator]) -> None:
-        await self._setup(self.get_settings())
-
-    async def on_settings(self, communicator: Communicator, value: SettingsValue) -> None:
-        await self._setup(value)
+    async def on_setup(self, communicator: Communicator, value: SettingsValue, reason: SetupReason) -> None:
+        pass
 
     async def on_images_command(self, communicator: Communicator, command_id: str, image_ids: List[str],
                                 parameters: CommandParameters) -> None:
@@ -91,9 +88,6 @@ class BriaExtension(PicteusExtension):
         if self._pipe is None:
             self._pipe = pipeline(task="image-segmentation", model=self._model, trust_remote_code=True,
                                   cache_dir=PicteusExtension.get_cache_directory_path())
-
-    async def _setup(self, value: SettingsValue) -> None:
-        pass
 
 
 asyncio.run(BriaExtension().run())

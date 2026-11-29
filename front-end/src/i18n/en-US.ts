@@ -227,6 +227,7 @@ export default {
     externalLinkOpen: "Show on filesystem",
     clearAll: "Clear all",
     clearSearch: "Clear search",
+    assess: "Assess",
     synchronize: "Synchronize",
     delete: "Delete",
     apply: "Apply",
@@ -838,6 +839,7 @@ export default {
     confirmDeleteMessage: "Are you sure you want to uninstall the extension '{{name}}'?",
     confirmDeleteConsequences:
       "Any running processes will stop and the extension, along with its settings, declared AI models, computed features, embeddings, tags, and attachments, will be permanently removed from the application. Your repositories and image files will not be deleted.",
+    assessing: "Assessing extension '{{name}}'…",
     synchronizing: "The extension '{{name}}' is now synchronizing…"
   },
   extensionsScreen: {

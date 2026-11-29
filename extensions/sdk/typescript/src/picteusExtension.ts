@@ -12,6 +12,8 @@ import {
   BackIntent,
   CollectionApi,
   Configuration,
+  DiagnosticConcern,
+  DiagnosticSeverity,
   ErrorContext,
   ExtensionApi,
   FrontIntent,
@@ -31,6 +33,12 @@ import {
 export type Intent = FrontIntent | BackIntent;
 
 export type EventValue = Record<string, any>;
+
+export enum SetupReason
+{
+  Start = "start",
+  Settings = "settings"
+}
 
 export const InstructionReturnedErrorCause = { Cancel: 0, Error: 1 } as const;
 export type InstructionReturnedErrorCause = (typeof InstructionReturnedErrorCause)[keyof typeof InstructionReturnedErrorCause];
@@ -105,6 +113,7 @@ export type Entity = {
 const extensionVersionsChannel = "extension.versions";
 const extensionReadyChannel = "extension.ready";
 const extensionSettingsChannel = "extension.settings";
+const extensionAssessChannel = "extension.assess";
 
 // noinspection JSUnusedGlobalSymbols
 export class Helper
@@ -423,7 +432,7 @@ export class PicteusExtension
     let result;
     try
     {
-      result = await this.initialize();
+      result = await this.onInitialize();
     }
     catch (error)
     {
@@ -441,10 +450,6 @@ export class PicteusExtension
         this.exit(2, error, "the connection failed");
       }
     }
-    else
-    {
-      await this.onReady();
-    }
   }
 
   protected toString(): string
@@ -452,7 +457,7 @@ export class PicteusExtension
     return `extension${this.extensionId === undefined ? "" : ` with id '${this.extensionId}'`} of class '${this.constructor.name}'`;
   }
 
-  protected async initialize(): Promise<boolean>
+  protected async onInitialize(): Promise<boolean>
   {
     return true;
   }
@@ -461,15 +466,15 @@ export class PicteusExtension
   {
   }
 
-  protected async onReady(_communicator?: Communicator): Promise<void>
+  protected async onSetup(_communicator: Communicator, _value: SettingsValue, _reason: SetupReason): Promise<void>
+  {
+  }
+
+  protected async onAssess(_communicator: Communicator, _value: SettingsValue): Promise<void>
   {
   }
 
   protected async onTerminate(): Promise<void>
-  {
-  }
-
-  protected async onSettings(_communicator: Communicator, _value: SettingsValue): Promise<void>
   {
   }
 
@@ -702,7 +707,7 @@ export class PicteusExtension
         sender.maximumPayloadSizeInBytes = globalSender.maximumPayloadSizeInBytes;
         const entity: Entity | undefined = this.computeEventEntity(channel, value);
         const communicator: Communicator = new Communicator(this.logger, sender, entity);
-        const requiresResult = channel !== extensionSettingsChannel;
+        const requiresResult = channel !== extensionSettingsChannel && channel !== extensionAssessChannel;
         let result: any;
         let success = false;
         let eventName: EventName | undefined;
@@ -710,7 +715,29 @@ export class PicteusExtension
         {
           if (channel === extensionSettingsChannel)
           {
-            result = await this.onSettings(communicator, value.value as SettingsValue);
+            try
+            {
+              await this.onSetup(communicator, value.value as SettingsValue, SetupReason.Settings);
+            }
+            catch (error)
+            {
+              await this.reportCallbackError("Settings management failure", error);
+              // noinspection ExceptionCaughtLocallyJS
+              throw error;
+            }
+          }
+          else if (channel === extensionAssessChannel)
+          {
+            try
+            {
+              await this.onAssess(communicator, value.value as SettingsValue);
+            }
+            catch (error)
+            {
+              await this.reportCallbackError("Assessment failure", error);
+              // noinspection ExceptionCaughtLocallyJS
+              throw error;
+            }
           }
           else if (channel === extensionVersionsChannel)
           {
@@ -730,12 +757,13 @@ export class PicteusExtension
           {
             try
             {
-              await this.onReady(communicator);
+              await this.onSetup(communicator, value.value as SettingsValue, SetupReason.Start);
               result = true;
             }
             catch (error)
             {
-              this.exit(3, error, "an error occurred during the execution of the 'onReady()' method: stopping the process");
+              await this.reportCallbackError("Setup failure", error);
+              this.exit(3, error, "an error occurred during the execution of the 'onSetup()' method on start: stopping the process");
             }
           }
           else
@@ -768,6 +796,30 @@ export class PicteusExtension
         }
       }
     );
+  }
+
+  private async reportCallbackError(title: string, error: unknown): Promise<void>
+  {
+    try
+    {
+      await this.getExtensionApi().extensionSetReport({
+        id: this.extensionId,
+        report: {
+          diagnostics: [
+            {
+              severity: DiagnosticSeverity.Error,
+              concern: DiagnosticConcern.Runtime,
+              title,
+              explanation: error instanceof Error ? error.message : String(error)
+            }
+          ]
+        }
+      });
+    }
+    catch (reportError)
+    {
+      this.logger.error(`Failed to report callback error '${title}' for the ${this.toString()}`, reportError);
+    }
   }
 
   private disconnectSocket(): void

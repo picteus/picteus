@@ -46,8 +46,8 @@ export enum ApiScope
   ExtensionRun = "extension:run",
   ExtensionSettingsRead = "extension:settings:read",
   ExtensionSettingsWrite = "extension:settings:write",
-  ExtensionStatusRead = "extension:status:read",
-  ExtensionStatusWrite = "extension:status:write",
+  ExtensionReportRead = "extension:report:read",
+  ExtensionReportWrite = "extension:report:write",
   ExtensionWrite = "extension:write",
   MarketplaceRead = "marketplace:read",
   MarketplaceWrite = "marketplace:write",
@@ -336,7 +336,7 @@ export class AuthenticationGuard implements CanActivate
   {
     return {
       extensionId,
-      scopes: [ ApiScope.ExtensionChromeExtensionInstall, ApiScope.ExtensionRun, ApiScope.ExtensionSettingsRead, ApiScope.ExtensionSettingsWrite, ApiScope.ExtensionStatusWrite, ApiScope.ImageAttachmentWrite, ApiScope.ImageEmbeddingWrite, ApiScope.ImageFeatureWrite, ApiScope.ImageRead, ApiScope.ImageTagWrite, ApiScope.RepositoryEnsure, ApiScope.RepositoryRead, ApiScope.RepositoryStoreImage ]
+      scopes: [ ApiScope.ExtensionChromeExtensionInstall, ApiScope.ExtensionRun, ApiScope.ExtensionSettingsRead, ApiScope.ExtensionSettingsWrite, ApiScope.ExtensionReportWrite, ApiScope.ImageAttachmentWrite, ApiScope.ImageEmbeddingWrite, ApiScope.ImageFeatureWrite, ApiScope.ImageRead, ApiScope.ImageTagWrite, ApiScope.RepositoryEnsure, ApiScope.RepositoryRead, ApiScope.RepositoryStoreImage ]
     };
   }
 

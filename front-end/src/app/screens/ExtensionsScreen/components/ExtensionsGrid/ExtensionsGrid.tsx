@@ -19,6 +19,7 @@ type ExtensionsGridPropsType = {
   readonly onMarketplaceUpdate: (extension: Extension, targetVersion: string) => void;
   readonly onManualUpdate: (extension: Extension) => void;
   readonly onSettings: (extension: Extension) => void;
+  readonly onAssess: (extension: Extension) => void;
   readonly onSynchronize: (extension: Extension) => void;
   readonly onUninstall: (extension: Extension) => void;
 };
@@ -35,6 +36,7 @@ export default function ExtensionsGrid({
   onMarketplaceUpdate,
   onManualUpdate,
   onSettings,
+  onAssess,
   onSynchronize,
   onUninstall
 }: ExtensionsGridPropsType): ReactElement
@@ -60,6 +62,7 @@ export default function ExtensionsGrid({
           onMarketplaceUpdate={onMarketplaceUpdate}
           onManualUpdate={onManualUpdate}
           onSettings={onSettings}
+          onAssess={onAssess}
           onSynchronize={onSynchronize}
           onUninstall={onUninstall}
         />

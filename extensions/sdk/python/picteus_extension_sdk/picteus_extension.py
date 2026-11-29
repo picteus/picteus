@@ -19,7 +19,17 @@ from typing_extensions import NotRequired
 
 import picteus_ws_client
 from picteus_extension_sdk import get_version, ToastIntent, IntentToastType, FrontIntent, BackIntent, IntentToast
-from picteus_ws_client import Manifest, GenerationRecipeVersion, TagsPlaceholder, Software, ImageEmbedding
+from picteus_ws_client import (
+    Manifest,
+    GenerationRecipeVersion,
+    TagsPlaceholder,
+    Software,
+    ImageEmbedding,
+    Diagnostic,
+    DiagnosticConcern,
+    DiagnosticSeverity,
+    Report
+)
 
 Intent = Union[FrontIntent, BackIntent]
 
@@ -33,6 +43,11 @@ T = TypeVar("T")
 LogLevel = Literal["debug", "info", "warn", "error"]
 
 EventValue = Dict[str, Any]
+
+
+class SetupReason(StrEnum):
+    START = "start"
+    SETTINGS = "settings"
 
 
 class InstructionReturnedErrorCause(StrEnum):
@@ -101,6 +116,7 @@ class ComputeImageEligibleTags(TypedDict):
 extension_versions_channel: str = "extension.versions"
 extension_ready_channel: str = "extension.ready"
 extension_settings_channel: str = "extension.settings"
+extension_assess_channel: str = "extension.assess"
 
 instructions_event: str = "instructions"
 
@@ -399,13 +415,11 @@ class PicteusExtension:
         asyncio.get_running_loop().create_task(pump_log_and_notifications_messages())
 
         async def inner_initialize() -> None:
-            if await self.initialize():
+            if await self.on_initialize():
                 try:
                     await self._connect_socket(queue)
                 except Exception as inner_exception:
                     self.exit(2, inner_exception, "the connection failed")
-            else:
-                await self.on_ready(None)
 
         try:
             await inner_initialize()
@@ -417,21 +431,22 @@ class PicteusExtension:
             f" with id '{self.extension_id}'")) + f" of class '{self.__class__.__name__}'"
 
     # noinspection PyMethodMayBeStatic
-    async def initialize(self) -> bool:
+    async def on_initialize(self) -> bool:
         return True
 
     async def on_upgrade(self, communicator: Communicator, versions: Versions) -> None:
         pass
 
-    async def on_ready(self, communicator: Optional[Communicator]) -> None:
+    # noinspection PyMethodMayBeStatic,unused-parameter
+    async def on_setup(self, communicator: Communicator, value: SettingsValue, reason: SetupReason) -> None:
+        pass
+
+    # noinspection PyMethodMayBeStatic,unused-parameter
+    async def on_assess(self, communicator: Communicator, value: SettingsValue) -> None:
         pass
 
     async def on_terminate(self) -> None:
         pass
-
-    # noinspection PyMethodMayBeStatic,unused-parameter
-    async def on_settings(self, communicator: Communicator, value: SettingsValue) -> None:
-        return None
 
     # noinspection PyMethodMayBeStatic
     async def on_event(self, communicator: Communicator, event: EventName, value: EventValue) -> Any | None:
@@ -610,12 +625,24 @@ class PicteusExtension:
             communicator = Communicator(self.logger, sender, queue, entity)
 
             async def handle_event() -> Any | None:
-                requires_result: bool = channel != extension_settings_channel
+                requires_result: bool = channel != extension_settings_channel and channel != extension_assess_channel
                 success: bool = False
                 event_name: EventName | None = None
                 try:
                     if channel == extension_settings_channel:
-                        result: None = await self.on_settings(communicator, value["value"])
+                        try:
+                            await self.on_setup(communicator, value["value"], SetupReason.SETTINGS)
+                            result: None = None
+                        except Exception as setup_exception:
+                            await self._report_callback_error("Settings management failure", setup_exception)
+                            raise
+                    elif channel == extension_assess_channel:
+                        try:
+                            await self.on_assess(communicator, value["value"])
+                            result: None = None
+                        except Exception as assess_exception:
+                            await self._report_callback_error("Assessment failure", assess_exception)
+                            raise
                     elif channel == extension_versions_channel:
                         previous: Optional[str] = value.get("previous", None)
                         current: str = value["current"]
@@ -627,11 +654,12 @@ class PicteusExtension:
                             result: bool = True
                     elif channel == extension_ready_channel:
                         try:
-                            await self.on_ready(communicator)
+                            await self.on_setup(communicator, value["value"], SetupReason.START)
                             result: bool = True
                         except Exception as inner_exception:
+                            await self._report_callback_error("Setup failure", inner_exception)
                             self.exit(3, inner_exception,
-                                      "an error occurred during the execution of the 'onReady()' method: stopping the process")
+                                      "an error occurred during the execution of the 'on_setup()' method on start: stopping the process")
                     else:
                         regular_event_name = EventName(channel)
                         event_name = regular_event_name
@@ -675,6 +703,24 @@ class PicteusExtension:
                 finally:
                     await self._disconnect_socket()
             self.logger.debug(f"The {self.to_string()} socket loop is over")
+
+    async def _report_callback_error(self, title: str, exception: Exception) -> None:
+        try:
+            await self.run_in_executor(
+                lambda: self.get_extension_api().extension_set_report(id=self.extension_id, report=Report(
+                    diagnostics=[
+                        Diagnostic(
+                            severity=DiagnosticSeverity.ERROR,
+                            concern=DiagnosticConcern.RUNTIME,
+                            title=title,
+                            explanation=str(exception)
+                        )
+                    ]
+                ))
+            )
+        except Exception as report_exception:
+            self.logger.error(
+                f"Failed to report callback error '{title}' for the {self.to_string()}. Reason: '{str(report_exception)}'")
 
     async def _disconnect_socket(self) -> None:
         self.logger.info(f"Disconnecting the {self.to_string()} from the server")

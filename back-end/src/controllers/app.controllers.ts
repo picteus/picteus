@@ -64,7 +64,6 @@ import {
   Collection,
   CommandEntity,
   ComputedImageFormat,
-  Diagnostic,
   DiagnosticConcern,
   EligibleTagsInstruction,
   EmbeddingInstruction,
@@ -83,7 +82,7 @@ import {
   ExtensionImageFeature,
   ExtensionImageFeatureName,
   ExtensionImageTag,
-  ExtensionInformation,
+  ExtensionReport,
   ExtensionsConfiguration,
   ExtensionSettings,
   ExtensionState,
@@ -101,13 +100,14 @@ import {
   ImageMetadata,
   ImageResizeRender,
   ImageTag,
-  Information,
   integerIdSchema,
   IntegerIdType,
+  KeyedDiagnostic,
   ManifestCapabilityId,
   MarketplaceExtension,
   MarketplaceExtensionDetails,
   NumericRange,
+  Report,
   Repository,
   RepositoryActivities,
   RepositoryActivity,
@@ -131,9 +131,9 @@ import {
   AdministrationService,
   ApiSecretService,
   CollectionService,
+  ExtensionReportService,
   ExtensionService,
   ExtensionStateChangeOptions,
-  ExtensionStatusService,
   ImageAttachmentService,
   ImageService,
   MarketplaceService,
@@ -516,7 +516,7 @@ const extensionResourceName: string = "extension";
 export class ExtensionController
 {
 
-  constructor(private readonly extensionService: ExtensionService, private readonly extensionStatusService: ExtensionStatusService)
+  constructor(private readonly extensionService: ExtensionService, private readonly extensionReportService: ExtensionReportService)
   {
     logger.debug("Instantiating an ExtensionController");
   }
@@ -890,151 +890,74 @@ export class ExtensionController
     return await this.extensionService.setAiModels(id, models);
   }
 
-  @Get("listInformation")
+  @Get("listReports")
   @ApiOperation(
     {
-      summary: "Lists the runtime information reported by all extensions",
-      description: "Returns the runtime information reported by all installed extensions."
+      summary: "Lists the runtime reports reported by all extensions",
+      description: "Returns the runtime reports reported by all enabled extensions."
     }
   )
   @ApiResponse(
     {
       status: OK,
-      description: "The runtime information reported by extensions",
-      type: ExtensionInformation,
+      description: "The runtime reports reported by extensions",
+      type: ExtensionReport,
       isArray: true
     }
   )
-  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionStatusRead ]))
-  async listInformation(): Promise<ExtensionInformation[]>
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionReportRead ]))
+  async listReports(): Promise<ExtensionReport[]>
   {
-    return await this.extensionStatusService.listInformation();
+    return await this.extensionReportService.listReports();
   }
 
-  @Put(":id/setInformation")
+  @Put(":id/setReport")
   @ApiOperation(
     {
-      summary: "Sets the runtime information for an extension",
-      description: "Overwrites the runtime information for an extension and returns it."
+      summary: "Sets the runtime report for an extension",
+      description: "Overwrites the runtime information and report-origin diagnostics for an extension, leaving execution-origin diagnostics untouched."
     }
   )
   @ApiParam({ name: "id", description: "The extension identifier", schema: extensionIdSchema, required: true })
   @ApiBody(
     {
-      description: "The extension runtime information",
-      type: Information,
+      description: "The extension runtime report",
+      type: Report,
       required: true
     }
   )
   @ApiResponse(
     {
       status: OK,
-      description: "The runtime information stored for the extension",
-      type: ExtensionInformation
+      description: "The updated runtime report for the extension",
+      type: ExtensionReport
     }
   )
-  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionStatusWrite ]))
-  async setInformation(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Body() information: Information): Promise<ExtensionInformation>
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionReportWrite ]))
+  async setReport(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Body() report: Report): Promise<ExtensionReport>
   {
     checkExtensionOwnership(policyContext, id);
-    return await this.extensionStatusService.setInformation(id, information);
+    return await this.extensionReportService.setReport(id, report);
   }
 
-  @Delete(":id/deleteInformation")
+  @Put(":id/addDiagnostics")
+  @ApiExtraModels(KeyedDiagnostic)
   @ApiOperation(
     {
-      summary: "Deletes the runtime information for an extension",
-      description: "Removes the runtime information previously reported by an extension."
-    }
-  )
-  @ApiParam({ name: "id", description: "The extension identifier", schema: extensionIdSchema, required: true })
-  @ApiProduces(types.txt)
-  @Header(headers.response.CONTENT_TYPE, types.txt)
-  @HttpCode(NO_CONTENT)
-  @ApiResponse(noContentApiResponseOptions)
-  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionStatusWrite ]))
-  async deleteInformation(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType): Promise<void>
-  {
-    checkExtensionOwnership(policyContext, id);
-    return await this.extensionStatusService.deleteInformation(id);
-  }
-
-  @Get("listDiagnostics")
-  @ApiOperation(
-    {
-      summary: "Lists the diagnostics reported by all extensions",
-      description: "Returns the runtime diagnostics reported by all installed extensions."
-    }
-  )
-  @ApiResponse(
-    {
-      status: OK,
-      description: "The runtime diagnostics reported by extensions",
-      type: ExtensionDiagnostic,
-      isArray: true
-    }
-  )
-  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionStatusRead ]))
-  async listDiagnostics(): Promise<ExtensionDiagnostic[]>
-  {
-    return await this.extensionStatusService.listDiagnostics();
-  }
-
-  @Put(":id/setDiagnostics")
-  @ApiOperation(
-    {
-      summary: "Sets the diagnostics for an extension",
-      description: "Overwrites all diagnostics previously reported by an extension and returns them. An empty array clears them."
+      summary: "Adds execution diagnostics for an extension",
+      description: "Adds execution-origin diagnostics for an extension, updating existing entries with a matching key in place, and returns all execution diagnostics for the extension."
     }
   )
   @ApiParam({ name: "id", description: "The extension identifier", schema: extensionIdSchema, required: true })
   @ApiBody(
     {
-      description: "The diagnostics reported for the extension",
+      description: "The execution diagnostics to add for the extension",
       schema:
         {
           type: "array",
-          items: { $ref: getSchemaPath(Diagnostic) },
-          minItems: 0,
-          maxItems: ExtensionDiagnostic.PER_EXTENSION_DIAGNOSTICS_MAXIMUM
-        },
-      required: true
-    }
-  )
-  @ApiResponse(
-    {
-      status: OK,
-      description: "The extension diagnostics stored after the overwrite",
-      type: ExtensionDiagnostic,
-      isArray: true
-    }
-  )
-  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionStatusWrite ]))
-  async setDiagnostics(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Body(new ParseArrayPipe({
-    items: Diagnostic, exceptionFactory
-  })) diagnostics: Diagnostic[]): Promise<ExtensionDiagnostic[]>
-  {
-    checkExtensionOwnership(policyContext, id);
-    return await this.extensionStatusService.setDiagnostics(id, diagnostics, false);
-  }
-
-  @Put(":id/appendDiagnostics")
-  @ApiOperation(
-    {
-      summary: "Appends diagnostics for an extension",
-      description: "Appends diagnostics for an extension, updating existing entries with a matching key in place, and returns all stored diagnostics for the extension."
-    }
-  )
-  @ApiParam({ name: "id", description: "The extension identifier", schema: extensionIdSchema, required: true })
-  @ApiBody(
-    {
-      description: "The diagnostics to append for the extension",
-      schema:
-        {
-          type: "array",
-          items: { $ref: getSchemaPath(Diagnostic) },
+          items: { $ref: getSchemaPath(KeyedDiagnostic) },
           minItems: 1,
-          maxItems: ExtensionDiagnostic.PER_EXTENSION_DIAGNOSTICS_MAXIMUM
+          maxItems: ExtensionDiagnostic.PER_EXTENSION_EXECUTION_DIAGNOSTICS_MAXIMUM
         },
       required: true
     }
@@ -1042,25 +965,25 @@ export class ExtensionController
   @ApiResponse(
     {
       status: OK,
-      description: "The extension diagnostics stored after the append",
+      description: "The updated execution diagnostics stored for the extension",
       type: ExtensionDiagnostic,
       isArray: true
     }
   )
-  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionStatusWrite ]))
-  async appendDiagnostics(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Body(new ParseArrayPipe({
-    items: Diagnostic, exceptionFactory
-  })) diagnostics: Diagnostic[]): Promise<ExtensionDiagnostic[]>
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionReportWrite ]))
+  async addDiagnostics(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Body(new ParseArrayPipe({
+    items: KeyedDiagnostic, exceptionFactory
+  })) diagnostics: KeyedDiagnostic[]): Promise<ExtensionDiagnostic[]>
   {
     checkExtensionOwnership(policyContext, id);
-    return await this.extensionStatusService.setDiagnostics(id, diagnostics, true);
+    return await this.extensionReportService.addDiagnostics(id, diagnostics);
   }
 
   @Delete(":id/deleteDiagnostics")
   @ApiOperation(
     {
-      summary: "Deletes diagnostics for an extension",
-      description: "Removes diagnostics previously reported by an extension, optionally filtered by key and/or concern. If no filter is provided, clears all diagnostics for the extension."
+      summary: "Deletes execution diagnostics for an extension",
+      description: "Removes execution-origin diagnostics previously added by an extension, optionally filtered by key and/or concern."
     }
   )
   @ApiParam({ name: "id", description: "The extension identifier", schema: extensionIdSchema, required: true })
@@ -1085,11 +1008,29 @@ export class ExtensionController
   @Header(headers.response.CONTENT_TYPE, types.txt)
   @HttpCode(NO_CONTENT)
   @ApiResponse(noContentApiResponseOptions)
-  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionStatusWrite ]))
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionReportWrite ]))
   async deleteDiagnostics(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Query("key") key?: string, @Query("concern") concern?: DiagnosticConcern): Promise<void>
   {
     checkExtensionOwnership(policyContext, id);
-    return await this.extensionStatusService.deleteDiagnostics(id, key, concern);
+    return await this.extensionReportService.deleteDiagnostics(id, key, concern);
+  }
+
+  @Put(":id/assess")
+  @ApiOperation(
+    {
+      summary: "Requests an extension to reassess its health and report",
+      description: "Sends an assessment request to an extension so it can re-evaluate its runtime status and publish a fresh report."
+    }
+  )
+  @ApiParam({ name: "id", description: "The extension identifier", schema: extensionIdSchema, required: true })
+  @ApiProduces(types.txt)
+  @Header(headers.response.CONTENT_TYPE, types.txt)
+  @HttpCode(NO_CONTENT)
+  @ApiResponse(noContentApiResponseOptions)
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionManage ]))
+  async assess(@Param("id") id: ExtensionIdType): Promise<void>
+  {
+    return await this.extensionService.assess(id);
   }
 
   @Get(":id/getCaptionInstructions")

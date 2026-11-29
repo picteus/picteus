@@ -10,7 +10,8 @@ import {
   ImageFormat,
   ImageResizeRender,
   PicteusExtension,
-  type SettingsValue
+  type SettingsValue,
+  SetupReason
 } from "@picteus/extension-sdk";
 
 import { MistralClient } from "./mistralClient.js";
@@ -23,14 +24,22 @@ class MistralExtension extends PicteusExtension
 
   private mistralClient?: MistralClient;
 
-  protected async onReady(communicator?: Communicator): Promise<void>
+  protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    await this.setup(communicator, await this.getSettings());
-  }
-
-  protected async onSettings(communicator: Communicator, value: SettingsValue): Promise<void>
-  {
-    await this.setup(communicator, value);
+    const apiKey: string = value["apiKey"];
+    this.maximumTokens = value["maximumTokens"];
+    this.mistralClient = apiKey === undefined ? undefined : new MistralClient(apiKey);
+    if (reason === SetupReason.Start)
+    {
+      try
+      {
+        await this.sendAvailableAiModels();
+      }
+      catch (error: unknown)
+      {
+        communicator.sendLog(`Could not fetch the models dynamically from the Mistral API. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
+      }
+    }
   }
 
   protected async onComputeImageEligibleTags(communicator: Communicator, imageId: string, eligibleTags: ComputeImageEligibleTags[]): Promise<void>
@@ -144,21 +153,6 @@ class MistralExtension extends PicteusExtension
         )
       }
     );
-  }
-
-  private async setup(communicator: Communicator | undefined, value: SettingsValue): Promise<void>
-  {
-    const mistralApiKey: string = value["apiKey"];
-    this.maximumTokens = value["maximumTokens"];
-    this.mistralClient = mistralApiKey === undefined ? undefined : new MistralClient(mistralApiKey);
-    try
-    {
-      await this.sendAvailableAiModels();
-    }
-    catch (error: unknown)
-    {
-      communicator?.sendLog(`Could not fetch the models dynamically from the Mistral API. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
-    }
   }
 
   private async sendAvailableAiModels(): Promise<void>

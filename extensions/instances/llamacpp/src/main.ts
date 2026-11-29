@@ -5,12 +5,17 @@ import {
   Communicator,
   type ComputeImageCaption,
   type ComputeImageEligibleTags,
+  type Diagnostic,
+  DiagnosticConcern,
+  DiagnosticSeverity,
   ImageFeatureFormat,
   ImageFeatureType,
   ImageFormat,
   ImageResizeRender,
+  type Information,
   PicteusExtension,
-  type SettingsValue
+  type SettingsValue,
+  SetupReason
 } from "@picteus/extension-sdk";
 
 import { LlamaClient } from "./llamaClient.js";
@@ -25,17 +30,135 @@ class LlamaCppExtension extends PicteusExtension
 
   private llamaClient?: LlamaClient;
 
-  protected async onReady(communicator?: Communicator): Promise<void>
+  protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    if (communicator !== undefined)
+    const llamaUrl: string | undefined = value["llamaUrl"];
+    this.temperature = value["temperature"];
+    this.maximumTokens = value["maximumTokens"];
+
+    if (llamaUrl !== undefined)
     {
-      await this.setup(communicator, await this.getSettings());
+      this.llamaClient = new LlamaClient(llamaUrl);
+      if (reason === SetupReason.Start)
+      {
+        const isServerReady = await this.verifyLlamaServer(communicator, true);
+        if (isServerReady === true)
+        {
+          try
+          {
+            await this.sendAvailableAiModels(communicator);
+          }
+          catch (error: unknown)
+          {
+            communicator.sendLog(`Could not fetch the models dynamically from the llama.cpp server. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
+          }
+        }
+      }
     }
+    else
+    {
+      this.llamaClient = undefined;
+    }
+
+    await this.onAssess(communicator, value);
   }
 
-  protected async onSettings(communicator: Communicator, value: SettingsValue): Promise<void>
+  protected async onAssess(_communicator: Communicator, value: SettingsValue): Promise<void>
   {
-    await this.setup(communicator, value);
+    const llamaUrl: string | undefined = value["llamaUrl"];
+    const temperature: number | undefined = value["temperature"];
+    const maximumTokens: number | undefined = value["maximumTokens"];
+
+    const missingSettings: string[] = [];
+    if (llamaUrl === undefined)
+    {
+      missingSettings.push("llama.cpp URL");
+    }
+    if (temperature === undefined)
+    {
+      missingSettings.push("temperature");
+    }
+    if (maximumTokens === undefined)
+    {
+      missingSettings.push("maximum tokens");
+    }
+
+    const diagnostics: Diagnostic[] = [];
+    if (missingSettings.length > 0)
+    {
+      const missingConfigurationDiagnostic: Diagnostic =
+        {
+          severity: DiagnosticSeverity.Warning,
+          concern: DiagnosticConcern.Configuration,
+          title: "llama.cpp extension is not configured",
+          explanation: `The following required setting(s) are missing: ${missingSettings.join(", ")}.`,
+          action: "Configure the extension settings."
+        };
+      diagnostics.push(missingConfigurationDiagnostic);
+    }
+
+    let information: Information | undefined = undefined;
+    if (this.llamaClient !== undefined)
+    {
+      const health = await this.llamaClient.checkHealth();
+
+      if (health.isReady === true)
+      {
+        information = { content: `Connected to the **llama.cpp** server at \`${this.llamaClient.baseUrl}\`.` };
+      }
+      else if (health.isReachable === true)
+      {
+        if (health.status === "loading model" || health.status === "HTTP 503")
+        {
+          const loadingDiagnostic: Diagnostic =
+            {
+              severity: DiagnosticSeverity.Warning,
+              concern: DiagnosticConcern.Runtime,
+              title: "llama.cpp server is loading a model",
+              explanation: `The llama.cpp server at '${this.llamaClient.baseUrl}' is reachable, but it is currently loading model weights into memory.`,
+              action: "Wait for the model to finish loading and run the assessment again."
+            };
+          diagnostics.push(loadingDiagnostic);
+        }
+        else
+        {
+          const statusDetails = health.details !== undefined && health.details.length > 0 ? ` (${health.details})` : "";
+          const notReadyDiagnostic: Diagnostic =
+            {
+              severity: DiagnosticSeverity.Error,
+              concern: DiagnosticConcern.Connectivity,
+              title: "llama.cpp server is not ready",
+              explanation: `The llama.cpp server at '${this.llamaClient.baseUrl}' responded with status '${health.status}'${statusDetails}.`,
+              action: "Verify that a llama.cpp server is running at the configured URL."
+            };
+          diagnostics.push(notReadyDiagnostic);
+        }
+      }
+      else
+      {
+        const reasonSuffix = health.details !== undefined && health.details.length > 0 ? `. Reason: ${health.details}.` : ".";
+        const unreachableDiagnostic: Diagnostic =
+          {
+            severity: DiagnosticSeverity.Error,
+            concern: DiagnosticConcern.Connectivity,
+            title: "llama.cpp server is unreachable",
+            explanation: `Cannot connect to the llama.cpp server at '${this.llamaClient.baseUrl}'${reasonSuffix}`,
+            action: "Ensure the llama.cpp server is running and verify the URL in the extension settings."
+          };
+        diagnostics.push(unreachableDiagnostic);
+      }
+    }
+
+    await this.getExtensionApi().extensionSetReport(
+      {
+        id: this.extensionId,
+        report:
+          {
+            information,
+            diagnostics
+          }
+      }
+    );
   }
 
   protected async onComputeImageEligibleTags(communicator: Communicator, imageId: string, eligibleTags: ComputeImageEligibleTags[]): Promise<void>
@@ -153,30 +276,6 @@ class LlamaCppExtension extends PicteusExtension
     return buffer.toString("base64");
   }
 
-  private async setup(communicator: Communicator, value: SettingsValue): Promise<void>
-  {
-    const llamaUrl: string = value["llamaUrl"];
-    this.temperature = value["temperature"];
-    this.maximumTokens = value["maximumTokens"];
-
-    if (llamaUrl !== undefined)
-    {
-      this.llamaClient = new LlamaClient(llamaUrl);
-      const isServerReady = await this.verifyLlamaServer(communicator, true);
-      if (isServerReady === true)
-      {
-        try
-        {
-          await this.sendAvailableAiModels(communicator);
-        }
-        catch (error: unknown)
-        {
-          communicator.sendLog(`Could not fetch the models dynamically from the llama.cpp server. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
-        }
-      }
-    }
-  }
-
   private async sendAvailableAiModels(_communicator: Communicator): Promise<void>
   {
     if (this.llamaClient === undefined)
@@ -227,7 +326,7 @@ class LlamaCppExtension extends PicteusExtension
 
 }
 
-new LlamaCppExtension().run().catch((error) =>
+new LlamaCppExtension().run().catch(error =>
 {
   console.error(error);
   throw error;

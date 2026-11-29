@@ -72,20 +72,15 @@ export function SocketCacheSync(): null
           }
           void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.all });
           void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.aiModels });
-          void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.information });
-          void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.diagnostics });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.reports });
         }
         if (isActivityEvent === true)
         {
           void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.activities });
         }
-        if (channel === ChannelEnum.EXTENSION_INFORMATION)
+        if (channel === ChannelEnum.EXTENSION_REPORT)
         {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.information });
-        }
-        if (channel === ChannelEnum.EXTENSION_DIAGNOSTICS)
-        {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.diagnostics });
+          void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.reports });
         }
       }
     });

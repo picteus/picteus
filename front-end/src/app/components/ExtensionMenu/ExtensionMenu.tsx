@@ -6,6 +6,7 @@ import {
   IconCirclePlus,
   IconExternalLink,
   IconReload,
+  IconStethoscope,
   IconTrash,
   IconUpload
 } from "@tabler/icons-react";
@@ -23,6 +24,7 @@ type ExtensionMenuPropsType = {
   readonly isBusy: boolean;
   readonly onOpen?: (item: UnifiedExtensionItemType) => void;
   readonly onSettings: (extension: Extension) => void;
+  readonly onAssess: (extension: Extension) => void;
   readonly onSynchronize: (extension: Extension) => void;
   readonly onMarketplaceUpdate: (extension: Extension, targetVersion: string) => void;
   readonly onManualUpdate: (extension: Extension) => void;
@@ -35,6 +37,7 @@ export default function ExtensionMenu({
   isBusy,
   onOpen,
   onSettings,
+  onAssess,
   onSynchronize,
   onMarketplaceUpdate,
   onManualUpdate,
@@ -71,6 +74,13 @@ export default function ExtensionMenu({
               {t("button.settings")}
             </Menu.Item>
           )}
+          <Menu.Item
+            disabled={isBusy === true || extension.state !== ExtensionState.Enabled}
+            leftSection={<IconStethoscope size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+            onClick={() => onAssess(extension)}
+          >
+            {t("button.assess")}
+          </Menu.Item>
           {canSynchronize === true && (
             <Menu.Item
               leftSection={<IconReload size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}

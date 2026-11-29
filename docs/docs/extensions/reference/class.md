@@ -45,15 +45,17 @@ if __name__ == "__main__":
 
 ## Lifecycle methods to override
 
-The base class provides several lifecycle methods that your implementation class can override to handle startup, updates, settings changes, and graceful shutdown:
+The base class provides several lifecycle methods that your implementation class can override to handle startup, configuration, health assessment, updates, and graceful shutdown:
 
 | Method (TypeScript) | Method (Python) | Trigger & Responsibility |
 |:---|:---|:---|
-| `initialize(): Promise<boolean>` | `async initialize(self) -> bool` | Called at process startup before socket connection. Return `true` to establish the WebSocket connection, or `false` for standalone jobs. |
-| `onReady(communicator?: Communicator): Promise<void>` | `async on_ready(self, communicator: Optional[Communicator]) -> None` | Called when the extension socket connects and the server sends `extension.ready`. Ideal for startup logging and initial status announcements. |
-| `onTerminate(): Promise<void>` | `async on_terminate(self) -> None` | Called when the process receives `SIGTERM`. Use for resource cleanup — closing database handles, releasing child processes. |
+| `onInitialize(): Promise<boolean>` | `async on_initialize(self) -> bool` | Called at process startup before socket connection. Return `true` to establish the WebSocket connection, or `false` for standalone jobs. |
 | `onUpgrade(communicator: Communicator, versions: Versions): Promise<void>` | `async on_upgrade(self, communicator: Communicator, versions: Versions) -> None` | Triggered when the extension version is installed or upgraded (`versions.previous` vs `versions.current`). |
-| `onSettings(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_settings(self, communicator: Communicator, value: SettingsValue) -> None` | Triggered whenever the user updates the extension's settings in the UI. |
+| `onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>` | `async on_setup(self, communicator: Communicator, value: SettingsValue, reason: SetupReason) -> None` | Called on startup when the server sends `extension.ready` (`SetupReason.Start` / `SetupReason.START`) and whenever the user updates extension settings (`SetupReason.Settings` / `SetupReason.SETTINGS`), receiving the settings directly without calling `getSettings()`. |
+| `onAssess(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_assess(self, communicator: Communicator, value: SettingsValue) -> None` | Triggered on demand when the server sends `extension.assess` (via `PUT /extension/{id}/assess`) to re-evaluate the extension's configuration and publish a fresh report via `setReport`. |
+| `onTerminate(): Promise<void>` | `async on_terminate(self) -> None` | Called when the process receives `SIGTERM`. Use for resource cleanup — closing database handles, releasing child processes. |
+
+If `onSetup` throws an unhandled error on startup (`SetupReason.Start` / `SetupReason.START`), the SDK publishes a fallback error report via `setReport` before terminating the process with exit code `3`; the back-end retains that crash report until the extension is stopped or restarted. If `onSetup` throws on a settings update (`SetupReason.Settings` / `SetupReason.SETTINGS`) or if `onAssess` throws, the SDK publishes a fallback error report and keeps the extension process running.
 
 ---
 

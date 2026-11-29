@@ -12,7 +12,8 @@ import {
   PicteusExtension,
   PromptKind,
   Repository,
-  SettingsValue
+  SettingsValue,
+  SetupReason
 } from "@picteus/extension-sdk";
 
 import {
@@ -167,15 +168,13 @@ class FreepikExtension extends PicteusExtension
 
   private repository?: Repository;
 
-  protected async onReady(communicator?: Communicator): Promise<void>
+  protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    await this.setup(await this.getSettings());
-    await this.ensureRepository(communicator);
-  }
-
-  protected async onSettings(_communicator: Communicator, value: SettingsValue): Promise<void>
-  {
-    await this.setup(value);
+    this.freepikApiKey = value["apiKey"]!;
+    if (reason === SetupReason.Start)
+    {
+      await this.ensureRepository(communicator);
+    }
   }
 
   protected async onImageCreated(_communicator: Communicator, imageId: string): Promise<void>
@@ -371,12 +370,7 @@ class FreepikExtension extends PicteusExtension
     return this.freepikApiKey !== undefined;
   }
 
-  private async setup(value: SettingsValue): Promise<void>
-  {
-    this.freepikApiKey = value["apiKey"]!;
-  }
-
-  private async ensureRepository(communicator?: Communicator): Promise<void>
+  private async ensureRepository(communicator: Communicator): Promise<void>
   {
     const name = PicteusExtension.getManifest().name;
     this.repository = await this.getRepositoryApi().repositoryEnsure({
@@ -384,7 +378,7 @@ class FreepikExtension extends PicteusExtension
       name,
       comment: `The ${name} repository`
     });
-    communicator?.sendLog(`The repository '${name}' is available`, "info");
+    communicator.sendLog(`The repository '${name}' is available`, "info");
   };
 }
 

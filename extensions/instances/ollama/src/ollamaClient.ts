@@ -69,7 +69,7 @@ interface OllamaModelItem extends ModelResponse
 export class OllamaClient
 {
 
-  private readonly baseUrl: string;
+  readonly baseUrl: string;
 
   private readonly ollama: Ollama;
 

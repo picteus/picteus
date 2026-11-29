@@ -954,6 +954,21 @@ export class Base extends Core
     });
   }
 
+  createBadParameterError(message: string): ServiceError
+  {
+    return new ServiceError(message, BAD_REQUEST, this.badParameterCode);
+  }
+
+  createInvalidParameterError(parameterName: string, value: string | number | boolean, reason: string): ServiceError
+  {
+    return this.createBadParameterError(`The parameter '${parameterName}' with value '${value}' is invalid because ${reason}`);
+  }
+
+  createInvalidIdError(id: string, reason: string): ServiceError
+  {
+    return this.createInvalidParameterError("id", id, reason);
+  }
+
 }
 
 class ExtensionChecker
@@ -979,7 +994,7 @@ class ExtensionChecker
     await expect(async () =>
     {
       await this.base.getExtensionController().get(this.extensionId);
-    }).rejects.toThrow(new ServiceError(`The parameter 'id' with value '${this.extensionId}' is invalid because there is no extension with that identifier`, BAD_REQUEST, this.base.badParameterCode));
+    }).rejects.toThrow(this.base.createInvalidIdError(this.extensionId, "there is no extension with that identifier"));
   }
 
   async checkIcon(shouldBePng: boolean = false): Promise<void>

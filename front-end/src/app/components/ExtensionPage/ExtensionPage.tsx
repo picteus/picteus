@@ -9,13 +9,13 @@ import { ManualSection } from "types";
 import { stripMarkdownSection } from "utils";
 import {
   useAiModels,
+  useAssessExtension,
   useConfirmAction,
   useExtension,
   useExtensionActivities,
-  useExtensionDiagnostics,
-  useExtensionInformation,
   useExtensionInstructions,
   useExtensionLifecycleActions,
+  useExtensionReports,
   useExtensions,
   useMarketplaceExtensionDetails,
   useMarketplaceExtensions,
@@ -85,13 +85,13 @@ export default function ExtensionPage({
   const [ t ] = useTranslation();
   const stackNavigator = useOptionalStackNavigator();
   const confirmAction = useConfirmAction();
+  const assessExtension = useAssessExtension();
   const synchronizeExtension = useSynchronizeExtension();
 
   const { data: extensions = [] } = useExtensions();
   const { data: marketplaceExtensions = [] } = useMarketplaceExtensions();
   const { data: activities = [] } = useExtensionActivities();
-  const { data: allInformation = [] } = useExtensionInformation();
-  const { data: allDiagnostics = [] } = useExtensionDiagnostics();
+  const { data: allReports = [] } = useExtensionReports();
   const { data: allAiModels = [] } = useAiModels();
 
   const {
@@ -126,18 +126,17 @@ export default function ExtensionPage({
     [ activities, extensionId ]
   );
 
-  const extensionInformation = useMemo(
+  const extensionReport = useMemo(
     () => (installedExtension !== undefined
-      ? allInformation.find(candidate => candidate.extensionId === extensionId)
+      ? allReports.find(candidate => candidate.extensionId === extensionId)
       : undefined),
-    [ installedExtension, allInformation, extensionId ]
+    [ installedExtension, allReports, extensionId ]
   );
 
+  const extensionInformation = extensionReport?.information;
   const extensionDiagnostics = useMemo(
-    () => (installedExtension !== undefined
-      ? allDiagnostics.filter(candidate => candidate.extensionId === extensionId)
-      : []),
-    [ installedExtension, allDiagnostics, extensionId ]
+    () => extensionReport?.diagnostics ?? [],
+    [ extensionReport ]
   );
 
   const {
@@ -304,6 +303,7 @@ export default function ExtensionPage({
           onMarketplaceUpdate={updateMarketplaceExtension}
           onManualUpdate={handleManualUpdate}
           onSettings={() => handleRequestTabChange("settings")}
+          onAssess={assessExtension}
           onSynchronize={synchronizeExtension}
           onUninstall={handleUninstall}
         />

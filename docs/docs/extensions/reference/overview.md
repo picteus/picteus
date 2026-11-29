@@ -11,7 +11,7 @@ Picteus provides first-class SDKs for **TypeScript / Node.js** and **Python**. B
 To build a Picteus extension, you need two fundamental components:
 
 1. **a manifest file `manifest.json`**: this JSON file defines all contracts between your extension and the application. It declares metadata, required execution runtimes, subscribed event topics, registered UI commands, user-configurable settings schemas, and UI fragment integrations.
-2. **an extension class**: an implementation class written in TypeScript or Python that inherits from the base `PicteusExtension` class provided by the SDK. This class overloads lifecycle hooks (`initialize`, `onReady`, `onTerminate`) and event handlers (`onImagesCommand`, `onImageCreated`, etc.) to execute your custom business logic.
+2. **an extension class**: an implementation class written in TypeScript or Python that inherits from the base `PicteusExtension` class provided by the SDK. This class overloads lifecycle hooks (`onInitialize`, `onSetup`, `onAssess`, `onTerminate`) and event handlers (`onImagesCommand`, `onImageCreated`, etc.) to execute your custom business logic.
 
 ---
 
@@ -209,18 +209,20 @@ import {
   PicteusExtension,
   Communicator,
   CommandParameters,
-  IntentToastType
+  IntentToastType,
+  SettingsValue,
+  SetupReason
 } from "@picteus/extension-sdk";
 
 class MyTsExtension extends PicteusExtension {
 
-  protected async initialize(): Promise<boolean> {
+  protected async onInitialize(): Promise<boolean> {
     this.logger.info("Initializing MyTsExtension");
     return true;
   }
 
-  protected async onReady(communicator?: Communicator): Promise<void> {
-    communicator?.sendLog("MyTsExtension is ready to handle events", "info");
+  protected async onSetup(communicator: Communicator, settings: SettingsValue, reason: SetupReason): Promise<void> {
+    communicator.sendLog(`MyTsExtension configured (${reason})`, "info");
   }
 
   protected async onImageCreated(communicator: Communicator, imageId: string): Promise<void> {
@@ -284,6 +286,8 @@ from picteus_extension_sdk import (
     PicteusExtension,
     Communicator,
     CommandParameters,
+    SettingsValue,
+    SetupReason,
     ToastIntent,
     IntentToast,
     IntentToastType
@@ -291,13 +295,12 @@ from picteus_extension_sdk import (
 
 class MyPyExtension(PicteusExtension):
 
-    async def initialize(self) -> bool:
+    async def on_initialize(self) -> bool:
         self.logger.info("Initializing MyPyExtension")
         return True
 
-    async def on_ready(self, communicator: Communicator | None) -> None:
-        if communicator is not None:
-            communicator.send_log("MyPyExtension is ready", "info")
+    async def on_setup(self, communicator: Communicator, settings: SettingsValue, reason: SetupReason) -> None:
+        communicator.send_log(f"MyPyExtension configured ({reason})", "info")
 
     async def on_image_created(self, communicator: Communicator, image_id: str) -> None:
         communicator.send_log(f"New image ingested: {image_id}", "debug")

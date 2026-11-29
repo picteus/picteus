@@ -18,12 +18,12 @@ import {
   ImageFeatureType,
   ImageFormat,
   ImageResizeRender,
-  IntentShowType,
   IntentToastType,
   PicteusExtension,
   PromptKind,
   type Repository,
-  type SettingsValue
+  type SettingsValue,
+  SetupReason
 } from "@picteus/extension-sdk";
 
 import { GeminiClient, GeminiError, type GenerateImageResult, type ReferenceImage } from "./geminiClient.js";
@@ -32,32 +32,39 @@ import { GeminiClient, GeminiError, type GenerateImageResult, type ReferenceImag
 class GeminiExtension extends PicteusExtension
 {
 
-  private geminiApiKey?: string;
-
   private maximumTokens?: number;
 
   private geminiClient?: GeminiClient;
 
   private repository?: Repository;
 
-  protected async onReady(communicator?: Communicator): Promise<void>
+  protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    await this.setup(communicator, await this.getSettings());
-    await this.ensureRepository(communicator);
-    try
-    {
-      await this.installChromeExtension();
-    }
-    catch (error: unknown)
-    {
-      communicator?.sendLog(`Could not install the Chrome extension. Reason: '${error instanceof Error ? error.message : String(error)}'`, "error");
-    }
-  }
+    const apiKey: string = value["apiKey"];
+    this.maximumTokens = value["maximumTokens"];
 
-  protected async onSettings(communicator: Communicator, value: SettingsValue): Promise<void>
-  {
-    await this.setup(communicator, value);
-    communicator.sendLog(`The ${this.toString()} settings updated`, "info");
+    this.geminiClient = apiKey === undefined ? undefined : new GeminiClient(apiKey);
+
+    if (reason === SetupReason.Start)
+    {
+      await this.ensureRepository(communicator);
+      try
+      {
+        await this.sendAvailableAiModels();
+      }
+      catch (error: unknown)
+      {
+        communicator.sendLog(`Could not fetch the models dynamically from the Gemini API. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
+      }
+      try
+      {
+        await this.installChromeExtension();
+      }
+      catch (error: unknown)
+      {
+        communicator.sendLog(`Could not install the Chrome extension. Reason: '${error instanceof Error ? error.message : String(error)}'`, "error");
+      }
+    }
   }
 
   protected async onImageCreated(_communicator: Communicator, imageId: string): Promise<void>
@@ -252,7 +259,7 @@ class GeminiExtension extends PicteusExtension
 
   private async generateImage(communicator: Communicator, parameters: CommandParameters, imageIds?: string[]): Promise<void>
   {
-    if ((await this.checkGeminiApiKey(communicator)) === false || this.geminiClient === undefined)
+    if (this.geminiClient === undefined)
     {
       return await communicator.launchIntent<void>(
         {
@@ -559,57 +566,6 @@ class GeminiExtension extends PicteusExtension
     const arrayBuffer: ArrayBuffer = await blob.arrayBuffer();
     const buffer = Buffer.from(arrayBuffer);
     return buffer.toString("base64");
-  }
-
-  private async checkGeminiApiKey(communicator: Communicator): Promise<boolean>
-  {
-    if (this.geminiClient === undefined)
-    {
-      let value: SettingsValue;
-      try
-      {
-        value = await communicator.launchIntent<SettingsValue>(
-          {
-            show:
-              {
-                type: IntentShowType.ExtensionSettings,
-                id: this.extensionId
-              }
-          }
-        );
-      }
-      catch (error: unknown)
-      {
-        // The user has cancelled
-        return false;
-      }
-      await this.setup(communicator, value);
-    }
-    return this.geminiClient !== undefined;
-  }
-
-  private async setup(communicator: Communicator | undefined, value: SettingsValue): Promise<void>
-  {
-    this.geminiApiKey = value["apiKey"];
-    this.maximumTokens = value["maximumTokens"];
-
-    if (typeof this.geminiApiKey === "string" && this.geminiApiKey.length > 0)
-    {
-      this.geminiClient = new GeminiClient(this.geminiApiKey);
-    }
-    else
-    {
-      this.geminiClient = undefined;
-    }
-
-    try
-    {
-      await this.sendAvailableAiModels();
-    }
-    catch (error: unknown)
-    {
-      communicator?.sendLog(`Could not fetch the models dynamically from the Gemini API. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
-    }
   }
 
   private async ensureRepository(communicator?: Communicator): Promise<void>

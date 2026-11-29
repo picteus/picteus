@@ -11,8 +11,8 @@ import {
   type ImageMetadata,
   PicteusExtension,
   PromptKind,
-  type Repository,
-  type SettingsValue
+  type SettingsValue,
+  SetupReason
 } from "@picteus/extension-sdk";
 import { MidjourneyInstructions } from "./instructions";
 
@@ -20,25 +20,20 @@ import { MidjourneyInstructions } from "./instructions";
 class MidjourneyExtension extends PicteusExtension
 {
 
-  private repository?: Repository;
-
-  protected async onReady(communicator?: Communicator): Promise<void>
+  protected async onSetup(communicator: Communicator, _value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    await this.setup(await this.getSettings());
-    await this.ensureRepository(communicator);
-    try
+    if (reason === SetupReason.Start)
     {
-      await this.installChromeExtension();
+      await this.ensureRepository(communicator);
+      try
+      {
+        await this.installChromeExtension();
+      }
+      catch (error)
+      {
+        communicator.sendLog(`Could not install the Chrome extension. Reason: '${error.message}'`, "error");
+      }
     }
-    catch (error)
-    {
-      communicator?.sendLog(`Could not install the Chrome extension. Reason: '${error.message}'`, "error");
-    }
-  }
-
-  protected async onSettings(_communicator: Communicator, value: SettingsValue): Promise<void>
-  {
-    await this.setup(value);
   }
 
   protected async onImageCreated(_communicator: Communicator, imageId: string): Promise<void>
@@ -126,10 +121,6 @@ class MidjourneyExtension extends PicteusExtension
     return undefined;
   }
 
-  private async setup(_value: SettingsValue): Promise<void>
-  {
-  }
-
   private async installChromeExtension()
   {
     const distributionDirectoryPath = path.join(PicteusExtension.getExtensionHomeDirectoryPath(), "dist");
@@ -177,7 +168,7 @@ class MidjourneyExtension extends PicteusExtension
   private async ensureRepository(communicator?: Communicator): Promise<void>
   {
     const name = PicteusExtension.getManifest().name;
-    this.repository = await this.getRepositoryApi().repositoryEnsure({
+    await this.getRepositoryApi().repositoryEnsure({
       extensionId: this.extensionId,
       name,
       comment: `The ${name} repository`

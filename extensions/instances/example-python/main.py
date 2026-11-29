@@ -16,18 +16,18 @@ from picteus_extension_sdk import PicteusExtension, InstructionReturnedError, Co
     WriteFileIntent, IntentWriteFile, NotificationIntent, \
     IntentNotification, ActionIntent, IntentAction, ProcessCommandIntent, \
     IntentProcessCommand, ToastIntent, IntentToast, Versions, CommandParameters, OpenBrowserIntent, IntentOpenBrowser, \
-    UiContainerBuilder, IntentImagesContent
-from picteus_ws_client import Diagnostic, DiagnosticConcern, DiagnosticSeverity, Image, ImageResizeRender, \
-    ImageFormat, ImageFeature, ImageFeatureType, ImageFeatureFormat, ImageFeatureValue, Information, SearchRange, \
-    SearchFilter, SearchSorting, SearchSortingProperty, SearchParameters
+    UiContainerBuilder, IntentImagesContent, SetupReason
+from picteus_ws_client import DiagnosticConcern, DiagnosticSeverity, Image, ImageResizeRender, \
+    ImageFormat, ImageFeature, ImageFeatureType, ImageFeatureFormat, ImageFeatureValue, Information, KeyedDiagnostic, \
+    Report, SearchRange, SearchFilter, SearchSorting, SearchSortingProperty, SearchParameters
 
 
 # noinspection method-may-be-static
 class PythonExtension(PicteusExtension):
 
-    async def initialize(self) -> bool:
+    async def on_initialize(self) -> bool:
         self.logger.debug(f"The {self.to_string()} with name '{PicteusExtension.get_manifest().name}' is initializing")
-        return await super().initialize()
+        return await super().on_initialize()
 
     async def on_terminate(self) -> None:
         self.logger.debug(f"The {self.to_string()} is terminating")
@@ -37,23 +37,28 @@ class PythonExtension(PicteusExtension):
             f"has been installed with v${versions.current}" if versions.previous is None else f"is upgrading from v{versions.previous} to v{versions.current}"),
                               "info")
 
-    async def on_ready(self, communicator: Optional[Communicator]) -> None:
-        settings: SettingsValue = self.get_settings()
-        self.logger.debug(f"The {self.to_string()} has the following settings: {settings}")
-        if communicator is not None:
-            communicator.send_log(f"The {self.to_string()} is ready", "info")
+    async def on_setup(self, communicator: Communicator, settings: SettingsValue, reason: SetupReason) -> None:
+        if reason == SetupReason.START:
+            communicator.send_log(f"The {self.to_string()} is ready", "debug")
             communicator.send_notification({"key": "value"})
+        else:
+            communicator.send_log(
+                f"The extension with id '{self.extension_id}' was notified that the settings have been set", "debug")
+            self.get_extension_api().extension_delete_diagnostics(id=self.extension_id)
+        await self.on_assess(communicator, settings)
+
+    async def on_assess(self, communicator: Communicator, settings: SettingsValue) -> None:
+        communicator.send_log(f"Assessing the {self.to_string()} with settings: {settings}", "debug")
         manifest = PicteusExtension.get_manifest()
-        self.get_extension_api().extension_set_information(
+        self.get_extension_api().extension_set_report(
             id=self.extension_id,
-            information=Information(
-                content=f"The **{manifest.name}** extension (v{manifest.version}) is up and running."
+            report=Report(
+                information=Information(
+                    content=f"The **{manifest.name}** extension (v{manifest.version}) is up and running."
+                ),
+                diagnostics=[]
             )
         )
-
-    async def on_settings(self, communicator: Communicator, value: SettingsValue) -> None:
-        communicator.send_log(
-            f"The extension with id '{self.extension_id}' was notified that the settings have been set", "debug")
 
     async def on_image_created(self, communicator: Communicator, image_id: str) -> None:
         self._on_image_touched(communicator, image_id)
@@ -578,21 +583,25 @@ class PythonExtension(PicteusExtension):
     async def _handle_status(self, parameters: CommandParameters) -> None:
         status: Dict[str, Any] = parameters["status"]
         if "content" in status and status["content"] is not None:
-            self.get_extension_api().extension_set_information(
+            self.get_extension_api().extension_set_report(
                 id=self.extension_id,
-                information=Information(content=status["content"])
+                report=Report(
+                    information=Information(content=status["content"]),
+                    diagnostics=[]
+                )
             )
         else:
-            diagnostic = Diagnostic(
+            diagnostic = KeyedDiagnostic(
+                key=status.get("key") or "status-command",
                 severity=DiagnosticSeverity(status["severity"]),
                 concern=DiagnosticConcern(status["concern"]),
                 title=status["title"],
                 explanation=status["explanation"],
                 action=status["action"]
             )
-            self.get_extension_api().extension_append_diagnostics(
+            self.get_extension_api().extension_add_diagnostics(
                 id=self.extension_id,
-                diagnostic=[diagnostic]
+                keyed_diagnostic=[diagnostic]
             )
 
 

@@ -132,7 +132,7 @@ export default function ExtensionDiagnosticsBanner({
     <Stack gap="xs">
       {visibleDiagnostics.map((diagnostic, index) => (
         <DiagnosticBannerItem
-          key={diagnostic.key ?? `${diagnostic.concern}-${diagnostic.title}-${diagnostic.creationDate}-${index}`}
+          key={`${diagnostic.origin}-${diagnostic.key ?? `${diagnostic.concern}-${diagnostic.title}-${diagnostic.creationDate}-${index}`}`}
           diagnostic={diagnostic}
         />
       ))}

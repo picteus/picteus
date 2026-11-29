@@ -159,15 +159,15 @@ services; this command itself does not change image data.
 
 ## status
 
-Simulates sending extension runtime information or a diagnostic through the extension status API.
+Simulates sending extension runtime information or a diagnostic through the extension report API.
 
 ### Details
 
 Choose either **Information** or **Diagnostic** directly in the command form, adjust the pre-filled defaults if desired,
 and run the command:
 
-- **Information**: publishes Markdown `content` via `extension_set_information`, displaying it in the extension overview
+- **Information**: publishes Markdown `content` via `extension_set_report`, displaying it in the extension overview
   banner;
-- **Diagnostic**: appends a diagnostic with `severity`, `concern`, `title`, and optional Markdown `explanation` and
-  `action` via `extension_append_diagnostics`, displaying it in the extension diagnostics banner.
+- **Diagnostic**: adds a keyed execution diagnostic with `severity`, `concern`, `title`, and optional Markdown
+  `explanation` and `action` via `extension_add_diagnostics`, displaying it in the extension diagnostics banner.
 

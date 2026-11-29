@@ -63,8 +63,8 @@ export function fromExtensionEventActionToManifestEvent(action: ExtensionEventAc
     case ExtensionEventAction.Connection:
     case ExtensionEventAction.Versions:
     case ExtensionEventAction.Ready:
-    case ExtensionEventAction.Information:
-    case ExtensionEventAction.Diagnostics:
+    case ExtensionEventAction.Report:
+    case ExtensionEventAction.Assess:
     case ExtensionEventAction.Error:
     case ExtensionEventAction.Log:
     case ExtensionEventAction.Notification:

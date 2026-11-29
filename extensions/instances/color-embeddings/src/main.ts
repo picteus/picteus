@@ -11,6 +11,7 @@ import {
   ImageResizeRender,
   PicteusExtension,
   type SettingsValue,
+  SetupReason,
   Shape,
   Size,
   UiContainer
@@ -32,14 +33,14 @@ class ColorEmbeddingsExtension extends PicteusExtension
 
   private colorCount: number;
 
-  protected async onReady(_communicator?: Communicator): Promise<void>
+  protected async onSetup(_communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    await this.setup(await this.getSettings());
-  }
-
-  protected async onSettings(_communicator: Communicator, value: SettingsValue): Promise<void>
-  {
-    await this.setup(value);
+    this.colorLibrary = value["colorLibrary"] as ColorLibrary ?? "color-thief";
+    this.colorCount = value["colorCount"] ?? 8;
+    if (reason === SetupReason.Start)
+    {
+      await this.sendAvailableAiModels();
+    }
   }
 
   protected async onImageCreated(communicator: Communicator, imageId: string): Promise<void>
@@ -135,13 +136,6 @@ class ColorEmbeddingsExtension extends PicteusExtension
       size: Size.large,
       modifiers: { copyable: true }
     }))).build();
-  }
-
-  private async setup(value: SettingsValue): Promise<void>
-  {
-    this.colorLibrary = value["colorLibrary"] as ColorLibrary ?? "color-thief";
-    this.colorCount = value["colorCount"] ?? 8;
-    await this.sendAvailableAiModels();
   }
 
   private async sendAvailableAiModels(): Promise<void>

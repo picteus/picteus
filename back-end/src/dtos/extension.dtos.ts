@@ -1,5 +1,6 @@
 import { Expose, Transform, Type } from "class-transformer";
 import {
+  ArrayMaxSize,
   ArrayMinSize,
   Equals,
   IsArray,
@@ -1496,7 +1497,7 @@ export class ExtensionSettings
 
 }
 
-@ApiSchema({ description: "Information submitted by an extension for display on its detail screen" })
+@ApiSchema({ description: "Runtime information" })
 export class Information
 {
 
@@ -1507,7 +1508,7 @@ export class Information
 
   @ApiProperty(
     {
-      description: "The Markdown content to display on the extension detail screen",
+      description: "The Markdown content",
       type: String,
       minLength: 1,
       maxLength: FieldLengths.l4k,
@@ -1594,16 +1595,24 @@ export enum DiagnosticConcern
   Other = "other"
 }
 
+/**
+ * Indicates which reporting mechanism produced an extension diagnostic.
+ */
+export enum DiagnosticOrigin
+{
+  Report = "report",
+  Execution = "execution"
+}
+
 @ApiSchema({ description: "A warning or error diagnostic submitted by an extension" })
 export class Diagnostic
 {
 
-  constructor(severity: DiagnosticSeverity, concern: DiagnosticConcern, title: string, key?: string, explanation?: string, action?: string)
+  constructor(severity: DiagnosticSeverity, concern: DiagnosticConcern, title: string, explanation?: string, action?: string)
   {
     this.severity = severity;
     this.concern = concern;
     this.title = title;
-    this.key = key;
     this.explanation = explanation;
     this.action = action;
   }
@@ -1658,23 +1667,6 @@ export class Diagnostic
 
   @ApiProperty(
     {
-      ...technicalLongRelaxedSchema,
-      description: "An optional stable key unique within the extension, enabling idempotent updates on append and targeted deletion",
-      type: "string",
-      required: false,
-      example: "ollama-unreachable"
-    }
-  )
-  @IsString()
-  @MinLength(1)
-  @MaxLength(FieldLengths.l64)
-  @Matches(technicalLongRelaxedPattern)
-  @IsOptional()
-  @Expose()
-  readonly key?: string;
-
-  @ApiProperty(
-    {
       description: "Optional detailed explanation, such as upstream error text or troubleshooting context",
       type: String,
       minLength: 1,
@@ -1695,30 +1687,64 @@ export class Diagnostic
       description: "Optional short indication of the action the user should take to resolve the diagnostic",
       type: String,
       minLength: 1,
-      maxLength: FieldLengths.l64,
+      maxLength: FieldLengths.l1k,
       required: false,
       example: "Start the Ollama server"
     }
   )
   @IsString()
   @MinLength(1)
-  @MaxLength(FieldLengths.l64)
+  @MaxLength(FieldLengths.l1k)
   @IsOptional()
   @Expose()
   readonly action?: string;
 
 }
 
-@ApiSchema({ description: "A diagnostic reported by an extension, enriched with owner and timestamps" })
-@ApiExtraModels(Diagnostic)
+@ApiSchema({ description: "A keyed warning or error diagnostic submitted by an extension during execution" })
+export class KeyedDiagnostic extends Diagnostic
+{
+
+  constructor(severity: DiagnosticSeverity, concern: DiagnosticConcern, title: string, key: string, explanation?: string, action?: string)
+  {
+    super(severity, concern, title, explanation, action);
+    this.key = key;
+  }
+
+  @ApiProperty(
+    {
+      ...technicalLongRelaxedSchema,
+      description: "A stable key unique among execution diagnostics of the extension, used for idempotent overwrites and targeted deletion",
+      type: "string",
+      required: true,
+      example: "ollama-unreachable"
+    }
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(FieldLengths.l64)
+  @Matches(technicalLongRelaxedPattern)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly key: string;
+
+}
+
+@ApiSchema({ description: "A diagnostic reported by an extension, enriched with owner, origin, and timestamps" })
+@ApiExtraModels(Diagnostic, KeyedDiagnostic)
 export class ExtensionDiagnostic extends Diagnostic
 {
 
-  // The maximum number of diagnostics an extension can report
-  static readonly PER_EXTENSION_DIAGNOSTICS_MAXIMUM = 32;
+  // The maximum number of report-origin diagnostics an extension can report
+  static readonly PER_EXTENSION_REPORT_DIAGNOSTICS_MAXIMUM = 8;
+
+  // The maximum number of execution-origin diagnostics an extension can report
+  static readonly PER_EXTENSION_EXECUTION_DIAGNOSTICS_MAXIMUM = 32;
 
   constructor(
     extensionId: ExtensionIdType,
+    origin: DiagnosticOrigin,
     severity: DiagnosticSeverity,
     concern: DiagnosticConcern,
     title: string,
@@ -1729,8 +1755,10 @@ export class ExtensionDiagnostic extends Diagnostic
     action?: string
   )
   {
-    super(severity, concern, title, key, explanation, action);
+    super(severity, concern, title, explanation, action);
     this.extensionId = extensionId;
+    this.origin = origin;
+    this.key = key;
     this.creationDate = creationDate;
     this.updateDate = updateDate;
   }
@@ -1751,7 +1779,39 @@ export class ExtensionDiagnostic extends Diagnostic
 
   @ApiProperty(
     {
-      description: "The date the diagnostic was first recorded",
+      description: "The reporting mechanism which produced the diagnostic",
+      enum: DiagnosticOrigin,
+      enumName: "DiagnosticOrigin",
+      required: true,
+      example: DiagnosticOrigin.Report
+    }
+  )
+  @IsEnum(DiagnosticOrigin)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly origin: DiagnosticOrigin;
+
+  @ApiProperty(
+    {
+      ...technicalLongRelaxedSchema,
+      description: "The stable key of an execution-origin diagnostic",
+      type: "string",
+      required: false,
+      example: "ollama-unreachable"
+    }
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(FieldLengths.l64)
+  @Matches(technicalLongRelaxedPattern)
+  @IsOptional()
+  @Expose()
+  readonly key?: string;
+
+  @ApiProperty(
+    {
+      description: "The date the diagnostic was updated",
       type: "integer",
       format: "int64",
       required: true,
@@ -1778,6 +1838,126 @@ export class ExtensionDiagnostic extends Diagnostic
   @IsDefined()
   @Expose()
   readonly updateDate: number;
+
+}
+
+@ApiSchema({ description: "Runtime report submitted by an extension, combining optional information and report-origin diagnostics" })
+@ApiExtraModels(Information, Diagnostic)
+export class Report
+{
+
+  constructor(diagnostics: Diagnostic[], information?: Information)
+  {
+    this.diagnostics = diagnostics;
+    this.information = information;
+  }
+
+  @ApiProperty(
+    {
+      description: "The information to display on the extension detail screen",
+      type: Information,
+      required: false
+    }
+  )
+  @ValidateNested()
+  @Type(() => Information)
+  @IsOptional()
+  @Expose()
+  readonly information?: Information;
+
+  @ApiProperty(
+    {
+      description: "The report-origin diagnostics currently reported by the extension",
+      type: Diagnostic,
+      isArray: true,
+      minItems: 0,
+      maxItems: ExtensionDiagnostic.PER_EXTENSION_REPORT_DIAGNOSTICS_MAXIMUM,
+      required: true
+    }
+  )
+  @IsArray()
+  @ArrayMaxSize(ExtensionDiagnostic.PER_EXTENSION_REPORT_DIAGNOSTICS_MAXIMUM)
+  @ValidateNested({ each: true })
+  @Type(() => Diagnostic)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly diagnostics: Diagnostic[];
+
+}
+
+@ApiSchema({ description: "Runtime report stored for an extension" })
+@ApiExtraModels(ExtensionInformation, ExtensionDiagnostic)
+export class ExtensionReport
+{
+
+  constructor(extensionId: ExtensionIdType, diagnostics: ExtensionDiagnostic[], date: number, information?: ExtensionInformation)
+  {
+    this.extensionId = extensionId;
+    this.diagnostics = diagnostics;
+    this.date = date;
+    this.information = information;
+  }
+
+  @ApiProperty(
+    {
+      ...extensionIdSchema,
+      description: "The identifier of the extension",
+      type: "string",
+      required: true
+    }
+  )
+  @IsString()
+  @Matches(extensionIdPattern)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly extensionId: ExtensionIdType;
+
+  @ApiProperty(
+    {
+      description: "The runtime information stored for the extension",
+      type: ExtensionInformation,
+      required: false
+    }
+  )
+  @ValidateNested()
+  @Type(() => ExtensionInformation)
+  @IsOptional()
+  @Expose()
+  readonly information?: ExtensionInformation;
+
+  @ApiProperty(
+    {
+      description: "All diagnostics currently stored for the extension",
+      type: ExtensionDiagnostic,
+      isArray: true,
+      required: true
+    }
+  )
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => ExtensionDiagnostic)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly diagnostics: ExtensionDiagnostic[];
+
+  @ApiProperty(
+    {
+      description: "The date of the last report update",
+      type: "integer",
+      format: "int64",
+      required: true,
+      example: 1761384334302
+    }
+  )
+  @IsInt()
+  @Type(() => Number)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly date: number;
 
 }
 

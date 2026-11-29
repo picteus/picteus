@@ -9,7 +9,7 @@ from typing import Optional, Callable, List
 from PIL import Image
 from PIL.ImageFile import ImageFile
 from picteus_extension_sdk import PicteusExtension, Communicator, Versions, \
-    CommandParameters, ComputeImageEmbedding, SettingsValue
+    CommandParameters, ComputeImageEmbedding, SettingsValue, SetupReason
 from picteus_ws_client import ImageFormat, ImageEmbedding, ImageResizeRender, SearchParameters, AiModel, AiModelModality
 
 os.environ["HF_HOME"] = PicteusExtension.get_cache_directory_path()
@@ -30,15 +30,16 @@ class Embeddings(PicteusExtension):
         self.dino_model = None
         self.dino_processor: Optional[Callable] = None
 
-    async def initialize(self) -> bool:
+    async def on_initialize(self) -> bool:
         self.semaphore = asyncio.Semaphore(1)
         return True
 
     async def on_upgrade(self, communicator: Communicator, versions: Versions) -> None:
         pass
 
-    async def on_ready(self, communicator: Optional[Communicator]) -> None:
-        await self._send_available_ai_models()
+    async def on_setup(self, communicator: Communicator, settings: SettingsValue, reason: SetupReason) -> None:
+        if reason == SetupReason.START:
+            await self._send_available_ai_models()
 
     async def on_compute_image_embeddings(self, communicator: Communicator, image_id: str,
                                           embeddings: List[ComputeImageEmbedding]) -> None:

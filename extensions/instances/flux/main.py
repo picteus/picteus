@@ -2,7 +2,7 @@ import asyncio
 import os
 from typing import Dict, Any, Optional
 
-from picteus_extension_sdk import PicteusExtension, EventName, EventValue, Communicator, SettingsValue
+from picteus_extension_sdk import PicteusExtension, EventName, EventValue, Communicator, SettingsValue, SetupReason
 
 os.environ["TRANSFORMERS_CACHE"] = PicteusExtension.get_cache_directory_path()
 os.environ["HF_HOME"] = PicteusExtension.get_cache_directory_path()
@@ -15,12 +15,8 @@ from diffusers import FluxPipeline
 class FluxExtension(PicteusExtension):
     _accessToken: str | None
 
-    async def on_ready(self, communicator: Optional[Communicator]) -> None:
-        await super().on_ready(communicator)
-        await self._setup(self.get_settings())
-
-    async def on_settings(self, communicator: Communicator, value: SettingsValue) -> None:
-        await self._setup(self.get_settings())
+    async def on_setup(self, communicator: Communicator, settings: SettingsValue, reason: SetupReason) -> None:
+        self._accessToken = value["accessToken"]
 
     async def on_event(self, communicator: Communicator, event: EventName, value: EventValue) -> Any | None:
         if event == EventName.PROCESS_RUN_COMMAND:
@@ -47,9 +43,6 @@ class FluxExtension(PicteusExtension):
             generator=torch.Generator("cpu").manual_seed(0)
         ).images[0]
         image.save("flux-schnell.png")
-
-    async def _setup(self, value: SettingsValue) -> None:
-        self._accessToken = value["accessToken"]
 
 
 asyncio.run(FluxExtension().run())

@@ -15,7 +15,8 @@ import {
   PromptKind,
   type Repository,
   SearchOriginNature,
-  type SettingsValue
+  type SettingsValue,
+  SetupReason
 } from "@picteus/extension-sdk";
 
 
@@ -35,15 +36,13 @@ class ReplicateExtension extends PicteusExtension
 
   private repository?: Repository;
 
-  protected async onReady(communicator?: Communicator): Promise<void>
+  protected async onSetup(communicator: Communicator, settings: SettingsValue, reason: SetupReason): Promise<void>
   {
-    this.setup(await this.getSettings());
-    await this.ensureRepository(communicator);
-  }
-
-  protected async onSettings(_communicator: Communicator, value: SettingsValue): Promise<void>
-  {
-    this.setup(value);
+    this.setup(settings);
+    if (reason === SetupReason.Start)
+    {
+      await this.ensureRepository(communicator);
+    }
   }
 
   protected async onImagesCommand(communicator: Communicator, commandId: string, imageIds: string[], parameters: CommandParameters): Promise<void>

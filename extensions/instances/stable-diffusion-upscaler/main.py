@@ -8,7 +8,7 @@ from PIL import Image
 from PIL.ImageFile import ImageFile
 from diffusers import StableDiffusionUpscalePipeline
 from diffusers.utils import load_image
-from picteus_extension_sdk import PicteusExtension, Communicator, SettingsValue, IntentImage, \
+from picteus_extension_sdk import PicteusExtension, Communicator, SettingsValue, SetupReason, IntentImage, \
     ImagesIntent, IntentImages, Helper, CommandParameters, IntentImagesContent
 from picteus_ws_client import Repository, Image as PicteusImage, ImageFeature, ImageFeatureType, ImageFeatureFormat, \
     ImageFormat, ApplicationMetadata, ApplicationMetadataItem, ApplicationMetadataItemValue, GenerationRecipe, \
@@ -26,11 +26,8 @@ class StableDiffusionUpscalerExtension(PicteusExtension):
         self._maximum_pixels: Optional[int]
         self._pipeline: Optional[Pipeline] = None
 
-    async def on_ready(self, communicator: Optional[Communicator]) -> None:
-        await self._setup(self.get_settings())
-
-    async def on_settings(self, communicator: Communicator, value: SettingsValue) -> None:
-        await self._setup(value)
+    async def on_setup(self, communicator: Communicator, value: SettingsValue, reason: SetupReason) -> None:
+        self._maximum_pixels = value.get("maximumPixels", 25_000)
 
     async def on_images_command(self, communicator: Communicator, command_id: str, image_ids: List[str],
                                 parameters: CommandParameters) -> None:
@@ -105,9 +102,6 @@ class StableDiffusionUpscalerExtension(PicteusExtension):
 
             device: str = "cuda" if torch.cuda.is_available() else ("mps" if torch.mps.is_available() else "cpu")
             self._pipeline = self._pipeline.to(device)
-
-    async def _setup(self, value: SettingsValue) -> None:
-        self._maximum_pixels = value.get("maximumPixels", 25_000)
 
 
 asyncio.run(StableDiffusionUpscalerExtension().run())

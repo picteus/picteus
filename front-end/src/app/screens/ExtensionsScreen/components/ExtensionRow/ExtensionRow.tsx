@@ -20,6 +20,7 @@ type ExtensionRowPropsType = {
   readonly onMarketplaceUpdate: (extension: Extension, targetVersion: string) => void;
   readonly onManualUpdate: (extension: Extension) => void;
   readonly onSettings: (extension: Extension) => void;
+  readonly onAssess: (extension: Extension) => void;
   readonly onSynchronize: (extension: Extension) => void;
   readonly onUninstall: (extension: Extension) => void;
 };
@@ -36,6 +37,7 @@ export default function ExtensionRow({
   onMarketplaceUpdate,
   onManualUpdate,
   onSettings,
+  onAssess,
   onSynchronize,
   onUninstall
 }: ExtensionRowPropsType): ReactElement
@@ -104,6 +106,7 @@ export default function ExtensionRow({
           onMarketplaceUpdate={onMarketplaceUpdate}
           onManualUpdate={onManualUpdate}
           onSettings={onSettings}
+          onAssess={onAssess}
           onSynchronize={onSynchronize}
           onUninstall={onUninstall}
         />

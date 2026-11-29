@@ -22,10 +22,11 @@ import {
 import { ToastService } from "utils";
 import { useActionModalContext } from "app/context";
 import {
+  useAssessExtension,
   useCatalogViewSettings,
   useExtensionActivities,
-  useExtensionDiagnostics,
   useExtensionLifecycleActions,
+  useExtensionReports,
   useExtensions,
   useMarketplaceExtensions,
   useSynchronizeExtension
@@ -102,7 +103,7 @@ function ExtensionsScreenContent(): ReactElement
     refetch: refetchMarketplace
   } = useMarketplaceExtensions();
   const { data: activities = [], refetch: refetchActivities } = useExtensionActivities();
-  const { data: diagnostics = [], refetch: refetchDiagnostics } = useExtensionDiagnostics();
+  const { data: reports = [], refetch: refetchReports } = useExtensionReports();
 
   const {
     installingIds,
@@ -115,6 +116,7 @@ function ExtensionsScreenContent(): ReactElement
     openInstallOrUpdateModal,
     uninstallExtension
   } = useExtensionLifecycleActions();
+  const assessExtension = useAssessExtension();
   const synchronizeExtension = useSynchronizeExtension();
   const { addModal } = useActionModalContext();
   const stackNavigator = useStackNavigator();
@@ -153,8 +155,8 @@ function ExtensionsScreenContent(): ReactElement
     void refetchExtensions();
     void refetchMarketplace();
     void refetchActivities();
-    void refetchDiagnostics();
-  }, [ refetchExtensions, refetchMarketplace, refetchActivities, refetchDiagnostics ]);
+    void refetchReports();
+  }, [ refetchExtensions, refetchMarketplace, refetchActivities, refetchReports ]);
 
   const activitiesById = useMemo<Map<string, ApiExtensionActivity>>(
     () => new Map(activities.map(activity => [ activity.id, activity ])),
@@ -164,20 +166,15 @@ function ExtensionsScreenContent(): ReactElement
   const perExtensionIdDiagnosticsMap = useMemo<Map<string, ExtensionDiagnostic[]>>(() =>
   {
     const grouped = new Map<string, ExtensionDiagnostic[]>();
-    for (const diagnostic of diagnostics)
+    for (const report of reports)
     {
-      const existing = grouped.get(diagnostic.extensionId);
-      if (existing !== undefined)
+      if (report.diagnostics.length > 0)
       {
-        existing.push(diagnostic);
-      }
-      else
-      {
-        grouped.set(diagnostic.extensionId, [ diagnostic ]);
+        grouped.set(report.extensionId, report.diagnostics);
       }
     }
     return grouped;
-  }, [ diagnostics ]);
+  }, [ reports ]);
 
   const allItems = useMemo<UnifiedExtensionItemType[]>(() =>
   {
@@ -620,6 +617,7 @@ function ExtensionsScreenContent(): ReactElement
           onMarketplaceUpdate={updateMarketplaceExtension}
           onManualUpdate={handleOpenInstallOrUpdateModal}
           onSettings={handleOpenConfiguration}
+          onAssess={assessExtension}
           onSynchronize={synchronizeExtension}
           onUninstall={uninstallExtension}
         />
@@ -639,6 +637,7 @@ function ExtensionsScreenContent(): ReactElement
           onMarketplaceUpdate={updateMarketplaceExtension}
           onManualUpdate={handleOpenInstallOrUpdateModal}
           onSettings={handleOpenConfiguration}
+          onAssess={assessExtension}
           onSynchronize={synchronizeExtension}
           onUninstall={uninstallExtension}
         />

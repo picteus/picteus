@@ -20,6 +20,7 @@ import {
   PicteusExtension,
   type ProcessCommandIntent,
   type SettingsValue,
+  SetupReason,
   type ShowIntent,
   UiContainer,
   type UiIntent,
@@ -30,10 +31,10 @@ import {
 class TypeScriptExtension extends PicteusExtension
 {
 
-  protected async initialize(): Promise<boolean>
+  protected async onInitialize(): Promise<boolean>
   {
     this.logger.debug(`The ${this.toString()} with name '${PicteusExtension.getManifest().name}' is initializing`);
-    return await super.initialize();
+    return await super.onInitialize();
   }
 
   protected async onTerminate(): Promise<void>
@@ -46,27 +47,34 @@ class TypeScriptExtension extends PicteusExtension
     communicator.sendLog(`The ${this.toString()} ${versions.previous === undefined ? `has been installed with v${versions.current}` : `is upgrading from v${versions.previous} to v${versions.current}`}`, "info");
   }
 
-  protected async onReady(communicator?: Communicator): Promise<void>
+  protected async onSetup(communicator: Communicator, settings: SettingsValue, reason: SetupReason): Promise<void>
   {
-    const settings: SettingsValue = await this.getSettings();
-    this.logger.debug(`The ${this.toString()} has the following settings: ${JSON.stringify(settings)}`);
-    if (communicator !== undefined)
+    if (reason === SetupReason.Start)
     {
-      communicator.sendLog(`The ${this.toString()} is ready`, "info");
+      communicator.sendLog(`The ${this.toString()} is starting`, "debug");
       communicator.sendNotification({ key: "value" });
     }
-    const manifest = PicteusExtension.getManifest();
-    await this.getExtensionApi().extensionSetInformation({
-      id: this.extensionId,
-      information: {
-        content: `The **${manifest.name}** extension (v${manifest.version}) is up and running.`
-      }
-    });
+    else
+    {
+      communicator.sendLog(`The extension with id '${this.extensionId}' was notified that the settings have been set`, "debug");
+      await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId });
+    }
+    await this.onAssess(communicator, settings);
   }
 
-  protected async onSettings(communicator: Communicator, _value: SettingsValue): Promise<void>
+  protected async onAssess(communicator: Communicator, settings: SettingsValue): Promise<void>
   {
-    communicator.sendLog(`The extension with id '${this.extensionId}' was notified that the settings have been set`, "debug");
+    communicator.sendLog(`Assessing the ${this.toString()} with settings: ${JSON.stringify(settings)}`, "debug");
+    const manifest = PicteusExtension.getManifest();
+    await this.getExtensionApi().extensionSetReport({
+      id: this.extensionId,
+      report: {
+        information: {
+          content: `The **${manifest.name}** extension (v${manifest.version}) is up and running.`
+        },
+        diagnostics: []
+      }
+    });
   }
 
   protected async onImageCreated(communicator: Communicator, imageId: string): Promise<void>
@@ -808,16 +816,20 @@ class TypeScriptExtension extends PicteusExtension
     const status = parameters["status"] as Record<string, unknown> | undefined;
     if (status["content"] !== undefined)
     {
-      await this.getExtensionApi().extensionSetInformation({
+      await this.getExtensionApi().extensionSetReport({
         id: this.extensionId,
-        information: { content: status["content"] as string }
+        report: {
+          information: { content: status["content"] as string },
+          diagnostics: []
+        }
       });
     }
     else
     {
-      await this.getExtensionApi().extensionAppendDiagnostics({
+      await this.getExtensionApi().extensionAddDiagnostics({
         id: this.extensionId,
-        diagnostic: [ {
+        keyedDiagnostic: [ {
+          key: (status["key"] as string | undefined) ?? "status-command",
           severity: status["severity"] as DiagnosticSeverity,
           concern: status["concern"] as DiagnosticConcern,
           title: status["title"] as string,

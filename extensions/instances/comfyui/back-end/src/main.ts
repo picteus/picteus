@@ -15,7 +15,8 @@ import {
   IntentShowType,
   PicteusExtension,
   PromptKind,
-  type SettingsValue
+  type SettingsValue,
+  SetupReason
 } from "@picteus/extension-sdk";
 
 import { ComfyUIAnalyzer, type ComfyUIAnalyzerSettings } from "./analyzers";
@@ -66,14 +67,42 @@ class ComfyUiExtension extends PicteusExtension
 
   private analyzerSettings: ComfyUIAnalyzerSettings = {};
 
-  protected async onReady(communicator?: Communicator): Promise<void>
+  protected async onSetup(communicator: Communicator, value: SettingsValue, _reason: SetupReason): Promise<void>
   {
-    await this.setup(communicator!, await this.getSettings());
-  }
+    this.url = value["url"];
+    this.analyzerSettings =
+      {
+        extractLoRAsAndAdapters: value["extractLoRAsAndAdapters"],
+        extractUpscalingAndRefinement: value["extractUpscalingAndRefinement"],
+        extractWorkflowTopology: value["extractWorkflowTopology"],
+        extractWorkflowNotes: value["extractWorkflowNotes"]
+      };
 
-  protected async onSettings(communicator: Communicator, value: SettingsValue): Promise<void>
-  {
-    await this.setup(communicator, value);
+    const directoryPath = value["directoryPath"];
+    if (directoryPath !== undefined)
+    {
+      // We guess the default ComfyUI directory paths
+      this.outputDirectoryPath = path.join(directoryPath, "output");
+      this.inputDirectoryPath = path.join(directoryPath, "input");
+      this.temporaryDirectoryPath = path.join(directoryPath, "temp");
+      const comfyUiExtensionDirectoryName = "ComfyUI-Picteus";
+      const customNodesDirectoryPath = path.join(directoryPath, "custom_nodes", comfyUiExtensionDirectoryName);
+      if (fs.existsSync(customNodesDirectoryPath) === false)
+      {
+        communicator.sendLog("Installing the ComfyUI extension", "info");
+        fs.symlinkSync(path.join(PicteusExtension.getExtensionHomeDirectoryPath(), comfyUiExtensionDirectoryName), customNodesDirectoryPath, "dir");
+        await communicator.launchIntent<boolean>({
+          dialog: {
+            type: IntentDialogType.Info,
+            title: "ComfyUI extension Installed",
+            description: "The extension is installed, you should now restart ComfyUi, so that it is taken into account.",
+            buttons: { yes: "OK" }
+          }
+        });
+      }
+      this.comfyExtensionInstalled = true;
+      await this.attemptComfyServerCommunication(communicator);
+    }
   }
 
   protected async onImageCreated(_communicator: Communicator, imageId: string): Promise<void>
@@ -318,44 +347,6 @@ class ComfyUiExtension extends PicteusExtension
       }
     }
     return undefined;
-  }
-
-  private async setup(communicator: Communicator, value: SettingsValue): Promise<void>
-  {
-    this.url = value["url"];
-    this.analyzerSettings =
-      {
-        extractLoRAsAndAdapters: value["extractLoRAsAndAdapters"],
-        extractUpscalingAndRefinement: value["extractUpscalingAndRefinement"],
-        extractWorkflowTopology: value["extractWorkflowTopology"],
-        extractWorkflowNotes: value["extractWorkflowNotes"]
-      };
-
-    const directoryPath = value["directoryPath"];
-    if (directoryPath !== undefined)
-    {
-      // We guess the default ComfyUI directory paths
-      this.outputDirectoryPath = path.join(directoryPath, "output");
-      this.inputDirectoryPath = path.join(directoryPath, "input");
-      this.temporaryDirectoryPath = path.join(directoryPath, "temp");
-      const comfyUiExtensionDirectoryName = "ComfyUI-Picteus";
-      const customNodesDirectoryPath = path.join(directoryPath, "custom_nodes", comfyUiExtensionDirectoryName);
-      if (fs.existsSync(customNodesDirectoryPath) === false)
-      {
-        communicator.sendLog("Installing the ComfyUI extension", "info");
-        fs.symlinkSync(path.join(PicteusExtension.getExtensionHomeDirectoryPath(), comfyUiExtensionDirectoryName), customNodesDirectoryPath, "dir");
-        await communicator.launchIntent<boolean>({
-          dialog: {
-            type: IntentDialogType.Info,
-            title: "ComfyUI extension Installed",
-            description: "The extension is installed, you should now restart ComfyUi, so that it is taken into account.",
-            buttons: { yes: "OK" }
-          }
-        });
-      }
-      this.comfyExtensionInstalled = true;
-      await this.attemptComfyServerCommunication(communicator);
-    }
   }
 
   private async attemptComfyServerCommunication(communicator: Communicator): Promise<void>

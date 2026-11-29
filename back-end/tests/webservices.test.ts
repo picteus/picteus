@@ -11,6 +11,7 @@ import {
   Configuration,
   DefaultConfig,
   DiagnosticConcern,
+  DiagnosticOrigin,
   DiagnosticSeverity,
   ExtensionApi,
   FetchError,
@@ -199,75 +200,102 @@ describe("WebServices", () =>
 
     const computeReadOperations = (api: ExtensionApi): (() => Promise<unknown>)[] =>
       [
-        () => api.extensionListInformation(),
-        () => api.extensionListDiagnostics()
+        () => api.extensionListReports()
       ];
 
     const computeWriteOperations = (api: ExtensionApi): (() => Promise<unknown>)[] =>
       [
-        () => api.extensionSetInformation({ id: extensionId, information: { content: "Forbidden" } }),
-        () => api.extensionDeleteInformation({ id: extensionId }),
-        () => api.extensionSetDiagnostics({ id: extensionId, diagnostic: [] }),
-        () => api.extensionAppendDiagnostics({
+        () => api.extensionSetReport({
           id: extensionId,
-          diagnostic: [ { severity: DiagnosticSeverity.Warning, concern: DiagnosticConcern.Other, title: "Forbidden" } ]
+          report: {
+            information: { content: "Forbidden" },
+            diagnostics: []
+          }
+        }),
+        () => api.extensionAddDiagnostics({
+          id: extensionId,
+          keyedDiagnostic: [
+            {
+              key: "forbidden",
+              severity: DiagnosticSeverity.Warning,
+              concern: DiagnosticConcern.Other,
+              title: "Forbidden"
+            }
+          ]
         }),
         () => api.extensionDeleteDiagnostics({ id: extensionId })
       ];
 
-    const verifyStatusWrite = async (api: ExtensionApi, content: string): Promise<void> =>
+    const computeManageOperations = (api: ExtensionApi): (() => Promise<unknown>)[] =>
+      [
+        () => api.extensionAssess({ id: extensionId })
+      ];
+
+    const verifyReportWrite = async (api: ExtensionApi, content: string): Promise<void> =>
     {
-      const storedInformation = await api.extensionSetInformation({
+      const storedReport = await api.extensionSetReport({
         id: extensionId,
-        information: { content }
+        report: {
+          information: { content },
+          diagnostics: [
+            {
+              severity: DiagnosticSeverity.Warning,
+              concern: DiagnosticConcern.Connectivity,
+              title: "Upstream timeout"
+            }
+          ]
+        }
       });
-      expect(storedInformation.extensionId).toEqual(extensionId);
-      expect(storedInformation.content).toEqual(content);
+      expect(storedReport.extensionId).toEqual(extensionId);
+      expect(storedReport.information?.content).toEqual(content);
+      expect(storedReport.diagnostics).toHaveLength(1);
+      expect(storedReport.diagnostics[0].origin).toEqual(DiagnosticOrigin.Report);
 
-      const storedDiagnostics = await api.extensionSetDiagnostics({
+      const executionDiagnostics = await api.extensionAddDiagnostics({
         id: extensionId,
-        diagnostic: [
+        keyedDiagnostic: [
           {
-            severity: DiagnosticSeverity.Warning,
-            concern: DiagnosticConcern.Connectivity,
-            title: "Upstream timeout",
-            key: "upstream-timeout"
-          }
-        ]
-      });
-      expect(storedDiagnostics).toHaveLength(1);
-
-      const appendedDiagnostics = await api.extensionAppendDiagnostics({
-        id: extensionId,
-        diagnostic: [
-          {
+            key: "worker-failure",
             severity: DiagnosticSeverity.Error,
             concern: DiagnosticConcern.Runtime,
             title: "Worker failure"
           }
         ]
       });
-      expect(appendedDiagnostics).toHaveLength(2);
+      expect(executionDiagnostics).toHaveLength(1);
+      expect(executionDiagnostics[0].origin).toEqual(DiagnosticOrigin.Execution);
+      expect(executionDiagnostics[0].key).toEqual("worker-failure");
     };
 
-    // An extension API key receives ExtensionStatusWrite but not ExtensionStatusRead
+    // An extension API key receives ExtensionReportWrite but not ExtensionReportRead or ExtensionManage
     const extensionApi = await webServicesWrapper.computeController<ExtensionApi>(ExtensionApi);
-    await verifyStatusWrite(extensionApi, "Extension runtime info");
-    await extensionApi.extensionDeleteDiagnostics({ id: extensionId, key: "upstream-timeout" });
-    await extensionApi.extensionDeleteInformation({ id: extensionId });
-    await base.expectAllToReject(computeReadOperations(extensionApi), forbiddenError);
+    await verifyReportWrite(extensionApi, "Extension runtime info");
+    await extensionApi.extensionDeleteDiagnostics({ id: extensionId, key: "worker-failure" });
+    await extensionApi.extensionSetReport({ id: extensionId, report: { diagnostics: [] } });
+    await base.expectAllToReject(
+      [
+        ...computeReadOperations(extensionApi),
+        ...computeManageOperations(extensionApi)
+      ],
+      forbiddenError
+    );
 
-    // Dedicated API secrets enforce ExtensionStatusRead and ExtensionStatusWrite independently
+    // Dedicated API secrets enforce ExtensionReportRead, ExtensionReportWrite, and ExtensionManage independently
     const apiSecretApi = new ApiSecretApi();
     const readSecret = await apiSecretApi.apisecretCreate({
-      name: "status-read",
+      name: "report-read",
       type: ApiSecretType.Key,
-      scope: ApiScope.ExtensionStatusRead
+      scope: ApiScope.ExtensionReportRead
     });
     const writeSecret = await apiSecretApi.apisecretCreate({
-      name: "status-write",
+      name: "report-write",
       type: ApiSecretType.Key,
-      scope: ApiScope.ExtensionStatusWrite
+      scope: ApiScope.ExtensionReportWrite
+    });
+    const manageSecret = await apiSecretApi.apisecretCreate({
+      name: "extension-manage",
+      type: ApiSecretType.Key,
+      scope: ApiScope.ExtensionManage
     });
     const unrelatedSecret = await apiSecretApi.apisecretCreate({
       name: "unrelated",
@@ -277,34 +305,62 @@ describe("WebServices", () =>
 
     const readExtensionApi = await new WebServicesWrapper(readSecret.value).computeController<ExtensionApi>(ExtensionApi);
     const writeExtensionApi = await new WebServicesWrapper(writeSecret.value).computeController<ExtensionApi>(ExtensionApi);
+    const manageExtensionApi = await new WebServicesWrapper(manageSecret.value).computeController<ExtensionApi>(ExtensionApi);
     const unrelatedExtensionApi = await new WebServicesWrapper(unrelatedSecret.value).computeController<ExtensionApi>(ExtensionApi);
 
-    // A secret with ExtensionStatusWrite can mutate information and diagnostics but cannot list them
-    await verifyStatusWrite(writeExtensionApi, "Status write check");
-    await base.expectAllToReject(computeReadOperations(writeExtensionApi), forbiddenError);
+    // A secret with ExtensionReportWrite can mutate reports and diagnostics but cannot list reports or trigger assessments
+    await verifyReportWrite(writeExtensionApi, "Report write check");
+    await base.expectAllToReject(
+      [
+        ...computeReadOperations(writeExtensionApi),
+        ...computeManageOperations(writeExtensionApi)
+      ],
+      forbiddenError
+    );
 
-    // A secret with ExtensionStatusRead can list information and diagnostics but cannot mutate them
-    const listedInformation = await readExtensionApi.extensionListInformation();
-    expect(listedInformation).toHaveLength(1);
-    expect(listedInformation[0].extensionId).toEqual(extensionId);
-    expect(listedInformation[0].content).toEqual("Status write check");
+    // A secret with ExtensionReportRead can list reports but cannot mutate them or trigger assessments
+    const listedReports = await readExtensionApi.extensionListReports();
+    expect(listedReports).toHaveLength(1);
+    expect(listedReports[0].extensionId).toEqual(extensionId);
+    expect(listedReports[0].information?.content).toEqual("Report write check");
+    expect(listedReports[0].diagnostics).toHaveLength(2);
+    expect(listedReports[0].diagnostics[0].origin).toEqual(DiagnosticOrigin.Report);
+    expect(listedReports[0].diagnostics[1].origin).toEqual(DiagnosticOrigin.Execution);
 
-    const listedDiagnostics = await readExtensionApi.extensionListDiagnostics();
-    expect(listedDiagnostics).toHaveLength(2);
+    await base.expectAllToReject(
+      [
+        ...computeWriteOperations(readExtensionApi),
+        ...computeManageOperations(readExtensionApi)
+      ],
+      forbiddenError
+    );
 
-    await base.expectAllToReject(computeWriteOperations(readExtensionApi), forbiddenError);
+    // A secret with ExtensionManage passes authentication on assess — rejected as 400 because the extension is not connected — and is refused on report read/write
+    const notConnectedError = new FetchError(new ApiCallError({
+      status: HttpStatus.BAD_REQUEST,
+      code: base.badParameterCode,
+      message: `The parameter 'id' with value '${extensionId}' is invalid because the extension is not connected`
+    }), "The request failed and the interceptors did not return an alternative response");
+    await base.expectAllToReject(computeManageOperations(manageExtensionApi), notConnectedError);
+    await base.expectAllToReject(
+      [
+        ...computeReadOperations(manageExtensionApi),
+        ...computeWriteOperations(manageExtensionApi)
+      ],
+      forbiddenError
+    );
 
-    // Clean up via the write secret
+    // We clean up via the write secret
     await writeExtensionApi.extensionDeleteDiagnostics({ id: extensionId });
-    await writeExtensionApi.extensionDeleteInformation({ id: extensionId });
-    expect(await readExtensionApi.extensionListInformation()).toEqual([]);
-    expect(await readExtensionApi.extensionListDiagnostics()).toEqual([]);
+    await writeExtensionApi.extensionSetReport({ id: extensionId, report: { diagnostics: [] } });
+    expect(await readExtensionApi.extensionListReports()).toEqual([]);
 
-    // A secret lacking both ExtensionStatusRead and ExtensionStatusWrite is refused on all read and write endpoints
+    // A secret lacking ExtensionReportRead, ExtensionReportWrite, and ExtensionManage is refused on all endpoints
     await base.expectAllToReject(
       [
         ...computeReadOperations(unrelatedExtensionApi),
-        ...computeWriteOperations(unrelatedExtensionApi)
+        ...computeWriteOperations(unrelatedExtensionApi),
+        ...computeManageOperations(unrelatedExtensionApi)
       ],
       forbiddenError
     );

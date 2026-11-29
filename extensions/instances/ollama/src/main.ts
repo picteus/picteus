@@ -3,12 +3,17 @@ import {
   Communicator,
   type ComputeImageCaption,
   type ComputeImageEligibleTags,
+  type Diagnostic,
+  DiagnosticConcern,
+  DiagnosticSeverity,
   ImageFeatureFormat,
   ImageFeatureType,
   ImageFormat,
   ImageResizeRender,
+  type Information,
   PicteusExtension,
   type SettingsValue,
+  SetupReason,
   type Versions
 } from "@picteus/extension-sdk";
 
@@ -17,8 +22,6 @@ import { OllamaClient } from "./ollamaClient.js";
 
 class OllamaExtension extends PicteusExtension
 {
-
-  private ollamaUrl?: string;
 
   private ollamaClient?: OllamaClient;
 
@@ -32,14 +35,90 @@ class OllamaExtension extends PicteusExtension
     }
   }
 
-  protected async onReady(communicator?: Communicator): Promise<void>
+  protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    await this.setup(communicator, await this.getSettings());
+    const ollamaUrl: string | undefined = value["ollamaUrl"];
+
+    if (ollamaUrl !== undefined)
+    {
+      this.ollamaClient = new OllamaClient(ollamaUrl);
+      if (reason === SetupReason.Start)
+      {
+        const isServerReady = await this.verifyOllamaServer(communicator, true);
+        if (isServerReady === true)
+        {
+          try
+          {
+            await this.sendAvailableAiModels();
+          }
+          catch (error: unknown)
+          {
+            communicator.sendLog(`Could not fetch the models dynamically from the Ollama server. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
+          }
+        }
+      }
+    }
+    else
+    {
+      this.ollamaClient = undefined;
+    }
+
+    await this.onAssess(communicator, value);
   }
 
-  protected async onSettings(communicator: Communicator, value: SettingsValue): Promise<void>
+  protected async onAssess(_communicator: Communicator, value: SettingsValue): Promise<void>
   {
-    await this.setup(communicator, value);
+    const ollamaUrl: string | undefined = value["ollamaUrl"];
+
+    const diagnostics: Diagnostic[] = [];
+    if (ollamaUrl === undefined)
+    {
+      const missingConfigurationDiagnostic: Diagnostic =
+        {
+          severity: DiagnosticSeverity.Warning,
+          concern: DiagnosticConcern.Configuration,
+          title: "Ollama extension is not configured",
+          explanation: "The Ollama server URL is missing.",
+          action: "Configure the extension settings."
+        };
+      diagnostics.push(missingConfigurationDiagnostic);
+    }
+
+    let information: Information | undefined = undefined;
+    if (this.ollamaClient !== undefined)
+    {
+      const health = await this.ollamaClient.checkHealth();
+
+      if (health.isReady === true)
+      {
+        const versionSuffix = health.version !== undefined && health.version.length > 0 ? ` (v${health.version})` : "";
+        information = { content: `Connected to the **Ollama** server${versionSuffix} at \`${this.ollamaClient.baseUrl}\`.` };
+      }
+      else
+      {
+        const reasonSuffix = health.details !== undefined && health.details.length > 0 ? `. Reason: ${health.details}.` : ".";
+        const unreachableDiagnostic: Diagnostic =
+          {
+            severity: DiagnosticSeverity.Error,
+            concern: DiagnosticConcern.Connectivity,
+            title: "Ollama server is unreachable",
+            explanation: `Cannot connect to the Ollama server at '${this.ollamaClient.baseUrl}'${reasonSuffix}`,
+            action: "Ensure the Ollama server is running and verify the URL in the extension settings."
+          };
+        diagnostics.push(unreachableDiagnostic);
+      }
+    }
+
+    await this.getExtensionApi().extensionSetReport(
+      {
+        id: this.extensionId,
+        report:
+          {
+            information,
+            diagnostics
+          }
+      }
+    );
   }
 
   protected async onComputeImageEligibleTags(communicator: Communicator, imageId: string, eligibleTags: ComputeImageEligibleTags[]): Promise<void>
@@ -139,28 +218,6 @@ class OllamaExtension extends PicteusExtension
     );
   }
 
-  private async setup(communicator: Communicator | undefined, value: SettingsValue): Promise<void>
-  {
-    this.ollamaUrl = value["ollamaUrl"];
-
-    if (this.ollamaUrl !== undefined)
-    {
-      this.ollamaClient = new OllamaClient(this.ollamaUrl);
-      const isServerReady = await this.verifyOllamaServer(communicator, true);
-      if (isServerReady === true)
-      {
-        try
-        {
-          await this.sendAvailableAiModels();
-        }
-        catch (error: unknown)
-        {
-          communicator?.sendLog(`Could not fetch the models dynamically from the Ollama server. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
-        }
-      }
-    }
-  }
-
   private async sendAvailableAiModels(): Promise<void>
   {
     if (this.ollamaClient === undefined)
@@ -190,17 +247,17 @@ class OllamaExtension extends PicteusExtension
 
     if (isStartup === true)
     {
-      communicator?.sendLog(`Verifying Ollama server connectivity at '${this.ollamaUrl}'…`, "debug");
+      communicator.sendLog(`Verifying Ollama server connectivity at '${this.ollamaClient.baseUrl}'…`, "debug");
     }
 
     const health = await this.ollamaClient.checkHealth();
     if (health.isReady === true)
     {
-      communicator?.sendLog(`Ollama server v${health.version ?? "unknown"} is running`, "debug");
+      communicator.sendLog(`Ollama server v${health.version ?? "unknown"} is running`, "debug");
       return true;
     }
 
-    communicator?.sendLog(`The Ollama server is not running properly. Reason: '${health.details ?? "unreachable"}'`, "warn");
+    communicator.sendLog(`The Ollama server is not running properly. Reason: '${health.details ?? "unreachable"}'`, "warn");
     return false;
   }
 

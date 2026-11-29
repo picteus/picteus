@@ -889,36 +889,36 @@
         ]
       }
     },
-    "/extension/listInformation": {
+    "/extension/listReports": {
       "get": {
-        "description": "Returns the runtime information reported by all installed extensions.",
-        "operationId": "extension_listInformation",
+        "description": "Returns the runtime reports reported by all enabled extensions.",
+        "operationId": "extension_listReports",
         "parameters": [],
         "responses": {
           "200": {
-            "description": "The runtime information reported by extensions",
+            "description": "The runtime reports reported by extensions",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "array",
                   "items": {
-                    "$ref": "#/components/schemas/ExtensionInformation"
+                    "$ref": "#/components/schemas/ExtensionReport"
                   }
                 }
               }
             }
           }
         },
-        "summary": "Lists the runtime information reported by all extensions",
+        "summary": "Lists the runtime reports reported by all extensions",
         "tags": [
           "extension"
         ]
       }
     },
-    "/extension/{id}/setInformation": {
+    "/extension/{id}/setReport": {
       "put": {
-        "description": "Overwrites the runtime information for an extension and returns it.",
-        "operationId": "extension_setInformation",
+        "description": "Overwrites the runtime information and report-origin diagnostics for an extension, leaving execution-origin diagnostics untouched.",
+        "operationId": "extension_setReport",
         "parameters": [
           {
             "name": "id",
@@ -937,94 +937,37 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "The extension runtime information",
+          "description": "The extension runtime report",
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Information"
+                "$ref": "#/components/schemas/Report"
               }
             }
           }
         },
         "responses": {
           "200": {
-            "description": "The runtime information stored for the extension",
+            "description": "The updated runtime report for the extension",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ExtensionInformation"
+                  "$ref": "#/components/schemas/ExtensionReport"
                 }
               }
             }
           }
         },
-        "summary": "Sets the runtime information for an extension",
+        "summary": "Sets the runtime report for an extension",
         "tags": [
           "extension"
         ]
       }
     },
-    "/extension/{id}/deleteInformation": {
-      "delete": {
-        "description": "Removes the runtime information previously reported by an extension.",
-        "operationId": "extension_deleteInformation",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "description": "The extension identifier",
-            "schema": {
-              "description": "An extension identifier",
-              "type": "string",
-              "pattern": "^[a-z0-9A-Z-_.]{1,32}$",
-              "minLength": 1,
-              "maxLength": 32,
-              "example": "extension-id"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "No content"
-          }
-        },
-        "summary": "Deletes the runtime information for an extension",
-        "tags": [
-          "extension"
-        ]
-      }
-    },
-    "/extension/listDiagnostics": {
-      "get": {
-        "description": "Returns the runtime diagnostics reported by all installed extensions.",
-        "operationId": "extension_listDiagnostics",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "The runtime diagnostics reported by extensions",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ExtensionDiagnostic"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "summary": "Lists the diagnostics reported by all extensions",
-        "tags": [
-          "extension"
-        ]
-      }
-    },
-    "/extension/{id}/setDiagnostics": {
+    "/extension/{id}/addDiagnostics": {
       "put": {
-        "description": "Overwrites all diagnostics previously reported by an extension and returns them. An empty array clears them.",
-        "operationId": "extension_setDiagnostics",
+        "description": "Adds execution-origin diagnostics for an extension, updating existing entries with a matching key in place, and returns all execution diagnostics for the extension.",
+        "operationId": "extension_addDiagnostics",
         "parameters": [
           {
             "name": "id",
@@ -1043,70 +986,13 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "The diagnostics reported for the extension",
+          "description": "The execution diagnostics to add for the extension",
           "content": {
             "application/json": {
               "schema": {
                 "type": "array",
                 "items": {
-                  "$ref": "#/components/schemas/Diagnostic"
-                },
-                "minItems": 0,
-                "maxItems": 32
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "The extension diagnostics stored after the overwrite",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/ExtensionDiagnostic"
-                  }
-                }
-              }
-            }
-          }
-        },
-        "summary": "Sets the diagnostics for an extension",
-        "tags": [
-          "extension"
-        ]
-      }
-    },
-    "/extension/{id}/appendDiagnostics": {
-      "put": {
-        "description": "Appends diagnostics for an extension, updating existing entries with a matching key in place, and returns all stored diagnostics for the extension.",
-        "operationId": "extension_appendDiagnostics",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "description": "The extension identifier",
-            "schema": {
-              "description": "An extension identifier",
-              "type": "string",
-              "pattern": "^[a-z0-9A-Z-_.]{1,32}$",
-              "minLength": 1,
-              "maxLength": 32,
-              "example": "extension-id"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "description": "The diagnostics to append for the extension",
-          "content": {
-            "application/json": {
-              "schema": {
-                "type": "array",
-                "items": {
-                  "$ref": "#/components/schemas/Diagnostic"
+                  "$ref": "#/components/schemas/KeyedDiagnostic"
                 },
                 "minItems": 1,
                 "maxItems": 32
@@ -1116,7 +1002,7 @@
         },
         "responses": {
           "200": {
-            "description": "The extension diagnostics stored after the append",
+            "description": "The updated execution diagnostics stored for the extension",
             "content": {
               "application/json": {
                 "schema": {
@@ -1129,7 +1015,7 @@
             }
           }
         },
-        "summary": "Appends diagnostics for an extension",
+        "summary": "Adds execution diagnostics for an extension",
         "tags": [
           "extension"
         ]
@@ -1137,7 +1023,7 @@
     },
     "/extension/{id}/deleteDiagnostics": {
       "delete": {
-        "description": "Removes diagnostics previously reported by an extension, optionally filtered by key and/or concern. If no filter is provided, clears all diagnostics for the extension.",
+        "description": "Removes execution-origin diagnostics previously added by an extension, optionally filtered by key and/or concern.",
         "operationId": "extension_deleteDiagnostics",
         "parameters": [
           {
@@ -1183,7 +1069,38 @@
             "description": "No content"
           }
         },
-        "summary": "Deletes diagnostics for an extension",
+        "summary": "Deletes execution diagnostics for an extension",
+        "tags": [
+          "extension"
+        ]
+      }
+    },
+    "/extension/{id}/assess": {
+      "put": {
+        "description": "Sends an assessment request to an extension so it can re-evaluate its runtime status and publish a fresh report.",
+        "operationId": "extension_assess",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The extension identifier",
+            "schema": {
+              "description": "An extension identifier",
+              "type": "string",
+              "pattern": "^[a-z0-9A-Z-_.]{1,32}$",
+              "minLength": 1,
+              "maxLength": 32,
+              "example": "extension-id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          }
+        },
+        "summary": "Requests an extension to reassess its health and report",
         "tags": [
           "extension"
         ]
@@ -6362,7 +6279,7 @@
         "properties": {
           "content": {
             "type": "string",
-            "description": "The Markdown content to display on the extension detail screen",
+            "description": "The Markdown content",
             "minLength": 1,
             "maxLength": 4096,
             "example": "# Runtime status\n\nConnected to `http://localhost:11434` (GPU acceleration enabled)."
@@ -6387,22 +6304,6 @@
           "content",
           "extensionId",
           "date"
-        ]
-      },
-      "Information": {
-        "type": "object",
-        "properties": {
-          "content": {
-            "type": "string",
-            "description": "The Markdown content to display on the extension detail screen",
-            "minLength": 1,
-            "maxLength": 4096,
-            "example": "# Runtime status\n\nConnected to `http://localhost:11434` (GPU acceleration enabled)."
-          }
-        },
-        "description": "Information submitted by an extension for display on its detail screen",
-        "required": [
-          "content"
         ]
       },
       "DiagnosticSeverity": {
@@ -6456,13 +6357,55 @@
             "maxLength": 128,
             "example": "Unable to reach the Ollama server"
           },
-          "key": {
+          "explanation": {
             "type": "string",
-            "description": "An optional stable key unique within the extension, enabling idempotent updates on append and targeted deletion",
-            "pattern": "^[a-z0-9A-Z-_.:;|/]{1,64}$",
+            "description": "Optional detailed explanation, such as upstream error text or troubleshooting context",
             "minLength": 1,
-            "maxLength": 64,
-            "example": "ollama-unreachable"
+            "maxLength": 4096,
+            "example": "The HTTP request to http://localhost:11434 failed with ECONNREFUSED."
+          },
+          "action": {
+            "type": "string",
+            "description": "Optional short indication of the action the user should take to resolve the diagnostic",
+            "minLength": 1,
+            "maxLength": 1024,
+            "example": "Start the Ollama server"
+          }
+        },
+        "description": "A warning or error diagnostic submitted by an extension",
+        "required": [
+          "severity",
+          "concern",
+          "title"
+        ]
+      },
+      "KeyedDiagnostic": {
+        "type": "object",
+        "properties": {
+          "severity": {
+            "description": "The diagnostic severity",
+            "example": "warning",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DiagnosticSeverity"
+              }
+            ]
+          },
+          "concern": {
+            "description": "The functional concern qualified by the diagnostic",
+            "example": "connectivity",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DiagnosticConcern"
+              }
+            ]
+          },
+          "title": {
+            "type": "string",
+            "description": "A concise user-facing headline summarizing the diagnostic",
+            "minLength": 1,
+            "maxLength": 128,
+            "example": "Unable to reach the Ollama server"
           },
           "explanation": {
             "type": "string",
@@ -6475,16 +6418,33 @@
             "type": "string",
             "description": "Optional short indication of the action the user should take to resolve the diagnostic",
             "minLength": 1,
-            "maxLength": 64,
+            "maxLength": 1024,
             "example": "Start the Ollama server"
+          },
+          "key": {
+            "type": "string",
+            "description": "A stable key unique among execution diagnostics of the extension, used for idempotent overwrites and targeted deletion",
+            "pattern": "^[a-z0-9A-Z-_.:;|/]{1,64}$",
+            "minLength": 1,
+            "maxLength": 64,
+            "example": "ollama-unreachable"
           }
         },
-        "description": "A warning or error diagnostic submitted by an extension",
+        "description": "A keyed warning or error diagnostic submitted by an extension during execution",
         "required": [
           "severity",
           "concern",
-          "title"
+          "title",
+          "key"
         ]
+      },
+      "DiagnosticOrigin": {
+        "type": "string",
+        "enum": [
+          "report",
+          "execution"
+        ],
+        "description": "The reporting mechanism which produced the diagnostic"
       },
       "ExtensionDiagnostic": {
         "type": "object",
@@ -6514,14 +6474,6 @@
             "maxLength": 128,
             "example": "Unable to reach the Ollama server"
           },
-          "key": {
-            "type": "string",
-            "description": "An optional stable key unique within the extension, enabling idempotent updates on append and targeted deletion",
-            "pattern": "^[a-z0-9A-Z-_.:;|/]{1,64}$",
-            "minLength": 1,
-            "maxLength": 64,
-            "example": "ollama-unreachable"
-          },
           "explanation": {
             "type": "string",
             "description": "Optional detailed explanation, such as upstream error text or troubleshooting context",
@@ -6533,7 +6485,7 @@
             "type": "string",
             "description": "Optional short indication of the action the user should take to resolve the diagnostic",
             "minLength": 1,
-            "maxLength": 64,
+            "maxLength": 1024,
             "example": "Start the Ollama server"
           },
           "extensionId": {
@@ -6544,9 +6496,26 @@
             "maxLength": 32,
             "example": "extension-id"
           },
+          "origin": {
+            "description": "The reporting mechanism which produced the diagnostic",
+            "example": "report",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/DiagnosticOrigin"
+              }
+            ]
+          },
+          "key": {
+            "type": "string",
+            "description": "The stable key of an execution-origin diagnostic",
+            "pattern": "^[a-z0-9A-Z-_.:;|/]{1,64}$",
+            "minLength": 1,
+            "maxLength": 64,
+            "example": "ollama-unreachable"
+          },
           "creationDate": {
             "type": "integer",
-            "description": "The date the diagnostic was first recorded",
+            "description": "The date the diagnostic was updated",
             "format": "int64",
             "example": 1761384334302
           },
@@ -6557,14 +6526,97 @@
             "example": 1761384334302
           }
         },
-        "description": "A diagnostic reported by an extension, enriched with owner and timestamps",
+        "description": "A diagnostic reported by an extension, enriched with owner, origin, and timestamps",
         "required": [
           "severity",
           "concern",
           "title",
           "extensionId",
+          "origin",
           "creationDate",
           "updateDate"
+        ]
+      },
+      "ExtensionReport": {
+        "type": "object",
+        "properties": {
+          "extensionId": {
+            "type": "string",
+            "description": "The identifier of the extension",
+            "pattern": "^[a-z0-9A-Z-_.]{1,32}$",
+            "minLength": 1,
+            "maxLength": 32,
+            "example": "extension-id"
+          },
+          "information": {
+            "description": "The runtime information stored for the extension",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ExtensionInformation"
+              }
+            ]
+          },
+          "diagnostics": {
+            "description": "All diagnostics currently stored for the extension",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtensionDiagnostic"
+            }
+          },
+          "date": {
+            "type": "integer",
+            "description": "The date of the last report update",
+            "format": "int64",
+            "example": 1761384334302
+          }
+        },
+        "description": "Runtime report stored for an extension",
+        "required": [
+          "extensionId",
+          "diagnostics",
+          "date"
+        ]
+      },
+      "Information": {
+        "type": "object",
+        "properties": {
+          "content": {
+            "type": "string",
+            "description": "The Markdown content",
+            "minLength": 1,
+            "maxLength": 4096,
+            "example": "# Runtime status\n\nConnected to `http://localhost:11434` (GPU acceleration enabled)."
+          }
+        },
+        "description": "Runtime information",
+        "required": [
+          "content"
+        ]
+      },
+      "Report": {
+        "type": "object",
+        "properties": {
+          "information": {
+            "description": "The information to display on the extension detail screen",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/Information"
+              }
+            ]
+          },
+          "diagnostics": {
+            "description": "The report-origin diagnostics currently reported by the extension",
+            "minItems": 0,
+            "maxItems": 8,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Diagnostic"
+            }
+          }
+        },
+        "description": "Runtime report submitted by an extension, combining optional information and report-origin diagnostics",
+        "required": [
+          "diagnostics"
         ]
       },
       "CaptionInstruction": {

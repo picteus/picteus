@@ -338,7 +338,7 @@ export class NotificationsGateway
         void this.sendExtensionVersionsEvent(extensionId, () =>
         {
           this.perExtensionsSocketSupportedEvents.set(socketId, this.computeManifestEvents(manifest, false, true));
-          this.sendExtensionReadyEvent(extensionId, () =>
+          void this.sendExtensionReadyEvent(extensionId, () =>
           {
             const events = this.computeManifestEvents(manifest, false, false);
             this.perExtensionsSocketSupportedEvents.set(socketId, events);
@@ -464,10 +464,15 @@ export class NotificationsGateway
     {
       return fromProcessEventActionToManifestEvent(action);
     });
+    const builtInExtensionEvents = [ "extension.versions", "extension.ready" ];
+    if (withVersions === false && withReady === false)
+    {
+      builtInExtensionEvents.push("extension.assess");
+    }
     const extensionEvents = [ ...computeEvents<ExtensionEventAction>(Object.values(ExtensionEventAction), EventEntity.Extension, (action: ExtensionEventAction) =>
     {
       return fromExtensionEventActionToManifestEvent(action);
-    }), "extension.versions", "extension.ready" ];
+    }), ...builtInExtensionEvents ];
     const imageEvents = computeEvents<ImageEventAction>(Object.values(ImageEventAction), EventEntity.Image, (action: ImageEventAction) =>
     {
       return fromImageEventActionToManifestEvent(action);
@@ -514,8 +519,12 @@ export class NotificationsGateway
 
   private async sendExtensionReadyEvent(extensionId: string, onSuccess: () => void): Promise<void>
   {
+    const extensionService = this.moduleRef.get(ExtensionService);
+    const entity = (await extensionService.getPersistedSettings(extensionId));
+    const value = entity?.value == null ? {} : entity.value;
     this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Ready, undefined, {
-      id: extensionId
+      id: extensionId,
+      value
     }, extensionId, async (isSuccess: boolean) =>
     {
       if (isSuccess === true)

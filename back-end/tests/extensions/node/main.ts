@@ -8,6 +8,7 @@ import {
   type EventValue,
   PicteusExtension,
   type SettingsValue,
+  SetupReason,
   type Versions
 } from "@picteus/internal-extension-sdk";
 
@@ -25,10 +26,10 @@ const saveBlotterFile = (id: string, value?: Record<string, any>) =>
 class TestNodeExtension extends PicteusExtension
 {
 
-  protected async initialize(): Promise<boolean>
+  protected async onInitialize(): Promise<boolean>
   {
-    const result = await super.initialize();
-    saveBlotterFile("initialize");
+    const result = await super.onInitialize();
+    saveBlotterFile("onInitialize");
     return result;
   }
 
@@ -41,22 +42,41 @@ class TestNodeExtension extends PicteusExtension
     }
   }
 
-  protected async onReady(communicator?: Communicator): Promise<void>
+  protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    await super.onReady(communicator);
-    saveBlotterFile("onReady");
+    await super.onSetup(communicator, value, reason);
+    saveBlotterFile("onSetup", { reason, value: value });
+    if (reason === SetupReason.Start && process.argv.find(argument => argument === "--failOnSetupStart") !== undefined)
+    {
+      throw new Error("onSetupStart");
+    }
+    if (reason === SetupReason.Settings && value["parameter"] === "failOnSetupSettings")
+    {
+      throw new Error("onSetupSettings");
+    }
+  }
+
+  protected async onAssess(communicator: Communicator, settings: SettingsValue): Promise<void>
+  {
+    await super.onAssess(communicator, settings);
+    saveBlotterFile("onAssess", { value: settings });
+    if (settings["parameter"] === "failOnAssess")
+    {
+      throw new Error("onAssess");
+    }
+    await this.getExtensionApi().extensionSetReport({
+      id: this.extensionId,
+      report: {
+        information: { content: "Assessed successfully" },
+        diagnostics: []
+      }
+    });
   }
 
   protected async onTerminate(): Promise<void>
   {
     await super.onTerminate();
     saveBlotterFile("onTerminate");
-  }
-
-  protected async onSettings(communicator: Communicator, value: SettingsValue): Promise<void>
-  {
-    await super.onSettings(communicator, value);
-    saveBlotterFile("onSettings", value);
   }
 
   protected async onEvent(communicator: Communicator, event: EventName, value: EventValue): Promise<any>

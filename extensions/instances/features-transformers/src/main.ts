@@ -10,7 +10,9 @@ import {
   ImageFeatureFormat,
   ImageFeatureType,
   ImageResizeRender,
-  PicteusExtension
+  PicteusExtension,
+  type SettingsValue,
+  SetupReason
 } from "@picteus/extension-sdk";
 
 import { Classifiers } from "./classifiers";
@@ -27,9 +29,12 @@ class FeaturesTransformersExtension extends PicteusExtension
   }), path.join(PicteusExtension.getCacheDirectoryPath()));
 
 
-  protected async onReady(_communicator?: Communicator): Promise<void>
+  protected async onSetup(_communicator: Communicator, _settings: SettingsValue, reason: SetupReason): Promise<void>
   {
-    await this.sendAvailableAiModels();
+    if (reason === SetupReason.Start)
+    {
+      await this.sendAvailableAiModels();
+    }
   }
 
   protected async onComputeImageCaptions(communicator: Communicator, imageId: string, captions: ComputeImageCaption[]): Promise<void>

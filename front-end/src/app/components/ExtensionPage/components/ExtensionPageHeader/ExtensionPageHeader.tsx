@@ -27,6 +27,7 @@ type ExtensionPageHeaderPropsType =
     readonly onMarketplaceUpdate: (extension: Extension, targetVersion: string) => void;
     readonly onManualUpdate: (extension: Extension) => void;
     readonly onSettings: (extension: Extension) => void;
+    readonly onAssess: (extension: Extension) => void;
     readonly onSynchronize: (extension: Extension) => void;
     readonly onUninstall: (extension: Extension) => void;
   };
@@ -42,6 +43,7 @@ export default function ExtensionPageHeader({
   onMarketplaceUpdate,
   onManualUpdate,
   onSettings,
+  onAssess,
   onSynchronize,
   onUninstall
 }: ExtensionPageHeaderPropsType): ReactElement
@@ -99,6 +101,7 @@ export default function ExtensionPageHeader({
               item={item}
               isBusy={isBusy}
               onSettings={onSettings}
+              onAssess={onAssess}
               onSynchronize={onSynchronize}
               onMarketplaceUpdate={onMarketplaceUpdate}
               onManualUpdate={onManualUpdate}
