@@ -129,6 +129,15 @@ export interface GeminiModelDetail extends BaseModelDetail
 
 }
 
+export interface GeminiApiHealth
+{
+
+  readonly isReady: boolean;
+  readonly isApiKeyInvalid: boolean;
+  readonly details?: string;
+
+}
+
 export interface GeminiErrorOptions
 {
 
@@ -172,6 +181,35 @@ export class GeminiClient
         apiKey: apiKey
       }
     );
+  }
+
+  public async checkHealth(timeoutInMilliseconds: number = 5_000): Promise<GeminiApiHealth>
+  {
+    try
+    {
+      await this.googleGenAI.models.list(
+        {
+          config:
+            {
+              pageSize: 1,
+              abortSignal: AbortSignal.timeout(timeoutInMilliseconds)
+            }
+        }
+      );
+      return {
+        isReady: true,
+        isApiKeyInvalid: false
+      };
+    }
+    catch (error: unknown)
+    {
+      const geminiError = this.createGeminiError(error);
+      return {
+        isReady: false,
+        isApiKeyInvalid: geminiError.isApiKeyInvalid,
+        details: geminiError.message
+      };
+    }
   }
 
   public async getAvailableModelDetails(): Promise<GeminiModelDetail[]>
@@ -559,35 +597,50 @@ export class GeminiClient
     {
       const apiError = error as ApiError;
       status = apiError.status;
+      isApiKeyInvalid = apiError.status === 401 || apiError.status === 403;
       isQuotaExceeded = apiError.status === 429;
-      let subtitle = apiError.message;
+      let subtitle: string = apiError.message;
 
-      if (apiError.status === 400)
+      try
       {
-        try
+        const jsonError = JSON.parse(apiError.message)?.error;
+        if (typeof jsonError?.message === "string" && jsonError.message.length > 0)
         {
-          const jsonError = JSON.parse(apiError.message).error;
-          subtitle = jsonError.message ?? subtitle;
-          const details = jsonError?.details;
-          if (Array.isArray(details) === true)
-          {
-            isApiKeyInvalid = details.some(
-              (detail: { reason?: string }) =>
-              {
-                return detail.reason === "API_KEY_INVALID";
-              }
-            );
+          subtitle = jsonError.message;
+        }
 
-            if (isApiKeyInvalid === true)
+        const details = jsonError?.details;
+        if (Array.isArray(details) === true)
+        {
+          const hasInvalidApiKeyReason: boolean = details.some(
+            (detail: { reason?: string }) =>
             {
-              subtitle = "The Gemini API key is invalid: cannot generate an image!";
+              return detail.reason === "API_KEY_INVALID";
             }
+          );
+          const hasBlockedApiKeyReason: boolean = details.some(
+            (detail: { reason?: string }) =>
+            {
+              return detail.reason === "API_KEY_SERVICE_BLOCKED"
+                || detail.reason === "API_KEY_HTTP_REFERRER_BLOCKED"
+                || detail.reason === "API_KEY_IP_ADDRESS_BLOCKED";
+            }
+          );
+
+          if (hasInvalidApiKeyReason === true)
+          {
+            isApiKeyInvalid = true;
+            subtitle = "The Google Gemini API key is invalid.";
+          }
+          else if (hasBlockedApiKeyReason === true)
+          {
+            isApiKeyInvalid = true;
           }
         }
-        catch (innerError: unknown)
-        {
-          // We keep the default message
-        }
+      }
+      catch
+      {
+        // We keep the default message
       }
 
       message = subtitle;

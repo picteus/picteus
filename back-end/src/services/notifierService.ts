@@ -40,6 +40,8 @@ export enum ExtensionEventAction
   Versions = "versions",
   Ready = "ready",
   Settings = "settings",
+  AiModels = "aiModels",
+  DeclareAiModels = "declareAiModels",
   Report = "report",
   Assess = "assess",
   Error = "error",

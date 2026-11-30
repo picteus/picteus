@@ -89,6 +89,7 @@ import { RegularDatabaseService } from "./regularDatabaseService";
 import { ImageIdAndDistance, VectorDatabaseAccessor } from "./vectorDatabaseAccessor";
 import { EventEntity, ImageEventAction, NotifierService } from "./notifierService";
 import { ExtendedManifest, ExtensionRegistry } from "./extensionRegistry";
+import { ExtensionAiModelService } from "./extensionAiModelService";
 import { ExtensionService } from "./extensionServices";
 import { RepositoryService } from "./repositoryService";
 import { CollectionService } from "./collectionService";
@@ -1010,8 +1011,8 @@ export class ImageService
   {
     logger.info(`Getting the ${count} closest image(s) to the text '${text}' related to the extension with id '${extensionId} via the AI model ${aiModelTechnicalId}'`);
     this.checkExtension(extensionId);
-    const extensionService: ExtensionService = this.moduleRef.get(ExtensionService);
-    const models = await extensionService.findAiModels(extensionId);
+    const extensionAiModelService: ExtensionAiModelService = this.moduleRef.get(ExtensionAiModelService);
+    const models = await extensionAiModelService.findAiModels(extensionId);
     const aiModel = models.find((model) => model.technicalId === aiModelTechnicalId);
     if (aiModel === undefined)
     {

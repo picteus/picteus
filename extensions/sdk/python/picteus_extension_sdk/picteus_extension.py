@@ -15,7 +15,6 @@ import aiohttp
 import socketio
 import urllib3
 from socketio import SimpleClient
-from typing_extensions import NotRequired
 
 import picteus_ws_client
 from picteus_extension_sdk import get_version, ToastIntent, IntentToastType, FrontIntent, BackIntent, IntentToast
@@ -24,11 +23,11 @@ from picteus_ws_client import (
     GenerationRecipeVersion,
     TagsPlaceholder,
     Software,
-    ImageEmbedding,
     Diagnostic,
     DiagnosticConcern,
     DiagnosticSeverity,
-    Report
+    Report,
+    AiModel
 )
 
 Intent = Union[FrontIntent, BackIntent]
@@ -91,13 +90,6 @@ class Entity(TypedDict):
     id: str | int
 
 
-class AiModel(TypedDict):
-    technicalId: str
-    name: str
-    comment: NotRequired[str]
-    modalities: NotRequired[List[str]]
-
-
 class ComputeImageEmbedding(TypedDict):
     aiModel: AiModel
 
@@ -117,6 +109,7 @@ extension_versions_channel: str = "extension.versions"
 extension_ready_channel: str = "extension.ready"
 extension_settings_channel: str = "extension.settings"
 extension_assess_channel: str = "extension.assess"
+extension_declare_ai_models_channel: str = "extension.declareAiModels"
 
 instructions_event: str = "instructions"
 
@@ -445,6 +438,10 @@ class PicteusExtension:
     async def on_assess(self, communicator: Communicator, value: SettingsValue) -> None:
         pass
 
+    # noinspection PyMethodMayBeStatic,unused-parameter
+    async def on_declare_ai_models(self, communicator: Communicator, value: SettingsValue) -> None:
+        pass
+
     async def on_terminate(self) -> None:
         pass
 
@@ -625,23 +622,35 @@ class PicteusExtension:
             communicator = Communicator(self.logger, sender, queue, entity)
 
             async def handle_event() -> Any | None:
-                requires_result: bool = channel != extension_settings_channel and channel != extension_assess_channel
+                requires_result: bool = (
+                        channel != extension_settings_channel
+                        and channel != extension_assess_channel
+                        and channel != extension_declare_ai_models_channel
+                )
+                result: Any | None = None
                 success: bool = False
                 event_name: EventName | None = None
                 try:
                     if channel == extension_settings_channel:
                         try:
                             await self.on_setup(communicator, value["value"], SetupReason.SETTINGS)
-                            result: None = None
+                            result = None
                         except Exception as setup_exception:
                             await self._report_callback_error("Settings management failure", setup_exception)
                             raise
                     elif channel == extension_assess_channel:
                         try:
                             await self.on_assess(communicator, value["value"])
-                            result: None = None
+                            result = None
                         except Exception as assess_exception:
                             await self._report_callback_error("Assessment failure", assess_exception)
+                            raise
+                    elif channel == extension_declare_ai_models_channel:
+                        try:
+                            await self.on_declare_ai_models(communicator, value["value"])
+                            result = None
+                        except Exception as declare_exception:
+                            await self._report_callback_error("AI models declaration failure", declare_exception)
                             raise
                     elif channel == extension_versions_channel:
                         previous: Optional[str] = value.get("previous", None)
@@ -649,13 +658,13 @@ class PicteusExtension:
                         upgrade: bool = value["upgrade"]
                         if upgrade:
                             await self.on_upgrade(communicator, Versions(current, previous))
-                            result: bool = True
+                            result = True
                         else:
-                            result: bool = True
+                            result = True
                     elif channel == extension_ready_channel:
                         try:
                             await self.on_setup(communicator, value["value"], SetupReason.START)
-                            result: bool = True
+                            result = True
                         except Exception as inner_exception:
                             await self._report_callback_error("Setup failure", inner_exception)
                             self.exit(3, inner_exception,
@@ -663,10 +672,8 @@ class PicteusExtension:
                     else:
                         regular_event_name = EventName(channel)
                         event_name = regular_event_name
-                        result: Any | None = await self.on_event(communicator, regular_event_name, value)
+                        result = await self.on_event(communicator, regular_event_name, value)
                     success = True
-                    if requires_result is True and result is not None:
-                        return result
                 except Exception as inner_exception:
                     # We want the process to continue even if an exception occurs
                     self.logger.exception(f"An error occurred during the handling of the event on channel '{channel}'")
@@ -681,6 +688,9 @@ class PicteusExtension:
                 finally:
                     # We use the synchronous variant because we want the events to be handled in creation order
                     communicator.send_acknowledgment(success)
+                if requires_result is True and result is not None:
+                    return result
+                return None
 
             return await handle_event()
 

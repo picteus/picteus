@@ -11,6 +11,9 @@ import {
   Communicator,
   type ComputeImageCaption,
   type ComputeImageEligibleTags,
+  type Diagnostic,
+  DiagnosticConcern,
+  DiagnosticSeverity,
   type GenerationRecipe,
   GenerationRecipeFromJSON,
   Helper,
@@ -18,6 +21,7 @@ import {
   ImageFeatureType,
   ImageFormat,
   ImageResizeRender,
+  type Information,
   IntentToastType,
   PicteusExtension,
   PromptKind,
@@ -32,6 +36,8 @@ import { GeminiClient, GeminiError, type GenerateImageResult, type ReferenceImag
 class GeminiExtension extends PicteusExtension
 {
 
+  private geminiApiKey?: string;
+
   private maximumTokens?: number;
 
   private geminiClient?: GeminiClient;
@@ -40,22 +46,16 @@ class GeminiExtension extends PicteusExtension
 
   protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    const apiKey: string = value["apiKey"];
+    const previousApiKey: string | undefined = this.geminiApiKey;
+    this.geminiApiKey = value["apiKey"];
     this.maximumTokens = value["maximumTokens"];
+    this.geminiClient = this.geminiApiKey === undefined ? undefined : new GeminiClient(this.geminiApiKey);
 
-    this.geminiClient = apiKey === undefined ? undefined : new GeminiClient(apiKey);
+    await this.onAssess(communicator, value);
 
     if (reason === SetupReason.Start)
     {
       await this.ensureRepository(communicator);
-      try
-      {
-        await this.sendAvailableAiModels();
-      }
-      catch (error: unknown)
-      {
-        communicator.sendLog(`Could not fetch the models dynamically from the Gemini API. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
-      }
       try
       {
         await this.installChromeExtension();
@@ -65,6 +65,144 @@ class GeminiExtension extends PicteusExtension
         communicator.sendLog(`Could not install the Chrome extension. Reason: '${error instanceof Error ? error.message : String(error)}'`, "error");
       }
     }
+
+    if (reason === SetupReason.Settings && this.geminiApiKey !== previousApiKey)
+    {
+      if (this.geminiClient !== undefined)
+      {
+        await this.onDeclareAiModels(communicator, value);
+      }
+      else
+      {
+        await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId, key: "aiModels" });
+      }
+    }
+  }
+
+  protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
+  {
+    if (this.geminiClient === undefined)
+    {
+      return;
+    }
+
+    try
+    {
+      const modelDetails = await this.geminiClient.getAvailableModelDetails();
+      const retrievedModels: AiModel[] = modelDetails.map((detail) =>
+        {
+          return {
+            technicalId: detail.id,
+            name: detail.name,
+            comment: detail.comment,
+            modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
+          };
+        }
+      );
+      await this.getExtensionApi().extensionSetAiModels(
+        {
+          id: this.extensionId,
+          aiModel: retrievedModels
+        }
+      );
+      await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId, key: "aiModels" });
+    }
+    catch (error: unknown)
+    {
+      await this.getExtensionApi().extensionAddDiagnostics({
+        id: this.extensionId,
+        keyedDiagnostic: [
+          {
+            key: "aiModels",
+            severity: DiagnosticSeverity.Error,
+            concern: error instanceof GeminiError && error.isApiKeyInvalid === true ? DiagnosticConcern.Authentication : DiagnosticConcern.Connectivity,
+            title: "AI models declaration failure",
+            explanation: `Failed to retrieve available models from the Gemini API. Reason: ${error instanceof Error ? error.message : String(error)}`
+          }
+        ]
+      });
+    }
+  }
+
+  protected async onAssess(_communicator: Communicator, value: SettingsValue): Promise<void>
+  {
+    const apiKey: string | undefined = value["apiKey"];
+    const maximumTokens: number | undefined = value["maximumTokens"];
+
+    const missingSettings: string[] = [];
+    if (apiKey === undefined)
+    {
+      missingSettings.push("Google Gemini API key");
+    }
+    if (maximumTokens === undefined)
+    {
+      missingSettings.push("maximum tokens");
+    }
+
+    const diagnostics: Diagnostic[] = [];
+    if (missingSettings.length > 0)
+    {
+      const missingConfigurationDiagnostic: Diagnostic =
+        {
+          severity: DiagnosticSeverity.Warning,
+          concern: DiagnosticConcern.Configuration,
+          title: "Google Gemini extension is not configured",
+          explanation: `The following required setting(s) are missing: ${missingSettings.join(", ")}.`,
+          action: "Configure the extension settings."
+        };
+      diagnostics.push(missingConfigurationDiagnostic);
+    }
+
+    let information: Information | undefined = undefined;
+    const geminiClient: GeminiClient | undefined = this.geminiClient ?? (apiKey !== undefined ? new GeminiClient(apiKey) : undefined);
+    if (geminiClient !== undefined)
+    {
+      const health = await geminiClient.checkHealth();
+
+      if (health.isReady === true)
+      {
+        if (this.geminiClient === undefined && apiKey === this.geminiApiKey)
+        {
+          this.geminiClient = geminiClient;
+        }
+        information = { content: "Connected to the **Google Gemini** API." };
+      }
+      else if (health.isApiKeyInvalid === true)
+      {
+        const authenticationDiagnostic: Diagnostic =
+          {
+            severity: DiagnosticSeverity.Error,
+            concern: DiagnosticConcern.Authentication,
+            title: "Google Gemini API key is invalid",
+            explanation: health.details !== undefined && health.details.length > 0 ? `The configured Google Gemini API key was rejected by the Gemini API. Reason: ${health.details}` : "The configured Google Gemini API key was rejected by the Gemini API.",
+            action: "Verify the Google Gemini API key in the extension settings."
+          };
+        diagnostics.push(authenticationDiagnostic);
+      }
+      else
+      {
+        const unreachableDiagnostic: Diagnostic =
+          {
+            severity: DiagnosticSeverity.Error,
+            concern: DiagnosticConcern.Connectivity,
+            title: "Google Gemini API is unreachable",
+            explanation: health.details !== undefined && health.details.length > 0 ? `Cannot connect to the Google Gemini API. Reason: ${health.details}` : "Cannot connect to the Google Gemini API.",
+            action: "Check your internet connection and try running the assessment again."
+          };
+        diagnostics.push(unreachableDiagnostic);
+      }
+    }
+
+    await this.getExtensionApi().extensionSetReport(
+      {
+        id: this.extensionId,
+        report:
+          {
+            information,
+            diagnostics
+          }
+      }
+    );
   }
 
   protected async onImageCreated(_communicator: Communicator, imageId: string): Promise<void>
@@ -523,30 +661,6 @@ class GeminiExtension extends PicteusExtension
         );
         break;
       }
-    }
-  }
-
-  private async sendAvailableAiModels(): Promise<void>
-  {
-    if (this.geminiClient !== undefined)
-    {
-      const modelDetails = await this.geminiClient.getAvailableModelDetails();
-      const retrievedModels: AiModel[] = modelDetails.map((detail) =>
-        {
-          return {
-            technicalId: detail.id,
-            name: detail.name,
-            comment: detail.comment,
-            modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
-          };
-        }
-      );
-      await this.getExtensionApi().extensionSetAiModels(
-        {
-          id: this.extensionId,
-          aiModel: retrievedModels
-        }
-      );
     }
   }
 

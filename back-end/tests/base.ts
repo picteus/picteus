@@ -30,6 +30,7 @@ import {
 } from "../src/controllers/app.controllers";
 import {
   ExtensionRegistry,
+  ExtensionSettingsService,
   RegularDatabaseService,
   SearchService,
   VectorDatabaseAccessor
@@ -707,6 +708,11 @@ export class Base extends Core
   getExtensionService(): ExtensionService
   {
     return this.getModuleProvider(ExtensionService);
+  }
+
+  getExtensionSettingsService(): ExtensionSettingsService
+  {
+    return this.getModuleProvider(ExtensionSettingsService);
   }
 
   getVectorDatabaseAccessor(): VectorDatabaseAccessor

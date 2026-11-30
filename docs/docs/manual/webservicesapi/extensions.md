@@ -20,6 +20,7 @@ Extension endpoints install, build, compile, configure, run, and remove Picteus 
 | `PUT` | `/extension/{id}/resetSettings` | Resets extension settings. |
 | `GET` | `/extension/listAiModels` | Lists AI models declared by installed extensions. |
 | `PUT` | `/extension/{id}/setAiModels` | Sets the AI models declared by an extension. |
+| `PUT` | `/extension/{id}/declareAiModels` | Requests an enabled, connected extension with AI model capabilities to re-declare its AI models. |
 | `GET` | `/extension/listReports` | Lists runtime reports (information and diagnostics) published by installed extensions. |
 | `PUT` | `/extension/{id}/setReport` | Sets an extension's runtime report (information and report-origin diagnostics). |
 | `PUT` | `/extension/{id}/addDiagnostics` | Adds or updates keyed execution-origin diagnostics reported by an extension. |
@@ -40,11 +41,9 @@ See the [extensions documentation](../../extensions/guide.md) for extension auth
 
 ## AI models and capability instructions
 
-Extensions declare AI models with the modalities they support. The extension API can list those models and replace an
-extension's declarations. For an extension that supports captions, eligible tags, or embeddings, the corresponding
-instruction endpoints get or replace its configured model instructions. Instructions include the selected model and
-whether it is enabled and should run automatically during image indexing. Caption and eligible-tag instructions also
-include their question; eligible-tag instructions include the candidate tags.
+Extensions that declare at least one AI model capability — captions, eligible tags, image embeddings, or text embeddings — register their available AI models and supported modalities via `PUT /extension/{id}/setAiModels`. `PUT /extension/{id}/declareAiModels` asks an enabled, connected extension with AI model capabilities to re-declare its models; it dispatches the `extension.declareAiModels` event asynchronously and returns `204 No Content` without waiting for completion. When `setAiModels` changes the stored model set or prunes instructions referencing removed models, the back-end emits an `extension.aiModels` Socket.IO event carrying `{ id }`. Extension API keys receive `extension:aimodels:write` scoped to their own extension identifier; listing AI models requires `extension:aimodels:read`, and triggering declaration requires `extension:manage`. See [lifecycle methods to override](../../extensions/reference/class.md#lifecycle-methods-to-override) for the `onDeclareAiModels` / `on_declare_ai_models` hook behavior.
+
+For an extension that supports captions, eligible tags, or embeddings, the corresponding instruction endpoints get or replace its configured model instructions. Instructions include the selected model and whether it is enabled and should run automatically during image indexing. Caption and eligible-tag instructions also include their question; eligible-tag instructions include the candidate tags.
 
 For embedding behavior and model modalities, see [Embeddings](../embedding.md#model-instructions). Endpoint payloads and scopes are defined in the [generated API reference](reference/picteus).
 

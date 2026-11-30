@@ -230,21 +230,12 @@ export class ExtensionRegistry
     return fs.existsSync(this.computeManifestFilePath(id));
   }
 
-  async getExtensionsWithCapability(capability: ManifestCapability, includePaused: boolean): Promise<ExtendedManifest[]>
+  checkExists(id: string, parameterName: string = "id"): void
   {
-    return (await this.list(includePaused)).filter((manifest) =>
+    if (this.exists(id) === false)
     {
-      return manifest.instructions.filter((instructions) =>
-      {
-        return instructions.events.indexOf(ManifestEvent.ProcessStarted) !== -1;
-      }).find((instruction) =>
-      {
-        return instruction.capabilities !== undefined && instruction.capabilities.map((capability) =>
-        {
-          return capability.id;
-        }).indexOf(capability.id) !== -1;
-      }) !== undefined;
-    });
+      parametersChecker.throwBadParameter(parameterName, id, "there is no extension with that identifier");
+    }
   }
 
   get(id: string): ExtendedManifest | undefined
@@ -254,6 +245,26 @@ export class ExtensionRegistry
       return undefined;
     }
     return this.parseManifest(this.computeManifestFilePath(id));
+  }
+
+  getOrThrow(id: string, parameterName: string = "id"): ExtendedManifest
+  {
+    const manifest = this.get(id);
+    if (manifest === undefined)
+    {
+      parametersChecker.throwBadParameter(parameterName, id, "there is no extension with that identifier");
+    }
+    return manifest;
+  }
+
+  async getExtensionsWithCapability(capability: ManifestCapability, includePaused: boolean): Promise<ExtendedManifest[]>
+  {
+    return (await this.list(includePaused)).filter((manifest) =>
+    {
+      return manifest.instructions.filter((instructions) => instructions.events.indexOf(ManifestEvent.ProcessStarted) !== -1).find((instruction) =>
+        instruction.capabilities !== undefined && instruction.capabilities.map((capability) =>
+          capability.id).indexOf(capability.id) !== -1) !== undefined;
+    });
   }
 
   getManual(manifest: Manifest): ExtensionManual | undefined
@@ -280,6 +291,14 @@ export class ExtensionRegistry
   isPaused(id: string): boolean
   {
     return fs.existsSync(this.computePausedFilePath(id));
+  }
+
+  checkNotPaused(id: string, parameterName: string = "id"): void
+  {
+    if (this.isPaused(id) === true)
+    {
+      parametersChecker.throwBadParameter(parameterName, id, "the extension is paused");
+    }
   }
 
   getCommand(manifest: Manifest, commandId: string): ManifestExtensionCommand | undefined

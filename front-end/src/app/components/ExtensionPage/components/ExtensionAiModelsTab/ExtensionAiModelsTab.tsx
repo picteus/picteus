@@ -1,4 +1,4 @@
-import { ReactElement, useEffect, useMemo, useRef, useState } from "react";
+import { ReactElement, ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import {
   Accordion,
   Badge,
@@ -12,9 +12,10 @@ import {
   TagsInput,
   Text,
   Textarea,
-  Title
+  Title,
+  Tooltip
 } from "@mantine/core";
-import { IconAlertCircle, IconCopy, IconPlus, IconSparkles } from "@tabler/icons-react";
+import { IconAlertCircle, IconCopy, IconPlus, IconRefresh, IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -30,6 +31,7 @@ import {
 import { ToastService } from "utils";
 import {
   useAiModels,
+  useDeclareExtensionAiModelsMutation,
   useExtensionInstructions,
   useExtensionSettings,
   useSaveExtensionInstructionsMutation
@@ -57,32 +59,44 @@ type EmptyAiModelsCalloutPropsType =
     readonly description: string;
     readonly actionLabel?: string;
     readonly onAction?: () => void;
+    readonly actions?: ReactNode;
+    readonly errorAlert?: ReactNode;
   };
 
 function EmptyAiModelsCallout({
   title,
   description,
   actionLabel,
-  onAction
+  onAction,
+  actions,
+  errorAlert
 }: EmptyAiModelsCalloutPropsType): ReactElement
 {
   return (
     <Box p="md" flex={1}>
-      <Paper p="xl" radius="md" bg="var(--mantine-color-default-hover)" maw={760} w="100%">
-        <Stack align="flex-start" gap="xs">
-          <Title order={4} fw={500}>
-            {title}
-          </Title>
-          <Text size="sm" c="dimmed" maw={700}>
-            {description}
-          </Text>
-          {actionLabel !== undefined && onAction !== undefined && (
-            <Button onClick={onAction}>
-              {actionLabel}
-            </Button>
-          )}
-        </Stack>
-      </Paper>
+      <Stack gap="md" maw={760} w="100%">
+        {errorAlert}
+        <Paper p="xl" radius="md" bg="var(--mantine-color-default-hover)" w="100%">
+          <Stack align="flex-start" gap="xs">
+            <Title order={4} fw={500}>
+              {title}
+            </Title>
+            <Text size="sm" c="dimmed" maw={700}>
+              {description}
+            </Text>
+            {(actions !== undefined || (actionLabel !== undefined && onAction !== undefined)) && (
+              <Group gap="sm" mt="xs">
+                {actionLabel !== undefined && onAction !== undefined && (
+                  <Button onClick={onAction}>
+                    {actionLabel}
+                  </Button>
+                )}
+                {actions}
+              </Group>
+            )}
+          </Stack>
+        </Paper>
+      </Stack>
     </Box>
   );
 }
@@ -92,6 +106,7 @@ type ExtensionAiModelsTabPropsType =
     readonly extension: Extension;
     readonly capabilities: ExtensionInstructionCapabilitiesType;
     readonly hasSettings: boolean;
+    readonly isReady: boolean;
     readonly onOpenSettingsTab?: () => void;
     readonly onDirtyChange: (isDirty: boolean) => void;
   };
@@ -100,6 +115,7 @@ export default function ExtensionAiModelsTab({
   extension,
   capabilities,
   hasSettings,
+  isReady,
   onOpenSettingsTab,
   onDirtyChange
 }: ExtensionAiModelsTabPropsType): ReactElement
@@ -137,6 +153,7 @@ export default function ExtensionAiModelsTab({
   );
 
   const saveInstructionsMutation = useSaveExtensionInstructionsMutation();
+  const declareAiModelsMutation = useDeclareExtensionAiModelsMutation();
 
   const extensionModels = useMemo<ExtensionAiModel[]>(
     () => allModels.filter(model => model.extensionId === extension.manifest.id),
@@ -150,6 +167,7 @@ export default function ExtensionAiModelsTab({
   const [ batchEligibleTagsQuestion, setBatchEligibleTagsQuestion ] = useState<string>("");
   const [ batchEligibleTags, setBatchEligibleTags ] = useState<string[]>([]);
   const [ saveErrorMessage, setSaveErrorMessage ] = useState<string | undefined>(undefined);
+  const [ declareErrorMessage, setDeclareErrorMessage ] = useState<string | undefined>(undefined);
   const initializedKeyRef = useRef<string | undefined>(undefined);
   const scrollViewportRef = useRef<HTMLDivElement>(null);
   const entryCardElementsRef = useRef<Map<string, HTMLDivElement>>(new Map());
@@ -162,7 +180,10 @@ export default function ExtensionAiModelsTab({
       return;
     }
 
-    const syncKey = `${extension.manifest.id}:${extensionModels.length}:${instructionsData.captionInstructions.length}:${instructionsData.eligibleTagsInstructions.length}:${instructionsData.embeddingInstructions.length}`;
+    const modelsSignature = extensionModels
+      .map(model => `${model.technicalId}:${model.name}:${model.comment ?? ""}:${(model.modalities ?? []).join(",")}`)
+      .join("|");
+    const syncKey = `${extension.manifest.id}:${modelsSignature}:${instructionsData.captionInstructions.length}:${instructionsData.eligibleTagsInstructions.length}:${instructionsData.embeddingInstructions.length}`;
     if (initializedKeyRef.current === syncKey)
     {
       return;
@@ -419,6 +440,56 @@ export default function ExtensionAiModelsTab({
     }
   }
 
+  async function handleDeclareAiModels(): Promise<void>
+  {
+    setDeclareErrorMessage(undefined);
+    try
+    {
+      await declareAiModelsMutation.mutateAsync({ id: extension.manifest.id });
+      ToastService.progress(
+        t("extensionPage.aiModels.declareRequested", { name: extension.manifest.name })
+      );
+    }
+    catch (error)
+    {
+      const reason = await ErrorService.extractErrorReason(error);
+      setDeclareErrorMessage(reason.length > 0 ? reason : t("extensionPage.aiModels.declareError"));
+    }
+  }
+
+  const isDeclareDisabled = isReady === false || dirtyCount > 0;
+  const declareDisabledTooltip = isReady === false
+    ? t("extensionPage.aiModels.declareDisabledDisconnected")
+    : dirtyCount > 0
+      ? t("extensionPage.aiModels.declareDisabledUnsaved")
+      : undefined;
+
+  function renderDeclareButton(variant: "filled" | "light", size: "xs" | "sm"): ReactElement
+  {
+    const button = (
+      <Button
+        size={size}
+        variant={variant}
+        leftSection={<IconRefresh size={size === "xs" ? 14 : 16} stroke={Common.IconStrokeSize}/>}
+        loading={declareAiModelsMutation.isPending}
+        disabled={isDeclareDisabled}
+        onClick={() => void handleDeclareAiModels()}
+      >
+        {t("extensionPage.aiModels.declareAction")}
+      </Button>
+    );
+
+    if (declareDisabledTooltip !== undefined)
+    {
+      return (
+        <Tooltip label={declareDisabledTooltip} withArrow>
+          <span>{button}</span>
+        </Tooltip>
+      );
+    }
+    return button;
+  }
+
   if (isMissingRequiredSettings === true)
   {
     return (
@@ -493,6 +564,15 @@ export default function ExtensionAiModelsTab({
           : t("extensionPage.aiModels.noModelsAvailableDescription", { name: extension.manifest.name })}
         actionLabel={onOpenSettingsTab !== undefined ? t("extensionPage.aiModels.openSettings") : undefined}
         onAction={onOpenSettingsTab}
+        actions={renderDeclareButton(onOpenSettingsTab !== undefined ? "light" : "filled", "sm")}
+        errorAlert={declareErrorMessage !== undefined ? (
+          <ErrorAlert
+            title={t("extensionPage.aiModels.declareError")}
+            message={declareErrorMessage}
+            onRetry={() => void handleDeclareAiModels()}
+            isRetrying={declareAiModelsMutation.isPending}
+          />
+        ) : undefined}
       />
     );
   }
@@ -509,6 +589,22 @@ export default function ExtensionAiModelsTab({
     <Flex direction="column" flex={1} mih={0}>
       <FlexScrollArea viewportRef={scrollViewportRef}>
         <Stack gap="md" p="md">
+          <Group justify="space-between" align="center" wrap="wrap">
+            <Text size="xs" c="dimmed">
+              {t("extensionPage.aiModels.availableCount", { count: extensionModels.length })}
+            </Text>
+            {renderDeclareButton("light", "xs")}
+          </Group>
+
+          {declareErrorMessage !== undefined && (
+            <ErrorAlert
+              title={t("extensionPage.aiModels.declareError")}
+              message={declareErrorMessage}
+              onRetry={() => void handleDeclareAiModels()}
+              isRetrying={declareAiModelsMutation.isPending}
+            />
+          )}
+
           {saveErrorMessage !== undefined && (
             <ErrorAlert
               title={t("extensionPage.aiModels.saveError")}

@@ -5,6 +5,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { HttpStatus } from "@nestjs/common";
 
 import {
+  AiModelModality,
   ApiSecretApi,
   ApiSecretType,
   CollectionApi,
@@ -13,6 +14,7 @@ import {
   DiagnosticConcern,
   DiagnosticOrigin,
   DiagnosticSeverity,
+  ExtensionAiModel,
   ExtensionApi,
   FetchError,
   ImageApi,
@@ -192,44 +194,83 @@ describe("WebServices", () =>
     const blob = await imageApi.imageDownload({ id: image.id });
     await repositoryApi.repositoryStoreImage({ id: newRepository.id, body: blob });
 
-    const forbiddenError = new FetchError(new ApiCallError({
-      status: HttpStatus.FORBIDDEN,
-      code: 2,
-      message: "Forbidden resource"
-    }), "The request failed and the interceptors did not return an alternative response");
+    const createFetchError = (status: HttpStatus, code: number, message: string): FetchError =>
+      new FetchError(new ApiCallError({ status, code, message }), "The request failed and the interceptors did not return an alternative response");
 
-    const computeReadOperations = (api: ExtensionApi): (() => Promise<unknown>)[] =>
-      [
-        () => api.extensionListReports()
-      ];
+    const forbiddenError = createFetchError(HttpStatus.FORBIDDEN, 2, "Forbidden resource");
 
-    const computeWriteOperations = (api: ExtensionApi): (() => Promise<unknown>)[] =>
-      [
-        () => api.extensionSetReport({
-          id: extensionId,
-          report: {
-            information: { content: "Forbidden" },
-            diagnostics: []
-          }
-        }),
-        () => api.extensionAddDiagnostics({
-          id: extensionId,
-          keyedDiagnostic: [
-            {
-              key: "forbidden",
-              severity: DiagnosticSeverity.Warning,
-              concern: DiagnosticConcern.Other,
-              title: "Forbidden"
-            }
+    type OperationGroup = "reportRead" | "reportWrite" | "aiModelsRead" | "aiModelsWrite" | "manage";
+
+    const operationsByGroup: Record<OperationGroup, (api: ExtensionApi) => (() => Promise<unknown>)[]> =
+      {
+        reportRead: (api: ExtensionApi) =>
+          [
+            () => api.extensionListReports()
+          ],
+        reportWrite: (api: ExtensionApi) =>
+          [
+            () => api.extensionSetReport({
+              id: extensionId,
+              report: {
+                information: { content: "Forbidden" },
+                diagnostics: []
+              }
+            }),
+            () => api.extensionAddDiagnostics({
+              id: extensionId,
+              keyedDiagnostic: [
+                {
+                  key: "forbidden",
+                  severity: DiagnosticSeverity.Warning,
+                  concern: DiagnosticConcern.Other,
+                  title: "Forbidden"
+                }
+              ]
+            }),
+            () => api.extensionDeleteDiagnostics({ id: extensionId })
+          ],
+        aiModelsRead: (api: ExtensionApi) =>
+          [
+            () => api.extensionListAiModels()
+          ],
+        aiModelsWrite: (api: ExtensionApi) =>
+          [
+            () => api.extensionSetAiModels({
+              id: extensionId,
+              aiModel: [
+                {
+                  technicalId: "forbidden-model",
+                  name: "Forbidden Model",
+                  modalities: [ AiModelModality.ImageCaptions ]
+                }
+              ]
+            })
+          ],
+        manage: (api: ExtensionApi) =>
+          [
+            () => api.extensionAssess({ id: extensionId }),
+            () => api.extensionDeclareAiModels({ id: extensionId })
           ]
-        }),
-        () => api.extensionDeleteDiagnostics({ id: extensionId })
-      ];
+      };
 
-    const computeManageOperations = (api: ExtensionApi): (() => Promise<unknown>)[] =>
-      [
-        () => api.extensionAssess({ id: extensionId })
-      ];
+    const allOperationGroups: OperationGroup[] = [ "reportRead", "reportWrite", "aiModelsRead", "aiModelsWrite", "manage" ];
+
+    const expectForbiddenExcept = async (api: ExtensionApi, allowedGroups: OperationGroup[]): Promise<void> =>
+    {
+      const forbiddenOperations = allOperationGroups
+        .filter((group: OperationGroup) => allowedGroups.includes(group) === false)
+        .flatMap((group: OperationGroup) => operationsByGroup[group](api));
+      await base.expectAllToReject(forbiddenOperations, forbiddenError);
+    };
+
+    const expectSingleAiModel = (aiModels: ExtensionAiModel[], name: string): void =>
+    {
+      expect(aiModels).toHaveLength(1);
+      const aiModel = aiModels[0];
+      expect(aiModel.extensionId).toEqual(extensionId);
+      expect(aiModel.technicalId).toEqual("model-1");
+      expect(aiModel.name).toEqual(name);
+    };
 
     const verifyReportWrite = async (api: ExtensionApi, content: string): Promise<void> =>
     {
@@ -267,103 +308,85 @@ describe("WebServices", () =>
       expect(executionDiagnostics[0].key).toEqual("worker-failure");
     };
 
-    // An extension API key receives ExtensionReportWrite but not ExtensionReportRead or ExtensionManage
+    const verifyAiModelsWrite = async (api: ExtensionApi, name: string): Promise<void> =>
+    {
+      const storedAiModels = await api.extensionSetAiModels({
+        id: extensionId,
+        aiModel: [
+          {
+            technicalId: "model-1",
+            name,
+            modalities: [ AiModelModality.ImageCaptions ]
+          }
+        ]
+      });
+      expectSingleAiModel(storedAiModels, name);
+    };
+
+    // An extension API key receives ExtensionReportWrite and ExtensionAiModelsWrite, but not read or manage scopes
     const extensionApi = await webServicesWrapper.computeController<ExtensionApi>(ExtensionApi);
     await verifyReportWrite(extensionApi, "Extension runtime info");
     await extensionApi.extensionDeleteDiagnostics({ id: extensionId, key: "worker-failure" });
     await extensionApi.extensionSetReport({ id: extensionId, report: { diagnostics: [] } });
-    await base.expectAllToReject(
-      [
-        ...computeReadOperations(extensionApi),
-        ...computeManageOperations(extensionApi)
-      ],
-      forbiddenError
-    );
+    await verifyAiModelsWrite(extensionApi, "Extension AI model");
+    await extensionApi.extensionSetAiModels({ id: extensionId, aiModel: [] });
+    await expectForbiddenExcept(extensionApi, [ "reportWrite", "aiModelsWrite" ]);
 
-    // Dedicated API secrets enforce ExtensionReportRead, ExtensionReportWrite, and ExtensionManage independently
+    // Dedicated API secrets enforce report, AI models, and manage scopes independently
     const apiSecretApi = new ApiSecretApi();
-    const readSecret = await apiSecretApi.apisecretCreate({
-      name: "report-read",
-      type: ApiSecretType.Key,
-      scope: ApiScope.ExtensionReportRead
-    });
-    const writeSecret = await apiSecretApi.apisecretCreate({
-      name: "report-write",
-      type: ApiSecretType.Key,
-      scope: ApiScope.ExtensionReportWrite
-    });
-    const manageSecret = await apiSecretApi.apisecretCreate({
-      name: "extension-manage",
-      type: ApiSecretType.Key,
-      scope: ApiScope.ExtensionManage
-    });
-    const unrelatedSecret = await apiSecretApi.apisecretCreate({
-      name: "unrelated",
-      type: ApiSecretType.Key,
-      scope: ApiScope.ImageRead
-    });
+    const createScopedExtensionApi = async (name: string, scope: ApiScope): Promise<ExtensionApi> =>
+    {
+      const secret = await apiSecretApi.apisecretCreate({ name, type: ApiSecretType.Key, scope });
+      return await new WebServicesWrapper(secret.value).computeController<ExtensionApi>(ExtensionApi);
+    };
 
-    const readExtensionApi = await new WebServicesWrapper(readSecret.value).computeController<ExtensionApi>(ExtensionApi);
-    const writeExtensionApi = await new WebServicesWrapper(writeSecret.value).computeController<ExtensionApi>(ExtensionApi);
-    const manageExtensionApi = await new WebServicesWrapper(manageSecret.value).computeController<ExtensionApi>(ExtensionApi);
-    const unrelatedExtensionApi = await new WebServicesWrapper(unrelatedSecret.value).computeController<ExtensionApi>(ExtensionApi);
+    const reportReadExtensionApi = await createScopedExtensionApi("report-read", ApiScope.ExtensionReportRead);
+    const reportWriteExtensionApi = await createScopedExtensionApi("report-write", ApiScope.ExtensionReportWrite);
+    const aiModelsReadExtensionApi = await createScopedExtensionApi("aimodels-read", ApiScope.ExtensionAiModelsRead);
+    const aiModelsWriteExtensionApi = await createScopedExtensionApi("aimodels-write", ApiScope.ExtensionAiModelsWrite);
+    const manageExtensionApi = await createScopedExtensionApi("extension-manage", ApiScope.ExtensionManage);
+    const unrelatedExtensionApi = await createScopedExtensionApi("unrelated", ApiScope.ImageRead);
 
-    // A secret with ExtensionReportWrite can mutate reports and diagnostics but cannot list reports or trigger assessments
-    await verifyReportWrite(writeExtensionApi, "Report write check");
-    await base.expectAllToReject(
-      [
-        ...computeReadOperations(writeExtensionApi),
-        ...computeManageOperations(writeExtensionApi)
-      ],
-      forbiddenError
-    );
+    // A secret with ExtensionReportWrite can mutate reports and diagnostics only
+    await verifyReportWrite(reportWriteExtensionApi, "Report write check");
+    await expectForbiddenExcept(reportWriteExtensionApi, [ "reportWrite" ]);
 
-    // A secret with ExtensionReportRead can list reports but cannot mutate them or trigger assessments
-    const listedReports = await readExtensionApi.extensionListReports();
-    expect(listedReports).toHaveLength(1);
-    expect(listedReports[0].extensionId).toEqual(extensionId);
-    expect(listedReports[0].information?.content).toEqual("Report write check");
-    expect(listedReports[0].diagnostics).toHaveLength(2);
-    expect(listedReports[0].diagnostics[0].origin).toEqual(DiagnosticOrigin.Report);
-    expect(listedReports[0].diagnostics[1].origin).toEqual(DiagnosticOrigin.Execution);
+    // A secret with ExtensionReportRead can list reports only
+    const reports = await reportReadExtensionApi.extensionListReports();
+    expect(reports).toHaveLength(1);
+    const report = reports[0];
+    expect(report.extensionId).toEqual(extensionId);
+    expect(report.information?.content).toEqual("Report write check");
+    expect(report.diagnostics).toHaveLength(2);
+    expect(report.diagnostics[0].origin).toEqual(DiagnosticOrigin.Report);
+    expect(report.diagnostics[1].origin).toEqual(DiagnosticOrigin.Execution);
+    await expectForbiddenExcept(reportReadExtensionApi, [ "reportRead" ]);
 
-    await base.expectAllToReject(
-      [
-        ...computeWriteOperations(readExtensionApi),
-        ...computeManageOperations(readExtensionApi)
-      ],
-      forbiddenError
-    );
+    // A secret with ExtensionAiModelsWrite can mutate AI models only
+    await verifyAiModelsWrite(aiModelsWriteExtensionApi, "AI models write check");
+    await expectForbiddenExcept(aiModelsWriteExtensionApi, [ "aiModelsWrite" ]);
 
-    // A secret with ExtensionManage passes authentication on assess — rejected as 400 because the extension is not connected — and is refused on report read/write
-    const notConnectedError = new FetchError(new ApiCallError({
-      status: HttpStatus.BAD_REQUEST,
-      code: base.badParameterCode,
-      message: `The parameter 'id' with value '${extensionId}' is invalid because the extension is not connected`
-    }), "The request failed and the interceptors did not return an alternative response");
-    await base.expectAllToReject(computeManageOperations(manageExtensionApi), notConnectedError);
-    await base.expectAllToReject(
-      [
-        ...computeReadOperations(manageExtensionApi),
-        ...computeWriteOperations(manageExtensionApi)
-      ],
-      forbiddenError
-    );
+    // A secret with ExtensionAiModelsRead can list AI models only
+    expectSingleAiModel(await aiModelsReadExtensionApi.extensionListAiModels(), "AI models write check");
+    await expectForbiddenExcept(aiModelsReadExtensionApi, [ "aiModelsRead" ]);
 
-    // We clean up via the write secret
-    await writeExtensionApi.extensionDeleteDiagnostics({ id: extensionId });
-    await writeExtensionApi.extensionSetReport({ id: extensionId, report: { diagnostics: [] } });
-    expect(await readExtensionApi.extensionListReports()).toEqual([]);
+    // A secret with ExtensionManage passes authentication on assess and declareAiModels — rejected as 400 by service guards — and is refused on report and AI model read/write
+    const createInvalidIdFetchError = (reason: string): FetchError =>
+      createFetchError(HttpStatus.BAD_REQUEST, base.badParameterCode, `The parameter 'id' with value '${extensionId}' is invalid because ${reason}`);
 
-    // A secret lacking ExtensionReportRead, ExtensionReportWrite, and ExtensionManage is refused on all endpoints
-    await base.expectAllToReject(
-      [
-        ...computeReadOperations(unrelatedExtensionApi),
-        ...computeWriteOperations(unrelatedExtensionApi),
-        ...computeManageOperations(unrelatedExtensionApi)
-      ],
-      forbiddenError
-    );
+    await base.expectAllToReject([ () => manageExtensionApi.extensionAssess({ id: extensionId }) ], createInvalidIdFetchError("the extension is not connected"));
+    await base.expectAllToReject([ () => manageExtensionApi.extensionDeclareAiModels({ id: extensionId }) ], createInvalidIdFetchError("the extension does not declare any AI model capability"));
+    await expectForbiddenExcept(manageExtensionApi, [ "manage" ]);
+
+    // We clean up via the write secrets
+    await reportWriteExtensionApi.extensionDeleteDiagnostics({ id: extensionId });
+    await reportWriteExtensionApi.extensionSetReport({ id: extensionId, report: { diagnostics: [] } });
+    expect(await reportReadExtensionApi.extensionListReports()).toEqual([]);
+    await aiModelsWriteExtensionApi.extensionSetAiModels({ id: extensionId, aiModel: [] });
+    expect(await aiModelsReadExtensionApi.extensionListAiModels()).toEqual([]);
+
+    // A secret lacking these extension scopes is refused on all endpoints
+    await expectForbiddenExcept(unrelatedExtensionApi, []);
   });
 
 });

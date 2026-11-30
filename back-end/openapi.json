@@ -889,6 +889,37 @@
         ]
       }
     },
+    "/extension/{id}/declareAiModels": {
+      "put": {
+        "description": "Sends a declaration request to an extension so it can discover and register its available AI models.",
+        "operationId": "extension_declareAiModels",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The extension identifier",
+            "schema": {
+              "description": "An extension identifier",
+              "type": "string",
+              "pattern": "^[a-z0-9A-Z-_.]{1,32}$",
+              "minLength": 1,
+              "maxLength": 32,
+              "example": "extension-id"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          }
+        },
+        "summary": "Requests an extension to declare its AI models",
+        "tags": [
+          "extension"
+        ]
+      }
+    },
     "/extension/listReports": {
       "get": {
         "description": "Returns the runtime reports reported by all enabled extensions.",

@@ -5,20 +5,26 @@ import {
   Communicator,
   type ComputeImageCaption,
   type ComputeImageEligibleTags,
+  type Diagnostic,
+  DiagnosticConcern,
+  DiagnosticSeverity,
   ImageFeatureFormat,
   ImageFeatureType,
   ImageFormat,
   ImageResizeRender,
+  type Information,
   PicteusExtension,
   type SettingsValue,
   SetupReason
 } from "@picteus/extension-sdk";
 
-import { MistralClient } from "./mistralClient.js";
+import { MistralClient, MistralError } from "./mistralClient.js";
 
 
 class MistralExtension extends PicteusExtension
 {
+
+  private mistralApiKey?: string;
 
   private maximumTokens?: number;
 
@@ -26,20 +32,141 @@ class MistralExtension extends PicteusExtension
 
   protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    const apiKey: string = value["apiKey"];
+    const previousApiKey: string | undefined = this.mistralApiKey;
+    this.mistralApiKey = value["apiKey"];
     this.maximumTokens = value["maximumTokens"];
-    this.mistralClient = apiKey === undefined ? undefined : new MistralClient(apiKey);
-    if (reason === SetupReason.Start)
+    this.mistralClient = this.mistralApiKey === undefined ? undefined : new MistralClient(this.mistralApiKey);
+    await this.onAssess(communicator, value);
+
+    if (reason === SetupReason.Settings && this.mistralApiKey !== previousApiKey)
     {
-      try
+      if (this.mistralClient !== undefined)
       {
-        await this.sendAvailableAiModels();
+        await this.onDeclareAiModels(communicator, value);
       }
-      catch (error: unknown)
+      else
       {
-        communicator.sendLog(`Could not fetch the models dynamically from the Mistral API. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
+        await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId, key: "aiModels" });
       }
     }
+  }
+
+  protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
+  {
+    if (this.mistralClient === undefined)
+    {
+      return;
+    }
+
+    try
+    {
+      const modelDetails = await this.mistralClient.getAvailableModelDetails();
+      await this.getExtensionApi().extensionSetAiModels(
+        {
+          id: this.extensionId,
+          aiModel: modelDetails.map((detail) =>
+            ({
+              technicalId: detail.id,
+              name: detail.name,
+              comment: detail.comment,
+              modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
+            }))
+        }
+      );
+      await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId, key: "aiModels" });
+    }
+    catch (error: unknown)
+    {
+      await this.getExtensionApi().extensionAddDiagnostics({
+        id: this.extensionId,
+        keyedDiagnostic: [
+          {
+            key: "aiModels",
+            severity: DiagnosticSeverity.Error,
+            concern: error instanceof MistralError && error.isApiKeyInvalid === true ? DiagnosticConcern.Authentication : DiagnosticConcern.Connectivity,
+            title: "AI models declaration failure",
+            explanation: `Failed to retrieve available models from the Mistral API. Reason: ${error instanceof Error ? error.message : String(error)}`
+          }
+        ]
+      });
+    }
+  }
+
+  protected async onAssess(_communicator: Communicator, value: SettingsValue): Promise<void>
+  {
+    const apiKey: string | undefined = value["apiKey"];
+    const maximumTokens: number | undefined = value["maximumTokens"];
+
+    const missingSettings: string[] = [];
+    if (apiKey === undefined)
+    {
+      missingSettings.push("Mistral API key");
+    }
+    if (maximumTokens === undefined)
+    {
+      missingSettings.push("maximum tokens");
+    }
+
+    const diagnostics: Diagnostic[] = [];
+    if (missingSettings.length > 0)
+    {
+      const missingConfigurationDiagnostic: Diagnostic =
+        {
+          severity: DiagnosticSeverity.Warning,
+          concern: DiagnosticConcern.Configuration,
+          title: "Mistral extension is not configured",
+          explanation: `The following required setting(s) are missing: ${missingSettings.join(", ")}.`,
+          action: "Configure the extension settings."
+        };
+      diagnostics.push(missingConfigurationDiagnostic);
+    }
+
+    let information: Information | undefined = undefined;
+    const mistralClient: MistralClient | undefined = this.mistralClient ?? (apiKey !== undefined ? new MistralClient(apiKey) : undefined);
+    if (mistralClient !== undefined)
+    {
+      const health = await mistralClient.checkHealth();
+
+      if (health.isReady === true)
+      {
+        information = { content: "Connected to the **Mistral** API." };
+      }
+      else if (health.isApiKeyInvalid === true)
+      {
+        const authenticationDiagnostic: Diagnostic =
+          {
+            severity: DiagnosticSeverity.Error,
+            concern: DiagnosticConcern.Authentication,
+            title: "Mistral API key is invalid",
+            explanation: health.details !== undefined && health.details.length > 0 ? `The configured Mistral API key was rejected by the Mistral API. Reason: ${health.details}` : "The configured Mistral API key was rejected by the Mistral API.",
+            action: "Verify the Mistral API key in the extension settings."
+          };
+        diagnostics.push(authenticationDiagnostic);
+      }
+      else
+      {
+        const unreachableDiagnostic: Diagnostic =
+          {
+            severity: DiagnosticSeverity.Error,
+            concern: DiagnosticConcern.Connectivity,
+            title: "Mistral API is unreachable",
+            explanation: health.details !== undefined && health.details.length > 0 ? `Cannot connect to the Mistral API. Reason: ${health.details}` : "Cannot connect to the Mistral API.",
+            action: "Check your internet connection and try running the assessment again."
+          };
+        diagnostics.push(unreachableDiagnostic);
+      }
+    }
+
+    await this.getExtensionApi().extensionSetReport(
+      {
+        id: this.extensionId,
+        report:
+          {
+            information,
+            diagnostics
+          }
+      }
+    );
   }
 
   protected async onComputeImageEligibleTags(communicator: Communicator, imageId: string, eligibleTags: ComputeImageEligibleTags[]): Promise<void>
@@ -153,26 +280,6 @@ class MistralExtension extends PicteusExtension
         )
       }
     );
-  }
-
-  private async sendAvailableAiModels(): Promise<void>
-  {
-    if (this.mistralClient !== undefined)
-    {
-      const modelDetails = await this.mistralClient.getAvailableModelDetails();
-      await this.getExtensionApi().extensionSetAiModels(
-        {
-          id: this.extensionId,
-          aiModel: modelDetails.map((detail) =>
-            ({
-              technicalId: detail.id,
-              name: detail.name,
-              comment: detail.comment,
-              modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
-            }))
-        }
-      );
-    }
   }
 
   private async downloadImageAsBase64Jpeg(imageId: string): Promise<string>

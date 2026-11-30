@@ -12,6 +12,7 @@ import {
   ExtensionApi,
   ExtensionApiExtensionAssessRequest,
   ExtensionApiExtensionChangeStateRequest,
+  ExtensionApiExtensionDeclareAiModelsRequest,
   ExtensionApiExtensionGenerateRequest,
   ExtensionApiExtensionGetCaptionInstructionsRequest,
   ExtensionApiExtensionGetEligibleTagsInstructionsRequest,
@@ -139,6 +140,11 @@ async function generate(parameters: ExtensionApiExtensionGenerateRequest): Promi
 async function listAiModels(): Promise<ExtensionAiModel[]>
 {
   return extensionApi.extensionListAiModels();
+}
+
+async function declareAiModels(parameters: ExtensionApiExtensionDeclareAiModelsRequest): Promise<void>
+{
+  return extensionApi.extensionDeclareAiModels(parameters);
 }
 
 async function getCaptionInstructions(parameters: ExtensionApiExtensionGetCaptionInstructionsRequest): Promise<CaptionInstruction[]>
@@ -803,6 +809,7 @@ export default {
   setSettings,
   resetSettings,
   listAiModels,
+  declareAiModels,
   listReports,
   assess,
   getCaptionInstructions,

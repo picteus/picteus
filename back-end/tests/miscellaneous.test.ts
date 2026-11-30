@@ -57,12 +57,14 @@ import {
 } from "../src/services/utils/processWrapper";
 import { ensureDirectory, fixUtimesSync, getTemporaryDirectoryPath, move } from "../src/services/utils/downloader";
 import { environmentVariableChecker, parametersChecker, StringNature } from "../src/services/utils/parametersChecker";
-import { computeAjv, validateJsonSchema, validateSchema } from "../src/services/utils/ajvWrapper";
 import {
   checkUiProperties,
+  computeAjv,
   stripAndExtractParametersUiProperties,
-  UIProperty
-} from "../src/services/extensionServices";
+  UIProperty,
+  validateJsonSchema,
+  validateSchema
+} from "../src/services/utils/ajvWrapper";
 import { DeepObjectPipeTransform } from "../src/controllers/app.pipes";
 import { WatcherEvent, watchPath } from "../src/services/utils/pathWatcher";
 import {

@@ -106,6 +106,15 @@ export interface OpenAiModelDetail
 
 }
 
+export interface OpenAiApiHealth
+{
+
+  readonly isReady: boolean;
+  readonly isApiKeyInvalid: boolean;
+  readonly details?: string;
+
+}
+
 export interface OpenAiErrorOptions
 {
 
@@ -145,6 +154,32 @@ export class OpenAiClient
   constructor(apiKey: string)
   {
     this.openai = new OpenAI({ apiKey });
+  }
+
+  public async checkHealth(timeoutInMilliseconds: number = 5_000): Promise<OpenAiApiHealth>
+  {
+    try
+    {
+      await this.openai.models.list(
+        {
+          timeout: timeoutInMilliseconds,
+          maxRetries: 0
+        }
+      );
+      return {
+        isReady: true,
+        isApiKeyInvalid: false
+      };
+    }
+    catch (error: unknown)
+    {
+      const openAiError = this.createOpenAiError(error);
+      return {
+        isReady: false,
+        isApiKeyInvalid: openAiError.isApiKeyInvalid,
+        details: openAiError.message
+      };
+    }
   }
 
   public async getAvailableModelDetails(): Promise<OpenAiModelDetail[]>
@@ -470,17 +505,23 @@ export class OpenAiClient
     {
       const apiError = error as APIError;
       status = apiError.status;
-      isApiKeyInvalid = status === 401 || error instanceof AuthenticationError;
+      const isAuthenticationFailure: boolean = status === 401 || error instanceof AuthenticationError;
+      const isPermissionFailure: boolean = status === 403;
+      isApiKeyInvalid = isAuthenticationFailure === true || isPermissionFailure === true;
       isQuotaExceeded = status === 429 || error instanceof RateLimitError;
       const apiErrorMessage: string | undefined = (apiError.error as {
         readonly message?: string
       } | undefined)?.message;
 
-      if (isApiKeyInvalid)
+      if (isAuthenticationFailure === true)
       {
         message = "The OpenAI API key is invalid";
       }
-      else if (isQuotaExceeded)
+      else if (isPermissionFailure === true)
+      {
+        message = typeof apiErrorMessage === "string" && apiErrorMessage.length > 0 ? apiErrorMessage : "The OpenAI API key is not authorized";
+      }
+      else if (isQuotaExceeded === true)
       {
         message = "The OpenAI API quota or rate limit has been exceeded";
       }

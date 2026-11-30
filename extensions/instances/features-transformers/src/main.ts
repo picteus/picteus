@@ -11,8 +11,7 @@ import {
   ImageFeatureType,
   ImageResizeRender,
   PicteusExtension,
-  type SettingsValue,
-  SetupReason
+  type SettingsValue
 } from "@picteus/extension-sdk";
 
 import { Classifiers } from "./classifiers";
@@ -28,13 +27,19 @@ class FeaturesTransformersExtension extends PicteusExtension
     shouldWriteTimestamp: true
   }), path.join(PicteusExtension.getCacheDirectoryPath()));
 
-
-  protected async onSetup(_communicator: Communicator, _settings: SettingsValue, reason: SetupReason): Promise<void>
+  protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
   {
-    if (reason === SetupReason.Start)
-    {
-      await this.sendAvailableAiModels();
-    }
+    await this.getExtensionApi().extensionSetAiModels({
+      id: this.extensionId,
+      aiModel: [
+        {
+          technicalId: FeaturesTransformersExtension.modelTechnicalId,
+          name: "ViT-GPT2",
+          comment: "Image captioning via ViT-GPT2 transformer model",
+          modalities: [ AiModelModality.ImageCaptions ]
+        }
+      ]
+    });
   }
 
   protected async onComputeImageCaptions(communicator: Communicator, imageId: string, captions: ComputeImageCaption[]): Promise<void>
@@ -88,21 +93,6 @@ class FeaturesTransformersExtension extends PicteusExtension
     const caption = await this.classifiers.computeCaption(filePath);
     communicator.sendLog(`The image caption is '${caption}'`, "debug");
     return caption;
-  }
-
-  private async sendAvailableAiModels(): Promise<void>
-  {
-    await this.getExtensionApi().extensionSetAiModels({
-      id: this.extensionId,
-      aiModel: [
-        {
-          technicalId: FeaturesTransformersExtension.modelTechnicalId,
-          name: "ViT-GPT2",
-          comment: "Image captioning via ViT-GPT2 transformer model",
-          modalities: [ AiModelModality.ImageCaptions ]
-        }
-      ]
-    });
   }
 
 }

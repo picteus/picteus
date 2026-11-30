@@ -33,14 +33,25 @@ class ColorEmbeddingsExtension extends PicteusExtension
 
   private colorCount: number;
 
-  protected async onSetup(_communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
+  protected async onSetup(_communicator: Communicator, value: SettingsValue, _reason: SetupReason): Promise<void>
   {
     this.colorLibrary = value["colorLibrary"] as ColorLibrary ?? "color-thief";
     this.colorCount = value["colorCount"] ?? 8;
-    if (reason === SetupReason.Start)
-    {
-      await this.sendAvailableAiModels();
-    }
+  }
+
+  protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
+  {
+    await this.getExtensionApi().extensionSetAiModels({
+      id: this.extensionId,
+      aiModel: [
+        {
+          technicalId: ColorEmbeddingsExtension.colorTechnicalId,
+          name: "Color",
+          comment: "Color embedding based on dominant RGB palette",
+          modalities: [ AiModelModality.ImageEmbeddings ]
+        }
+      ]
+    });
   }
 
   protected async onImageCreated(communicator: Communicator, imageId: string): Promise<void>
@@ -136,21 +147,6 @@ class ColorEmbeddingsExtension extends PicteusExtension
       size: Size.large,
       modifiers: { copyable: true }
     }))).build();
-  }
-
-  private async sendAvailableAiModels(): Promise<void>
-  {
-    await this.getExtensionApi().extensionSetAiModels({
-      id: this.extensionId,
-      aiModel: [
-        {
-          technicalId: ColorEmbeddingsExtension.colorTechnicalId,
-          name: "Color",
-          comment: "Color embedding based on dominant RGB palette",
-          modalities: [ AiModelModality.ImageEmbeddings ]
-        }
-      ]
-    });
   }
 
 }

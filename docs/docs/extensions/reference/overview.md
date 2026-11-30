@@ -11,7 +11,7 @@ Picteus provides first-class SDKs for **TypeScript / Node.js** and **Python**. B
 To build a Picteus extension, you need two fundamental components:
 
 1. **a manifest file `manifest.json`**: this JSON file defines all contracts between your extension and the application. It declares metadata, required execution runtimes, subscribed event topics, registered UI commands, user-configurable settings schemas, and UI fragment integrations.
-2. **an extension class**: an implementation class written in TypeScript or Python that inherits from the base `PicteusExtension` class provided by the SDK. This class overloads lifecycle hooks (`onInitialize`, `onSetup`, `onAssess`, `onTerminate`) and event handlers (`onImagesCommand`, `onImageCreated`, etc.) to execute your custom business logic.
+2. **an extension class**: an implementation class written in TypeScript or Python that inherits from the base `PicteusExtension` class provided by the SDK. This class overloads lifecycle hooks (`onInitialize`, `onSetup`, `onDeclareAiModels`, `onAssess`, `onTerminate`) and event handlers (`onImagesCommand`, `onImageCreated`, etc.) to execute your custom business logic.
 
 ---
 

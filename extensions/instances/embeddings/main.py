@@ -1,34 +1,26 @@
 import asyncio
 import io
-import logging
 import os
-import ssl
-import threading
-from typing import Optional, Callable, List
+from typing import Optional, List
 
 from PIL import Image
 from PIL.ImageFile import ImageFile
 from picteus_extension_sdk import PicteusExtension, Communicator, Versions, \
     CommandParameters, ComputeImageEmbedding, SettingsValue, SetupReason
-from picteus_ws_client import ImageFormat, ImageEmbedding, ImageResizeRender, SearchParameters, AiModel, AiModelModality
+from picteus_ws_client import ImageFormat, ImageEmbedding, ImageResizeRender, SearchParameters, \
+    AiModelModality, Report, Information, Diagnostic, DiagnosticSeverity, DiagnosticConcern, AiModel
+
+from embeddings_engine import EmbeddingsEngine
 
 os.environ["HF_HOME"] = PicteusExtension.get_cache_directory_path()
 
 
 class Embeddings(PicteusExtension):
-    clip_technical_id: str = "clip"
-
-    dino_technical_id: str = "dino"
 
     def __init__(self) -> None:
         super().__init__()
-        self.models_lock = threading.Lock()
         self.semaphore: Optional[asyncio.Semaphore] = None
-        self.device: Optional[str] = None
-        self.clip_model = None
-        self.clip_preprocess: Optional[Callable] = None
-        self.dino_model = None
-        self.dino_processor: Optional[Callable] = None
+        self.engine = EmbeddingsEngine(PicteusExtension.get_cache_directory_path())
 
     async def on_initialize(self) -> bool:
         self.semaphore = asyncio.Semaphore(1)
@@ -37,20 +29,88 @@ class Embeddings(PicteusExtension):
     async def on_upgrade(self, communicator: Communicator, versions: Versions) -> None:
         pass
 
-    async def on_setup(self, communicator: Communicator, settings: SettingsValue, reason: SetupReason) -> None:
-        if reason == SetupReason.START:
-            await self._send_available_ai_models()
+    async def on_setup(self, communicator: Communicator, value: SettingsValue, reason: SetupReason) -> None:
+        await self.on_assess(communicator, value)
+
+    async def on_assess(self, communicator: Communicator, value: SettingsValue) -> None:
+        status = await self.run_in_executor(self.engine.get_models_status)
+
+        diagnostics: List[Diagnostic] = []
+        if not status.is_clip_downloaded:
+            diagnostics.append(
+                Diagnostic(
+                    severity=DiagnosticSeverity.WARNING,
+                    concern=DiagnosticConcern.PREREQUISITE,
+                    title="CLIP model tensor file is not downloaded",
+                    explanation=f"The tensor file for the CLIP model ('{EmbeddingsEngine.CLIP_MODEL_NAME}') was not found in the local cache directory ('{status.cache_directory_path}').",
+                    action="Compute CLIP image or text embeddings to download the model automatically (requires an internet connection)."
+                )
+            )
+        if not status.is_dino_downloaded:
+            diagnostics.append(
+                Diagnostic(
+                    severity=DiagnosticSeverity.WARNING,
+                    concern=DiagnosticConcern.PREREQUISITE,
+                    title="DINO v2 model tensor files are not downloaded",
+                    explanation=f"The tensor files for the DINO v2 model ('{EmbeddingsEngine.DINO_MODEL_NAME}') were not found in the local cache directory ('{status.cache_directory_path}').",
+                    action="Compute DINO v2 image embeddings to download the model automatically (requires an internet connection)."
+                )
+            )
+
+        information: Optional[Information] = None
+        if status.are_all_downloaded:
+            information = Information(
+                content=f"The **Embeddings** extension is operational: both the **CLIP** (`{EmbeddingsEngine.CLIP_MODEL_NAME}`) and **DINO v2** (`{EmbeddingsEngine.DINO_MODEL_NAME}`) model tensor files are downloaded and ready."
+            )
+        elif status.is_clip_downloaded:
+            information = Information(
+                content=f"The **CLIP** (`{EmbeddingsEngine.CLIP_MODEL_NAME}`) model tensor file is downloaded and ready."
+            )
+        elif status.is_dino_downloaded:
+            information = Information(
+                content=f"The **DINO v2** (`{EmbeddingsEngine.DINO_MODEL_NAME}`) model tensor files are downloaded and ready."
+            )
+
+        await self.run_in_executor(
+            lambda: self.get_extension_api().extension_set_report(
+                id=self.extension_id,
+                report=Report(information=information, diagnostics=diagnostics)
+            )
+        )
+
+    async def on_declare_ai_models(self, communicator: Communicator, value: SettingsValue) -> None:
+        await self.run_in_executor(
+            lambda: self.get_extension_api().extension_set_ai_models(
+                id=self.extension_id,
+                ai_model=[
+                    AiModel(
+                        technical_id=EmbeddingsEngine.CLIP_TECHNICAL_ID,
+                        name="CLIP",
+                        comment="Computes image and text embeddings with ViT-B/32",
+                        modalities=[AiModelModality.IMAGE_DOT_EMBEDDINGS, AiModelModality.TEXT_DOT_EMBEDDINGS]
+                    ),
+                    AiModel(
+                        technical_id=EmbeddingsEngine.DINO_TECHNICAL_ID,
+                        name="DINO v2",
+                        comment="Computes image embeddings with DINO v2",
+                        modalities=[AiModelModality.IMAGE_DOT_EMBEDDINGS]
+                    )
+                ]
+            )
+        )
 
     async def on_compute_image_embeddings(self, communicator: Communicator, image_id: str,
                                           embeddings: List[ComputeImageEmbedding]) -> None:
         clip_requested = any(
-            embedding.get("aiModel", {}).get("technicalId") == Embeddings.clip_technical_id for embedding in embeddings)
+            embedding.get("aiModel", {}).get("technicalId") == EmbeddingsEngine.CLIP_TECHNICAL_ID
+            for embedding in embeddings)
         dino_requested = any(
-            embedding.get("aiModel", {}).get("technicalId") == Embeddings.dino_technical_id for embedding in embeddings)
+            embedding.get("aiModel", {}).get("technicalId") == EmbeddingsEngine.DINO_TECHNICAL_ID
+            for embedding in embeddings)
         if not clip_requested and not dino_requested:
             return
         await self._compute_image_embeddings(communicator, image_id, clip_requested, dino_requested)
-        await self.run_in_executor(self._clean_up_torch)
+        await self.run_in_executor(self.engine.clean_up_device_memory)
 
     async def on_process_command(self, communicator: Communicator, command_id: str,
                                  parameters: CommandParameters) -> None:
@@ -69,8 +129,12 @@ class Embeddings(PicteusExtension):
 
     async def on_compute_text_embeddings(self, communicator: Communicator, text: str,
                                          ai_model: Optional[AiModel] = None) -> list[float]:
-        result = await self.run_in_executor(lambda: self._compute_clip_text_embedding(communicator, text))
-        await self.run_in_executor(self._clean_up_torch)
+        communicator.send_log(f"Computing text embeddings for the text '{text}'", "info")
+        did_load_models = await self.run_in_executor(lambda: self.engine.ensure_models(True, False))
+        if did_load_models:
+            await self.on_assess(communicator, {})
+        result = await self.run_in_executor(lambda: self.engine.compute_clip_text_embedding(text))
+        await self.run_in_executor(self.engine.clean_up_device_memory)
         return result
 
     async def _compute_images_embeddings(self, communicator: Communicator, ids: List[str], clip_enabled: bool,
@@ -87,7 +151,7 @@ class Embeddings(PicteusExtension):
             except Exception as exception:
                 communicator.send_log(f"Failed to process the image. Reason: '{exception}'",
                                       "error")
-        await self.run_in_executor(self._clean_up_torch)
+        await self.run_in_executor(self.engine.clean_up_device_memory)
 
     async def _compute_image_embeddings(self, communicator: Communicator, image_id: str, clip_enabled: bool,
                                         dino_enabled: bool) -> None:
@@ -97,118 +161,39 @@ class Embeddings(PicteusExtension):
                                                             height=256, resize_render=ImageResizeRender.OUTBOX,
                                                             strip_metadata=True))
             pil_image: ImageFile = Image.open(io.BytesIO(image))
+            try:
+                did_load_models = await self.run_in_executor(
+                    lambda: self.engine.ensure_models(clip_enabled, dino_enabled))
+                if did_load_models:
+                    await self.on_assess(communicator, {})
 
-            await self.run_in_executor(lambda: self._ensure_models(clip_enabled, dino_enabled))
+                new_embeddings: List[ImageEmbedding] = []
 
-            new_embeddings: List[ImageEmbedding] = []
+                if clip_enabled:
+                    communicator.send_log("Computing the CLIP image embeddings for the image", "info")
+                    image_embedding: list[float] = await self.run_in_executor(
+                        lambda: self.engine.compute_clip_image_embedding(pil_image))
+                    new_embeddings.append(
+                        ImageEmbedding(id=EmbeddingsEngine.CLIP_TECHNICAL_ID, values=image_embedding))
 
-            if clip_enabled:
-                image_embedding: list[float] = await self.run_in_executor(
-                    lambda: self._compute_clip_image_embedding(communicator, image_id, pil_image))
-                new_embeddings.append(ImageEmbedding(id=Embeddings.clip_technical_id, values=image_embedding))
-
-            if dino_enabled:
-                dino_embedding: list[float] = await self.run_in_executor(
-                    lambda: self._compute_dino_image_embedding(communicator, image_id, pil_image))
-                new_embeddings.append(ImageEmbedding(id=Embeddings.dino_technical_id, values=dino_embedding))
-
-            pil_image.close()
+                if dino_enabled:
+                    communicator.send_log("Computing the DINO image embeddings for the image", "info")
+                    dino_embedding: list[float] = await self.run_in_executor(
+                        lambda: self.engine.compute_dino_image_embedding(pil_image))
+                    new_embeddings.append(
+                        ImageEmbedding(id=EmbeddingsEngine.DINO_TECHNICAL_ID, values=dino_embedding))
+            finally:
+                pil_image.close()
 
             if len(new_embeddings) > 0:
                 await self.run_in_executor(
                     lambda: self.get_image_api().image_ensure_embeddings(id=image_id, extension_id=self.extension_id,
                                                                          image_embedding=new_embeddings))
 
-    async def _compute_text_embeddings(self, communicator: Communicator, text: str) -> list[float]:
-        return await self.run_in_executor(lambda: self._compute_clip_text_embedding(communicator, text))
-
-    def _compute_clip_image_embedding(self, communicator: Communicator, image_id: str, image: ImageFile) -> list[float]:
-        import torch
-        communicator.send_log(f"Computing the CLIP image embeddings for the image", "info")
-        image_preprocess = self.clip_preprocess(image).unsqueeze(0).to(self.device)
-        with torch.no_grad():
-            image_features = self.clip_model.encode_image(image_preprocess)
-        return image_features.cpu().detach().numpy().tolist()[0]
-
-    def _compute_clip_text_embedding(self, communicator: Communicator, text: str) -> list[float]:
-        import clip
-        import torch
-        communicator.send_log(f"Computing text embeddings for the text {text}", "info")
-        self._ensure_models(True, False)
-        tokens = clip.tokenize([text]).to(self.device)
-        with torch.no_grad():
-            text_features = self.clip_model.encode_text(tokens)
-        return text_features.cpu().detach().numpy().tolist()[0]
-
-    def _compute_dino_image_embedding(self, communicator: Communicator, image_id: str, image: ImageFile) -> list[float]:
-        import torch
-        communicator.send_log(f"Computing the DINO image embeddings for the image", "info")
-        inputs = self.dino_processor(images=image.convert("RGB"), return_tensors="pt").to(self.device)
-        with torch.no_grad():
-            outputs = self.dino_model(**inputs)
-            image_features = outputs.last_hidden_state[:, 0, :]
-        return image_features.cpu().detach().numpy().tolist()[0]
-
-    def _ensure_models(self, clip_enabled: bool, dino_enabled: bool) -> None:
-        import torch
-        with self.models_lock:
-            if self.device is None:
-                self.device = "cuda" if torch.cuda.is_available() else ("mps" if torch.mps.is_available() else "cpu")
-            if self.clip_model is None and clip_enabled == True:
-                import clip
-                # We need to go through this horrible monkey-patch inspired from https://stackoverflow.com/a/28052583/808618, because the location of the CLIP tensor files causes issue as far as their SSL certificate are concerned
-                save_create_default_https_context = ssl._create_default_https_context
-                ssl._create_default_https_context = ssl._create_unverified_context
-                model_name = "ViT-B/32"
-                try:
-                    logging.info(f"Loading the '{model_name}' model")
-                    self.clip_model, self.clip_preprocess = clip.load(name=model_name, device=self.device, jit=False,
-                                                                      download_root=PicteusExtension.get_cache_directory_path())
-                    self.clip_model.float()
-                    self.clip_model.eval()
-                finally:
-                    ssl._create_default_https_context = save_create_default_https_context
-            if self.dino_model is None and dino_enabled == True:
-                from transformers import AutoImageProcessor, AutoModel
-                model_name = "facebook/dinov2-base"
-                logging.info(f"Loading the '{model_name}' model")
-                cache_dir = PicteusExtension.get_cache_directory_path()
-                self.dino_processor = AutoImageProcessor.from_pretrained(model_name, cache_dir=cache_dir)
-                self.dino_model = AutoModel.from_pretrained(model_name, cache_dir=cache_dir).to(self.device)
-                self.dino_model.eval()
-
-    def _clean_up_torch(self) -> None:
-        if self.device == "mps":
-            import torch
-            if hasattr(torch, "mps"):
-                torch.mps.synchronize()
-                torch.mps.empty_cache()
-
     def _get_semaphore(self) -> asyncio.Semaphore:
         if self.semaphore is None:
             self.semaphore = asyncio.Semaphore(1)
         return self.semaphore
-
-    async def _send_available_ai_models(self) -> None:
-        await self.run_in_executor(
-            lambda: self.get_extension_api().extension_set_ai_models(
-                id=self.extension_id,
-                ai_model=[
-                    AiModel(
-                        technical_id=Embeddings.clip_technical_id,
-                        name="CLIP",
-                        comment="Computes image and text embeddings with ViT-B/32",
-                        modalities=[AiModelModality.IMAGE_DOT_EMBEDDINGS, AiModelModality.TEXT_DOT_EMBEDDINGS]
-                    ),
-                    AiModel(
-                        technical_id=Embeddings.dino_technical_id,
-                        name="DINO v2",
-                        comment="Computes image embeddings with DINO v2",
-                        modalities=[AiModelModality.IMAGE_DOT_EMBEDDINGS]
-                    )
-                ]
-            )
-        )
 
 
 asyncio.run(Embeddings().run())

@@ -1,15 +1,19 @@
-import Replicate, { type Model, type Prediction } from "replicate";
+import Replicate, { type ApiError, type Model, type Prediction } from "replicate";
 
 import {
   type ApplicationMetadata,
   type CommandParameters,
   Communicator,
+  type Diagnostic,
+  DiagnosticConcern,
+  DiagnosticSeverity,
   type GenerationRecipe,
   Helper,
   type Image,
   type ImageFeature,
   ImageFeatureFormat,
   ImageFeatureType,
+  type Information,
   IntentDialogType,
   PicteusExtension,
   PromptKind,
@@ -32,17 +36,93 @@ interface ReplicateModel
 class ReplicateExtension extends PicteusExtension
 {
 
-  private apiToken: string;
+  private apiToken?: string;
 
   private repository?: Repository;
 
-  protected async onSetup(communicator: Communicator, settings: SettingsValue, reason: SetupReason): Promise<void>
+  protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    this.setup(settings);
+    this.apiToken = value["apiToken"];
+
+    await this.onAssess(communicator, value);
+
     if (reason === SetupReason.Start)
     {
       await this.ensureRepository(communicator);
     }
+  }
+
+  protected async onAssess(_communicator: Communicator, value: SettingsValue): Promise<void>
+  {
+    const apiToken: string | undefined = value["apiToken"];
+    const diagnostics: Diagnostic[] = [];
+
+    if (apiToken === undefined)
+    {
+      const missingConfigurationDiagnostic: Diagnostic =
+        {
+          severity: DiagnosticSeverity.Warning,
+          concern: DiagnosticConcern.Configuration,
+          title: "Replicate extension is not configured",
+          explanation: "The Replicate API token is missing.",
+          action: "Configure the extension settings."
+        };
+      diagnostics.push(missingConfigurationDiagnostic);
+    }
+
+    let information: Information | undefined = undefined;
+    if (apiToken !== undefined)
+    {
+      try
+      {
+        const replicate = new Replicate({ auth: apiToken });
+        const account = await replicate.accounts.current({ signal: AbortSignal.timeout(5_000) });
+        information = account.username !== undefined && account.username.length > 0 ? { content: `Connected to **Replicate** as \`${account.username}\`.` } : { content: "Connected to the **Replicate** API." };
+      }
+      catch (error: unknown)
+      {
+        const status: number | undefined = typeof error === "object" && error !== null && "response" in error
+          ? (error as ApiError).response?.status
+          : undefined;
+        const details: string = error instanceof Error ? error.message : String(error);
+
+        if (status === 401 || status === 403)
+        {
+          const authenticationDiagnostic: Diagnostic =
+            {
+              severity: DiagnosticSeverity.Error,
+              concern: DiagnosticConcern.Authentication,
+              title: "Replicate API token is invalid",
+              explanation: `The configured Replicate API token was rejected by the Replicate API. Reason: ${details}`,
+              action: "Verify the Replicate API token in the extension settings."
+            };
+          diagnostics.push(authenticationDiagnostic);
+        }
+        else
+        {
+          const unreachableDiagnostic: Diagnostic =
+            {
+              severity: DiagnosticSeverity.Error,
+              concern: DiagnosticConcern.Connectivity,
+              title: "Replicate API is unreachable",
+              explanation: `Cannot connect to the Replicate API. Reason: ${details}`,
+              action: "Check your internet connection and try running the assessment again."
+            };
+          diagnostics.push(unreachableDiagnostic);
+        }
+      }
+    }
+
+    await this.getExtensionApi().extensionSetReport(
+      {
+        id: this.extensionId,
+        report:
+          {
+            information,
+            diagnostics
+          }
+      }
+    );
   }
 
   protected async onImagesCommand(communicator: Communicator, commandId: string, imageIds: string[], parameters: CommandParameters): Promise<void>
@@ -475,11 +555,6 @@ class ReplicateExtension extends PicteusExtension
   private computeReplicate()
   {
     return new Replicate({ auth: this.apiToken, useFileOutput: true });
-  }
-
-  private setup(value: SettingsValue): void
-  {
-    this.apiToken = value["apiToken"]!;
   }
 
   private async ensureRepository(communicator?: Communicator): Promise<void>

@@ -131,8 +131,10 @@ import {
   AdministrationService,
   ApiSecretService,
   CollectionService,
+  ExtensionAiModelService,
   ExtensionReportService,
   ExtensionService,
+  ExtensionSettingsService,
   ExtensionStateChangeOptions,
   ImageAttachmentService,
   ImageService,
@@ -516,7 +518,7 @@ const extensionResourceName: string = "extension";
 export class ExtensionController
 {
 
-  constructor(private readonly extensionService: ExtensionService, private readonly extensionReportService: ExtensionReportService)
+  constructor(private readonly extensionService: ExtensionService, private readonly extensionSettingsService: ExtensionSettingsService, private readonly extensionAiModelService: ExtensionAiModelService, private readonly extensionReportService: ExtensionReportService)
   {
     logger.debug("Instantiating an ExtensionController");
   }
@@ -782,7 +784,7 @@ export class ExtensionController
   async getSettings(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType): Promise<ExtensionSettings>
   {
     checkExtensionOwnership(policyContext, id);
-    return await this.extensionService.getSettings(id);
+    return await this.extensionSettingsService.getSettings(id);
   }
 
   @Put(":id/setSettings")
@@ -808,7 +810,7 @@ export class ExtensionController
   async setSettings(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Body() settings: ExtensionSettings): Promise<void>
   {
     checkExtensionOwnership(policyContext, id);
-    return await this.extensionService.setSettings(id, settings);
+    return await this.extensionSettingsService.setSettings(id, settings);
   }
 
   @Put(":id/resetSettings")
@@ -830,7 +832,7 @@ export class ExtensionController
   async resetSettings(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType): Promise<ExtensionSettings>
   {
     checkExtensionOwnership(policyContext, id);
-    return await this.extensionService.resetSettings(id);
+    return await this.extensionSettingsService.resetSettings(id);
   }
 
   @Get("listAiModels")
@@ -848,10 +850,10 @@ export class ExtensionController
       isArray: true
     }
   )
-  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionRead ]))
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionAiModelsRead ]))
   async listAiModels(): Promise<ExtensionAiModel[]>
   {
-    return await this.extensionService.listAiModels();
+    return await this.extensionAiModelService.listAiModels();
   }
 
   @Put(":id/setAiModels")
@@ -881,13 +883,31 @@ export class ExtensionController
       isArray: true
     }
   )
-  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionWrite ]))
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionAiModelsWrite ]))
   async setAiModels(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType, @Body(new ParseArrayPipe({
     items: AiModel, exceptionFactory
   })) models: AiModel[]): Promise<ExtensionAiModel[]>
   {
     checkExtensionOwnership(policyContext, id);
-    return await this.extensionService.setAiModels(id, models);
+    return await this.extensionAiModelService.setAiModels(id, models);
+  }
+
+  @Put(":id/declareAiModels")
+  @ApiOperation(
+    {
+      summary: "Requests an extension to declare its AI models",
+      description: "Sends a declaration request to an extension so it can discover and register its available AI models."
+    }
+  )
+  @ApiParam({ name: "id", description: "The extension identifier", schema: extensionIdSchema, required: true })
+  @ApiProduces(types.txt)
+  @Header(headers.response.CONTENT_TYPE, types.txt)
+  @HttpCode(NO_CONTENT)
+  @ApiResponse(noContentApiResponseOptions)
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionManage ]))
+  async declareAiModels(@Param("id") id: ExtensionIdType): Promise<void>
+  {
+    return await this.extensionAiModelService.declareAiModels(id);
   }
 
   @Get("listReports")
@@ -1030,7 +1050,7 @@ export class ExtensionController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionManage ]))
   async assess(@Param("id") id: ExtensionIdType): Promise<void>
   {
-    return await this.extensionService.assess(id);
+    return await this.extensionReportService.assess(id);
   }
 
   @Get(":id/getCaptionInstructions")
@@ -1053,7 +1073,7 @@ export class ExtensionController
   async getCaptionInstructions(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType): Promise<CaptionInstruction[]>
   {
     checkExtensionOwnership(policyContext, id);
-    return await this.extensionService.getCaptionInstructions(id);
+    return await this.extensionAiModelService.getCaptionInstructions(id);
   }
 
   @Put(":id/setCaptionInstructions")
@@ -1089,7 +1109,7 @@ export class ExtensionController
   })) captionInstructions: CaptionInstruction[]): Promise<CaptionInstruction[]>
   {
     checkExtensionOwnership(policyContext, id);
-    return await this.extensionService.setCaptionInstructions(id, captionInstructions);
+    return await this.extensionAiModelService.setCaptionInstructions(id, captionInstructions);
   }
 
   @Get(":id/getEligibleTagsInstructions")
@@ -1112,7 +1132,7 @@ export class ExtensionController
   async getEligibleTagsInstructions(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType): Promise<EligibleTagsInstruction[]>
   {
     checkExtensionOwnership(policyContext, id);
-    return await this.extensionService.getEligibleTagsInstructions(id);
+    return await this.extensionAiModelService.getEligibleTagsInstructions(id);
   }
 
   @Put(":id/setEligibleTagsInstructions")
@@ -1148,7 +1168,7 @@ export class ExtensionController
   })) eligibleTagsInstructions: EligibleTagsInstruction[]): Promise<EligibleTagsInstruction[]>
   {
     checkExtensionOwnership(policyContext, id);
-    return await this.extensionService.setEligibleTagsInstructions(id, eligibleTagsInstructions);
+    return await this.extensionAiModelService.setEligibleTagsInstructions(id, eligibleTagsInstructions);
   }
 
   @Get(":id/getEmbeddingInstructions")
@@ -1171,7 +1191,7 @@ export class ExtensionController
   async getEmbeddingInstructions(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ExtensionIdType): Promise<EmbeddingInstruction[]>
   {
     checkExtensionOwnership(policyContext, id);
-    return await this.extensionService.getEmbeddingInstructions(id);
+    return await this.extensionAiModelService.getEmbeddingInstructions(id);
   }
 
   @Put(":id/setEmbeddingInstructions")
@@ -1207,7 +1227,7 @@ export class ExtensionController
   })) embeddingInstructions: EmbeddingInstruction[]): Promise<EmbeddingInstruction[]>
   {
     checkExtensionOwnership(policyContext, id);
-    return await this.extensionService.setEmbeddingInstructions(id, embeddingInstructions);
+    return await this.extensionAiModelService.setEmbeddingInstructions(id, embeddingInstructions);
   }
 
   @Put(":id/synchronize")

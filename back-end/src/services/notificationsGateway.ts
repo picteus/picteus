@@ -13,7 +13,6 @@ import {
   WebSocketServer
 } from "@nestjs/websockets";
 import { GatewayMetadata } from "@nestjs/websockets/interfaces";
-import { ModuleRef } from "@nestjs/core";
 import { OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { z } from "zod";
 import { format } from "fecha";
@@ -63,15 +62,19 @@ import {
   TextEventAction
 } from "./notifierService";
 import { AuthenticationGuard } from "../app.guards";
-import { addJsonSchemaAdditionalProperties, computeAjv, validateJsonSchema, validateSchema } from "./utils/ajvWrapper";
 import {
+  addJsonSchemaAdditionalProperties,
   checkUiProperties,
-  ExtensionService,
-  ExtensionSettingsVersions,
-  ExtensionsUiServer,
-  stripAndExtractParametersUiProperties
-} from "./extensionServices";
+  computeAjv,
+  stripAndExtractParametersUiProperties,
+  validateJsonSchema,
+  validateSchema
+} from "./utils/ajvWrapper";
+import { ExtensionsUiServer } from "./extensionServices";
 import { ExtensionRegistry } from "./extensionRegistry";
+import { ExtensionConnectionRegistry } from "./extensionConnectionRegistry";
+import { ExtensionSettingsService, ExtensionSettingsVersions } from "./extensionSettingsService";
+import { ExtensionAiModelService } from "./extensionAiModelService";
 import { ExtensionTaskExecutor, ExtensionTaskExecutorError } from "./extensionTaskExecutor";
 import {
   Intent,
@@ -148,7 +151,7 @@ export class NotificationsGateway
 
   private readonly activitiesContextIds: Set<string> = new Set();
 
-  constructor(private readonly notifierService: NotifierService, private readonly extensionTaskExecutor: ExtensionTaskExecutor, private readonly uiServer: ExtensionsUiServer, private readonly hostService: HostService, private readonly moduleRef: ModuleRef)
+  constructor(private readonly notifierService: NotifierService, private readonly extensionRegistry: ExtensionRegistry, private readonly extensionConnectionRegistry: ExtensionConnectionRegistry, private readonly extensionSettingsService: ExtensionSettingsService, private readonly extensionAiModelService: ExtensionAiModelService, private readonly extensionTaskExecutor: ExtensionTaskExecutor, private readonly uiServer: ExtensionsUiServer, private readonly hostService: HostService)
   {
     logger.debug("Instantiating a NotificationsGateway");
   }
@@ -178,7 +181,7 @@ export class NotificationsGateway
     const extensionId = this.perSocketIdExtensionId.get(socketId);
     if (extensionId !== undefined)
     {
-      this.moduleRef.get(ExtensionService).onConnection(extensionId, false);
+      this.extensionConnectionRegistry.onConnection(extensionId, false);
       this.perSocketIdExtensionId.delete(socketId);
       {
         const socketIds = this.perExtensionIdSocketIds.get(extensionId);
@@ -323,7 +326,7 @@ export class NotificationsGateway
       if (extensionId !== undefined)
       {
         // We need to check the manifest to know which events the extension is interested in
-        const manifest = this.moduleRef.get(ExtensionRegistry).get(extensionId)!;
+        const manifest = this.extensionRegistry.get(extensionId)!;
         this.perSocketIdExtensionId.set(socketId, extensionId);
         {
           let socketIds = this.perExtensionIdSocketIds.get(extensionId);
@@ -343,8 +346,9 @@ export class NotificationsGateway
             const events = this.computeManifestEvents(manifest, false, false);
             this.perExtensionsSocketSupportedEvents.set(socketId, events);
             logger.debug(`The extension with id '${extensionId}' is interested in the [${events.join(", ")}] event(s)`);
-            this.moduleRef.get(ExtensionService).onConnection(extensionId, true);
+            this.extensionConnectionRegistry.onConnection(extensionId, true);
             this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Connection, ActionState.Started, { id: extensionId });
+            void this.extensionAiModelService.triggerAiModelsDeclaration(extensionId);
           });
         });
       }
@@ -365,7 +369,7 @@ export class NotificationsGateway
           }
         }
         this.perExtensionsSocketSupportedEvents.delete(extensionId);
-        this.moduleRef.get(ExtensionService).onConnection(extensionId, false);
+        this.extensionConnectionRegistry.onConnection(extensionId, false);
       }
       this.activeSocketIds.delete(socketId);
     }
@@ -464,10 +468,11 @@ export class NotificationsGateway
     {
       return fromProcessEventActionToManifestEvent(action);
     });
-    const builtInExtensionEvents = [ "extension.versions", "extension.ready" ];
+    const extensionPrefix = `extension.`;
+    const builtInExtensionEvents = [ `${extensionPrefix}${ExtensionEventAction.Versions}`, `${extensionPrefix}${ExtensionEventAction.Ready}` ];
     if (withVersions === false && withReady === false)
     {
-      builtInExtensionEvents.push("extension.assess");
+      builtInExtensionEvents.push(`${extensionPrefix}${ExtensionEventAction.Assess}`, `${extensionPrefix}${ExtensionEventAction.DeclareAiModels}`);
     }
     const extensionEvents = [ ...computeEvents<ExtensionEventAction>(Object.values(ExtensionEventAction), EventEntity.Extension, (action: ExtensionEventAction) =>
     {
@@ -486,8 +491,7 @@ export class NotificationsGateway
 
   private async sendExtensionVersionsEvent(extensionId: string, onSuccess: () => void): Promise<void>
   {
-    const extensionService = this.moduleRef.get(ExtensionService);
-    const extensionSettings = (await extensionService.getPersistedSettings(extensionId));
+    const extensionSettings = await this.extensionSettingsService.getPersistedSettings(extensionId);
     if (extensionSettings === null || extensionSettings.versions === null)
     {
       logger.error(`The settings for the extension with id '${extensionId}' are missing`);
@@ -506,7 +510,7 @@ export class NotificationsGateway
         {
           logger.debug(`The extension with id '${extensionId}' has been properly upgraded to v${versions.current}`);
           versions.upgraded = true;
-          await extensionService.updatedPersistedSettings(extensionId, versions);
+          await this.extensionSettingsService.updatePersistedSettings(extensionId, versions);
         }
         onSuccess();
       }
@@ -519,8 +523,7 @@ export class NotificationsGateway
 
   private async sendExtensionReadyEvent(extensionId: string, onSuccess: () => void): Promise<void>
   {
-    const extensionService = this.moduleRef.get(ExtensionService);
-    const entity = (await extensionService.getPersistedSettings(extensionId));
+    const entity = await this.extensionSettingsService.getPersistedSettings(extensionId);
     const value = entity?.value == null ? {} : entity.value;
     this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Ready, undefined, {
       id: extensionId,

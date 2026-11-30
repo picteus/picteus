@@ -19,6 +19,9 @@ import {
   ExtensionsUiServer,
   StateChangeOptions as ExtensionStateChangeOptions
 } from "./extensionServices";
+import { ExtensionConnectionRegistry, ExtensionConnectionRunnable } from "./extensionConnectionRegistry";
+import { ExtensionSettingsService, ExtensionSettingsVersions } from "./extensionSettingsService";
+import { ExtensionAiModelService } from "./extensionAiModelService";
 import { ExtensionReportService } from "./extensionReportService";
 import { MarketplaceService } from "./marketplaceService";
 import { ExtensionTaskExecutor } from "./extensionTaskExecutor";
@@ -38,11 +41,16 @@ export {
   CollectionService,
   RegularDatabaseService,
   ExtendedManifest,
+  ExtensionAiModelService,
   ExtensionArchiveReader,
+  ExtensionConnectionRegistry,
+  ExtensionConnectionRunnable,
   ExtensionMessage,
   ExtensionRegistry,
   ExtensionReportService,
   ExtensionService,
+  ExtensionSettingsService,
+  ExtensionSettingsVersions,
   ExtensionStateChangeOptions,
   ExtensionTaskExecutor,
   ExtensionsUiServer,

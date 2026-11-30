@@ -68,6 +68,15 @@ export interface MistralModelDetail
 
 }
 
+export interface MistralApiHealth
+{
+
+  readonly isReady: boolean;
+  readonly isApiKeyInvalid: boolean;
+  readonly details?: string;
+
+}
+
 export interface MistralErrorOptions
 {
 
@@ -107,6 +116,33 @@ export class MistralClient
   constructor(apiKey: string)
   {
     this.mistral = new Mistral({ apiKey });
+  }
+
+  public async checkHealth(timeoutInMilliseconds: number = 5_000): Promise<MistralApiHealth>
+  {
+    try
+    {
+      await this.mistral.models.list(
+        undefined,
+        {
+          timeoutMs: timeoutInMilliseconds,
+          retries: { strategy: "none" }
+        }
+      );
+      return {
+        isReady: true,
+        isApiKeyInvalid: false
+      };
+    }
+    catch (error: unknown)
+    {
+      const mistralError = this.createMistralError(error);
+      return {
+        isReady: false,
+        isApiKeyInvalid: mistralError.isApiKeyInvalid,
+        details: mistralError.message
+      };
+    }
   }
 
   public async getAvailableModelDetails(): Promise<MistralModelDetail[]>
@@ -447,13 +483,19 @@ export class MistralClient
     {
       const sdkError = error as { readonly statusCode?: number; readonly message?: string; readonly body?: string };
       status = sdkError.statusCode;
-      isApiKeyInvalid = sdkError.statusCode === 401;
+      const isAuthenticationFailure: boolean = sdkError.statusCode === 401;
+      const isPermissionFailure: boolean = sdkError.statusCode === 403;
+      isApiKeyInvalid = isAuthenticationFailure === true || isPermissionFailure === true;
       isQuotaExceeded = sdkError.statusCode === 429;
 
       let subtitle: string;
-      if (isApiKeyInvalid === true)
+      if (isAuthenticationFailure === true)
       {
         subtitle = "The Mistral API key is invalid";
+      }
+      else if (isPermissionFailure === true)
+      {
+        subtitle = typeof sdkError.message === "string" && sdkError.message.length > 0 ? sdkError.message : "The Mistral API key is not authorized";
       }
       else if (isQuotaExceeded === true)
       {

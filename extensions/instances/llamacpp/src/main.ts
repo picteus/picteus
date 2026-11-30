@@ -24,6 +24,8 @@ import { LlamaClient } from "./llamaClient.js";
 class LlamaCppExtension extends PicteusExtension
 {
 
+  private llamaUrl?: string;
+
   private temperature?: number;
 
   private maximumTokens?: number;
@@ -32,35 +34,69 @@ class LlamaCppExtension extends PicteusExtension
 
   protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    const llamaUrl: string | undefined = value["llamaUrl"];
+    const previousLlamaUrl: string | undefined = this.llamaUrl;
+    this.llamaUrl = value["llamaUrl"];
     this.temperature = value["temperature"];
     this.maximumTokens = value["maximumTokens"];
+    this.llamaClient = this.llamaUrl === undefined ? undefined : new LlamaClient(this.llamaUrl);
+    await this.onAssess(communicator, value);
 
-    if (llamaUrl !== undefined)
+    if (reason === SetupReason.Settings && this.llamaUrl !== previousLlamaUrl)
     {
-      this.llamaClient = new LlamaClient(llamaUrl);
-      if (reason === SetupReason.Start)
+      if (this.llamaClient !== undefined)
       {
-        const isServerReady = await this.verifyLlamaServer(communicator, true);
-        if (isServerReady === true)
-        {
-          try
-          {
-            await this.sendAvailableAiModels(communicator);
-          }
-          catch (error: unknown)
-          {
-            communicator.sendLog(`Could not fetch the models dynamically from the llama.cpp server. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
-          }
-        }
+        await this.onDeclareAiModels(communicator, value);
+      }
+      else
+      {
+        await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId });
       }
     }
-    else
+  }
+
+  protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
+  {
+    if (this.llamaClient === undefined)
     {
-      this.llamaClient = undefined;
+      return;
     }
 
-    await this.onAssess(communicator, value);
+    const health = await this.llamaClient.checkHealth();
+    if (health.isReady === false)
+    {
+      await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId });
+      return;
+    }
+
+    try
+    {
+      const details = await this.llamaClient.getAllModelDetails(true);
+      await this.getExtensionApi().extensionSetAiModels({
+        id: this.extensionId,
+        aiModel: details.map((detail) => ({
+          technicalId: detail.id,
+          name: detail.name,
+          comment: detail.comment,
+          modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
+        }))
+      });
+      await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId});
+    }
+    catch (error: unknown)
+    {
+      await this.getExtensionApi().extensionAddDiagnostics({
+        id: this.extensionId,
+        keyedDiagnostic: [
+          {
+            key: "aiModels",
+            severity: DiagnosticSeverity.Error,
+            concern: DiagnosticConcern.Connectivity,
+            title: "AI models declaration failure",
+            explanation: `Failed to retrieve available models from the llama.cpp server at '${this.llamaClient.baseUrl}'. Reason: ${error instanceof Error ? error.message : String(error)}`
+          }
+        ]
+      });
+    }
   }
 
   protected async onAssess(_communicator: Communicator, value: SettingsValue): Promise<void>
@@ -274,25 +310,6 @@ class LlamaCppExtension extends PicteusExtension
     });
     const buffer = Buffer.from(await blob.arrayBuffer());
     return buffer.toString("base64");
-  }
-
-  private async sendAvailableAiModels(_communicator: Communicator): Promise<void>
-  {
-    if (this.llamaClient === undefined)
-    {
-      return;
-    }
-
-    const details = await this.llamaClient.getAllModelDetails(false);
-    await this.getExtensionApi().extensionSetAiModels({
-      id: this.extensionId,
-      aiModel: details.map((detail) => ({
-        technicalId: detail.id,
-        name: detail.name,
-        comment: detail.comment,
-        modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
-      }))
-    });
   }
 
   private async verifyLlamaServer(communicator: Communicator, isStartup: boolean): Promise<boolean>

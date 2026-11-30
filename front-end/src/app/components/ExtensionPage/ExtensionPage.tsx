@@ -8,6 +8,7 @@ import { Extension, ExtensionState, Manifest, MarketplaceExtension } from "@pict
 import { ManualSection } from "types";
 import { stripMarkdownSection } from "utils";
 import {
+  isExtensionActivityReady,
   useAiModels,
   useAssessExtension,
   useConfirmAction,
@@ -444,6 +445,7 @@ export default function ExtensionPage({
               extension={installedExtension}
               capabilities={instructionCapabilities}
               hasSettings={hasSettingsSchema}
+              isReady={isExtensionActivityReady(activity)}
               onOpenSettingsTab={canAccessSettings === true ? () => handleRequestTabChange("settings") : undefined}
               onDirtyChange={setIsAiModelsDirty}
             />

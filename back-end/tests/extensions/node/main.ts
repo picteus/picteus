@@ -3,6 +3,7 @@ import * as fs from "node:fs";
 import * as process from "node:process";
 
 import {
+  AiModelModality,
   Communicator,
   EventName,
   type EventValue,
@@ -50,10 +51,35 @@ class TestNodeExtension extends PicteusExtension
     {
       throw new Error("onSetupStart");
     }
-    if (reason === SetupReason.Settings && value["parameter"] === "failOnSetupSettings")
+    if (reason === SetupReason.Settings)
     {
-      throw new Error("onSetupSettings");
+      if (value["parameter"] === "failOnSetupSettings")
+      {
+        throw new Error("onSetupSettings");
+      }
+      await this.onDeclareAiModels(communicator, value);
     }
+  }
+
+  protected async onDeclareAiModels(communicator: Communicator, value: SettingsValue): Promise<void>
+  {
+    await super.onDeclareAiModels(communicator, value);
+    saveBlotterFile("onDeclareAiModels", { value });
+    if (value["parameter"] === "failOnDeclareAiModels")
+    {
+      throw new Error("onDeclareAiModels");
+    }
+    const aiModels = value["parameter"] === "emptyAiModels"
+      ? []
+      : [
+          {
+            technicalId: "model-1",
+            name: `Model ${typeof value["parameter"] === "string" ? value["parameter"] : "default"}`,
+            modalities: [ AiModelModality.ImageCaptions ]
+          }
+        ];
+    await this.getExtensionApi().extensionSetAiModels({ id: this.extensionId, aiModel: aiModels });
+    await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId, key: "aiModels" });
   }
 
   protected async onAssess(communicator: Communicator, settings: SettingsValue): Promise<void>

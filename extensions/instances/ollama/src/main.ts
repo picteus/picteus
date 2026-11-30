@@ -23,6 +23,8 @@ import { OllamaClient } from "./ollamaClient.js";
 class OllamaExtension extends PicteusExtension
 {
 
+  private ollamaUrl?: string;
+
   private ollamaClient?: OllamaClient;
 
   private readonly pulledModels = new Set<string>();
@@ -37,33 +39,70 @@ class OllamaExtension extends PicteusExtension
 
   protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    const ollamaUrl: string | undefined = value["ollamaUrl"];
-
-    if (ollamaUrl !== undefined)
-    {
-      this.ollamaClient = new OllamaClient(ollamaUrl);
-      if (reason === SetupReason.Start)
-      {
-        const isServerReady = await this.verifyOllamaServer(communicator, true);
-        if (isServerReady === true)
-        {
-          try
-          {
-            await this.sendAvailableAiModels();
-          }
-          catch (error: unknown)
-          {
-            communicator.sendLog(`Could not fetch the models dynamically from the Ollama server. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
-          }
-        }
-      }
-    }
-    else
-    {
-      this.ollamaClient = undefined;
-    }
+    const previousOllamaUrl: string | undefined = this.ollamaUrl;
+    this.ollamaUrl = value["ollamaUrl"];
+    this.ollamaClient = this.ollamaUrl === undefined ? undefined : new OllamaClient(this.ollamaUrl);
 
     await this.onAssess(communicator, value);
+
+    if (reason === SetupReason.Settings && this.ollamaUrl !== previousOllamaUrl)
+    {
+      if (this.ollamaClient !== undefined)
+      {
+        await this.onDeclareAiModels(communicator, value);
+      }
+      else
+      {
+        await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId });
+      }
+    }
+  }
+
+  protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
+  {
+    if (this.ollamaClient === undefined)
+    {
+      return;
+    }
+
+    const health = await this.ollamaClient.checkHealth();
+    if (health.isReady === false)
+    {
+      await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId });
+      return;
+    }
+
+    try
+    {
+      const details = await this.ollamaClient.getAvailableModelDetails();
+      await this.getExtensionApi().extensionSetAiModels(
+        {
+          id: this.extensionId,
+          aiModel: details.map((detail) => ({
+            technicalId: detail.id,
+            name: detail.name,
+            comment: detail.comment,
+            modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
+          }))
+        }
+      );
+      await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId, key: "aiModels" });
+    }
+    catch (error: unknown)
+    {
+      await this.getExtensionApi().extensionAddDiagnostics({
+        id: this.extensionId,
+        keyedDiagnostic: [
+          {
+            key: "aiModels",
+            severity: DiagnosticSeverity.Error,
+            concern: DiagnosticConcern.Connectivity,
+            title: "AI models declaration failure",
+            explanation: `Failed to retrieve available models from the Ollama server at '${this.ollamaClient.baseUrl}'. Reason: ${error instanceof Error ? error.message : String(error)}`
+          }
+        ]
+      });
+    }
   }
 
   protected async onAssess(_communicator: Communicator, value: SettingsValue): Promise<void>
@@ -214,26 +253,6 @@ class OllamaExtension extends PicteusExtension
             };
           }
         )
-      }
-    );
-  }
-
-  private async sendAvailableAiModels(): Promise<void>
-  {
-    if (this.ollamaClient === undefined)
-    {
-      return;
-    }
-    const details = await this.ollamaClient.getAvailableModelDetails();
-    await this.getExtensionApi().extensionSetAiModels(
-      {
-        id: this.extensionId,
-        aiModel: details.map((detail) => ({
-          technicalId: detail.id,
-          name: detail.name,
-          comment: detail.comment,
-          modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
-        }))
       }
     );
   }

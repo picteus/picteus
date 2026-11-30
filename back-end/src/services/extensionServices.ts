@@ -4,8 +4,6 @@ import Timers from "node:timers";
 import { randomUUID } from "node:crypto";
 
 import { ModuleRef } from "@nestjs/core";
-import { ClassConstructor, instanceToPlain } from "class-transformer";
-import { Prisma } from ".prisma/client";
 import { fdir } from "fdir";
 import AdmZip from "adm-zip";
 import semver from "semver";
@@ -42,31 +40,22 @@ import {
 import { ExtensionsManager } from "../threads/managers";
 import { AuthenticationGuard, ExtensionApiKey } from "../app.guards";
 import {
-  AiModel,
-  AiModelModality,
   applicationXGzipMimeType,
-  CaptionInstruction,
   CommandEntity,
   computeImageFormatsExtensions,
   ConfigurationCapability,
   ConfigurationExtensionCommand,
-  ConstantsRegistry,
-  EligibleTagsInstruction,
-  EmbeddingInstruction,
   Extension,
   ExtensionActivities,
   ExtensionActivity,
   ExtensionActivityState,
-  ExtensionAiModel,
   ExtensionAndManual,
   ExtensionCategory,
   ExtensionGenerationOptions,
   ExtensionsConfiguration,
-  ExtensionSettings,
   ExtensionState,
   FieldLengths,
   ImageFormats,
-  ImageTag,
   Manifest,
   ManifestCapability,
   ManifestCapabilityId,
@@ -95,8 +84,9 @@ import {
 } from "./utils/pythonWrapper";
 import {
   addJsonSchemaAdditionalProperties,
+  checkUiProperties,
   computeAjv,
-  computeDefaultValueFromSchema,
+  stripAndExtractParametersUiProperties,
   validateJsonSchema,
   validateSchema
 } from "./utils/ajvWrapper";
@@ -116,13 +106,15 @@ import { WatcherEvent, WatcherTerminator, watchPath } from "./utils/pathWatcher"
 import { RegularDatabaseService } from "./regularDatabaseService";
 import { VectorDatabaseAccessor } from "./vectorDatabaseAccessor";
 import { ExtendedManifest, ExtensionArchiveReader, ExtensionMessage, ExtensionRegistry } from "./extensionRegistry";
+import { ExtensionConnectionRegistry } from "./extensionConnectionRegistry";
+import { ExtensionSettingsService } from "./extensionSettingsService";
+import { CapabilityAdditionalParameters, ExtensionAiModelService } from "./extensionAiModelService";
 import { ExtensionReportService } from "./extensionReportService";
 import { ExtensionGenerator } from "./extensionGenerator";
 import { ImageAttachmentService } from "./imageAttachmentService";
 import { ExtensionTaskExecutor } from "./extensionTaskExecutor";
 import { HostService } from "./hostService";
 import { ImageService } from "./imageServices";
-import { BasisInstruction } from "../dtos/extension.dtos";
 
 
 type ExtensionBundleServe = { extensionApiKey: ExtensionApiKey, settings?: Json, directoryPath: string };
@@ -368,36 +360,7 @@ export class ExtensionsUiServer
 
 }
 
-type Runnable = () => Promise<void>;
-
 export type CapabilityResult<T> = { extensionId: string, value: T };
-
-export type UIProperty =
-  {
-    property: string;
-    ui: Record<string, any>;
-    propertySchema?: Record<string, any>;
-  };
-
-type WithAiModel = { aiModel: AiModel };
-
-type CapabilityAdditionalCaptions = WithAiModel & { question: string };
-
-type CapabilityAdditionalEligibleTags = CapabilityAdditionalCaptions & { tags: ImageTag[] };
-
-type CapabilityAdditionalEmbeddings = WithAiModel;
-
-type CapabilityAdditionalParameters =
-  { captions: CapabilityAdditionalCaptions[] } |
-  { eligibleTags: CapabilityAdditionalEligibleTags[] } |
-  { embeddings: CapabilityAdditionalEmbeddings[] };
-
-export interface ExtensionSettingsVersions
-{
-  previous?: string;
-  current: string;
-  upgraded: boolean;
-}
 
 class InstallInstructions
 {
@@ -449,175 +412,6 @@ export class StateChangeOptions
 
 }
 
-export const perWidgetSupportedTypes: Record<string, string[]> =
-  {
-    // Picteus entity pickers
-    image: [ "string", "array" ],
-    collection: [ "number", "array" ],
-    repository: [ "string", "array" ],
-    tag: [ "string", "array" ],
-
-    // Picteus custom pickers
-    directory: [ "string" ],
-    file: [ "string" ],
-
-    // Standard & theme widgets
-    radio: [ "string", "number", "integer", "boolean" ],
-    checkboxes: [ "array" ],
-    checkbox: [ "boolean" ],
-    range: [ "integer", "number" ],
-    updown: [ "integer", "number" ],
-    rating: [ "integer", "number" ],
-    textarea: [ "string" ],
-    password: [ "string" ],
-    color: [ "string" ],
-    select: [ "string", "number", "integer", "boolean", "array" ],
-    date: [ "string" ],
-    "alt-date": [ "string" ],
-    "date-time": [ "string" ],
-    datetime: [ "string" ],
-    "alt-datetime": [ "string" ],
-    hidden: [ "string", "number", "integer", "boolean", "array", "object" ]
-  };
-
-const uiPropertyName = "ui";
-
-export function stripAndExtractParametersUiProperties(parameters: Record<string, any>): UIProperty[]
-{
-  const uis: UIProperty[] = [];
-  if (parameters === null || typeof parameters !== "object")
-  {
-    return uis;
-  }
-
-  function traverse(schemaNode: unknown, pathPrefix: string): void
-  {
-    if (schemaNode === null || typeof schemaNode !== "object" || Array.isArray(schemaNode) === true)
-    {
-      return;
-    }
-
-    const node = schemaNode as Record<string, any>;
-
-    if (pathPrefix.length > 0 && uiPropertyName in node)
-    {
-      const ui = node[uiPropertyName];
-      delete node[uiPropertyName];
-      if (ui !== undefined)
-      {
-        uis.push({ property: pathPrefix, ui, propertySchema: node });
-      }
-    }
-
-    if (node.properties !== null && typeof node.properties === "object" && Array.isArray(node.properties) === false)
-    {
-      for (const propertyName of Object.keys(node.properties))
-      {
-        const currentPath = pathPrefix.length > 0 ? `${pathPrefix}.${propertyName}` : propertyName;
-        traverse(node.properties[propertyName], currentPath);
-      }
-    }
-
-    if (node.items !== null && typeof node.items === "object")
-    {
-      if (Array.isArray(node.items) === true)
-      {
-        for (let index = 0; index < node.items.length; index++)
-        {
-          traverse(node.items[index], `${pathPrefix}[${index}]`);
-        }
-      }
-      else if (Array.isArray(node.items) === false)
-      {
-        traverse(node.items, `${pathPrefix}.items`);
-      }
-    }
-
-    for (const unionKey of [ "allOf", "anyOf", "oneOf" ])
-    {
-      if (Array.isArray(node[unionKey]) === true)
-      {
-        for (let index = 0; index < node[unionKey].length; index++)
-        {
-          traverse(node[unionKey][index], `${pathPrefix}.${unionKey}[${index}]`);
-        }
-      }
-    }
-
-    for (const defsKey of [ "definitions", "$defs" ])
-    {
-      if (node[defsKey] !== null && typeof node[defsKey] === "object" && Array.isArray(node[defsKey]) === false)
-      {
-        for (const defName of Object.keys(node[defsKey]))
-        {
-          traverse(node[defsKey][defName], `${pathPrefix}.${defsKey}.${defName}`);
-        }
-      }
-    }
-  }
-
-  traverse(parameters, "");
-  return uis;
-}
-
-export function checkUiProperties(uiProperties: UIProperty[]): void
-{
-  for (const uiProperty of uiProperties)
-  {
-    const ui = uiProperty.ui;
-    if (ui === null || typeof ui !== "object" || Array.isArray(ui) === true)
-    {
-      parametersChecker.throwBadParameter(`ui on '${uiProperty.property}'`, ui, "it must be an object");
-    }
-    for (const property in ui)
-    {
-      switch (property)
-      {
-        case "widget":
-        {
-          const widget = ui.widget;
-          if (typeof widget !== "string")
-          {
-            parametersChecker.throwBadParameter(`${uiPropertyName}.widget on '${uiProperty.property}'`, widget, "it must be a string");
-          }
-          const supportedTypes = perWidgetSupportedTypes[widget];
-          if (supportedTypes === undefined)
-          {
-            parametersChecker.throwBadParameter(`${uiPropertyName}.widget on '${uiProperty.property}'`, widget, `the widget '${widget}' is not supported`);
-          }
-          const propertySchema = uiProperty.propertySchema;
-          if (propertySchema !== undefined && propertySchema.type !== undefined)
-          {
-            const rawType = propertySchema.type;
-            const normalizedTypes = (Array.isArray(rawType) ? rawType : [ rawType ]).filter((aType: string) => aType !== "null").map((aType: string) => (aType === "float" || aType === "double") ? "number" : aType);
-            const isCompatible = normalizedTypes.some((aType: string) => supportedTypes.includes(aType) || (aType === "integer" && supportedTypes.includes("number")));
-            if (normalizedTypes.length > 0 && isCompatible === false)
-            {
-              parametersChecker.throwBadParameter(
-                `${uiPropertyName}.widget on '${uiProperty.property}'`,
-                widget,
-                `the widget '${widget}' is not compatible with property type '${rawType}'. Expected type(s): [${supportedTypes.join(", ")}]`
-              );
-            }
-          }
-          break;
-        }
-        case "inline":
-        {
-          const inline = ui.inline;
-          if (typeof inline !== "boolean")
-          {
-            parametersChecker.throwBadParameter(`${uiPropertyName}.inline on '${uiProperty.property}'`, inline, "it must be a boolean");
-          }
-          break;
-        }
-        default:
-          parametersChecker.throwBadParameter(uiPropertyName, property, "this property is not supported");
-      }
-    }
-  }
-}
-
 @Injectable()
 export class ExtensionService
   implements OnModuleInit, OnModuleDestroy
@@ -628,10 +422,6 @@ export class ExtensionService
   private readonly perExtensionIdStates: Map<string, boolean> = new Map<string, boolean>();
 
   private readonly perExtensionIdProcesses: Map<string, boolean> = new Map<string, boolean>();
-
-  private readonly perExtensionIdConnections: Map<string, boolean> = new Map<string, boolean>();
-
-  private readonly perExtensionIdRunnables: Map<string, Runnable[]> = new Map<string, Runnable[]>();
 
   private readonly errorExtensionIds: Set<string> = new Set<string>();
 
@@ -654,7 +444,7 @@ export class ExtensionService
 
   private readonly pendingImageEventPromises: Set<Promise<unknown>> = new Set<Promise<unknown>>();
 
-  constructor(private readonly regularDatabaseService: RegularDatabaseService, private readonly vectorDatabaseAccessor: VectorDatabaseAccessor, private readonly extensionRegistry: ExtensionRegistry, private readonly extensionReportService: ExtensionReportService, private readonly extensionTaskExecutor: ExtensionTaskExecutor, @Inject(forwardRef(() => ImageAttachmentService)) private readonly imageAttachmentService: ImageAttachmentService, private readonly hostService: HostService, private readonly notifierService: NotifierService, private readonly moduleRef: ModuleRef)
+  constructor(private readonly regularDatabaseService: RegularDatabaseService, private readonly vectorDatabaseAccessor: VectorDatabaseAccessor, private readonly extensionRegistry: ExtensionRegistry, private readonly extensionConnectionRegistry: ExtensionConnectionRegistry, private readonly extensionSettingsService: ExtensionSettingsService, private readonly extensionAiModelService: ExtensionAiModelService, private readonly extensionReportService: ExtensionReportService, private readonly extensionTaskExecutor: ExtensionTaskExecutor, @Inject(forwardRef(() => ImageAttachmentService)) private readonly imageAttachmentService: ImageAttachmentService, private readonly hostService: HostService, private readonly notifierService: NotifierService, private readonly moduleRef: ModuleRef)
   {
     logger.debug("Instantiating an ExtensionService");
   }
@@ -773,30 +563,8 @@ export class ExtensionService
     await this.unregisterUnpackedExtensions();
     this.perExtensionIdStates.clear();
     this.perExtensionIdProcesses.clear();
-    this.perExtensionIdConnections.clear();
-    this.perExtensionIdRunnables.clear();
     this.errorExtensionIds.clear();
     logger.debug("Destroyed an ExtensionService");
-  }
-
-  onConnection(id: string, isConnected: boolean): void
-  {
-    logger.debug(`The extension with id '${id}' is now ${isConnected ? "connected" : "disconnected"}`);
-    this.perExtensionIdConnections.set(id, isConnected);
-    if (isConnected === true)
-    {
-      const runnables = this.perExtensionIdRunnables.get(id);
-      if (runnables !== undefined)
-      {
-        while (runnables.length > 0)
-        {
-          const [ runnable ] = runnables.splice(0, 1);
-          // We do not make the call synchronous, as we do not want to block the main thread
-          // noinspection JSIgnoredPromiseFromCall
-          runnable();
-        }
-      }
-    }
   }
 
   async getConfiguration(): Promise<ExtensionsConfiguration>
@@ -889,7 +657,7 @@ export class ExtensionService
         id: manifest.id,
         state: this.perExtensionIdStates.get(manifest.id) === true ? ExtensionActivityState.Started : ExtensionActivityState.Stopped,
         process: this.perExtensionIdProcesses.get(manifest.id) === true ? ExtensionActivityState.Started : ExtensionActivityState.Stopped,
-        connection: this.perExtensionIdConnections.get(manifest.id) === true ? ExtensionActivityState.Started : ExtensionActivityState.Stopped,
+        connection: this.extensionConnectionRegistry.isConnected(manifest.id) === true ? ExtensionActivityState.Started : ExtensionActivityState.Stopped,
         isInError: this.errorExtensionIds.has(manifest.id) === true
       });
     }));
@@ -898,8 +666,7 @@ export class ExtensionService
   async get(id: string): Promise<ExtensionAndManual>
   {
     logger.info(`Getting the extension with id '${id}'`);
-    this.checkExtensionExists(id);
-    const extendedManifest = this.extensionRegistry.get(id)!;
+    const extendedManifest = this.extensionRegistry.getOrThrow(id);
     const manual = this.extensionRegistry.getManual(extendedManifest);
     // We need to remove the "directoryPath" property from the extended manifest
     const { directoryPath, ...manifest } = extendedManifest;
@@ -994,11 +761,7 @@ export class ExtensionService
   {
     // TODO: forbid this while a repository is synchronizing
     logger.info(`Uninstalling the extension with id '${id}'`);
-    if (checkExistence === true)
-    {
-      this.checkExtensionExists(id);
-    }
-    const manifest = this.extensionRegistry.get(id);
+    const manifest = checkExistence === true ? this.extensionRegistry.getOrThrow(id) : this.extensionRegistry.get(id);
     // The directory of the extension may have been deleted
     if (manifest !== undefined)
     {
@@ -1018,14 +781,11 @@ export class ExtensionService
     // We delete all the tags set by the extension
     await this.regularDatabaseService.imageTag.deleteMany({ where: { extensionId: id } });
     // We delete the AI models declared by the extension
-    await this.regularDatabaseService.aiModel.deleteMany({ where: { extensionId: id } });
+    await this.extensionAiModelService.deleteForExtension(id);
     // We delete all the attachments set by the extension
     await this.imageAttachmentService.deleteForExtension(id);
-    if ((await this.getPersistedSettings(id)) !== null)
-    {
-      // We delete the extension settings
-      await this.regularDatabaseService.extensionSettings.delete({ where: { extensionId: id } });
-    }
+    // We delete the extension settings
+    await this.extensionSettingsService.deleteForExtension(id);
     if (isUnpackedExtension === false)
     {
       // We eventually delete the extension's folder
@@ -1033,8 +793,7 @@ export class ExtensionService
     }
     this.perExtensionIdStates.delete(id);
     this.perExtensionIdProcesses.delete(id);
-    this.perExtensionIdConnections.delete(id);
-    this.perExtensionIdRunnables.delete(id);
+    this.extensionConnectionRegistry.clear(id);
     this.errorExtensionIds.delete(id);
     this.extensionReportService.clear(id, false);
     this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Uninstalled, undefined, { id });
@@ -1043,11 +802,7 @@ export class ExtensionService
   async compile(id: string, checkExistence: boolean): Promise<void>
   {
     logger.info(`Compiling the extension with id '${id}'`);
-    if (checkExistence === true)
-    {
-      this.checkExtensionExists(id);
-    }
-    const manifest = this.extensionRegistry.get(id)!;
+    const manifest = checkExistence === true ? this.extensionRegistry.getOrThrow(id) : this.extensionRegistry.get(id)!;
     if (this.detectedUnpackedExtensionIds.has(manifest.id) === false)
     {
       parametersChecker.throwBadParameter("id", id, "that extension is non unpacked");
@@ -1079,206 +834,12 @@ export class ExtensionService
     await this.startOrStopProcesses(extensionAndManual.manifest, state === ExtensionState.Paused, true);
   }
 
-  async getPersistedSettings(id: string): Promise<Prisma.ExtensionSettingsGetPayload<true> | null>
-  {
-    return await this.regularDatabaseService.extensionSettings.findUnique({ where: { extensionId: id } });
-  }
-
-  async updatedPersistedSettings(id: string, versions: ExtensionSettingsVersions): Promise<void>
-  {
-    await this.regularDatabaseService.extensionSettings.update({
-      where: { extensionId: id },
-      data: { versions: stringify(versions, false) }
-    });
-  }
-
-  async getSettings(id: string): Promise<ExtensionSettings>
-  {
-    logger.info(`Getting the settings of the extension with id '${id}'`);
-    this.checkExtensionExists(id);
-    const entity = await this.getPersistedSettings(id);
-    const value = entity?.value == null ? {} : entity.value;
-    return new ExtensionSettings(value as Json);
-  }
-
-  async setSettings(id: string, settings: ExtensionSettings): Promise<void>
-  {
-    logger.info(`Setting the settings of the extension with id '${id}'`);
-    this.checkExtensionExists(id);
-    const extension = this.extensionRegistry.get(id)!;
-    const value = settings.value;
-    const withStrippedUiPropertiesExtensionSettings = deepCopy(extension.settings);
-    const uiProperties = stripAndExtractParametersUiProperties(withStrippedUiPropertiesExtensionSettings);
-    addJsonSchemaAdditionalProperties(withStrippedUiPropertiesExtensionSettings);
-    try
-    {
-      validateSchema(computeAjv(), withStrippedUiPropertiesExtensionSettings, value);
-      checkUiProperties(uiProperties);
-    }
-    catch (error)
-    {
-      parametersChecker.throwBadParameter("settings", stringify(settings, false), `it does not comply with the settings JSON schema. Reason: '${(error as Error).message}'`);
-    }
-    const objectValue = { extensionId: id, value: value as Prisma.InputJsonValue };
-    await this.regularDatabaseService.extensionSettings.upsert({
-      where: { extensionId: id },
-      create: objectValue,
-      update: objectValue
-    });
-    // We indicate to the extension that its settings have changed so that it can take action
-    this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Settings, undefined, { id, value }, id);
-  }
-
-  async resetSettings(id: string): Promise<ExtensionSettings>
-  {
-    logger.info(`Resets the settings of the extension with id '${id}'`);
-    this.checkExtensionExists(id);
-    const extension = this.extensionRegistry.get(id)!;
-    const withStrippedUiPropertiesExtensionSettings = extension.settings;
-    stripAndExtractParametersUiProperties(withStrippedUiPropertiesExtensionSettings);
-    const value = computeDefaultValueFromSchema(withStrippedUiPropertiesExtensionSettings);
-    const objectValue = { extensionId: id, value: value as Prisma.InputJsonValue };
-    await this.regularDatabaseService.extensionSettings.upsert({
-      where: { extensionId: id },
-      create: objectValue,
-      update: objectValue
-    });
-    // We indicate to the extension that its settings have changed so that it can take action
-    this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Settings, undefined, { id, value }, id);
-    return new ExtensionSettings(value);
-  }
-
-  async setAiModels(id: string, models: AiModel[]): Promise<ExtensionAiModel[]>
-  {
-    logger.info(`Setting the AI models of the extension with id '${id}'`);
-    this.checkExtensionExists(id);
-    const technicalIds = models.map((model: AiModel) => model.technicalId);
-    const technicalIdsSet = new Set<string>(technicalIds);
-    if (technicalIdsSet.size !== technicalIds.length)
-    {
-      parametersChecker.throwBadParameterError("The models contain duplicate technical identifiers");
-    }
-
-    for (let index = 0; index < models.length; index++)
-    {
-      const model = models[index];
-      parametersChecker.checkString(`[${index}].technicalId`, model.technicalId, FieldLengths.l128, StringNature.TechnicalRelaxed);
-      parametersChecker.checkString(`[${index}].name`, model.name, FieldLengths.l128, StringNature.Name);
-      parametersChecker.checkString(`[${index}].comment`, model.comment, FieldLengths.l1k, StringNature.Free, true);
-      if (model.modalities.length === 0)
-      {
-        parametersChecker.throwBadParameter(`[${index}].modalities`, model.modalities, "it must be a non-empty array");
-      }
-    }
-
-    const operations: Prisma.PrismaPromise<Prisma.BatchPayload>[] = [ this.regularDatabaseService.aiModel.deleteMany({ where: { extensionId: id } }) ];
-    if (models.length > 0)
-    {
-      operations.push(this.regularDatabaseService.aiModel.createMany({
-        data: models.map((model: AiModel) => ({ extensionId: id, ...model }))
-      }));
-    }
-    // We overwrite the previous models atomically
-    await this.regularDatabaseService.prisma.$transaction(operations);
-
-    // We delete the instruction items which do not have a matching "technicalId" with the latest AI models or whose model no longer supports that modality
-    const perTechnicalIdModelsMap = new Map(models.map(model => [ model.technicalId, model ]));
-    for (const instructionClass of [ CaptionInstruction, EligibleTagsInstruction, EmbeddingInstruction ])
-    {
-      const constructorClass: ClassConstructor<CaptionInstruction | EligibleTagsInstruction | EmbeddingInstruction> = instructionClass;
-      const instructions = await this.getPersistedSettingsInstructions(id, constructorClass);
-      const targetModality = instructionClass === CaptionInstruction ? AiModelModality.ImageCaptions : (instructionClass === EligibleTagsInstruction ? AiModelModality.ImageEligibleTags : AiModelModality.ImageEmbeddings);
-      const filteredInstructions = instructions.filter(instruction =>
-      {
-        const model = perTechnicalIdModelsMap.get(instruction.aiModelTechnicalId);
-        return model !== undefined && model.modalities.includes(targetModality);
-      });
-      if (filteredInstructions.length !== instructions.length)
-      {
-        await this.setPersistedSettingsInstructions(id, filteredInstructions, constructorClass);
-      }
-    }
-
-    return await this.findAiModels(id);
-  }
-
-  async listAiModels(): Promise<ExtensionAiModel[]>
-  {
-    logger.debug("Listing all extensions AI models");
-    return await this.findAiModels();
-  }
-
-  async getCaptionInstructions(id: string): Promise<CaptionInstruction[]>
-  {
-    logger.info(`Getting the caption instructions of the extension with id '${id}'`);
-    this.checkExtensionExists(id);
-    return await this.getPersistedSettingsInstructions<CaptionInstruction>(id, CaptionInstruction);
-  }
-
-  async setCaptionInstructions(id: string, captionInstructions: CaptionInstruction[]): Promise<CaptionInstruction[]>
-  {
-    logger.info(`Setting the caption instructions of the extension with id '${id}'`);
-    this.checkExtensionExists(id);
-    const instructions = await this.checkSettingsInstructions<CaptionInstruction>(id, captionInstructions, CaptionInstruction);
-    await this.setPersistedSettingsInstructions<CaptionInstruction>(id, instructions, CaptionInstruction);
-    return instructions;
-  }
-
-  async getEligibleTagsInstructions(id: string): Promise<EligibleTagsInstruction[]>
-  {
-    logger.info(`Getting the eligible tags instructions of the extension with id '${id}'`);
-    this.checkExtensionExists(id);
-    return await this.getPersistedSettingsInstructions<EligibleTagsInstruction>(id, EligibleTagsInstruction);
-  }
-
-  async setEligibleTagsInstructions(id: string, eligibleTagsInstructions: EligibleTagsInstruction[]): Promise<EligibleTagsInstruction[]>
-  {
-    logger.info(`Setting the eligible tags instructions of the extension with id '${id}'`);
-    this.checkExtensionExists(id);
-    const instructions = await this.checkSettingsInstructions<EligibleTagsInstruction>(id, eligibleTagsInstructions, EligibleTagsInstruction);
-
-    const tagsPlaceholder = ConstantsRegistry.tagsPlaceholder;
-    for (let index = 0; index < instructions.length; index++)
-    {
-      const instruction = instructions[index];
-      if (instruction.question.includes(tagsPlaceholder) === false)
-      {
-        parametersChecker.throwBadParameter(`[${index}].question`, instruction.question, `it does not contain the '${tagsPlaceholder}' string`);
-      }
-    }
-    await this.setPersistedSettingsInstructions<EligibleTagsInstruction>(id, instructions, EligibleTagsInstruction);
-    return instructions;
-  }
-
-  async getEmbeddingInstructions(id: string): Promise<EmbeddingInstruction[]>
-  {
-    logger.info(`Getting the embedding instructions of the extension with id '${id}'`);
-    this.checkExtensionExists(id);
-    return await this.getPersistedSettingsInstructions<EmbeddingInstruction>(id, EmbeddingInstruction);
-  }
-
-  async setEmbeddingInstructions(id: string, embeddingInstructions: EmbeddingInstruction[]): Promise<EmbeddingInstruction[]>
-  {
-    logger.info(`Setting the embedding instructions of the extension with id '${id}'`);
-    this.checkExtensionExists(id);
-    const instructions = await this.checkSettingsInstructions<EmbeddingInstruction>(id, embeddingInstructions, EmbeddingInstruction);
-    await this.setPersistedSettingsInstructions<EmbeddingInstruction>(id, instructions, EmbeddingInstruction);
-    return instructions;
-  }
-
   async synchronize(id: string): Promise<void>
   {
     // TODO: add a start and a stop event, and for that, we need an acknowledgment from the extension for every action
     logger.info(`Synchronizing the images through the extension with id '${id}'`);
-    const manifest: ExtendedManifest | undefined = this.extensionRegistry.get(id);
-    if (manifest === undefined)
-    {
-      this.throwBadParameterId(id);
-    }
-    if (this.extensionRegistry.isPaused(id) === true)
-    {
-      parametersChecker.throwBadParameter("id", id, "the extension is paused");
-    }
+    const manifest: ExtendedManifest = this.extensionRegistry.getOrThrow(id);
+    this.extensionRegistry.checkNotPaused(id);
     for (const instructions of manifest.instructions)
     {
       if (instructions.capabilities !== undefined)
@@ -1289,26 +850,6 @@ export class ExtensionService
         }
       }
     }
-  }
-
-  async assess(id: string): Promise<void>
-  {
-    logger.info(`Requesting assessment for the extension with id '${id}'`);
-    const manifest: ExtendedManifest | undefined = this.extensionRegistry.get(id);
-    if (manifest === undefined)
-    {
-      this.throwBadParameterId(id);
-    }
-    if (this.extensionRegistry.isPaused(id) === true)
-    {
-      parametersChecker.throwBadParameter("id", id, "the extension is paused");
-    }
-    if (this.perExtensionIdConnections.get(id) !== true)
-    {
-      parametersChecker.throwBadParameter("id", id, "the extension is not connected");
-    }
-    const settings = await this.getSettings(id);
-    this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Assess, undefined, { id, value: settings.value }, id);
   }
 
   async synchronizeImage(manifest: Manifest, imageId: string, capabilityIds: ManifestCapabilityId[]): Promise<void>
@@ -1328,7 +869,7 @@ export class ExtensionService
           const action = fromCapacityToImageEventAction(capability);
           if (action !== undefined && action !== null)
           {
-            const additionalParameters = await this.computeCapabilityAdditionalParameters(manifest.id, capability, false);
+            const additionalParameters = await this.extensionAiModelService.computeCapabilityAdditionalParameters(manifest.id, capability, false);
             await this.synchronizeCapabilityForImage(manifest.id, imageId, additionalParameters, action, instructions.events.indexOf(ManifestEvent.ProcessStarted) !== -1, true);
           }
         }
@@ -1373,7 +914,7 @@ export class ExtensionService
       actualExtension = extensions[0];
     }
     const actualExtensionId = actualExtension.id;
-    if (this.perExtensionIdConnections.get(actualExtensionId) !== true)
+    if (this.extensionConnectionRegistry.isConnected(actualExtensionId) === false)
     {
       await new Promise<void>((resolve, reject) =>
       {
@@ -1386,7 +927,7 @@ export class ExtensionService
             reject(new Error(`The extension with id '${actualExtensionId}' is not connected`));
           }
         }, 10_000);
-        this.runWhenConnected(actualExtensionId, async () =>
+        this.extensionConnectionRegistry.runWhenConnected(actualExtensionId, async () =>
         {
           if (invoked === false)
           {
@@ -1409,12 +950,11 @@ export class ExtensionService
   async runCommand(entity: CommandEntity.Process | CommandEntity.Images, id: string, commandId: string, commandParameters: Record<string, any> | undefined, searchParameters: SearchParameters | undefined): Promise<void>
   {
     logger.info(`Running on the extension with id '${id}' the command with id '${commandId}' attached to the entity '${entity}'`);
-    this.checkExtensionExists(id);
+    const extension = this.extensionRegistry.getOrThrow(id);
     if (this.extensionRegistry.getState(id) === ExtensionState.Paused)
     {
       parametersChecker.throwBadParameterError(`Cannot run the command with id '${commandId}' on the extension with id '${id}' because the latter is paused`);
     }
-    const extension = this.extensionRegistry.get(id)!;
     const command = this.extensionRegistry.getCommand(extension, commandId);
     if (command === undefined)
     {
@@ -1520,7 +1060,7 @@ export class ExtensionService
     {
       parametersChecker.throwBadParameterError(`The provided Chrome extension archive exceeds the maximum allowed binary weight of ${Extension.CHROME_EXTENSION_MAXIMUM_BINARY_WEIGHT_IN_BYTES} bytes`);
     }
-    this.checkExtensionExists(id);
+    this.extensionRegistry.checkExists(id);
     const type = computeCompressedType(archive);
     if (type === null)
     {
@@ -1883,19 +1423,6 @@ export class ExtensionService
     }
   }
 
-  private checkExtensionExists(id: string): void
-  {
-    if (this.extensionRegistry.exists(id) === false)
-    {
-      this.throwBadParameterId(id);
-    }
-  }
-
-  private throwBadParameterId(id: string): never
-  {
-    parametersChecker.throwBadParameter("id", id, "there is no extension with that identifier");
-  }
-
   private async register(instructions: InstallInstructions | UpdateInstructions | UnpackedInstructions, installDependencies: boolean, options: StateChangeOptions, shouldHandleProcesses: boolean, isProduction: boolean): Promise<Manifest>
   {
     // TODO: forbid this while a repository is synchronizing
@@ -2030,40 +1557,7 @@ export class ExtensionService
     const isCurrentlyPaused = this.extensionRegistry.isPaused(manifest.id);
     if (isCurrentlyPaused === false)
     {
-      const extensionSettings = await this.getPersistedSettings(manifest.id);
-      if (extensionSettings !== null)
-      {
-        const notDefinedVersion = "";
-        let versions: ExtensionSettingsVersions = { current: notDefinedVersion, upgraded: false };
-        if (extensionSettings.versions !== null)
-        {
-          try
-          {
-            versions = JSON.parse(extensionSettings.versions);
-          }
-          catch (error)
-          {
-          }
-        }
-        const currentVersion = versions.current;
-        if (currentVersion !== manifest.version)
-        {
-          await this.updatedPersistedSettings(manifest.id, {
-            previous: currentVersion !== notDefinedVersion ? currentVersion : undefined,
-            current: manifest.version,
-            upgraded: false
-          });
-        }
-      }
-      else
-      {
-        await this.regularDatabaseService.extensionSettings.create({
-          data: {
-            extensionId: manifest.id,
-            versions: stringify({ current: manifest.version, upgraded: false })
-          }
-        });
-      }
+      await this.extensionSettingsService.ensureSettingsVersion(manifest.id, manifest.version);
     }
 
     if (installDependencies === true)
@@ -2524,7 +2018,7 @@ export class ExtensionService
             logger.warn(`Deleting ${unexpectedImageIds} unexpected image embedding(s) related to the extension with id '${id}'`);
             await this.vectorDatabaseAccessor.deleteImagesEmbeddings(unexpectedImageIds, id);
           }
-          const additionalParameters = await this.computeCapabilityAdditionalParameters(id, capability, false);
+          const additionalParameters = await this.extensionAiModelService.computeCapabilityAdditionalParameters(id, capability, false);
           if (additionalParameters === undefined || !("embeddings" in additionalParameters) || additionalParameters.embeddings.length === 0)
           {
             return;
@@ -2553,16 +2047,16 @@ export class ExtensionService
       logger.info(`Synchronizing ${imageIds.length} image(s) through the extension with id '${id}' for the capability with id '${capability.id}'`);
       const action: ImageEventAction = fromCapacityToImageEventAction(capability)!;
       // We compute the additional parameters once, as the configured entries cannot differ per image
-      const additionalParameters = await this.computeCapabilityAdditionalParameters(id, capability, false);
+      const additionalParameters = await this.extensionAiModelService.computeCapabilityAdditionalParameters(id, capability, false);
       for (const imageId of imageIds)
       {
         await this.synchronizeCapabilityForImage(id, imageId, additionalParameters, action, viaSocket, false);
       }
     };
-    if (viaSocket === true && this.perExtensionIdConnections.get(id) !== true)
+    if (viaSocket === true && this.extensionConnectionRegistry.isConnected(id) === false)
     {
       // We wait for the extension to be connected
-      this.runWhenConnected(id, runnable);
+      this.extensionConnectionRegistry.runWhenConnected(id, runnable);
     }
     else
     {
@@ -2627,7 +2121,7 @@ export class ExtensionService
         {
           if (capability.isCaptions() === true || capability.isEligibleTags() === true || capability.isImageEmbeddings() === true)
           {
-            const additionalParameters = await this.computeCapabilityAdditionalParameters(manifest.id, capability, true);
+            const additionalParameters = await this.extensionAiModelService.computeCapabilityAdditionalParameters(manifest.id, capability, true);
             const action = fromCapacityToImageEventAction(capability)!;
             await this.synchronizeCapabilityForImage(manifest.id, imageId, additionalParameters, action, instructions.events.indexOf(ManifestEvent.ProcessStarted) !== -1, false);
           }
@@ -2651,17 +2145,6 @@ export class ExtensionService
     }
   }
 
-  private runWhenConnected(id: string, runnable: Runnable): void
-  {
-    let runnables = this.perExtensionIdRunnables.get(id);
-    if (runnables === undefined)
-    {
-      runnables = [];
-      this.perExtensionIdRunnables.set(id, runnables);
-    }
-    runnables.push(runnable);
-  }
-
   private async uninstallChromeExtensions(id: string): Promise<void>
   {
     const chromeExtensionNames = this.perExtensionIdChromeExtensionNameMap.get(id);
@@ -2676,157 +2159,6 @@ export class ExtensionService
       }
       this.perExtensionIdChromeExtensionNameMap.delete(id);
     }
-  }
-
-  async getPersistedSettingsInstructions<T extends CaptionInstruction | EligibleTagsInstruction | EmbeddingInstruction>(id: string, theClass: ClassConstructor<T>): Promise<T[]>
-  {
-    const isForCaptions = theClass === (CaptionInstruction as any);
-    const isForEligibleTags = theClass === (EligibleTagsInstruction as any);
-    const select = isForCaptions ? { captions: true } : (isForEligibleTags ? { eligibleTags: true } : { embeddings: true });
-    const result = await this.regularDatabaseService.extensionSettings.findUnique({
-      select: select,
-      where: { extensionId: id }
-    });
-    if (result == null)
-    {
-      return [];
-    }
-    const values: Prisma.JsonArray = (isForCaptions ? result.captions : (isForEligibleTags ? result.eligibleTags : (result as any).embeddings)) as Prisma.JsonArray;
-    return values === null ? [] : values.map(value => plainToInstanceViaJSON(theClass, value as unknown as T));
-  }
-
-  async setPersistedSettingsInstructions<T extends CaptionInstruction | EligibleTagsInstruction | EmbeddingInstruction>(id: string, instructions: T[], theClass: ClassConstructor<T>): Promise<void>
-  {
-    const isForCaptions = theClass === (CaptionInstruction as any);
-    const isForEligibleTags = theClass === (EligibleTagsInstruction as any);
-    const value = instanceToPlain<T>(instructions);
-    const update = isForCaptions ? { captions: value } : (isForEligibleTags ? { eligibleTags: value } : { embeddings: value });
-    await this.regularDatabaseService.extensionSettings.upsert({
-      where: { extensionId: id },
-      create: { extensionId: id, ...update },
-      update
-    });
-  }
-
-  private async checkSettingsInstructions<T extends CaptionInstruction | EligibleTagsInstruction | EmbeddingInstruction>(id: string, instructions: T[], theClass: ClassConstructor<T>): Promise<T[]>
-  {
-    const technicalIds = instructions.map((entry) => entry.aiModelTechnicalId);
-    if (new Set<string>(technicalIds).size !== technicalIds.length)
-    {
-      parametersChecker.throwBadParameterError(`There are duplicate technical identifiers`);
-    }
-    const checkedInstructions: T[] = [];
-    for (let index = 0; index < instructions.length; index++)
-    {
-      checkedInstructions.push(await parametersChecker.checkObject<T>(theClass, instructions[index], `The item with index '${index}' is invalid`));
-    }
-    const models = await this.findAiModels(id);
-    for (let index = 0; index < instructions.length; index++)
-    {
-      const instruction = instructions[index];
-      const model = models.find((m) => m.technicalId === instruction.aiModelTechnicalId);
-      if (model === undefined)
-      {
-        parametersChecker.throwBadParameter(`[${index}].aiModelTechnicalId`, instruction.aiModelTechnicalId, "there is no AI model with that technical identifier");
-      }
-      if (theClass === (CaptionInstruction as any))
-      {
-        if (model.modalities.includes(AiModelModality.ImageCaptions) === false)
-        {
-          parametersChecker.throwBadParameter(`[${index}].aiModelTechnicalId`, instruction.aiModelTechnicalId, `the AI model does not have the '${AiModelModality.ImageCaptions}' modality`);
-        }
-      }
-      else if (theClass === (EligibleTagsInstruction as any))
-      {
-        if (model.modalities.includes(AiModelModality.ImageEligibleTags) === false)
-        {
-          parametersChecker.throwBadParameter(`[${index}].aiModelTechnicalId`, instruction.aiModelTechnicalId, `the AI model does not have the '${AiModelModality.ImageEligibleTags}' modality`);
-        }
-      }
-      else if (theClass === (EmbeddingInstruction as any))
-      {
-        if (model.modalities.includes(AiModelModality.ImageEmbeddings) === false)
-        {
-          parametersChecker.throwBadParameter(`[${index}].aiModelTechnicalId`, instruction.aiModelTechnicalId, `the AI model does not have the '${AiModelModality.ImageEmbeddings}' modality`);
-        }
-      }
-    }
-    return checkedInstructions.sort((instruction1, instruction2) => instruction1.aiModelTechnicalId.localeCompare(instruction2.aiModelTechnicalId));
-  }
-
-  private async computeCapabilityAdditionalParameters(id: string, capability: ManifestCapability, appliesOnlyIfIsAuto: boolean): Promise<CapabilityAdditionalParameters | undefined>
-  {
-    if (capability.isCaptions() === false && capability.isEligibleTags() === false && capability.id !== ManifestCapabilityId.ImageEmbeddings)
-    {
-      return undefined;
-    }
-
-    function findAiModel<T extends BasisInstruction>(instruction: T, models: ExtensionAiModel[]): AiModel
-    {
-      const extensionAiModel = models.find((aiModel) => aiModel.technicalId === instruction.aiModelTechnicalId);
-      // The AI model cannot be undefined, because of the harness in the "setAiModels()" method
-      const { extensionId, creationDate, ...aiModel } = extensionAiModel!;
-      return aiModel;
-    }
-
-    if (capability.id === ManifestCapabilityId.ImageFeatures)
-    {
-      const instructions = await this.getCaptionInstructions(id);
-      let captions: CapabilityAdditionalCaptions[] = [];
-      if (instructions.length > 0)
-      {
-        const models = await this.findAiModels(id);
-        captions = instructions.filter(instruction => instruction.enabled === true && (appliesOnlyIfIsAuto === false || instruction.isAuto === true)).map(instruction =>
-        {
-          const aiModel = findAiModel(instruction, models);
-          return { aiModel, question: instruction.question };
-        });
-      }
-      return { captions };
-    }
-    else if (capability.id === ManifestCapabilityId.ImageTags)
-    {
-      const instructions = await this.getEligibleTagsInstructions(id);
-      let eligibleTags: CapabilityAdditionalEligibleTags[] = [];
-      if (instructions.length > 0)
-      {
-        const models = await this.findAiModels(id);
-        eligibleTags = instructions.filter(instruction => instruction.enabled === true && (appliesOnlyIfIsAuto === false || instruction.isAuto === true)).map(instruction =>
-        {
-          const aiModel = findAiModel(instruction, models);
-          return { aiModel, question: instruction.question, tags: instruction.tags };
-        });
-      }
-      return { eligibleTags };
-    }
-    else if (capability.id === ManifestCapabilityId.ImageEmbeddings)
-    {
-      const instructions = await this.getEmbeddingInstructions(id);
-      let embeddings: CapabilityAdditionalEmbeddings[] = [];
-      if (instructions.length > 0)
-      {
-        const models = await this.findAiModels(id);
-        embeddings = instructions.filter(instruction => instruction.enabled === true && (appliesOnlyIfIsAuto === false || instruction.isAuto === true)).map(instruction =>
-        {
-          const aiModel = findAiModel(instruction, models);
-          return { aiModel };
-        });
-      }
-      return { embeddings };
-    }
-    return undefined;
-  }
-
-  async findAiModels(extensionId?: string): Promise<ExtensionAiModel[]>
-  {
-    const entities = await this.regularDatabaseService.aiModel.findMany({
-      where: extensionId === undefined ? undefined : { extensionId },
-      orderBy: [ { extensionId: "asc" }, { technicalId: "asc" } ]
-    });
-    return entities.map((entity) =>
-    {
-      return new ExtensionAiModel(entity.extensionId, entity.technicalId, entity.name, entity.comment === null ? undefined : entity.comment, entity.modalities as unknown as AiModelModality[], entity.creationDate.getTime());
-    });
   }
 
 }

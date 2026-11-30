@@ -60,6 +60,15 @@ export interface AnthropicModelDetail
 
 }
 
+export interface AnthropicApiHealth
+{
+
+  readonly isReady: boolean;
+  readonly isApiKeyInvalid: boolean;
+  readonly details?: string;
+
+}
+
 export interface AnthropicErrorOptions
 {
 
@@ -103,6 +112,35 @@ export class AnthropicClient
         apiKey: apiKey
       }
     );
+  }
+
+  public async checkHealth(timeoutInMilliseconds: number = 5_000): Promise<AnthropicApiHealth>
+  {
+    try
+    {
+      await this.anthropic.models.list(
+        {
+          limit: 1
+        },
+        {
+          timeout: timeoutInMilliseconds,
+          maxRetries: 0
+        }
+      );
+      return {
+        isReady: true,
+        isApiKeyInvalid: false
+      };
+    }
+    catch (error: unknown)
+    {
+      const anthropicError = this.createAnthropicError(error);
+      return {
+        isReady: false,
+        isApiKeyInvalid: anthropicError.isApiKeyInvalid,
+        details: anthropicError.message
+      };
+    }
   }
 
   public async getAvailableModelDetails(): Promise<AnthropicModelDetail[]>
@@ -414,7 +452,9 @@ export class AnthropicClient
     {
       const apiError = error as APIError;
       status = apiError.status;
-      isApiKeyInvalid = apiError.status === 401 || error instanceof AuthenticationError;
+      const isAuthenticationFailure: boolean = apiError.status === 401 || error instanceof AuthenticationError;
+      const isPermissionFailure: boolean = apiError.status === 403;
+      isApiKeyInvalid = isAuthenticationFailure === true || isPermissionFailure === true;
       isQuotaExceeded = apiError.status === 429 || error instanceof RateLimitError;
 
       const rawError = apiError.error as {
@@ -424,9 +464,13 @@ export class AnthropicClient
       const apiErrorMessage = rawError?.error?.message ?? rawError?.message;
 
       let subtitle: string;
-      if (isApiKeyInvalid === true)
+      if (isAuthenticationFailure === true)
       {
         subtitle = "The Anthropic API key is invalid";
+      }
+      else if (isPermissionFailure === true)
+      {
+        subtitle = typeof apiErrorMessage === "string" && apiErrorMessage.length > 0 ? apiErrorMessage : "The Anthropic API key is not authorized";
       }
       else if (isQuotaExceeded === true)
       {

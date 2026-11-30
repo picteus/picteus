@@ -1151,6 +1151,24 @@ class ExtensionBasis
 export class Manifest extends ExtensionBasis
 {
 
+  static hasAiModelCapabilities(manifest: Manifest): boolean
+  {
+    for (const instructions of manifest.instructions)
+    {
+      if (instructions.capabilities !== undefined)
+      {
+        for (const capability of instructions.capabilities)
+        {
+          if (capability.isCaptions() === true || capability.isEligibleTags() === true || capability.id === ManifestCapabilityId.ImageEmbeddings || capability.id === ManifestCapabilityId.TextEmbeddings)
+          {
+            return true;
+          }
+        }
+      }
+    }
+    return false;
+  }
+
   constructor(id: string, version: string, name: string, description: string, categories: ExtensionCategory[], author: string, runtimes: ManifestRuntime[], instructions: ManifestInstructions[], settings: Object, ui?: ManifestUserInterface)
   {
     super(id, version, name, description, categories, author);

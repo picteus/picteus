@@ -15,6 +15,8 @@ import {
   Report
 } from "../dtos/app.dtos";
 import { ExtensionRegistry } from "./extensionRegistry";
+import { ExtensionConnectionRegistry } from "./extensionConnectionRegistry";
+import { ExtensionSettingsService } from "./extensionSettingsService";
 import { EventEntity, ExtensionEventAction, NotifierService } from "./notifierService";
 import { parametersChecker, StringNature } from "./utils/parametersChecker";
 
@@ -33,7 +35,7 @@ export class ExtensionReportService implements OnModuleDestroy
 
   private readonly perExtensionIdReports: Map<string, StoredExtensionReport> = new Map<string, StoredExtensionReport>();
 
-  constructor(private readonly extensionRegistry: ExtensionRegistry, private readonly notifierService: NotifierService)
+  constructor(private readonly extensionRegistry: ExtensionRegistry, private readonly extensionConnectionRegistry: ExtensionConnectionRegistry, private readonly extensionSettingsService: ExtensionSettingsService, private readonly notifierService: NotifierService)
   {
     logger.debug("Instantiating an ExtensionReportService");
   }
@@ -63,7 +65,7 @@ export class ExtensionReportService implements OnModuleDestroy
   async setReport(id: string, report: Report): Promise<ExtensionReport>
   {
     logger.info(`Setting the report for the extension with id '${id}' (${report.information === undefined ? "without" : "with"} information and ${report.diagnostics.length} report diagnostic(s))`);
-    this.checkExtensionExists(id);
+    this.extensionRegistry.checkExists(id);
     if (report.information !== undefined)
     {
       parametersChecker.checkString("information.content", report.information.content, FieldLengths.l4k, StringNature.Free);
@@ -191,7 +193,7 @@ export class ExtensionReportService implements OnModuleDestroy
   async addDiagnostics(id: string, diagnostics: KeyedDiagnostic[]): Promise<ExtensionDiagnostic[]>
   {
     logger.info(`Adding ${diagnostics.length} execution diagnostic(s) for the extension with id '${id}'`);
-    this.checkExtensionExists(id);
+    this.extensionRegistry.checkExists(id);
     if (diagnostics.length === 0)
     {
       parametersChecker.throwBadParameterError("The diagnostics must contain at least one item when adding");
@@ -283,7 +285,7 @@ export class ExtensionReportService implements OnModuleDestroy
   async deleteDiagnostics(id: string, key?: string, concern?: DiagnosticConcern): Promise<void>
   {
     logger.info(`Deleting execution diagnostics for the extension with id '${id}'${key === undefined ? "" : ` with key '${key}'`}${concern === undefined ? "" : ` with concern '${concern}'`}`);
-    this.checkExtensionExists(id);
+    this.extensionRegistry.checkExists(id);
     parametersChecker.checkString("key", key, FieldLengths.l64, StringNature.TechnicalRelaxed, true);
     const allowedConcerns = Object.values(DiagnosticConcern);
     if (concern !== undefined && allowedConcerns.includes(concern) === false)
@@ -325,6 +327,19 @@ export class ExtensionReportService implements OnModuleDestroy
       });
     }
     this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Report, undefined, { id });
+  }
+
+  async assess(id: string): Promise<void>
+  {
+    logger.info(`Requesting assessment for the extension with id '${id}'`);
+    this.extensionRegistry.checkExists(id);
+    this.extensionRegistry.checkNotPaused(id);
+    this.extensionConnectionRegistry.checkConnected(id);
+    const settings = await this.extensionSettingsService.getSettings(id);
+    this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Assess, undefined, {
+      id,
+      value: settings.value
+    }, id);
   }
 
   clear(id: string, shouldEmitEvents: boolean): void
@@ -378,14 +393,6 @@ export class ExtensionReportService implements OnModuleDestroy
       diagnostics: [ ...stored.reportDiagnostics, ...stored.executionDiagnostics ],
       date: stored.date
     });
-  }
-
-  private checkExtensionExists(id: string): void
-  {
-    if (this.extensionRegistry.exists(id) === false)
-    {
-      parametersChecker.throwBadParameter("id", id, "there is no extension with that identifier");
-    }
   }
 
 }

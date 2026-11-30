@@ -5,12 +5,16 @@ import {
   CommandError,
   type CommandParameters,
   Communicator,
+  type Diagnostic,
+  DiagnosticConcern,
+  DiagnosticSeverity,
   type GenerationRecipe,
   Helper,
   type ImageFeature,
   ImageFeatureFormat,
   ImageFeatureType,
   type ImageMetadata,
+  type Information,
   IntentDialogType,
   IntentShowType,
   PicteusExtension,
@@ -53,13 +57,15 @@ class ComfyUiExtension extends PicteusExtension
 
   private static readonly webServiceFragment = "picteus";
 
-  private url: string;
+  private static readonly connectionDiagnosticKey = "comfy-server-connection";
 
-  private outputDirectoryPath: string;
+  private url?: string;
 
-  private inputDirectoryPath: string;
+  private outputDirectoryPath?: string;
 
-  private temporaryDirectoryPath: string;
+  private inputDirectoryPath?: string;
+
+  private temporaryDirectoryPath?: string;
 
   private comfyExtensionInstalled = false;
 
@@ -69,7 +75,9 @@ class ComfyUiExtension extends PicteusExtension
 
   protected async onSetup(communicator: Communicator, value: SettingsValue, _reason: SetupReason): Promise<void>
   {
-    this.url = value["url"];
+    const url: string | undefined = value["url"];
+    this.url = url !== undefined ? url.replace(/\/+$/, "") : undefined;
+    this.comfyConnectionEstablished = false;
     this.analyzerSettings =
       {
         extractLoRAsAndAdapters: value["extractLoRAsAndAdapters"],
@@ -78,7 +86,7 @@ class ComfyUiExtension extends PicteusExtension
         extractWorkflowNotes: value["extractWorkflowNotes"]
       };
 
-    const directoryPath = value["directoryPath"];
+    const directoryPath: string | undefined = value["directoryPath"];
     if (directoryPath !== undefined)
     {
       // We guess the default ComfyUI directory paths
@@ -91,18 +99,50 @@ class ComfyUiExtension extends PicteusExtension
       {
         communicator.sendLog("Installing the ComfyUI extension", "info");
         fs.symlinkSync(path.join(PicteusExtension.getExtensionHomeDirectoryPath(), comfyUiExtensionDirectoryName), customNodesDirectoryPath, "dir");
-        await communicator.launchIntent<boolean>({
-          dialog: {
-            type: IntentDialogType.Info,
-            title: "ComfyUI extension Installed",
-            description: "The extension is installed, you should now restart ComfyUi, so that it is taken into account.",
-            buttons: { yes: "OK" }
+        await communicator.launchIntent<boolean>(
+          {
+            dialog:
+              {
+                type: IntentDialogType.Info,
+                title: "ComfyUI extension Installed",
+                description: "The extension is installed, you should now restart ComfyUi, so that it is taken into account.",
+                buttons: { yes: "OK" }
+              }
           }
-        });
+        );
       }
       this.comfyExtensionInstalled = true;
-      await this.attemptComfyServerCommunication(communicator);
     }
+    else
+    {
+      this.outputDirectoryPath = undefined;
+      this.inputDirectoryPath = undefined;
+      this.temporaryDirectoryPath = undefined;
+      this.comfyExtensionInstalled = false;
+    }
+
+    await this.onAssess(communicator, value);
+  }
+
+  protected async onAssess(communicator: Communicator, _value: SettingsValue): Promise<void>
+  {
+    const connectionDiagnostic = await this.attemptComfyServerCommunication(communicator);
+    const information: Information | undefined = connectionDiagnostic === undefined
+      ? { content: `Connected to the **ComfyUI** server at \`${this.url}\`.` }
+      : undefined;
+    const diagnostics: Diagnostic[] = connectionDiagnostic === undefined ? [] : [ connectionDiagnostic ];
+
+    await this.clearExecutionDiagnostic(communicator, ComfyUiExtension.connectionDiagnosticKey);
+    await this.getExtensionApi().extensionSetReport(
+      {
+        id: this.extensionId,
+        report:
+          {
+            information,
+            diagnostics
+          }
+      }
+    );
   }
 
   protected async onImageCreated(_communicator: Communicator, imageId: string): Promise<void>
@@ -266,41 +306,79 @@ class ComfyUiExtension extends PicteusExtension
 
   private async openInComfyUi(communicator: Communicator, imageId: string): Promise<void>
   {
-    if (this.comfyExtensionInstalled === true && this.comfyConnectionEstablished === false)
+    if (this.comfyExtensionInstalled === false)
     {
-      await this.attemptComfyServerCommunication(communicator);
+      await this.reportExecutionDiagnostic(
+        communicator,
+        ComfyUiExtension.connectionDiagnosticKey,
+        {
+          severity: DiagnosticSeverity.Warning,
+          concern: DiagnosticConcern.Configuration,
+          title: "ComfyUI directory path is not configured",
+          explanation: "Cannot open the ComfyUI workflow because the ComfyUI installation directory path is not configured and the ComfyUI-Picteus custom node could not be installed.",
+          action: "Configure the ComfyUI directory path in the extension settings."
+        }
+      );
+      throw new CommandError("Cannot open the ComfyUI workflow, because the ComfyUI directory path is not configured");
     }
-    if (!(this.comfyExtensionInstalled === true && this.comfyConnectionEstablished === true))
+    if (this.comfyConnectionEstablished === false)
     {
-      throw new CommandError("Cannot open the ComfyUI workflow, because the application is not connected to the ComfyUI server");
+      const connectionDiagnostic = await this.attemptComfyServerCommunication(communicator);
+      if (connectionDiagnostic !== undefined)
+      {
+        await this.reportExecutionDiagnostic(communicator, ComfyUiExtension.connectionDiagnosticKey, connectionDiagnostic);
+        throw new CommandError("Cannot open the ComfyUI workflow, because the application is not connected to the ComfyUI server");
+      }
     }
     const image = await this.getImageApi().imageGet({ id: imageId });
     const metadata = image.metadata;
     const promptAndWorkflow: ComfyUiPromptAndWorkflow | undefined = this.computePromptAndWorkflow(metadata);
-    if (!promptAndWorkflow)
+    if (promptAndWorkflow === undefined)
     {
       throw new CommandError("Cannot open the ComfyUI workflow, because prompt and workflow metadata could not be found on the image");
     }
     const workflow = promptAndWorkflow.workflow;
-    if (!workflow)
+    if (workflow === undefined)
     {
       throw new CommandError("Cannot open the ComfyUI workflow, because the workflow metadata could not be found on the image");
     }
     const extensionWebServiceUrl = `${this.url}/${ComfyUiExtension.webServiceFragment}/load_workflow`;
     try
     {
-      await fetch(extensionWebServiceUrl,
+      const response = await fetch(
+        extensionWebServiceUrl,
         {
           method: "POST",
           body: JSON.stringify({ workflow, fileName: image.name }),
           headers: { "Content-Type": "application/json" }
-        });
+        }
+      );
+      if (response.ok === false)
+      {
+        const responseText = (await response.text()).trim();
+        const reasonSuffix = responseText.length > 0 ? `: ${responseText.slice(0, 500)}` : "";
+        throw new Error(`HTTP ${response.status}${reasonSuffix}`);
+      }
       communicator.sendLog("The workflow has been sent to ComfyUI", "debug");
     }
-    catch (error)
+    catch (error: unknown)
     {
-      throw new CommandError(`Failed to send the prompt to the extension web service at '${extensionWebServiceUrl}'. Reason: '${error.message}'`);
+      this.comfyConnectionEstablished = false;
+      const reason = error instanceof Error ? error.message : String(error);
+      await this.reportExecutionDiagnostic(
+        communicator,
+        ComfyUiExtension.connectionDiagnosticKey,
+        {
+          severity: DiagnosticSeverity.Error,
+          concern: DiagnosticConcern.Connectivity,
+          title: "Failed to load workflow in ComfyUI",
+          explanation: `Failed to send the workflow to the ComfyUI server at '${extensionWebServiceUrl}'. Reason: ${reason}.`,
+          action: "Ensure the ComfyUI server is running and verify the URL in the extension settings."
+        }
+      );
+      throw new CommandError(`Failed to send the prompt to the extension web service at '${extensionWebServiceUrl}'. Reason: '${reason}'`);
     }
+    await this.clearExecutionDiagnostic(communicator, ComfyUiExtension.connectionDiagnosticKey);
     await communicator.launchIntent({ show: { type: IntentShowType.Sidebar, id: `${this.extensionId}-main` } });
   }
 
@@ -349,35 +427,123 @@ class ComfyUiExtension extends PicteusExtension
     return undefined;
   }
 
-  private async attemptComfyServerCommunication(communicator: Communicator): Promise<void>
+  private async attemptComfyServerCommunication(communicator: Communicator): Promise<Diagnostic | undefined>
   {
-    if (this.url !== undefined)
+    if (this.url === undefined)
     {
-      const extensionWebServiceUrl = `${this.url}/${ComfyUiExtension.webServiceFragment}/get_directory_paths`;
-      let response: Response;
+      this.comfyConnectionEstablished = false;
+      return {
+        severity: DiagnosticSeverity.Warning,
+        concern: DiagnosticConcern.Configuration,
+        title: "ComfyUI server URL is not configured",
+        explanation: "The ComfyUI server URL is missing.",
+        action: "Configure the URL in the extension settings."
+      };
+    }
+
+    const extensionWebServiceUrl = `${this.url}/${ComfyUiExtension.webServiceFragment}/get_directory_paths`;
+    let response: Response;
+    try
+    {
+      response = await fetch(extensionWebServiceUrl, { method: "GET" });
+    }
+    catch (error: unknown)
+    {
+      // It is very likely that the ComfyUI server is not running
+      this.comfyConnectionEstablished = false;
+      const reason = error instanceof Error ? error.message : String(error);
+      communicator.sendLog(`Failed to communicate with the ComfyUI server. Reason: '${reason}'`, "error");
+      return {
+        severity: DiagnosticSeverity.Error,
+        concern: DiagnosticConcern.Connectivity,
+        title: "ComfyUI server is unreachable",
+        explanation: `Cannot connect to the ComfyUI server at '${this.url}'. Reason: ${reason}.`,
+        action: "Ensure the ComfyUI server is running and verify the URL in the extension settings."
+      };
+    }
+
+    const result = await response.text();
+    if (response.ok === true)
+    {
       try
-      {
-        response = await fetch(extensionWebServiceUrl, { method: "GET" });
-      }
-      catch (error)
-      {
-        // It is very likely that the ComfyUI server is not running
-        communicator.sendLog(`Failed to communicate with the ComfyUI server'. Reason: '${error.message}'`, "error");
-        return;
-      }
-      const result = await response.text();
-      if (response.ok === true)
       {
         const jsonObject = JSON.parse(result);
         this.outputDirectoryPath = jsonObject["outputDirectoryPath"];
         this.inputDirectoryPath = jsonObject["inputDirectoryPath"];
         this.temporaryDirectoryPath = jsonObject["temporaryDirectoryPath"];
         this.comfyConnectionEstablished = true;
+        return undefined;
       }
-      else
+      catch (error: unknown)
       {
-        communicator.sendLog(`Failed to retrieve the ComfyUI output directory path via the extension web service at '${extensionWebServiceUrl}'. Reason: '${result}'`, "error");
+        this.comfyConnectionEstablished = false;
+        const reason = error instanceof Error ? error.message : String(error);
+        communicator.sendLog(`Failed to parse the ComfyUI directory paths response from '${extensionWebServiceUrl}'. Reason: '${reason}'`, "error");
+        return {
+          severity: DiagnosticSeverity.Error,
+          concern: DiagnosticConcern.Connectivity,
+          title: "Invalid response from ComfyUI server",
+          explanation: `The ComfyUI server at '${this.url}' returned an unexpected response from '${extensionWebServiceUrl}'. Reason: ${reason}.`,
+          action: "Verify the ComfyUI URL in the extension settings and check the ComfyUI server logs."
+        };
       }
+    }
+
+    this.comfyConnectionEstablished = false;
+    communicator.sendLog(`Failed to retrieve the ComfyUI output directory path via the extension web service at '${extensionWebServiceUrl}'. Reason: '${result}'`, "error");
+    if (response.status === 404)
+    {
+      return {
+        severity: DiagnosticSeverity.Error,
+        concern: DiagnosticConcern.Prerequisite,
+        title: "ComfyUI Picteus custom node is not responding",
+        explanation: `The ComfyUI server at '${this.url}' responded with HTTP 404 for '${extensionWebServiceUrl}'.`,
+        action: "Ensure the ComfyUI directory path is configured in the extension settings and restart ComfyUI so that the ComfyUI-Picteus custom node is loaded."
+      };
+    }
+
+    const trimmedResult = result.trim();
+    const reasonSuffix = trimmedResult.length > 0 ? ` (${trimmedResult.slice(0, 500)})` : "";
+    return {
+      severity: DiagnosticSeverity.Error,
+      concern: DiagnosticConcern.Connectivity,
+      title: "ComfyUI server returned an error",
+      explanation: `The ComfyUI server at '${this.url}' responded with HTTP ${response.status}${reasonSuffix}.`,
+      action: "Check the ComfyUI server status and logs."
+    };
+  }
+
+  private async reportExecutionDiagnostic(communicator: Communicator, key: string, diagnostic: Diagnostic): Promise<void>
+  {
+    try
+    {
+      await this.getExtensionApi().extensionAddDiagnostics(
+        {
+          id: this.extensionId,
+          keyedDiagnostic: [ { ...diagnostic, key } ]
+        }
+      );
+    }
+    catch (error: unknown)
+    {
+      communicator.sendLog(`Failed to report execution diagnostic '${key}'. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
+    }
+  }
+
+  private async clearExecutionDiagnostic(communicator: Communicator, key: string): Promise<void>
+  {
+    try
+    {
+      await this.getExtensionApi().extensionDeleteDiagnostics(
+        {
+          id: this.extensionId,
+          key
+        }
+      );
+    }
+    catch (error: unknown)
+    {
+      communicator.sendLog(`Failed to clear execution diagnostic '${key}'. Reason: '${error instanceof Error ? error.message : String(error)}'`, "warn");
     }
   }
 

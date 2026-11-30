@@ -354,6 +354,7 @@ export enum ChannelEnum
   EXTENSION_CONNECTION_STOPPED = "extension.connection.stopped",
   EXTENSION_INTENT = "extension.intent",
   EXTENSION_REPORT = "extension.report",
+  EXTENSION_AI_MODELS = "extension.aiModels",
   EXTENSION_ERROR = "extension.error",
   EXTENSION_LOG = "extension.log",
   EXTENSION_ACKNOWLEDGMENT = "extension.acknowledgment",

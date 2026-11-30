@@ -2067,14 +2067,19 @@ describe("Extensions", () =>
 
   test("AI models", async () =>
   {
+    const installManifest = async (manifest: Manifest, state: ExtensionState): Promise<void> =>
+    {
+      const zip = new AdmZip();
+      zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(manifest), "utf8"));
+      await base.getExtensionController().install(state, false, zip.toBuffer());
+    };
+
     const extension1Id = "id1";
     const extension2Id = "id2";
     for (const extensionId of [ extension1Id, extension2Id ])
     {
       const manifest = new ExtensionBuilder(base, false, undefined, extensionId, extensionId).computeSimpleManifest();
-      const zip = new AdmZip();
-      zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(manifest), "utf8"));
-      await base.getExtensionController().install(ExtensionState.Enabled, false, zip.toBuffer());
+      await installManifest(manifest, ExtensionState.Enabled);
     }
     expect(await base.getExtensionController().listAiModels()).toEqual([]);
 
@@ -2180,7 +2185,16 @@ describe("Extensions", () =>
     }
 
     {
-      // We assess with valid parameters
+      // We assess with valid parameters and verify extension.aiModels event diffing
+      const aiModelsListener = base.registerEventListener(EventEntity.Extension, ExtensionEventAction.AiModels);
+      let expectedAiModelsEventCount = 0;
+
+      const expectAiModelsEvent = (targetExtensionId: string): void =>
+      {
+        expectedAiModelsEventCount += 1;
+        base.expectEvent(aiModelsListener, EventEntity.Extension, ExtensionEventAction.AiModels, { id: targetExtensionId }, undefined, expectedAiModelsEventCount);
+      };
+
       function generateAiModel(model: AiModel, extensionId: string): Omit<ExtensionAiModel, "creationDate"> & {
         creationDate: unknown
       }
@@ -2215,6 +2229,30 @@ describe("Extensions", () =>
         // We set the AI models of the first extension, which are returned sorted by technical identifier
         const models = await base.getExtensionController().setAiModels(Base.allPolicyContext, extension1Id, extension1Models);
         expect(models).toEqual(sortItems(extension1Models.map(model => generateAiModel(model, extension1Id))));
+        expectAiModelsEvent(extension1Id);
+      }
+
+      {
+        // Setting an identical set of AI models is a no-op and must not emit extension.aiModels
+        const models = await base.getExtensionController().setAiModels(Base.allPolicyContext, extension1Id, extension1Models);
+        expect(models).toEqual(sortItems(extension1Models.map(model => generateAiModel(model, extension1Id))));
+        expect(aiModelsListener).toHaveBeenCalledTimes(expectedAiModelsEventCount);
+      }
+
+      {
+        // Modifying a field on an existing model must persist and emit extension.aiModels
+        const updatedExtension1Models: AiModel[] =
+          [
+            { ...extension1Models[0], name: "Qwen 3.8 27B Updated" },
+            extension1Models[1]
+          ];
+        const models = await base.getExtensionController().setAiModels(Base.allPolicyContext, extension1Id, updatedExtension1Models);
+        expect(models).toEqual(sortItems(updatedExtension1Models.map(model => generateAiModel(model, extension1Id))));
+        expectAiModelsEvent(extension1Id);
+
+        // Restore original models for subsequent assertions
+        await base.getExtensionController().setAiModels(Base.allPolicyContext, extension1Id, extension1Models);
+        expectAiModelsEvent(extension1Id);
       }
 
       const extension2Models: AiModel[] =
@@ -2229,6 +2267,7 @@ describe("Extensions", () =>
       {
         // We set the AI models of the second extension, and check that the list returns the models of all extensions
         await base.getExtensionController().setAiModels(Base.allPolicyContext, extension2Id, extension2Models);
+        expectAiModelsEvent(extension2Id);
         const models = await base.getExtensionController().listAiModels();
         expect(models).toEqual(sortItems([ ...extension1Models.map(model => generateAiModel(model, extension1Id)), ...extension2Models.map(model => generateAiModel(model, extension2Id)) ]));
       }
@@ -2236,9 +2275,42 @@ describe("Extensions", () =>
       {
         // We check that with an empty array
         expect(await base.getExtensionController().setAiModels(Base.allPolicyContext, extension1Id, [])).toEqual([]);
+        expectAiModelsEvent(extension1Id);
         const models = await base.getExtensionController().listAiModels();
         expect(models).toEqual(sortItems(extension2Models.map(model => generateAiModel(model, extension2Id))));
+
+        // Setting an empty array again is a no-op and must not emit extension.aiModels
+        expect(await base.getExtensionController().setAiModels(Base.allPolicyContext, extension1Id, [])).toEqual([]);
+        expect(aiModelsListener).toHaveBeenCalledTimes(expectedAiModelsEventCount);
       }
+    }
+
+    {
+      // We verify declareAiModels parameter guards
+      const expectDeclareAiModelsToFail = async (targetExtensionId: string, reason: string): Promise<void> =>
+      {
+        await expect(async () =>
+        {
+          await base.getExtensionController().declareAiModels(targetExtensionId);
+        }).rejects.toThrow(base.createInvalidIdError(targetExtensionId, reason));
+      };
+
+      await expectDeclareAiModelsToFail("inexistentId", "there is no extension with that identifier");
+      await expectDeclareAiModelsToFail(extension1Id, "the extension does not declare any AI model capability");
+
+      const aiExtensionId = "aiId";
+      const aiManifest = new ExtensionBuilder(base, false, undefined, aiExtensionId, aiExtensionId).computeWithInstructionsManifest([
+        {
+          events: [ ManifestEvent.ProcessStarted, ManifestEvent.ImageComputeFeatures ],
+          capabilities: [ new ManifestImageFeaturesCapability(new ManifestCapabilityCaptionsDetails()) ],
+          execution: ExtensionBuilder.dummyExecution
+        }
+      ]);
+      await installManifest(aiManifest, ExtensionState.Paused);
+      await expectDeclareAiModelsToFail(aiExtensionId, "the extension is paused");
+
+      await base.getExtensionController().changeState(aiExtensionId, ExtensionState.Enabled);
+      await expectDeclareAiModelsToFail(aiExtensionId, "the extension is not connected");
     }
   });
 
@@ -2921,6 +2993,19 @@ describe("Extensions", () =>
     const generatedStreamableFile = await base.getExtensionController().generate(false, ExtensionBuilder.computeGenerateOptions(environment, extensionId, extensionVersion));
     const generatedDirectoryPath = path.join(base.getWorkingDirectoryPath(), "generated");
     new AdmZip(await buffer(generatedStreamableFile.getStream())).extractAllTo(generatedDirectoryPath);
+    // We declare an AI model capability so the SDK test extension participates in AI models declaration
+    const generatedManifestFilePath = path.join(generatedDirectoryPath, ExtensionRegistry.manifestFileName);
+    const generatedManifestJson = JSON.parse(fs.readFileSync(generatedManifestFilePath, "utf8"));
+    const instruction = generatedManifestJson.instructions[0];
+    instruction.events.push(ManifestEvent.ImageComputeFeatures);
+    instruction.capabilities = [
+      {
+        id: ManifestCapabilityId.ImageFeatures,
+        details: { caption: true }
+      }
+    ];
+    fs.writeFileSync(generatedManifestFilePath, JSON.stringify(generatedManifestJson, undefined, 2));
+
     // We replace the generated main file with a custom one to test the SDK
     if (environment == ManifestRuntimeEnvironment.Node)
     {
@@ -2939,6 +3024,38 @@ describe("Extensions", () =>
 
     const extensionController = base.getExtensionController();
     const blotterFilePath = path.join(paths.installedExtensionsDirectoryPath, extensionId, "blotter.json");
+    const readBlotterEntries = (): Record<string, any>[] =>
+    {
+      if (fs.existsSync(blotterFilePath) === false)
+      {
+        return [];
+      }
+      try
+      {
+        return JSON.parse(fs.readFileSync(blotterFilePath, { encoding: "utf8" }));
+      }
+      catch
+      {
+        return [];
+      }
+    };
+    const clearBlotterFile = (): void =>
+    {
+      if (fs.existsSync(blotterFilePath) === true)
+      {
+        fs.rmSync(blotterFilePath);
+      }
+    };
+    const countBlotterEvents = (
+      event: string,
+      predicate?: (entry: Record<string, any>) => boolean
+    ): number =>
+    {
+      return readBlotterEntries().filter((candidate: Record<string, any>) =>
+      {
+        return candidate.id === event && (predicate === undefined || predicate(candidate) === true);
+      }).length;
+    };
     const waitForEvent = async (
       event: string,
       predicate?: (entry: Record<string, any>) => boolean
@@ -2948,21 +3065,67 @@ describe("Extensions", () =>
       {
         base.waitUntil(async () =>
         {
-          if (fs.existsSync(blotterFilePath) === true)
+          const entry = readBlotterEntries().find((candidate: Record<string, any>) =>
           {
-            const entries: Record<string, any>[] = JSON.parse(fs.readFileSync(blotterFilePath, { encoding: "utf8" }));
-            const entry = entries.find((candidate: Record<string, any>) =>
-            {
-              return candidate.id === event && (predicate === undefined || predicate(candidate) === true);
-            });
-            if (entry !== undefined)
-            {
-              resolve(entry.value);
-            }
-            return entry !== undefined;
+            return candidate.id === event && (predicate === undefined || predicate(candidate) === true);
+          });
+          if (entry !== undefined)
+          {
+            resolve(entry.value);
           }
-          return false;
+          return entry !== undefined;
         });
+      });
+    };
+    const expectSingleAiModel = async (name: string): Promise<void> =>
+    {
+      const aiModels = await extensionController.listAiModels();
+      expect(aiModels).toEqual([
+        {
+          extensionId,
+          technicalId: "model-1",
+          name,
+          modalities: [ AiModelModality.ImageCaptions ],
+          creationDate: expect.any(Number)
+        }
+      ]);
+    };
+    const expectFallbackReportError = async (
+      title: string,
+      explanation: string,
+      options: { expectUndefinedInformation?: boolean, expectedExecutionKey?: string } = {}
+    ): Promise<void> =>
+    {
+      const reports = await extensionController.listReports();
+      expect(reports).toHaveLength(1);
+      const report = reports[0];
+      expect(report.extensionId).toEqual(extensionId);
+      if (options.expectUndefinedInformation === true)
+      {
+        expect(report.information).toBeUndefined();
+      }
+      const diagnostics = report.diagnostics.filter(diagnostic => diagnostic.origin === DiagnosticOrigin.Report);
+      expect(diagnostics).toHaveLength(1);
+      const diagnostic = diagnostics[0];
+      expect(diagnostic.severity).toEqual(DiagnosticSeverity.Error);
+      expect(diagnostic.concern).toEqual(DiagnosticConcern.Runtime);
+      expect(diagnostic.title).toEqual(title);
+      expect(diagnostic.explanation).toEqual(explanation);
+      if (options.expectedExecutionKey !== undefined)
+      {
+        const executionDiagnostics = report.diagnostics.filter(diagnostic => diagnostic.origin === DiagnosticOrigin.Execution);
+        expect(executionDiagnostics).toHaveLength(1);
+        expect(executionDiagnostics[0].key).toEqual(options.expectedExecutionKey);
+      }
+    };
+    const triggerAndWaitForDeclareAiModels = async (parameter: string): Promise<void> =>
+    {
+      const declarationCountBefore = countBlotterEvents("onDeclareAiModels", entry => entry.value?.value?.parameter === parameter);
+      expect(await extensionController.declareAiModels(extensionId)).toBeUndefined();
+      await waitForExpect(() =>
+      {
+        const declarationCountAfter = countBlotterEvents("onDeclareAiModels", entry => entry.value?.value?.parameter === parameter);
+        expect(declarationCountAfter).toBeGreaterThan(declarationCountBefore);
       });
     };
 
@@ -2980,10 +3143,19 @@ describe("Extensions", () =>
         const startSetup = await waitForEvent("onSetup", entry => entry.value?.reason === "start");
         expect(startSetup).toEqual({ reason: "start", value: {} });
       }
+      {
+        // Startup automatically triggers onDeclareAiModels after onSetup(..., Start) succeeds
+        const startDeclare = await waitForEvent("onDeclareAiModels", entry => Object.keys(entry.value?.value ?? {}).length === 0);
+        expect(startDeclare).toEqual({ value: {} });
+        await waitForExpect(async () => expectSingleAiModel("Model default"));
+      }
       await extensionController.setSettings(Base.allPolicyContext, extensionId, new ExtensionSettings({ parameter: "value" }));
       {
         const settingsSetup = await waitForEvent("onSetup", entry => entry.value?.reason === "settings" && entry.value?.value?.parameter === "value");
         expect(settingsSetup).toEqual({ reason: "settings", value: { parameter: "value" } });
+        const settingsDeclare = await waitForEvent("onDeclareAiModels", entry => entry.value?.value?.parameter === "value");
+        expect(settingsDeclare).toEqual({ value: { parameter: "value" } });
+        await waitForExpect(async () => expectSingleAiModel("Model value"));
       }
 
       // Seed an execution-origin diagnostic and verify assess updates only the report bucket without erasing execution-origin diagnostics
@@ -3009,38 +3181,52 @@ describe("Extensions", () =>
       // An unhandled error inside onAssess publishes a fallback report error without killing the process or touching execution-origin diagnostics
       await extensionController.setSettings(Base.allPolicyContext, extensionId, new ExtensionSettings({ parameter: "failOnAssess" }));
       await waitForEvent("onSetup", entry => entry.value?.reason === "settings" && entry.value?.value?.parameter === "failOnAssess");
+      await waitForEvent("onDeclareAiModels", entry => entry.value?.value?.parameter === "failOnAssess");
       await extensionController.assess(extensionId);
+      await waitForExpect(async () => expectFallbackReportError("Assessment failure", "onAssess", {
+        expectUndefinedInformation: true,
+        expectedExecutionKey: "sticky-key"
+      }));
+
+      // An unhandled error inside onSetup(..., Settings) publishes a fallback setup error report, keeps the process alive, and skips onDeclareAiModels
+      await extensionController.setSettings(Base.allPolicyContext, extensionId, new ExtensionSettings({ parameter: "failOnSetupSettings" }));
+      await waitForExpect(async () => expectFallbackReportError("Settings management failure", "onSetupSettings"));
+      await base.wait();
+      expect(countBlotterEvents("onDeclareAiModels", entry => entry.value?.value?.parameter === "failOnSetupSettings")).toEqual(0);
+      expect((await extensionController.listAiModels())[0].name).toEqual("Model failOnAssess");
+
+      // An unhandled error inside onDeclareAiModels preserves existing models and publishes a fallback report error without touching execution-origin diagnostics; explicit declareAiModels returns immediately without throwing
+      await extensionController.setSettings(Base.allPolicyContext, extensionId, new ExtensionSettings({ parameter: "failOnDeclareAiModels" }));
+      await waitForEvent("onDeclareAiModels", entry => entry.value?.value?.parameter === "failOnDeclareAiModels");
+      await waitForExpect(async () => expectFallbackReportError("Settings management failure", "onDeclareAiModels", {
+        expectedExecutionKey: "sticky-key"
+      }));
+      expect((await extensionController.listAiModels())[0].name).toEqual("Model failOnAssess");
+      await triggerAndWaitForDeclareAiModels("failOnDeclareAiModels");
+      await waitForExpect(async () => expectFallbackReportError("AI models declaration failure", "onDeclareAiModels", {
+        expectedExecutionKey: "sticky-key"
+      }));
+      expect((await extensionController.listAiModels())[0].name).toEqual("Model failOnAssess");
+
+      // Clearing models with [] updates the list while preserving unrelated execution diagnostics
+      await extensionController.setSettings(Base.allPolicyContext, extensionId, new ExtensionSettings({ parameter: "emptyAiModels" }));
+      await waitForEvent("onDeclareAiModels", entry => entry.value?.value?.parameter === "emptyAiModels");
       await waitForExpect(async () =>
       {
+        expect(await extensionController.listAiModels()).toEqual([]);
         const reports = await extensionController.listReports();
         expect(reports).toHaveLength(1);
-        expect(reports[0].information).toBeUndefined();
-        const reportDiagnostics = reports[0].diagnostics.filter(diagnostic => diagnostic.origin === DiagnosticOrigin.Report);
         const executionDiagnostics = reports[0].diagnostics.filter(diagnostic => diagnostic.origin === DiagnosticOrigin.Execution);
-        expect(reportDiagnostics).toHaveLength(1);
-        expect(reportDiagnostics[0].severity).toEqual(DiagnosticSeverity.Error);
-        expect(reportDiagnostics[0].concern).toEqual(DiagnosticConcern.Runtime);
-        expect(reportDiagnostics[0].title).toEqual("Extension assessment failed");
-        expect(reportDiagnostics[0].explanation).toEqual("onAssess");
         expect(executionDiagnostics).toHaveLength(1);
         expect(executionDiagnostics[0].key).toEqual("sticky-key");
       });
 
-      // An unhandled error inside onSetup(..., Settings) publishes a fallback setup error report and keeps the process alive
-      await extensionController.setSettings(Base.allPolicyContext, extensionId, new ExtensionSettings({ parameter: "failOnSetupSettings" }));
-      await waitForExpect(async () =>
-      {
-        const reports = await extensionController.listReports();
-        expect(reports).toHaveLength(1);
-        const reportDiagnostics = reports[0].diagnostics.filter(diagnostic => diagnostic.origin === DiagnosticOrigin.Report);
-        expect(reportDiagnostics).toHaveLength(1);
-        expect(reportDiagnostics[0].severity).toEqual(DiagnosticSeverity.Error);
-        expect(reportDiagnostics[0].concern).toEqual(DiagnosticConcern.Runtime);
-        expect(reportDiagnostics[0].title).toEqual("Extension setup failed");
-        expect(reportDiagnostics[0].explanation).toEqual("onSetupSettings");
-      });
+      // Recovery re-declares models and explicit declareAiModels triggers declaration asynchronously without returning a body
       await extensionController.setSettings(Base.allPolicyContext, extensionId, new ExtensionSettings({ parameter: "recovered" }));
       await waitForEvent("onSetup", entry => entry.value?.reason === "settings" && entry.value?.value?.parameter === "recovered");
+      await waitForEvent("onDeclareAiModels", entry => entry.value?.value?.parameter === "recovered");
+      await triggerAndWaitForDeclareAiModels("recovered");
+      await waitForExpect(async () => expectSingleAiModel("Model recovered"));
 
       const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegImageFileName);
       // We send an image command to check that the throttling bottleneck keeps not waiting for a socket response coming from the extension
@@ -3053,10 +3239,7 @@ describe("Extensions", () =>
         // Because there is no mechanism on Windows for stopping gracefully the process
         await waitForEvent("onTerminate");
       }
-      if (fs.existsSync(blotterFilePath) === true)
-      {
-        fs.rmSync(blotterFilePath);
-      }
+      clearBlotterFile();
       await extensionController.changeState(extensionId, ExtensionState.Enabled);
     }
 
@@ -3080,10 +3263,7 @@ describe("Extensions", () =>
 
     const upgrade = async (previousExtensionVersion: string, upgradedExtensionVersion: string, failOnUpgrade: boolean): Promise<void> =>
     {
-      if (fs.existsSync(blotterFilePath) === true)
-      {
-        fs.rmSync(blotterFilePath);
-      }
+      clearBlotterFile();
       const archiveBuffer = await buildUpdatedArchive(upgradedExtensionVersion, failOnUpgrade === true ? [ "--failOnUpgrade" ] : []);
       const upgradedExtension = await extensionController.update(extensionId, ExtensionState.Enabled, archiveBuffer);
       expect(upgradedExtension.manifest.version).toEqual(upgradedExtensionVersion);
@@ -3092,7 +3272,7 @@ describe("Extensions", () =>
       {
         const versions = await waitForEvent("onUpgrade");
         expect(versions).toEqual({ previous: previousExtensionVersion, current: upgradedExtensionVersion });
-        const extensionSettings = await base.getExtensionService().getPersistedSettings(extensionId);
+        const extensionSettings = await base.getExtensionSettingsService().getPersistedSettings(extensionId);
         const expectedExtensionSettingsVersions = { ...versions, upgraded: true };
         const extensionSettingsVersions = JSON.parse(extensionSettings?.versions!);
         if (failOnUpgrade === false)
@@ -3120,11 +3300,8 @@ describe("Extensions", () =>
     await extensionController.changeState(extensionId, ExtensionState.Enabled);
     await upgrade("1.1.0", "1.2.0", true);
 
-    // An unhandled error inside onSetup(..., Start) publishes a fallback setup error report before exiting fatally, and the back-end preserves that report after the crash
-    if (fs.existsSync(blotterFilePath) === true)
-    {
-      fs.rmSync(blotterFilePath);
-    }
+    // An unhandled error inside onSetup(..., Start) publishes a fallback setup error report before exiting fatally, skips onDeclareAiModels, and the back-end preserves that report after the crash
+    clearBlotterFile();
     const crashArchiveBuffer = await buildUpdatedArchive("1.3.0", [ "--failOnSetupStart" ]);
     await extensionController.update(extensionId, ExtensionState.Enabled, crashArchiveBuffer);
     await waitForEvent("onSetup", entry => entry.value?.reason === "start");
@@ -3132,16 +3309,9 @@ describe("Extensions", () =>
     {
       const activity = (await extensionController.activities()).find(item => item.id === extensionId);
       expect(activity?.process).toEqual(ExtensionActivityState.Stopped);
-      const reports = await extensionController.listReports();
-      expect(reports).toHaveLength(1);
-      expect(reports[0].extensionId).toEqual(extensionId);
-      const reportDiagnostics = reports[0].diagnostics.filter(diagnostic => diagnostic.origin === DiagnosticOrigin.Report);
-      expect(reportDiagnostics).toHaveLength(1);
-      expect(reportDiagnostics[0].severity).toEqual(DiagnosticSeverity.Error);
-      expect(reportDiagnostics[0].concern).toEqual(DiagnosticConcern.Runtime);
-      expect(reportDiagnostics[0].title).toEqual("Extension setup failed");
-      expect(reportDiagnostics[0].explanation).toEqual("onSetupStart");
+      await expectFallbackReportError("Setup failure", "onSetupStart");
     });
+    expect(countBlotterEvents("onDeclareAiModels")).toEqual(0);
   }, base.xxLargeTimeoutInMilliseconds);
 
   test("events", async () =>
@@ -3286,7 +3456,7 @@ describe("Extensions", () =>
           channel: buildEvent(EventEntity.Image, ImageEventAction.Updated),
           value: { id: summary.id }
         },
-        ...createLogEvents(5)
+        ...createLogEvents(6)
       ]);
 
       fs.rmSync(filePath);
@@ -3311,7 +3481,7 @@ describe("Extensions", () =>
         createExtensionEvent(ExtensionEventAction.Process, ActionState.Started),
         createExtensionEvent(ExtensionEventAction.State, ActionState.Started),
         createExtensionEvent(ExtensionEventAction.Connection, ActionState.Started),
-        ...createLogEvents(4)
+        ...createLogEvents(5)
       ]);
     }
     finally

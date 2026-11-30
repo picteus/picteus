@@ -592,6 +592,13 @@ export default {
       emptyTitle: "No AI models set up yet",
       emptyDescription: "Add a model from {{name}} to configure caption questions, eligible tags, or embeddings.",
       addModel: "Add model",
+      declareAction: "Refresh AI models",
+      declareRequested: "Refreshing AI models for '{{name}}'…",
+      declareError: "Couldn't refresh AI models.",
+      declareDisabledDisconnected: "Extension must be enabled and connected to refresh AI models.",
+      declareDisabledUnsaved: "Save or cancel your unsaved changes before refreshing AI models.",
+      availableCount_one: "{{count}} AI model declared",
+      availableCount_other: "{{count}} AI models declared",
       saveSuccess: "AI model instructions have been saved.",
       saveError: "Couldn't save AI model instructions."
     }

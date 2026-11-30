@@ -7,7 +7,7 @@ from typing import Dict, Any, List, Optional
 
 from picteus_extension_sdk import PicteusExtension, Communicator, \
     SettingsValue, SetupReason, Versions, EventValue, EventName
-from picteus_ws_client import Information, Report
+from picteus_ws_client import AiModel, AiModelModality, Information, Report
 
 blotter_file_path = os.path.join(os.getcwd(), "blotter.json")
 blotter_events: List[Dict[str, Any]] = []
@@ -50,8 +50,30 @@ class TestPythonExtension(PicteusExtension):
         save_blotter_file("onSetup", {"reason": str(reason), "value": value})
         if reason == SetupReason.START and "--failOnSetupStart" in sys.argv:
             raise Exception("onSetupStart")
-        if reason == SetupReason.SETTINGS and value.get("parameter") == "failOnSetupSettings":
-            raise Exception("onSetupSettings")
+        if reason == SetupReason.SETTINGS:
+            if value.get("parameter") == "failOnSetupSettings":
+                raise Exception("onSetupSettings")
+            await self.on_declare_ai_models(communicator, value)
+
+    async def on_declare_ai_models(self, communicator: Communicator, value: SettingsValue) -> None:
+        await super().on_declare_ai_models(communicator, value)
+        save_blotter_file("onDeclareAiModels", {"value": value})
+        parameter = value.get("parameter")
+        if parameter == "failOnDeclareAiModels":
+            raise Exception("onDeclareAiModels")
+        ai_models = [] if parameter == "emptyAiModels" else [
+            AiModel(
+                technical_id="model-1",
+                name=f"Model {parameter if isinstance(parameter, str) else 'default'}",
+                modalities=[AiModelModality.IMAGE_DOT_CAPTIONS]
+            )
+        ]
+        await self.run_in_executor(
+            lambda: self.get_extension_api().extension_set_ai_models(id=self.extension_id, ai_model=ai_models)
+        )
+        await self.run_in_executor(
+            lambda: self.get_extension_api().extension_delete_diagnostics(id=self.extension_id, key="aiModels")
+        )
 
     async def on_assess(self, communicator: Communicator, value: SettingsValue) -> None:
         await super().on_assess(communicator, value)

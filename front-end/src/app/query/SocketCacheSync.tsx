@@ -82,6 +82,15 @@ export function SocketCacheSync(): null
         {
           void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.reports });
         }
+        if (channel === ChannelEnum.EXTENSION_AI_MODELS)
+        {
+          const extensionId = EventService.computeEventEntityId<string>(event);
+          void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.aiModels });
+          if (extensionId)
+          {
+            void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.instructions(extensionId) });
+          }
+        }
       }
     });
 

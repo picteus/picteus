@@ -114,6 +114,7 @@ const extensionVersionsChannel = "extension.versions";
 const extensionReadyChannel = "extension.ready";
 const extensionSettingsChannel = "extension.settings";
 const extensionAssessChannel = "extension.assess";
+const extensionDeclareAiModelsChannel = "extension.declareAiModels";
 
 // noinspection JSUnusedGlobalSymbols
 export class Helper
@@ -474,6 +475,10 @@ export class PicteusExtension
   {
   }
 
+  protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
+  {
+  }
+
   protected async onTerminate(): Promise<void>
   {
   }
@@ -707,7 +712,7 @@ export class PicteusExtension
         sender.maximumPayloadSizeInBytes = globalSender.maximumPayloadSizeInBytes;
         const entity: Entity | undefined = this.computeEventEntity(channel, value);
         const communicator: Communicator = new Communicator(this.logger, sender, entity);
-        const requiresResult = channel !== extensionSettingsChannel && channel !== extensionAssessChannel;
+        const requiresResult = channel !== extensionSettingsChannel && channel !== extensionAssessChannel && channel !== extensionDeclareAiModelsChannel;
         let result: any;
         let success = false;
         let eventName: EventName | undefined;
@@ -735,6 +740,19 @@ export class PicteusExtension
             catch (error)
             {
               await this.reportCallbackError("Assessment failure", error);
+              // noinspection ExceptionCaughtLocallyJS
+              throw error;
+            }
+          }
+          else if (channel === extensionDeclareAiModelsChannel)
+          {
+            try
+            {
+              await this.onDeclareAiModels(communicator, value.value as SettingsValue);
+            }
+            catch (error)
+            {
+              await this.reportCallbackError("AI models declaration failure", error);
               // noinspection ExceptionCaughtLocallyJS
               throw error;
             }

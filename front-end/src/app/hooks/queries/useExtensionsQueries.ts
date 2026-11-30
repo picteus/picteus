@@ -12,6 +12,7 @@ import {
   ExtensionAiModel,
   ExtensionAndManual,
   ExtensionApiExtensionChangeStateRequest,
+  ExtensionApiExtensionDeclareAiModelsRequest,
   ExtensionApiExtensionInstallRequest,
   ExtensionApiExtensionResetSettingsRequest,
   ExtensionApiExtensionSetSettingsRequest,
@@ -390,6 +391,22 @@ export function useAiModels(): UseQueryResult<ExtensionAiModel[], Error>
       queryFn: (): Promise<ExtensionAiModel[]> =>
       {
         return ExtensionsService.listAiModels();
+      }
+    }
+  );
+}
+
+export function useDeclareExtensionAiModelsMutation(): UseMutationResult<
+  void,
+  Error,
+  ExtensionApiExtensionDeclareAiModelsRequest
+>
+{
+  return useMutation(
+    {
+      mutationFn: (parameters: ExtensionApiExtensionDeclareAiModelsRequest): Promise<void> =>
+      {
+        return ExtensionsService.declareAiModels(parameters);
       }
     }
   );
