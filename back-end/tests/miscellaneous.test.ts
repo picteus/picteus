@@ -15,7 +15,7 @@ import { Prisma } from ".prisma/client";
 
 import { paths } from "../src/paths";
 import { logger } from "../src/logger";
-import { Base, Core } from "./base";
+import { Base, Core, SocketEventMessage } from "./base";
 import {
   AiModel,
   AiModelModality,
@@ -1925,11 +1925,7 @@ describe("Miscellaneous via application", () =>
       });
     });
     const notifications: { channel: string, value: object }[] = [];
-    ioClient.on(paths.events, ({ channel, value }: {
-      channel: string,
-      milliseconds: number,
-      value: object
-    }) =>
+    ioClient.on(paths.events, ({ channel, value }: SocketEventMessage) =>
     {
       notifications.push({ channel, value });
     });

@@ -383,6 +383,14 @@ export class Core
 
 export type ListenerMock = jest.Mock<(command: string, value: object, marker?: string, onResult?: (value: object) => void) => Promise<void>>;
 
+export type SocketEventMessage =
+  {
+    channel: string;
+    contextId: string;
+    milliseconds: number;
+    value: object;
+  };
+
 export type EventActionByEntity =
   {
     [EventEntity.Process]: ProcessEventAction | EventStateDoubleWildcardType;

@@ -247,55 +247,99 @@ export class NotificationsGateway
             {
               this.activitiesContextIds.add(contextId);
             }
-            await this.extensionTaskExecutor.run(extensionId, event, async (signal: AbortSignal) =>
+            // Non-extension clients — such as the front-end — without a result callback are fire-and-forget: emit immediately without going through the extension task executor
+            if (isExtensionSocket === false && onResult === undefined)
             {
-
-              async function process(gateway: NotificationsGateway): Promise<void>
+              this.emitEventToSocket(socket, event, { contextId }, milliseconds, value);
+              continue;
+            }
+            // We do not await per-socket task execution inside the fan-out loop: otherwise a slow or unthrottled extension waiting on a Socket.IO acknowledgment blocks delivery to subsequent sockets, including the front-end
+            void this.extensionTaskExecutor.run(extensionId, event, async (signal: AbortSignal) =>
+            {
+              if (signal.aborted === true)
               {
-                const logSuffix = `${extensionId === undefined ? "" : (` related to the extension with id '${extensionId}'`)}`;
-                // In case of an extension, we always want to wait for a socket acknowledgment, which is supposed to be issued by the extension SDK, once the processing is completed, because we want the throttling to be effective
-                const waitForAcknowledgment = extensionId === undefined && onResult === undefined;
-                if (waitForAcknowledgment === true)
+                throw new ExtensionTaskExecutorError("The job has been aborted via the signal");
+              }
+              if (socket.disconnected === true)
+              {
+                throw new ExtensionTaskExecutorError(`The socket with id '${socketId}' has disconnected before the '${event}' event could be sent`);
+              }
+              const logSuffix = extensionId === undefined ? "" : ` related to the extension with id '${extensionId}'`;
+              // In case of an extension, we always want to wait for a socket acknowledgment, which is supposed to be issued by the extension SDK, once the processing is completed, because we want the throttling to be effective
+              const shouldWaitForAcknowledgment = extensionId !== undefined || onResult !== undefined;
+              if (shouldWaitForAcknowledgment === false)
+              {
+                this.emitEventToSocket(socket, event, { contextId }, milliseconds, value, logSuffix, undefined);
+                return;
+              }
+              await new Promise<void>((resolve, reject) =>
+              {
+                let isSettled = false;
+                const cleanup = () =>
                 {
-                  gateway.emitEventToSocket(socket, event, { contextId }, milliseconds, value, logSuffix, undefined);
-                }
-                else
+                  signal.removeEventListener("abort", onAbort);
+                  socket.off("disconnect", onDisconnect);
+                };
+                const onAbort = () =>
                 {
-                  await new Promise<void>((resolve, reject) =>
+                  if (isSettled === true)
                   {
-                    gateway.emitEventToSocket(socket, event, { contextId }, milliseconds, value, logSuffix, (result) =>
+                    return;
+                  }
+                  isSettled = true;
+                  cleanup();
+                  reject(new ExtensionTaskExecutorError("The job has been aborted via the signal"));
+                };
+                const onDisconnect = () =>
+                {
+                  if (isSettled === true)
+                  {
+                    return;
+                  }
+                  isSettled = true;
+                  cleanup();
+                  reject(new ExtensionTaskExecutorError(`The socket with id '${socketId}' disconnected while waiting for acknowledgment of the '${event}' event`));
+                };
+                signal.addEventListener("abort", onAbort, { once: true });
+                socket.once("disconnect", onDisconnect);
+                try
+                {
+                  this.emitEventToSocket(socket, event, { contextId }, milliseconds, value, logSuffix, (result) =>
+                  {
+                    if (isSettled === true)
                     {
-                      try
+                      return;
+                    }
+                    isSettled = true;
+                    cleanup();
+                    try
+                    {
+                      logger.debug(`The socket with id '${socketId}' responded following the '${event}' event occurred${marker === undefined ? "" : (` with the marker '${marker}'`)}`);
+                      if (onResult !== undefined)
                       {
-                        logger.debug(`The socket with id '${socketId}' responded following the '${event}' event occurred${marker === undefined ? "" : (` with the marker '${marker}'`)}`);
-                        if (onResult !== undefined)
-                        {
-                          onResult({ value: result });
-                        }
+                        onResult({ value: result });
                       }
-                      catch (error)
-                      {
-                        return reject(error);
-                      }
-                      resolve();
-                    });
+                    }
+                    catch (error)
+                    {
+                      return reject(error);
+                    }
+                    resolve();
                   });
                 }
-              }
-
-              await new Promise<void>((topResolve, topReject) =>
-              {
-                const listener = () =>
+                catch (error)
                 {
-                  topReject(new ExtensionTaskExecutorError("The job has been aborted via the signal"));
-                };
-                signal.addEventListener("abort", listener);
-                process(this).then(() =>
-                {
-                  signal.removeEventListener("abort", listener);
-                  topResolve();
-                }).catch(topReject);
+                  if (isSettled === false)
+                  {
+                    isSettled = true;
+                    cleanup();
+                    reject(error);
+                  }
+                }
               });
+            }).catch((error: unknown) =>
+            {
+              logger.error(`An unexpected error occurred while dispatching the '${event}' event to socket with id '${socketId}'${extensionId === undefined ? "" : ` for extension '${extensionId}'`}${error instanceof Error ? `. Reason: '${error.message}'` : ""}`);
             });
           }
         }

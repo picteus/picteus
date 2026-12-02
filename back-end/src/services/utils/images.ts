@@ -63,6 +63,7 @@ export type ImageMiscellaneousMetadata =
     iptc: Json | undefined,
     xmp: Json | undefined,
     tiffTagPhotoshop: string | undefined,
+    applicationMetadata: Json | undefined,
     width: number | undefined,
     height: number | undefined
   };
@@ -241,23 +242,68 @@ function cleanExifProperties(properties: Record<string, any> | undefined | null)
   }
 }
 
+function mergeExifrSegments(exifrSegments: Json | undefined): Json | undefined
+{
+  if (exifrSegments === undefined)
+  {
+    return undefined;
+  }
+  const merged: Json = {};
+  for (const [ segmentKey, segmentValue ] of Object.entries(exifrSegments))
+  {
+    // We skip 'ifd1' to match exifr's mergeOutput behavior
+    if (segmentKey === "ifd1" || segmentValue === undefined || segmentValue === null)
+    {
+      continue;
+    }
+    if (segmentKey === "makerNote" || segmentKey === "userComment" || segmentKey === "errors" || typeof segmentValue !== "object" || Array.isArray(segmentValue) === true || ArrayBuffer.isView(segmentValue) === true)
+    {
+      merged[segmentKey] = segmentValue;
+    }
+    else
+    {
+      Object.assign(merged, segmentValue);
+    }
+  }
+  return Object.keys(merged).length === 0 ? undefined : merged;
+}
+
 export async function readExifMetadata(imageBuffer: Buffer, exifBuffer: Buffer | undefined, imageFormat: ImageFormat): Promise<{
   allJsonObject: Json | undefined,
   exifJsonObject: Json | undefined,
-  exifrExifAndIptc: Json | undefined
+  exifrExifAndIptc: Json | undefined,
+  applicationMetadata: Json | undefined
 }>
 {
+  const unmergedExifrOptions =
+    {
+      tiff: true,
+      xmp: true,
+      icc: true,
+      iptc: true,
+      jfif: true,
+      ihdr: true,
+      ifd1: false,
+      exif: true,
+      gps: true,
+      interop: true,
+      makerNote: true,
+      userComment: true,
+      mergeOutput: false
+    } as const;
+
+  let exifrSegments: Json | undefined;
   let allJsonObject: Json | undefined;
-  let exifrExifAndIptc: Json | undefined;
   try
   {
-    allJsonObject = await parseExifr(imageBuffer, true);
+    // We parse all metadata segments once in unmerged form so 'all', 'exif', 'iptc', and application metadata share a single exifr pass
+    exifrSegments = await parseExifr(imageBuffer, unmergedExifrOptions);
+    allJsonObject = mergeExifrSegments(exifrSegments);
     cleanExifProperties(allJsonObject);
     if (allJsonObject !== undefined && Object.keys(allJsonObject).length === 0)
     {
       allJsonObject = undefined;
     }
-    exifrExifAndIptc = await parseExifr(imageBuffer, { iptc: true, exif: true, xmp: false, mergeOutput: false });
   }
   catch (error)
   {
@@ -267,7 +313,7 @@ export async function readExifMetadata(imageBuffer: Buffer, exifBuffer: Buffer |
       parametersChecker.throwInternalError(`Cannot read the image metadata${error === undefined ? "" : `. Reason: '${(error as Error).message}'`}`);
     }
   }
-  const exifrJsonObject = exifrExifAndIptc === undefined ? undefined : exifrExifAndIptc.exif;
+  const exifrJsonObject = exifrSegments === undefined ? undefined : exifrSegments.exif;
   const exifJsJsonObject = imageFormat !== ImageFormat.JPEG ? undefined : EXIF.readFromBinaryFile(imageBuffer.buffer);
   const exifReaderJsonObject = exifBuffer === undefined ? undefined : exif(exifBuffer);
   const exifJsonObject: Json | undefined = exifrJsonObject !== undefined ? exifrJsonObject : (exifJsJsonObject === undefined ? exifReaderJsonObject : (exifJsJsonObject === undefined ? undefined : exifReaderJsonObject));
@@ -275,7 +321,8 @@ export async function readExifMetadata(imageBuffer: Buffer, exifBuffer: Buffer |
   {
     cleanExifProperties(exifJsonObject);
   }
-  return { allJsonObject, exifJsonObject, exifrExifAndIptc };
+  const applicationMetadata = supportsApplicationMedata(imageFormat) === false ? undefined : extractApplicationMetadata(exifrSegments, imageFormat);
+  return { allJsonObject, exifJsonObject, exifrExifAndIptc: exifrSegments, applicationMetadata };
 }
 
 // An interesting library for managing images metadata is "exiftool-vendored", see https://photostructure.github.io/exiftool-vendored.js/index.html
@@ -283,13 +330,15 @@ export async function readExifMetadata(imageBuffer: Buffer, exifBuffer: Buffer |
 // An interesting article describing the EXIF and IPTC metadata is https://fotoloco.fr/exif-et-iptc-les-metadonnees-integrees-a-vos-photos/
 export async function readMetadata(filePathOrBuffer: string | Buffer): Promise<ImageMiscellaneousMetadata>
 {
-  const metadata: BitmapMetadata = await computeMetadataVisSharp(filePathOrBuffer);
-  const imageFormat: ImageFormat = computeFormatViaSharp(metadata, Buffer.isBuffer(filePathOrBuffer) === true ? "" : ` '${filePathOrBuffer}'`);
+  // We read the file once into a Buffer so sharp and exifr operate on the same in-memory bytes without redundant disk I/O
   const buffer: Buffer = Buffer.isBuffer(filePathOrBuffer) === true ? filePathOrBuffer as Buffer : fs.readFileSync(filePathOrBuffer);
+  const metadata: BitmapMetadata = await computeMetadataVisSharp(buffer);
+  const imageFormat: ImageFormat = computeFormatViaSharp(metadata, Buffer.isBuffer(filePathOrBuffer) === true ? "" : ` '${filePathOrBuffer}'`);
   const {
     allJsonObject,
     exifJsonObject,
-    exifrExifAndIptc
+    exifrExifAndIptc,
+    applicationMetadata
   } = await readExifMetadata(buffer, metadata.exif, imageFormat);
   return {
     format: imageFormat,
@@ -299,6 +348,7 @@ export async function readMetadata(filePathOrBuffer: string | Buffer): Promise<I
     iptc: exifrExifAndIptc === undefined ? undefined : exifrExifAndIptc.iptc,
     xmp: metadata.xmp === undefined ? undefined : new XMLParser().parse(metadata.xmp.toString()),
     tiffTagPhotoshop: metadata.tifftagPhotoshop?.toString(),
+    applicationMetadata,
     width: metadata.width,
     height: metadata.height
   };
@@ -464,45 +514,56 @@ export async function readApplicationMetadata(filePathOrBuffer: string | Buffer,
       exif: false,
       ihdr: imageFormat === ImageFormat.PNG
     };
-  const all = await parseExifr(filePathOrBuffer, options);
-  cleanExifProperties(all);
-  let string: string;
+  const exifrSegments = await parseExifr(filePathOrBuffer, options);
+  return extractApplicationMetadata(exifrSegments, imageFormat);
+}
+
+function extractApplicationMetadata(exifrSegments: Json | undefined, imageFormat: ImageFormat): Json | undefined
+{
+  let rawValue: unknown;
   switch (imageFormat)
   {
     case ImageFormat.PNG:
     {
-      if (all === undefined || all.ihdr === undefined || all.ihdr[applicationMetadataPropertyName] === undefined)
+      if (exifrSegments === undefined || exifrSegments.ihdr === undefined || exifrSegments.ihdr[applicationMetadataPropertyName] === undefined)
       {
         return undefined;
       }
-      string = all.ihdr[applicationMetadataPropertyName];
+      rawValue = exifrSegments.ihdr[applicationMetadataPropertyName];
       break;
     }
     case ImageFormat.JPEG:
     {
-      if (all === undefined || all.ifd0 === undefined || all.ifd0[piexifTargetPrinter] === undefined)
+      if (exifrSegments === undefined || exifrSegments.ifd0 === undefined || exifrSegments.ifd0[piexifTargetPrinter] === undefined)
       {
         return undefined;
       }
-      string = all.ifd0[piexifTargetPrinter];
+      rawValue = exifrSegments.ifd0[piexifTargetPrinter];
       break;
     }
     default:
       throw new Error(`Unsupported image format '${imageFormat}' for reading the application metadata`);
   }
+  const holder: Record<string, unknown> = { value: rawValue };
+  cleanExifProperties(holder);
+  if (typeof holder.value !== "string")
+  {
+    return undefined;
+  }
+  let value: string = holder.value;
   {
     // We handle the case when the string was encoded in base64
-    const buffer = Buffer.from(string, "base64");
-    if (buffer.toString("base64") === string)
+    const buffer = Buffer.from(value, "base64");
+    if (buffer.toString("base64") === value)
     {
-      // This is a base64-encoded value
-      string = buffer.toString();
+      // We decode the base64-encoded payload
+      value = buffer.toString();
     }
   }
   let json: Json;
   try
   {
-    json = JSON.parse(string);
+    json = JSON.parse(value);
   }
   catch (error)
   {

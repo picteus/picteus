@@ -507,7 +507,8 @@ export function computeMainModule(withThrotlling: boolean): Type<NestModule>
             [
               {
                 ttl: 1_000,
-                limit: 100
+                // We allow higher local request bursts so concurrent front-end and extension calls during indexing do not hit HTTP 429
+                limit: 500
               }
             ]
         }) ]),

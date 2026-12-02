@@ -150,7 +150,8 @@ export class ImageDeclarationManager extends Manager
 
   protected getMaximumWorkersCount(): number
   {
-    return Math.max(1, os.cpus().length - 2);
+    // We cap the worker pool size so bulk image indexing leaves CPU and SQLite headroom for the main HTTP process and other resources
+    return Math.min(4, Math.max(1, Math.floor(os.cpus().length / 2)));
   }
 
   async listFiles(type: RepositoryLocationType, url: string): Promise<string[]>

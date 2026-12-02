@@ -100,11 +100,9 @@ import {
   computeFormat,
   FormatAndBuffer,
   ImageMiscellaneousMetadata,
-  readApplicationMetadata,
   readMetadata,
   resize,
-  stripMetadata as imageStripMetadata,
-  supportsApplicationMedata
+  stripMetadata as imageStripMetadata
 } from "./utils/images";
 import { ImageAttachmentService } from "./imageAttachmentService";
 
@@ -185,7 +183,8 @@ export class ImageService
       take,
       skip
     } = await this.computeRequestParameters("Retrieving the image ids", parameters);
-    const [ entities, totalCount ] = await this.regularDatabaseService.prisma.$transaction([
+    // We run the read-only findMany and count queries outside of a Prisma $transaction so they do not acquire a SQLite BEGIN IMMEDIATE write lock and block the main thread while worker threads are indexing
+    const [ entities, totalCount ] = await Promise.all([
       this.regularDatabaseService.images.findMany({ where, orderBy, take, skip, select: { id: true } }),
       this.regularDatabaseService.images.count({ where })
     ]);
@@ -200,7 +199,7 @@ export class ImageService
       take,
       skip
     } = await this.computeRequestParameters("Retrieving the image summaries", parameters);
-    const [ entities, totalCount ] = await this.regularDatabaseService.prisma.$transaction([
+    const [ entities, totalCount ] = await Promise.all([
       this.regularDatabaseService.images.findMany({ where, orderBy, take, skip }),
       this.regularDatabaseService.images.count({ where })
     ]);
@@ -216,7 +215,7 @@ export class ImageService
       take,
       skip
     } = await this.computeRequestParameters("Retrieving the images", parameters);
-    const [ entities, totalCount ] = await this.regularDatabaseService.prisma.$transaction([
+    const [ entities, totalCount ] = await Promise.all([
       this.regularDatabaseService.images.findMany({
         where, orderBy, take, skip,
         include: { metadata: true, features: true, tags: true }
@@ -235,7 +234,7 @@ export class ImageService
       skip
     } = await this.computeRequestParameters("Retrieving the image features", parameters);
     extensionIds = this.checkExtensions(extensionIds, false);
-    const [ entities, totalCount ] = await this.regularDatabaseService.prisma.$transaction([
+    const [ entities, totalCount ] = await Promise.all([
       this.regularDatabaseService.images.findMany({
         where, orderBy, take, skip, select: { id: true, features: true }
       }),
@@ -253,7 +252,7 @@ export class ImageService
       skip
     } = await this.computeRequestParameters("Retrieving the image tags", parameters);
     extensionIds = this.checkExtensions(extensionIds, false);
-    const [ entities, totalCount ] = await this.regularDatabaseService.prisma.$transaction([
+    const [ entities, totalCount ] = await Promise.all([
       this.regularDatabaseService.images.findMany({
         where, orderBy, take, skip, select: { id: true, tags: true }
       }),
@@ -271,7 +270,7 @@ export class ImageService
       take,
       skip
     } = await this.computeRequestParameters(`Getting the media URLs of the images${computer.log()}`, parameters);
-    const [ entities, totalCount ] = await this.regularDatabaseService.prisma.$transaction([
+    const [ entities, totalCount ] = await Promise.all([
       this.regularDatabaseService.images.findMany({ where, orderBy, take, skip }),
       this.regularDatabaseService.images.count({ where })
     ]);
@@ -1561,7 +1560,7 @@ export class SearchService
 
     const dimensions = { width: imageMetadata.width ?? -1, height: imageMetadata.height ?? -1 };
 
-    const applicationMetadataJson = supportsApplicationMedata(imageFormat) === false ? undefined : await readApplicationMetadata(fs.readFileSync(filePath), imageFormat);
+    const applicationMetadataJson = imageMetadata.applicationMetadata;
     let applicationMetadata;
     if (applicationMetadataJson !== undefined)
     {

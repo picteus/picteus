@@ -20,7 +20,7 @@ import HttpCodes from "http-codes";
 import { paths } from "../src/paths";
 import { stringify } from "../src/utils";
 import { computeAttachmentDisposition, copyDirectoryRecursively } from "../src/services/utils/downloader";
-import { Base, Core, ExtensionBuilder } from "./base";
+import { Base, Core, ExtensionBuilder, SocketEventMessage } from "./base";
 import {
   AiModel,
   AiModelModality,
@@ -1464,11 +1464,7 @@ describe("Extensions", () =>
       let eventsCommand: Record<string, any> | undefined;
       try
       {
-        ioClient.on(eventsChannelName, async (command: {
-          channel: string,
-          contextId: string,
-          value: Record<string, any>
-        }, onResult: (result: any) => void): Promise<void> =>
+        ioClient.on(eventsChannelName, async (command: SocketEventMessage, onResult: (result: any) => void): Promise<void> =>
         {
           const { channel } = command;
           if (channel === "extension.intent")
@@ -1489,13 +1485,7 @@ describe("Extensions", () =>
         await base.getExtensionController().install(ExtensionState.Enabled, false, zip.toBuffer());
         try
         {
-          await waitForExpect(async () =>
-          {
-            expect((await base.getExtensionController().activities()).find((activity) =>
-            {
-              return activity.id === builder.extensionId;
-            })?.connection).toEqual(ExtensionActivityState.Started);
-          });
+          await waitForExtensionConnectionStarted(builder.extensionId);
           const commandId = aCase.command.id;
 
           if (aCase.faultyCommandParameters !== undefined)
@@ -1556,13 +1546,7 @@ describe("Extensions", () =>
     zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(manifest), "utf8"));
     zip.addFile(ExtensionBuilder.startedJsFileName, Buffer.from(builder.computeStartedFileContent(), "utf8"));
     await base.getExtensionController().install(ExtensionState.Enabled, false, zip.toBuffer());
-    await waitForExpect(async () =>
-    {
-      expect((await base.getExtensionController().activities()).find((activity) =>
-      {
-        return activity.id === builder.extensionId;
-      })?.connection).toEqual(ExtensionActivityState.Started);
-    });
+    await waitForExtensionConnectionStarted(builder.extensionId);
     const { images } = await builder.createRepositoryAndGetImages();
     const image = images[0];
     const commandId = manifest.instructions[0].commands![0].id;
@@ -1629,13 +1613,7 @@ describe("Extensions", () =>
     zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(manifest), "utf8"));
     zip.addFile(ExtensionBuilder.startedJsFileName, Buffer.from(builder.computeStartedFileContent(), "utf8"));
     await base.getExtensionController().install(ExtensionState.Enabled, false, zip.toBuffer());
-    await waitForExpect(async () =>
-    {
-      expect((await base.getExtensionController().activities()).find((activity) =>
-      {
-        return activity.id === builder.extensionId;
-      })?.connection).toEqual(ExtensionActivityState.Started);
-    });
+    await waitForExtensionConnectionStarted(builder.extensionId);
     const { repository, images } = await builder.createRepositoryAndGetImages(RepositoryMode.Watching);
     const image = images[0];
     const commandId = manifest.instructions[0].commands![0].id;
@@ -3316,38 +3294,12 @@ describe("Extensions", () =>
 
   test("events", async () =>
   {
-    const ioClient = io(paths.webServicesBaseUrl, { autoConnect: true, transports: [ "websocket" ] });
-
-    type EventMessage =
-      {
-        channel: string,
-        contextId: string,
-        milliseconds: number,
-        value: object
-      };
     type ExpectedEvent = { channel: string; value: Record<string, any> };
 
-    const listener = jest.fn((_message: EventMessage): Promise<void> =>
-    {
-      return Promise.resolve();
-    });
-    ioClient.on(eventsChannelName, listener);
-    await new Promise<void>((resolve) =>
-    {
-      ioClient.on(connectChannelName, () =>
-      {
-        resolve();
-      });
-    });
+    const listener = jest.fn((_message: SocketEventMessage): Promise<void> => Promise.resolve());
     const apiKey = AuthenticationGuard.generateApiKey();
     AuthenticationGuard.masterApiKey = apiKey;
-    await new Promise<void>((resolve) =>
-    {
-      ioClient.emit(connectionChannelName, { apiKey, isOpen: true }, () =>
-      {
-        resolve();
-      });
-    });
+    const ioClient = await openSocketClient(apiKey, listener);
     try
     {
       const builder = new ExtensionBuilder(base);
@@ -3408,7 +3360,7 @@ describe("Extensions", () =>
         {
           expect(listener).toHaveBeenCalledTimes(expectedTotalCount);
         });
-        const actualEvents = listener.mock.calls.slice(checkedEventsCount, expectedTotalCount).map(call => call[0] as EventMessage);
+        const actualEvents = listener.mock.calls.slice(checkedEventsCount, expectedTotalCount).map(call => call[0] as SocketEventMessage);
         const sortEvents = <T extends ExpectedEvent>(events: T[]): T[] =>
         {
           return [ ...events ].sort((event1, event2) =>
@@ -3489,6 +3441,94 @@ describe("Extensions", () =>
       ioClient.close();
     }
   });
+
+  test("non-blocking event delivery with unacknowledged extension", async () =>
+  {
+    const extensionId = "non-blocking-extension";
+    await installSimpleExtensions([ extensionId ]);
+
+    const masterApiKey = AuthenticationGuard.generateApiKey();
+    AuthenticationGuard.masterApiKey = masterApiKey;
+    const extensionApiKey = AuthenticationGuard.registerExtensionApiKey(extensionId).key;
+
+    const imageCreatedChannel = NotifierService.buildEvent(EventEntity.Image, ImageEventAction.Created, undefined, true);
+    const extensionReceivedImageCreatedEvents: object[] = [];
+    const frontEndReceivedImageCreatedEvents: object[] = [];
+
+    let extensionClient: IO.Socket | undefined;
+    let frontEndClient: IO.Socket | undefined;
+    try
+    {
+      extensionClient = await openSocketClient(extensionApiKey, (message: SocketEventMessage, acknowledge?: (isSuccess: boolean) => void): void =>
+      {
+        // We acknowledge extension handshake events, but intentionally withhold acknowledgment on 'image.created' to simulate a slow or busy unthrottled extension
+        if (message.channel === imageCreatedChannel)
+        {
+          extensionReceivedImageCreatedEvents.push(message.value);
+          return;
+        }
+        acknowledge?.(true);
+      }, extensionId);
+
+      // We wait until the extension handshake completes and it subscribes to manifest events
+      await waitForExtensionConnectionStarted(extensionId);
+
+      // We connect the front-end socket after the extension socket so it appears later in the Socket.IO sockets map
+      frontEndClient = await openSocketClient(masterApiKey, (message: SocketEventMessage): void =>
+      {
+        if (message.channel === imageCreatedChannel)
+        {
+          frontEndReceivedImageCreatedEvents.push(message.value);
+        }
+      });
+
+      await base.prepareRepositoryWithImages([ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegImageFileName ], undefined, RepositoryMode.Enabled);
+
+      // We verify that both sockets receive 'image.created' even though the extension socket never acknowledged it
+      await waitForExpect(() =>
+      {
+        expect(extensionReceivedImageCreatedEvents.length).toEqual(2);
+        expect(frontEndReceivedImageCreatedEvents.length).toEqual(2);
+      });
+
+      // We disconnect the extension socket while acknowledgments are still pending so they settle cleanly
+      extensionClient.close();
+    }
+    finally
+    {
+      extensionClient?.close();
+      frontEndClient?.close();
+    }
+  });
+
+  async function openSocketClient(apiKey: string, onEvent: (message: SocketEventMessage, acknowledge?: (isSuccess: boolean) => void) => void | Promise<void>, extensionId?: string): Promise<IO.Socket>
+  {
+    const ioClient = io(paths.webServicesBaseUrl, { autoConnect: false, transports: [ "websocket" ] });
+    ioClient.on(eventsChannelName, onEvent);
+    await new Promise<void>(resolve =>
+    {
+      ioClient.once(connectChannelName, () => resolve());
+      ioClient.connect();
+    });
+    const connectionPayload = extensionId === undefined ? { apiKey, isOpen: true } : {
+      apiKey,
+      isOpen: true,
+      extensionId
+    };
+    await new Promise<void>(resolve =>
+    {
+      ioClient.emit(connectionChannelName, connectionPayload, () => resolve());
+    });
+    return ioClient;
+  }
+
+  async function waitForExtensionConnectionStarted(extensionId: string): Promise<void>
+  {
+    await waitForExpect(async () =>
+    {
+      expect((await base.getExtensionController().activities()).find(activity => activity.id === extensionId)?.connection).toEqual(ExtensionActivityState.Started);
+    });
+  }
 
   async function installSimpleExtensions(extensionIds: string[]): Promise<void>
   {
