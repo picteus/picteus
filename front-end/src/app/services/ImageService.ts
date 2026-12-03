@@ -12,9 +12,11 @@ import {
   ImageDistance,
   ImageFormat,
   ImageResizeRender,
+  type ImageSummary,
   SearchImageIdResult,
   SearchImageResult,
   SearchImageSummaryResult,
+  SearchOriginNature,
   SearchParameters
 } from "@picteus/ws-client";
 
@@ -22,6 +24,7 @@ import { BASE_PATH } from "utils";
 
 
 const imageApi = new ImageApi();
+const IMAGE_IDS_FETCH_MAXIMUM_BATCH_SIZE = 100;
 
 const defaultSearchCriteria: SearchParameters = {
   filter: {
@@ -58,6 +61,43 @@ async function searchSummaries(
 ): Promise<SearchImageSummaryResult>
 {
   return await imageApi.imageSearchSummaries({ searchParameters: parameters ?? defaultSearchCriteria });
+}
+
+async function fetchBatchesByIds<ResultItemType>(
+  ids: readonly string[],
+  fetchBatch: (parameters: SearchParameters) => Promise<{ items: ResultItemType[] }>
+): Promise<ResultItemType[]>
+{
+  if (ids.length === 0)
+  {
+    return [];
+  }
+  const items: ResultItemType[] = [];
+  for (let startIndex = 0; startIndex < ids.length; startIndex += IMAGE_IDS_FETCH_MAXIMUM_BATCH_SIZE)
+  {
+    const batchIds = ids.slice(startIndex, startIndex + IMAGE_IDS_FETCH_MAXIMUM_BATCH_SIZE);
+    const result = await fetchBatch({
+      filter: {
+        origin: {
+          kind: SearchOriginNature.Images,
+          ids: batchIds
+        }
+      },
+      range: { take: batchIds.length }
+    });
+    items.push(...result.items);
+  }
+  return items;
+}
+
+async function getByIds(ids: readonly string[]): Promise<Image[]>
+{
+  return fetchBatchesByIds(ids, searchImages);
+}
+
+async function getSummariesByIds(ids: readonly string[]): Promise<ImageSummary[]>
+{
+  return fetchBatchesByIds(ids, searchSummaries);
 }
 
 async function get(parameters: ImageApiImageGetRequest): Promise<Image>
@@ -323,6 +363,8 @@ export default {
   searchImages,
   searchSummaries,
   get,
+  getByIds,
+  getSummariesByIds,
   download,
   getImageSrc,
   getAllEmbeddings,

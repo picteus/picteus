@@ -12,7 +12,7 @@ async function initialize(): Promise<void>
   await Promise.all([
     queryClient.query(
       {
-        queryKey: queryKeys.repositories.all,
+        queryKey: queryKeys.repositories.list,
         queryFn: (): Promise<unknown> =>
         {
           return RepositoriesService.fetchAll();
@@ -21,7 +21,7 @@ async function initialize(): Promise<void>
     ).catch(swallowError),
     queryClient.query(
       {
-        queryKey: queryKeys.extensions.all,
+        queryKey: queryKeys.extensions.list,
         queryFn: (): Promise<unknown> =>
         {
           return ExtensionsService.fetchAll();
@@ -30,7 +30,7 @@ async function initialize(): Promise<void>
     ).catch(swallowError),
     queryClient.query(
       {
-        queryKey: queryKeys.collections.all,
+        queryKey: queryKeys.collections.list,
         queryFn: (): Promise<unknown> =>
         {
           return CollectionService.fetchAll();

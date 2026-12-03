@@ -160,6 +160,11 @@ function triggerToast(content: ToastContent, options: ToastOptions, id: string):
   };
 }
 
+function dismissToast(id: string): void
+{
+  toast.dismiss(id);
+}
+
 export default {
   withTitleAndSubtitle,
   success,
@@ -170,5 +175,6 @@ export default {
   failureAndMessage,
   apiCallError,
   apiCallI18nError,
-  triggerToast
+  triggerToast,
+  dismissToast
 };

@@ -15,7 +15,7 @@ export function useMarketplaceExtensions(): UseQueryResult<MarketplaceExtension[
 {
   return useQuery(
     {
-      queryKey: queryKeys.marketplace.all,
+      queryKey: queryKeys.marketplace.list,
       queryFn: (): Promise<MarketplaceExtension[]> =>
       {
         return MarketplaceService.list();
@@ -28,7 +28,7 @@ export function useMarketplaceExtensionDetails(id: string): UseQueryResult<Marke
 {
   return useQuery(
     {
-      queryKey: [ ...queryKeys.marketplace.all, id ],
+      queryKey: queryKeys.marketplace.detail(id),
       queryFn: (): Promise<MarketplaceExtensionDetails> =>
       {
         return MarketplaceService.get({ id });
@@ -54,8 +54,8 @@ export function useInstallMarketplaceExtensionMutation(): UseMutationResult<
       },
       onSuccess: (): void =>
       {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.all });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.all });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.list });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.list });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.activities });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.reports });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.aiModels });
@@ -80,12 +80,13 @@ export function useUpdateMarketplaceExtensionMutation(): UseMutationResult<
       },
       onSuccess: (updatedExtension: Extension): void =>
       {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.all });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.list });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.detail(updatedExtension.manifest.id) });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.activities });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.reports });
         void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.aiModels });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.all });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.list });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.marketplace.detail(updatedExtension.manifest.id) });
       }
     }
   );

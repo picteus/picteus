@@ -25,8 +25,7 @@ export type CatalogFilteredEmptyStateType = {
 type CatalogScreenLayoutPropsType = {
   readonly header: ReactNode;
   readonly toolbar: ReactNode;
-  readonly isInitialLoading: boolean;
-  readonly isBusyLoading: boolean;
+  readonly isLoading: boolean;
   readonly totalCount: number;
   readonly visibleCount: number;
   readonly hasActiveFilters: boolean;
@@ -40,8 +39,7 @@ type CatalogScreenLayoutPropsType = {
 export default function CatalogScreenLayout({
   header,
   toolbar,
-  isInitialLoading,
-  isBusyLoading,
+  isLoading,
   totalCount,
   visibleCount,
   hasActiveFilters,
@@ -54,7 +52,7 @@ export default function CatalogScreenLayout({
 {
   function renderContent(): ReactElement
   {
-    if (isInitialLoading === false && totalCount === 0)
+    if (isLoading === false && totalCount === 0)
     {
       return (
         <EmptyResults
@@ -67,7 +65,7 @@ export default function CatalogScreenLayout({
       );
     }
 
-    if (isInitialLoading === false && visibleCount === 0)
+    if (isLoading === false && visibleCount === 0)
     {
       if (hasActiveFilters === true)
       {
@@ -99,7 +97,7 @@ export default function CatalogScreenLayout({
     }
 
     return (
-      <LoadingView visible={isBusyLoading}>
+      <LoadingView visible={isLoading}>
         {children}
       </LoadingView>
     );

@@ -91,13 +91,11 @@ function ExtensionsScreenContent(): ReactElement
   const {
     data: extensions = [],
     isLoading,
-    isFetching,
     refetch: refetchExtensions
   } = useExtensions();
   const {
     data: marketplaceExtensions = [],
     isLoading: isMarketplaceLoading,
-    isFetching: isMarketplaceFetching,
     isError: isMarketplaceError,
     error: marketplaceError,
     refetch: refetchMarketplace
@@ -526,7 +524,6 @@ function ExtensionsScreenContent(): ReactElement
     });
   }, [ addModal, pushStackedExtension, t ]);
 
-  const isBusyLoading = isLoading === true || isFetching === true || isMarketplaceLoading === true || isMarketplaceFetching === true;
   const isInitialLoading = isLoading === true || isMarketplaceLoading === true;
   const hasActiveFiltersOrSearch = searchText.trim().length > 0 || selectedCategories.length > 0 || effectiveStatuses.length > 0;
 
@@ -573,8 +570,7 @@ function ExtensionsScreenContent(): ReactElement
           />
         </Stack>
       )}
-      isInitialLoading={isInitialLoading}
-      isBusyLoading={isBusyLoading}
+      isLoading={isInitialLoading}
       totalCount={allItems.length}
       visibleCount={visibleItems.length}
       hasActiveFilters={hasActiveFiltersOrSearch}

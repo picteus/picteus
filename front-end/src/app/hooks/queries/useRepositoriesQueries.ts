@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import {
+  QueryClient,
   useMutation,
   UseMutationResult,
   useQueries,
@@ -33,7 +34,7 @@ export function useRepositories(): UseQueryResult<Repository[], Error>
 {
   return useQuery(
     {
-      queryKey: queryKeys.repositories.all,
+      queryKey: queryKeys.repositories.list,
       queryFn: (): Promise<Repository[]> =>
       {
         return RepositoriesService.fetchAll();
@@ -62,7 +63,7 @@ export function useRepository(
       queryKey: queryKeys.repositories.detail(repositoryId ?? ""),
       queryFn: (): Promise<Repository> => RepositoriesService.get({ id: repositoryId! }),
       enabled: isEnabled,
-      initialData: (): Repository | undefined => repositoryId ? queryClient.getQueryData<Repository[]>(queryKeys.repositories.all)?.find(repository => repository.id === repositoryId) : undefined
+      initialData: (): Repository | undefined => repositoryId ? queryClient.getQueryData<Repository[]>(queryKeys.repositories.list)?.find(repository => repository.id === repositoryId) : undefined
     }
   );
 }
@@ -83,7 +84,7 @@ function fetchRepositorySummaries(repositoryId: string, count: number): Promise<
 export function useRepositorySummaries(repositoryId: string, count: number, isEnabled = true): UseQueryResult<SearchImageSummaryResult, Error>
 {
   const queryClient = useQueryClient();
-  const cachedRepository = queryClient.getQueryData<Repository[]>(queryKeys.repositories.all)?.find(repository => repository.id === repositoryId) ?? queryClient.getQueryData<Repository>(queryKeys.repositories.detail(repositoryId));
+  const cachedRepository = queryClient.getQueryData<Repository[]>(queryKeys.repositories.list)?.find(repository => repository.id === repositoryId) ?? queryClient.getQueryData<Repository>(queryKeys.repositories.detail(repositoryId));
 
   return useQuery(
     {
@@ -189,6 +190,27 @@ export function useEmbeddingsNames(): UseQueryResult<ExtensionIdImageEmbeddingNa
   );
 }
 
+function upsertRepositoryInCache(queryClient: QueryClient, repository: Repository): void
+{
+  // We update the cached repository list immediately so the UI reflects the change without waiting for a refetch
+  queryClient.setQueryData<Repository[]>(
+    queryKeys.repositories.list,
+    previousRepositories =>
+    {
+      if (previousRepositories === undefined)
+      {
+        return [ repository ];
+      }
+      if (previousRepositories.some(existingRepository => existingRepository.id === repository.id) === true)
+      {
+        return previousRepositories.map(existingRepository => existingRepository.id === repository.id ? repository : existingRepository);
+      }
+      return [ ...previousRepositories, repository ];
+    }
+  );
+  queryClient.setQueryData<Repository>(queryKeys.repositories.detail(repository.id), repository);
+}
+
 export function useAddRepositoryMutation(): UseMutationResult<Repository, Error, RepositoryApiRepositoryCreateRequest>
 {
   const queryClient = useQueryClient();
@@ -199,9 +221,10 @@ export function useAddRepositoryMutation(): UseMutationResult<Repository, Error,
       {
         return RepositoriesService.add(parameters);
       },
-      onSuccess: (): void =>
+      onSuccess: (createdRepository: Repository): void =>
       {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.all });
+        upsertRepositoryInCache(queryClient, createdRepository);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.list });
       }
     }
   );
@@ -219,7 +242,8 @@ export function useUpdateRepositoryMutation(): UseMutationResult<Repository, Err
       },
       onSuccess: (updatedRepository: Repository): void =>
       {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.all });
+        upsertRepositoryInCache(queryClient, updatedRepository);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.list });
         void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.detail(updatedRepository.id) });
       }
     }
@@ -238,8 +262,17 @@ export function useDeleteRepositoryMutation(): UseMutationResult<void, Error, st
       },
       onSuccess: (_data, parameters): void =>
       {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.all });
-        void queryClient.removeQueries({ queryKey: queryKeys.repositories.detail(parameters) });
+        queryClient.setQueryData<Repository[]>(
+          queryKeys.repositories.list,
+          previousRepositories => previousRepositories?.filter(existingRepository => existingRepository.id !== parameters)
+        );
+        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.list });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.activities });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.tags });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.features });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.embeddings });
+        queryClient.removeQueries({ queryKey: queryKeys.repositories.detail(parameters) });
+        queryClient.removeQueries({ queryKey: queryKeys.repositories.repositorySummaries(parameters) });
       }
     }
   );
@@ -255,11 +288,16 @@ export function useSetRepositoryModeMutation(): UseMutationResult<Repository, Er
       {
         return RepositoriesService.setMode(parameters);
       },
-      onSuccess: (_data, parameters): void =>
+      onSuccess: (updatedRepository: Repository, parameters): void =>
       {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.all });
+        upsertRepositoryInCache(queryClient, updatedRepository);
+        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.list });
         void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.detail(parameters.id) });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.repositorySummaries(parameters.id) });
         void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.activities });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.tags });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.features });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.embeddings });
         void queryClient.invalidateQueries({ queryKey: queryKeys.images.all });
       }
     }

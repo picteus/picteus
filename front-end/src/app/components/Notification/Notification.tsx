@@ -30,7 +30,7 @@ function useNotificationOnClick(onClose: () => void, onOpen: () => void): (notif
           const tabId = addTab({
             id: notification.id,
             extensionId: notification.extensionId,
-            icon: { url: await ImageService.computeImageUriFromIds([ notification.data.id ], Common.NotificationIllustrationEdge) },
+            icon: { url: notification.illustrationUri ?? await ImageService.computeImageUriFromIds([ notification.data.id ], Common.NotificationIllustrationEdge) },
             label: notification.title,
             content: {
               kind: "image",
@@ -136,7 +136,8 @@ export default function Notification({
   isCompact,
   notification,
   onOpen,
-  onClose
+  onClose,
+  showAction = true
 }: NotificationPropsType): ReactElement
 {
   const handleOnClick = useNotificationOnClick(onClose, onOpen)(notification);
@@ -154,7 +155,7 @@ export default function Notification({
     >
       <NotificationBody
         isCompact={isCompact}
-        showAction={true}
+        showAction={showAction}
         notification={notification}
         onClick={handleOnClick}
       />

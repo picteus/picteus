@@ -40,7 +40,7 @@ export function useImage(
       {
         return ImageService.get({ id: imageId! });
       },
-      enabled: Boolean(enabled && imageId && imageId.length > 0),
+      enabled: Boolean(enabled && imageId),
       initialData
     }
   );
@@ -157,9 +157,7 @@ export function useImageSummariesByIds(
   { scope, withTags, keepPreviousData = false }: UseImageSummariesByIdsOptionsType
 ): UseImageSummariesByIdsResultType
 {
-  const tagsKey = withTags !== undefined && withTags.length > 0
-    ? [ ...withTags ].sort().join(",")
-    : "";
+  const tagsKey = withTags !== undefined && withTags.length > 0 ? [ ...withTags ].sort().join(",") : "";
   const cacheKey = tagsKey.length > 0 ? `${ids.join(",")}|${tagsKey}` : ids.join(",");
 
   const { data, isLoading } = useQuery<SearchImageSummaryResult, Error>({
@@ -171,9 +169,7 @@ export function useImageSummariesByIds(
           kind: SearchOriginNature.Images,
           ids: [ ...ids ]
         },
-        ...(withTags !== undefined && withTags.length > 0
-          ? { criteria: { tags: { values: [ ...withTags ] } } }
-          : undefined)
+        ...(withTags !== undefined && withTags.length > 0 ? { criteria: { tags: { values: [ ...withTags ] } } } : undefined)
       };
       return ImageService.searchSummaries({
         filter,

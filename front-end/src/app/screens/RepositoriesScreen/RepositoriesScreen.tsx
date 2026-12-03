@@ -22,7 +22,6 @@ import {
   Common,
   Drawer,
   EntityIcons,
-  LoadingView,
   RepositoryIdentity,
   StackableScreen,
   useStackNavigator
@@ -52,7 +51,7 @@ export default function RepositoriesScreen(): ReactElement
 function RepositoriesScreenContent(): ReactElement
 {
   const [ t ] = useTranslation();
-  const { data: repositories = [], isLoading, isFetching } = useRepositories();
+  const { data: repositories = [], isLoading } = useRepositories();
   const { data: activities = [] } = useRepositoryActivities();
   const [ selectedRepository, setSelectedRepository ] = useState<Repository>();
   const { addModal } = useActionModalContext();
@@ -191,7 +190,6 @@ function RepositoriesScreenContent(): ReactElement
     updateSettings(previous => ({ ...previous, originFilter }));
   }, [ updateSettings ]);
 
-  const isBusyLoading = isLoading === true || isFetching === true;
   const hasSearchText = viewSettings.searchText.trim().length > 0;
 
   return (
@@ -218,8 +216,7 @@ function RepositoriesScreenContent(): ReactElement
             onSortDirectionToggle={toggleSortDirection}
           />
         )}
-        isInitialLoading={isLoading}
-        isBusyLoading={isBusyLoading}
+        isLoading={isLoading}
         totalCount={repositories.length}
         visibleCount={visibleRepositories.length}
         hasActiveFilters={hasSearchText}
@@ -238,9 +235,7 @@ function RepositoriesScreenContent(): ReactElement
         }}
         emptyScopeFallback={
           showFirstLaunchSlot === true ? (
-            <LoadingView visible={isBusyLoading}>
-              <FirstLaunchSlot onChooseFolder={() => void handleOnChooseFolder()}/>
-            </LoadingView>
+            <FirstLaunchSlot onChooseFolder={() => void handleOnChooseFolder()}/>
           ) : undefined
         }
       >

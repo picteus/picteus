@@ -8,7 +8,6 @@ import {
   EventInformationType,
   FilterOrCollectionId,
   ImageExplorerDataType,
-  ImageOrSummary,
   ImageWithCaption,
   ViewMode,
   ViewTabDataType
@@ -22,6 +21,18 @@ import { ControllerBar, ImagesContent, ImagesContentRef } from "./components";
 
 import style from "./ImagesView.module.scss";
 
+
+const IMAGE_CHANNELS: readonly ChannelEnum[] = [
+  ChannelEnum.IMAGE_CREATED,
+  ChannelEnum.IMAGE_UPDATED,
+  ChannelEnum.IMAGE_DELETED
+];
+
+const REPOSITORY_CHANNELS: readonly ChannelEnum[] = [
+  ChannelEnum.REPOSITORY_MODE_DISABLED,
+  ChannelEnum.REPOSITORY_MODE_ENABLED,
+  ChannelEnum.REPOSITORY_MODE_WATCHING
+];
 
 type ImagesViewType = {
   viewData: ViewTabDataType | { viewMode: ViewMode, images: ImageWithCaption[] };
@@ -142,51 +153,41 @@ export default function ImagesView({
     });
   }, [ filterOrCollectionId, images ]);
 
-  const imageChannels = useMemo(() =>
+  useSocketEvents(IMAGE_CHANNELS, (event: EventInformationType): void =>
   {
-    return [ ChannelEnum.IMAGE_CREATED, ChannelEnum.IMAGE_UPDATED, ChannelEnum.IMAGE_DELETED ] as const;
-  }, []);
-
-  const repositoryChannels = useMemo(() =>
-  {
-    return [
-      ChannelEnum.REPOSITORY_MODE_DISABLED,
-      ChannelEnum.REPOSITORY_MODE_ENABLED,
-      ChannelEnum.REPOSITORY_MODE_WATCHING
-    ] as const;
-  }, []);
-
-  useSocketEvents(imageChannels, (event: EventInformationType): void =>
-  {
-    if (autoReloadImagesViews)
-    {
-      if (imagesContentRef.current)
-      {
-        const imageId = EventService.computeEventEntityId<string>(event);
-        if (event.channel === ChannelEnum.IMAGE_DELETED)
-        {
-          imagesContentRef.current.onImageDeleted(imageId);
-        }
-        else if (event.channel === ChannelEnum.IMAGE_UPDATED)
-        {
-          ImageService.get({ id: imageId }).then((image: ImageOrSummary): void =>
-          {
-            imagesContentRef.current?.onImageUpdated(image);
-          }).catch(ToastService.apiCallError);
-        }
-        else
-        {
-          handleOnRefresh();
-        }
-      }
-    }
-    else
+    if (autoReloadImagesViews === false)
     {
       setDisplayRefreshAlert(true);
+      return;
+    }
+
+    if (imagesContentRef.current === null)
+    {
+      return;
+    }
+
+    const imageId = EventService.computeEventEntityId<string>(event);
+    if (event.channel === ChannelEnum.IMAGE_DELETED)
+    {
+      if (imageId !== undefined)
+      {
+        imagesContentRef.current.onImageDeleted(imageId);
+      }
+    }
+    else if (event.channel === ChannelEnum.IMAGE_UPDATED)
+    {
+      if (imageId !== undefined)
+      {
+        imagesContentRef.current.onImageUpdated(imageId);
+      }
+    }
+    else if (hasFilterOrCollectionId === true)
+    {
+      handleOnRefresh();
     }
   });
 
-  useSocketEvents(repositoryChannels, (): void =>
+  useSocketEvents(REPOSITORY_CHANNELS, (): void =>
   {
     handleOnRefresh();
   });

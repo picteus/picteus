@@ -1,39 +1,54 @@
+const repositories = "repositories";
+const collections = "collections";
+const extensions = "extensions";
+const marketplace = "marketplace";
+const images = "images";
+
+const detail = "detail";
+const summaries = "summaries";
+const pickerSummaries = "pickerSummaries";
+const commandSummaries = "commandSummaries";
+
 export const queryKeys =
-{
-  repositories: {
-    all: [ "repositories" ] as const,
-    detail: (repositoryId: string) => [ "repositories", repositoryId ] as const,
-    summaries: (repositoryId: string, count: number) => [ "repositories", repositoryId, "summaries", count ] as const,
-    tags: [ "repositories", "tags" ] as const,
-    features: [ "repositories", "features" ] as const,
-    embeddings: [ "repositories", "embeddings" ] as const,
-    activities: [ "repositories", "activities" ] as const
-  },
-  collections: {
-    all: [ "collections" ] as const,
-    detail: (collectionId: number) => [ "collections", collectionId ] as const
-  },
-  extensions: {
-    all: [ "extensions" ] as const,
-    detail: (extensionId: string) => [ "extensions", extensionId ] as const,
-    activities: [ "extensions", "activities" ] as const,
-    reports: [ "extensions", "reports" ] as const,
-    aiModels: [ "extensions", "aiModels" ] as const,
-    settings: (extensionId: string) => [ "extensions", extensionId, "settings" ] as const,
-    instructions: (extensionId: string) => [ "extensions", extensionId, "instructions" ] as const
-  },
-  marketplace: {
-    all: [ "marketplace" ] as const
-  },
-  images: {
-    all: [ "images" ] as const,
-    hasAny: [ "images", "hasAny" ] as const,
-    detail: (imageId: string) => [ "images", imageId ] as const,
-    allEmbeddings: (imageId: string) => [ "images", imageId, "allEmbeddings" ] as const,
-    closestImages: (imageId: string, extensionId: string, aiModelTechnicalId: string, count: number) =>
-      [ "images", imageId, "closestImages", extensionId, aiModelTechnicalId, count ] as const,
-    recentSummaries: (imageIds: readonly string[]) => [ "images", "recentSummaries", imageIds ] as const,
-    pickerSummaries: (scope: string, key: string) => [ "images", "pickerSummaries", scope, key ] as const,
-    commandSummaries: (filterKey: string) => [ "images", "commandSummaries", filterKey ] as const
-  }
-} as const;
+  {
+    repositories: {
+      list: [ repositories, "list" ] as const,
+      detail: (repositoryId: string) => [ repositories, detail, repositoryId ] as const,
+      allSummaries: [ repositories, summaries ] as const,
+      repositorySummaries: (repositoryId: string) => [ repositories, summaries, repositoryId ] as const,
+      summaries: (repositoryId: string, count: number) => [ repositories, summaries, repositoryId, count ] as const,
+      tags: [ repositories, "tags" ] as const,
+      features: [ repositories, "features" ] as const,
+      embeddings: [ repositories, "embeddings" ] as const,
+      activities: [ repositories, "activities" ] as const
+    },
+    collections: {
+      list: [ collections, "list" ] as const,
+      detail: (collectionId: number) => [ collections, detail, collectionId ] as const
+    },
+    extensions: {
+      list: [ extensions, "list" ] as const,
+      detail: (extensionId: string) => [ extensions, detail, extensionId ] as const,
+      activities: [ extensions, "activities" ] as const,
+      reports: [ extensions, "reports" ] as const,
+      aiModels: [ extensions, "aiModels" ] as const,
+      settings: (extensionId: string) => [ extensions, "settings", extensionId ] as const,
+      instructions: (extensionId: string) => [ extensions, "instructions", extensionId ] as const
+    },
+    marketplace: {
+      list: [ marketplace, "list" ] as const,
+      detail: (extensionId: string) => [ marketplace, detail, extensionId ] as const
+    },
+    images: {
+      all: [ images ] as const,
+      hasAny: [ images, "hasAny" ] as const,
+      detail: (imageId: string) => [ images, detail, imageId ] as const,
+      allEmbeddings: (imageId: string) => [ images, "allEmbeddings", imageId ] as const,
+      closestImages: (imageId: string, extensionId: string, aiModelTechnicalId: string, count: number) =>
+        [ images, "closestImages", imageId, extensionId, aiModelTechnicalId, count ] as const,
+      allPickerSummaries: [ images, pickerSummaries ] as const,
+      pickerSummaries: (scope: string, key: string) => [ images, pickerSummaries, scope, key ] as const,
+      allCommandSummaries: [ images, commandSummaries ] as const,
+      commandSummaries: (filterKey: string) => [ images, commandSummaries, filterKey ] as const
+    }
+  } as const;

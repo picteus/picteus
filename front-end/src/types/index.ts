@@ -37,7 +37,7 @@ import {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type JsonType = Record<string, any>;
 
-type WithIdAndMilliseconds = {
+export type WithIdAndMilliseconds = {
   id: string;
   milliseconds: number;
 };

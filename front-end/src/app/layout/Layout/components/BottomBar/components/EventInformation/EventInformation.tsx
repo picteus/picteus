@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { Accordion, ActionIcon, Badge, Flex, Grid, Loader, Popover, ScrollArea, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconArrowBigUpLines } from "@tabler/icons-react";
@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 
 import { ChannelEnum, EventInformationType, LogType } from "types";
 import { timeAgoFromMilliseconds } from "utils";
-import { useEventSocket } from "app/context";
+import { useBatchedSocketEvents } from "app/context";
 import { EventService } from "app/services";
 import { ExtensionIcon } from "app/components";
 
@@ -110,7 +110,7 @@ function PopActivities({ contexts, containerHeight }: { contexts: Context[], con
   return (<ScrollArea.Autosize mah={maxHeight} mx="auto">
       <Flex align="flex-end">
         <Accordion multiple variant="separated" radius="md">
-          {contexts.map(context => <PopActivity context={context}/>)}
+          {contexts.map(context => <PopActivity key={context.id} context={context}/>)}
         </Accordion>
       </Flex>
     </ScrollArea.Autosize>
@@ -172,52 +172,65 @@ function Status({ log }: StatusType)
 
 export default function EventInformation({ containerHeight }: { containerHeight: number })
 {
-  const { eventStore } = useEventSocket();
   const [ theLastLog, setTheLastLog ] = useState<LogType>();
-  const [ contextsMap ] = useState<Map<string, Context>>(new Map());
   const [ contextsList, setContextsList ] = useState<Context[]>([]);
+  const contextsMapRef = useRef<Map<string, Context>>(new Map());
 
-  useEffect(() =>
+  useBatchedSocketEvents((events: readonly EventInformationType[]) =>
   {
-    return eventStore.subscribeToSocketEvents((event: EventInformationType) =>
+    let isContextsDirty = false;
+    let latestEvent: EventInformationType | undefined = undefined;
+
+    for (const event of events)
     {
       if (event === undefined)
       {
-        return;
+        continue;
       }
-      const log = EventService.computeLog(event);
       if (event.isActivity === true)
       {
         const contextId = event.contextId;
-        let context = contextsMap.get(contextId);
-        if (context === undefined)
-        {
-          context = {
-            id: contextId,
-            timestamp: event.milliseconds,
-            extensionId: EventService.computeEventExtensionId(event),
-            logs: []
-          };
-          contextsMap.set(contextId, context);
-        }
         if (event.channel === ChannelEnum.EXTENSION_ACKNOWLEDGMENT)
         {
-          contextsMap.delete(contextId);
+          if (contextsMapRef.current.delete(contextId) === true)
+          {
+            isContextsDirty = true;
+          }
         }
         else
         {
+          const log = EventService.computeLog(event);
+          let context = contextsMapRef.current.get(contextId);
+          if (context === undefined)
+          {
+            context = {
+              id: contextId,
+              timestamp: event.milliseconds,
+              extensionId: EventService.computeEventExtensionId(event),
+              logs: []
+            };
+            contextsMapRef.current.set(contextId, context);
+          }
           context.logs.push(log);
+          isContextsDirty = true;
         }
-        setContextsList([ ...contextsMap.values() ]);
       }
 
-      if (event.channel === ChannelEnum.EXTENSION_ACKNOWLEDGMENT)
+      if (event.channel !== ChannelEnum.EXTENSION_ACKNOWLEDGMENT)
       {
-        return;
+        latestEvent = event;
       }
-      setTheLastLog(log);
-    });
-  }, [ eventStore, contextsMap ]);
+    }
+
+    if (isContextsDirty === true)
+    {
+      setContextsList([ ...contextsMapRef.current.values() ]);
+    }
+    if (latestEvent !== undefined)
+    {
+      setTheLastLog(EventService.computeLog(latestEvent));
+    }
+  });
 
   return (
     <Grid className={style.container} columns={10} gap="sm" justify="center" align="center" overflow="hidden">

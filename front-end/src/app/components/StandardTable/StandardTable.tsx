@@ -1,5 +1,5 @@
 import React, { ReactElement } from "react";
-import { Divider, Pagination, Select, Table, Text } from "@mantine/core";
+import { Divider, Pagination, Select, Stack, Table, Text } from "@mantine/core";
 
 import { useTranslation } from "react-i18next";
 
@@ -106,9 +106,13 @@ export default function StandardTable({ head, loading, withPagination, emptyResu
     );
   }
 
-  return (<LoadingView visible={loading}>
-    {renderTable()}
-    {withPagination && (<><Divider mb={"md"}/> {renderPagination()}  </>)}
-  </LoadingView>);
+  return (
+    <LoadingView visible={loading === true} isFullHeight={true}>
+      <Stack gap="lg" flex={1} mih={0}>
+        {renderTable()}
+        {withPagination && (<><Divider mb={"md"}/> {renderPagination()}</>)}
+      </Stack>
+    </LoadingView>
+  );
 
 }

@@ -15,6 +15,7 @@ export default function useThrottledAsyncAction(
 {
   const [ isRunning, setIsRunning ] = useState<boolean>(false);
   const actionRef = useRef<() => Promise<void>>(action);
+  const isMountedRef = useRef<boolean>(true);
   const isRunningRef = useRef<boolean>(false);
   const hasPendingExecutionRef = useRef<boolean>(false);
   const lastExecutionTimestampRef = useRef<number>(0);
@@ -28,11 +29,14 @@ export default function useThrottledAsyncAction(
 
   useEffect((): (() => void) =>
   {
+    isMountedRef.current = true;
     return (): void =>
     {
+      isMountedRef.current = false;
       if (timeoutIdentifierRef.current !== null)
       {
         clearTimeout(timeoutIdentifierRef.current);
+        timeoutIdentifierRef.current = null;
       }
     };
   }, []);
@@ -40,7 +44,7 @@ export default function useThrottledAsyncAction(
   const trigger = useCallback((): void =>
   {
     // We queue execution if an operation is currently in-flight
-    if (isRunningRef.current)
+    if (isRunningRef.current === true)
     {
       hasPendingExecutionRef.current = true;
       return;
@@ -65,10 +69,14 @@ export default function useThrottledAsyncAction(
       void actionRef.current().finally((): void =>
       {
         isRunningRef.current = false;
+        if (isMountedRef.current === false)
+        {
+          return;
+        }
         setIsRunning(false);
 
         // We execute any pending execution that arrived while in-flight
-        if (hasPendingExecutionRef.current)
+        if (hasPendingExecutionRef.current === true)
         {
           triggerRef.current();
         }

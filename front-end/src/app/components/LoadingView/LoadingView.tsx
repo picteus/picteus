@@ -1,29 +1,41 @@
-import React, { ReactNode } from "react";
-import { Box, LoadingOverlay } from "@mantine/core";
+import { ReactElement, ReactNode } from "react";
+import { Box, Flex, LoadingOverlay } from "@mantine/core";
 
 
-type LoadingViewType = {
-  visible: boolean;
-  children?: ReactNode;
+type LoadingViewPropsType = {
+  readonly visible: boolean;
+  readonly isFullHeight?: boolean;
+  readonly children?: ReactNode;
 };
 
 export default function LoadingView({
   visible,
+  isFullHeight = false,
   children
-}: LoadingViewType): ReactNode
+}: LoadingViewPropsType): ReactElement
 {
-  if (visible)
+  const overlay = (
+    <LoadingOverlay
+      visible={visible}
+      zIndex={2}
+      overlayProps={{ radius: "sm", blur: 2 }}
+    />
+  );
+
+  if (isFullHeight === true)
   {
-    return (<Box pos="relative" style={{ minHeight: 240 }}>
-      <LoadingOverlay
-        visible={visible}
-        zIndex={2}
-        overlayProps={{ radius: "sm", blur: 2 }}
-      />
-    </Box>);
+    return (
+      <Flex direction="column" pos="relative" flex={1} mih={visible === true ? 240 : 0}>
+        {overlay}
+        {children}
+      </Flex>
+    );
   }
-  else
-  {
-    return children;
-  }
+
+  return (
+    <Box pos="relative" mih={visible === true ? 240 : undefined}>
+      {overlay}
+      {children}
+    </Box>
+  );
 }

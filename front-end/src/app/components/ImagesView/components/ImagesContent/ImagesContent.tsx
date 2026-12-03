@@ -14,7 +14,9 @@ import { Box, LoadingOverlay, Portal } from "@mantine/core";
 import { SearchRange } from "@picteus/ws-client";
 
 import { ImageExplorerDataType, ImageOrSummary, ViewMode } from "types";
+import { ToastService } from "utils";
 import { useThrottledAsyncAction } from "app/hooks";
+import { ImageService } from "app/services";
 import { EmptyResults, ImageGallery, ImageMasonry, ImageTable, OverlayIndicator } from "app/components";
 
 import style from "./ImagesContent.module.scss";
@@ -27,9 +29,15 @@ type PaginationType = SearchRange & {
   currentPage: number;
 };
 
+type PendingSyncType = {
+  shouldRefresh: boolean;
+  deletedIds: Set<string>;
+  updatedIds: Set<string>;
+};
+
 export type ImagesContentRef = {
   onImageDeleted(imageId: string): void;
-  onImageUpdated(image: ImageOrSummary): void;
+  onImageUpdated(imageId: string): void;
   refresh(): void;
 };
 
@@ -43,6 +51,15 @@ type ImagesContentType = {
   onFetchData: (searchRange: SearchRange) => Promise<ImageExplorerDataType>;
 };
 
+function createEmptyPendingSync(): PendingSyncType
+{
+  return {
+    shouldRefresh: false,
+    deletedIds: new Set<string>(),
+    updatedIds: new Set<string>()
+  };
+}
+
 export const ImagesContent = forwardRef<ImagesContentRef, ImagesContentType>(({
   viewMode,
   containerRef,
@@ -55,6 +72,8 @@ export const ImagesContent = forwardRef<ImagesContentRef, ImagesContentType>(({
   const [ pagination, setPagination ] = useState<PaginationType>({ currentPage: 1, take: imagesPerPage, skip: 0 });
   const [ totalImagesCount, setTotalImagesCount ] = useState<number>(-1);
   const [ accumulatedImages, setAccumulatedImages ] = useState<ImageOrSummary[]>([]);
+  const loadedImageIdsRef = useRef<Set<string>>(new Set<string>());
+  const pendingSyncRef = useRef<PendingSyncType>(createEmptyPendingSync());
   const allImagesLoadedRef = useRef<boolean>(false);
   const isFetchingDataRef = useRef<boolean>(false);
   const fetchSessionIdRef = useRef<number>(0);
@@ -98,6 +117,7 @@ export const ImagesContent = forwardRef<ImagesContentRef, ImagesContentType>(({
 
       if (isRefresh || targetPagination.currentPage === 1)
       {
+        loadedImageIdsRef.current = new Set<string>(data.images.map((image: ImageOrSummary): string => image.id));
         setAccumulatedImages(data.images);
         allImagesLoadedRef.current = data.images.length >= data.total;
         setPagination(targetPagination);
@@ -119,6 +139,10 @@ export const ImagesContent = forwardRef<ImagesContentRef, ImagesContentType>(({
       {
         if (data.images.length > 0)
         {
+          for (const image of data.images)
+          {
+            loadedImageIdsRef.current.add(image.id);
+          }
           setAccumulatedImages((previousAccumulatedImages: ImageOrSummary[]): ImageOrSummary[] =>
           {
             const newAccumulatedData = [ ...previousAccumulatedImages, ...data.images ];
@@ -142,11 +166,66 @@ export const ImagesContent = forwardRef<ImagesContentRef, ImagesContentType>(({
   }, [ scrollRootRef ]);
 
   const {
-    trigger: triggerThrottledRefresh,
+    trigger: triggerThrottledSync,
     isRunning: isRefreshing
   } = useThrottledAsyncAction(async (): Promise<void> =>
     {
-      await executeFetch({ currentPage: 1, take: imagesPerPage, skip: 0 }, true);
+      const pendingSync = pendingSyncRef.current;
+      pendingSyncRef.current = createEmptyPendingSync();
+
+      if (pendingSync.shouldRefresh === true)
+      {
+        await executeFetch({ currentPage: 1, take: imagesPerPage, skip: 0 }, true);
+        return;
+      }
+
+      if (pendingSync.deletedIds.size > 0)
+      {
+        let removedCount = 0;
+        for (const deletedId of pendingSync.deletedIds)
+        {
+          if (loadedImageIdsRef.current.delete(deletedId) === true)
+          {
+            removedCount += 1;
+          }
+        }
+        if (removedCount > 0)
+        {
+          setAccumulatedImages((previousImages: ImageOrSummary[]): ImageOrSummary[] =>
+            previousImages.filter((image: ImageOrSummary): boolean => pendingSync.deletedIds.has(image.id) === false)
+          );
+          setTotalImagesCount((previousTotalCount: number): number =>
+          {
+            if (previousTotalCount <= 0)
+            {
+              return previousTotalCount;
+            }
+            const updatedTotalCount = Math.max(0, previousTotalCount - removedCount);
+            previousTotalCountRef.current = updatedTotalCount;
+            return updatedTotalCount;
+          });
+        }
+      }
+
+      const loadedUpdatedIds = [ ...pendingSync.updatedIds ].filter((id: string): boolean => loadedImageIdsRef.current.has(id));
+      if (loadedUpdatedIds.length > 0)
+      {
+        try
+        {
+          const updatedImages = await ImageService.getByIds(loadedUpdatedIds);
+          const updatedImagesById = new Map<string, ImageOrSummary>(updatedImages.map((image: ImageOrSummary): [ string, ImageOrSummary ] => [ image.id, image ]));
+          if (updatedImagesById.size > 0)
+          {
+            setAccumulatedImages((previousImages: ImageOrSummary[]): ImageOrSummary[] =>
+              previousImages.map((existingImage: ImageOrSummary): ImageOrSummary => updatedImagesById.get(existingImage.id) ?? existingImage)
+            );
+          }
+        }
+        catch (error)
+        {
+          ToastService.apiCallError(error);
+        }
+      }
     },
     refreshIntervalInMilliseconds
   );
@@ -155,41 +234,36 @@ export const ImagesContent = forwardRef<ImagesContentRef, ImagesContentType>(({
     ({
       onImageDeleted(imageId: string): void
       {
-        setAccumulatedImages((previousValue: ImageOrSummary[]): ImageOrSummary[] =>
+        if (loadedImageIdsRef.current.has(imageId) === false)
         {
-          const index = previousValue.findIndex((image: ImageOrSummary): boolean => image.id === imageId);
-          if (index !== -1)
-          {
-            const updatedAccumulatedImages = [ ...previousValue ];
-            updatedAccumulatedImages.splice(index, 1);
-            return updatedAccumulatedImages;
-          }
-          return previousValue;
-        });
+          return;
+        }
+        pendingSyncRef.current.deletedIds.add(imageId);
+        pendingSyncRef.current.updatedIds.delete(imageId);
+        triggerThrottledSync();
       },
-      onImageUpdated(image: ImageOrSummary): void
+      onImageUpdated(imageId: string): void
       {
-        setAccumulatedImages((previousValue: ImageOrSummary[]): ImageOrSummary[] =>
+        if (pendingSyncRef.current.shouldRefresh === true || pendingSyncRef.current.deletedIds.has(imageId) === true || loadedImageIdsRef.current.has(imageId) === false)
         {
-          const index = previousValue.findIndex((existingImage: ImageOrSummary): boolean => existingImage.id === image.id);
-          if (index !== -1)
-          {
-            const updatedAccumulatedImages = [ ...previousValue ];
-            updatedAccumulatedImages.splice(index, 1, image);
-            return updatedAccumulatedImages;
-          }
-          return previousValue;
-        });
+          return;
+        }
+        pendingSyncRef.current.updatedIds.add(imageId);
+        triggerThrottledSync();
       },
       refresh(): void
       {
-        triggerThrottledRefresh();
+        pendingSyncRef.current.shouldRefresh = true;
+        pendingSyncRef.current.deletedIds.clear();
+        pendingSyncRef.current.updatedIds.clear();
+        triggerThrottledSync();
       }
-    }), [ triggerThrottledRefresh ]);
+    }), [ triggerThrottledSync ]);
 
   useEffect((): void =>
   {
     onFetchDataRef.current = onFetchData;
+    pendingSyncRef.current = createEmptyPendingSync();
     if (isFirstRenderRef.current)
     {
       isFirstRenderRef.current = false;

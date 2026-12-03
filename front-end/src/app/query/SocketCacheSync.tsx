@@ -1,61 +1,205 @@
-import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
+
+import { Image } from "@picteus/ws-client";
 
 import { ChannelEnum, EventInformationType } from "types";
 import { EventService } from "app/services";
-import { useEventSocket } from "app/context";
+import { useBatchedSocketEvents } from "app/context";
+
 import { queryKeys } from "./queryKeys.ts";
 
+
+const SOCKET_CACHE_SYNC_INTERVAL_MILLISECONDS = 350;
+
+type QueryKeyType = readonly unknown[];
+
+function isPrefixQueryKey(prefixKey: QueryKeyType, candidateKey: QueryKeyType): boolean
+{
+  if (prefixKey.length > candidateKey.length)
+  {
+    return false;
+  }
+  for (let index = 0; index < prefixKey.length; index++)
+  {
+    if (prefixKey[index] !== candidateKey[index])
+    {
+      return false;
+    }
+  }
+  return true;
+}
+
+function pruneRedundantQueryKeys(queryKeysMap: Map<string, QueryKeyType>): QueryKeyType[]
+{
+  // We keep only the shortest prefix keys because TanStack Query matches all descendant keys under a prefix
+  const sortedKeys = [ ...queryKeysMap.values() ].sort((key1, key2) => key1.length - key2.length);
+  const minimalKeys: QueryKeyType[] = [];
+  for (const candidateKey of sortedKeys)
+  {
+    const isCovered = minimalKeys.some(existingKey => isPrefixQueryKey(existingKey, candidateKey) === true);
+    if (isCovered === false)
+    {
+      minimalKeys.push(candidateKey);
+    }
+  }
+  return minimalKeys;
+}
 
 export function SocketCacheSync(): null
 {
   const queryClient = useQueryClient();
-  const { eventStore } = useEventSocket();
 
-  useEffect(() =>
+  useBatchedSocketEvents((events: readonly EventInformationType[]) =>
   {
-    const unsubscribe = eventStore.subscribeToSocketEvents((event: EventInformationType) =>
+    const keysToInvalidate = new Map<string, QueryKeyType>();
+    const keysToRemove = new Map<string, QueryKeyType>();
+
+    function queueInvalidate(queryKey: QueryKeyType): void
+    {
+      const serializedKey = JSON.stringify(queryKey);
+      keysToRemove.delete(serializedKey);
+      keysToInvalidate.set(serializedKey, queryKey);
+    }
+
+    function queueRemove(queryKey: QueryKeyType): void
+    {
+      const serializedKey = JSON.stringify(queryKey);
+      keysToInvalidate.delete(serializedKey);
+      keysToRemove.set(serializedKey, queryKey);
+    }
+
+    for (const event of events)
     {
       const channel = event.channel;
 
-      if (channel === ChannelEnum.IMAGE_CREATED || channel === ChannelEnum.IMAGE_DELETED || channel === ChannelEnum.IMAGE_UPDATED)
+      if (channel === ChannelEnum.IMAGE_CREATED)
+      {
+        queueInvalidate(queryKeys.images.hasAny);
+        queueInvalidate(queryKeys.images.allPickerSummaries);
+        queueInvalidate(queryKeys.images.allCommandSummaries);
+      }
+      else if (channel === ChannelEnum.IMAGE_UPDATED)
       {
         const imageId = EventService.computeEventEntityId<string>(event);
         if (imageId)
         {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.images.detail(imageId) });
+          queueInvalidate(queryKeys.images.detail(imageId));
         }
-        void queryClient.invalidateQueries({ queryKey: queryKeys.images.all });
+        queueInvalidate(queryKeys.images.allPickerSummaries);
+        queueInvalidate(queryKeys.images.allCommandSummaries);
+      }
+      else if (channel === ChannelEnum.IMAGE_DELETED)
+      {
+        const imageId = EventService.computeEventEntityId<string>(event);
+        const cachedRepositoryId = imageId ? queryClient.getQueryData<Image>(queryKeys.images.detail(imageId))?.repositoryId : undefined;
+        const summariesKey = cachedRepositoryId !== undefined
+          ? queryKeys.repositories.repositorySummaries(cachedRepositoryId)
+          : queryKeys.repositories.allSummaries;
+        queueInvalidate(summariesKey);
+        queueInvalidate(queryKeys.images.all);
+      }
+      else if (channel === ChannelEnum.IMAGE_TAGS_UPDATED)
+      {
+        const imageId = EventService.computeEventEntityId<string>(event);
+        if (imageId)
+        {
+          queueInvalidate(queryKeys.images.detail(imageId));
+        }
+        queueInvalidate(queryKeys.repositories.tags);
+      }
+      else if (channel === ChannelEnum.IMAGE_FEATURES_UPDATED)
+      {
+        const imageId = EventService.computeEventEntityId<string>(event);
+        if (imageId)
+        {
+          queueInvalidate(queryKeys.images.detail(imageId));
+        }
+        queueInvalidate(queryKeys.repositories.features);
       }
       else if (channel === ChannelEnum.IMAGE_EMBEDDINGS_UPDATED)
       {
         const imageId = EventService.computeEventEntityId<string>(event);
         if (imageId)
         {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.images.allEmbeddings(imageId) });
+          queueInvalidate(queryKeys.images.allEmbeddings(imageId));
         }
-        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.embeddings });
+        queueInvalidate(queryKeys.repositories.embeddings);
       }
 
       if (channel.startsWith(ChannelEnum.COLLECTION_PREFIX) || channel === ChannelEnum.IMAGE_DELETED)
       {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.collections.all });
+        queueInvalidate(queryKeys.collections.list);
+        if (channel.startsWith(ChannelEnum.COLLECTION_PREFIX))
+        {
+          const collectionId = EventService.computeEventEntityId<number>(event);
+          if (collectionId !== undefined)
+          {
+            if (channel === ChannelEnum.COLLECTION_DELETED)
+            {
+              queueRemove(queryKeys.collections.detail(collectionId));
+            }
+            else
+            {
+              queueInvalidate(queryKeys.collections.detail(collectionId));
+            }
+          }
+        }
       }
       else if (channel.startsWith(ChannelEnum.REPOSITORY_PREFIX))
       {
         const repositoryId = EventService.computeEventEntityId<string>(event);
-        if (repositoryId)
+        const isModeEvent = channel.startsWith(ChannelEnum.REPOSITORY_MODE_PREFIX);
+        const isAvailabilityEvent = channel === ChannelEnum.REPOSITORY_AVAILABLE_TRUE || channel === ChannelEnum.REPOSITORY_AVAILABLE_FALSE;
+        const isDeletedEvent = channel === ChannelEnum.REPOSITORY_DELETED;
+        const isWatchEvent = channel === ChannelEnum.REPOSITORY_WATCH_STARTED || channel === ChannelEnum.REPOSITORY_WATCH_STOPPED;
+        const isActivityEvent = channel === ChannelEnum.REPOSITORY_SYNCHRONIZE_STARTED
+          || channel === ChannelEnum.REPOSITORY_SYNCHRONIZE_STOPPED
+          || isWatchEvent === true
+          || isModeEvent === true
+          || isAvailabilityEvent === true
+          || isDeletedEvent === true;
+        const isContentChangedEvent = channel === ChannelEnum.REPOSITORY_SYNCHRONIZE_STOPPED
+          || isModeEvent === true
+          || isAvailabilityEvent === true
+          || isDeletedEvent === true;
+        const isVisibilityChangedEvent = isModeEvent === true || isAvailabilityEvent === true || isDeletedEvent === true;
+
+        if (isWatchEvent === false)
         {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.detail(repositoryId) });
+          queueInvalidate(queryKeys.repositories.list);
+          if (repositoryId)
+          {
+            if (isDeletedEvent === true)
+            {
+              queueRemove(queryKeys.repositories.detail(repositoryId));
+              queueRemove(queryKeys.repositories.repositorySummaries(repositoryId));
+            }
+            else
+            {
+              queueInvalidate(queryKeys.repositories.detail(repositoryId));
+            }
+          }
         }
-        void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.all });
-        if (channel.startsWith(ChannelEnum.REPOSITORY_MODE_PREFIX) || channel === ChannelEnum.REPOSITORY_DELETED)
+        if (isActivityEvent === true)
         {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.repositories.activities });
+          queueInvalidate(queryKeys.repositories.activities);
         }
-        if (channel.startsWith(ChannelEnum.REPOSITORY_MODE_PREFIX))
+        if (isContentChangedEvent === true)
         {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.images.all });
+          if (isDeletedEvent === false)
+          {
+            const summariesKey = repositoryId
+              ? queryKeys.repositories.repositorySummaries(repositoryId)
+              : queryKeys.repositories.allSummaries;
+            queueInvalidate(summariesKey);
+          }
+          queueInvalidate(queryKeys.repositories.tags);
+          queueInvalidate(queryKeys.repositories.features);
+          queueInvalidate(queryKeys.repositories.embeddings);
+        }
+        if (isVisibilityChangedEvent === true)
+        {
+          queueInvalidate(queryKeys.images.all);
         }
       }
       else if (channel.startsWith(ChannelEnum.EXTENSION_PREFIX))
@@ -68,37 +212,51 @@ export function SocketCacheSync(): null
           const extensionId = EventService.computeEventEntityId<string>(event);
           if (extensionId)
           {
-            void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.detail(extensionId) });
+            if (channel === ChannelEnum.EXTENSION_UNINSTALLED)
+            {
+              queueRemove(queryKeys.extensions.detail(extensionId));
+              queueRemove(queryKeys.extensions.settings(extensionId));
+              queueRemove(queryKeys.extensions.instructions(extensionId));
+            }
+            else
+            {
+              queueInvalidate(queryKeys.extensions.detail(extensionId));
+            }
           }
-          void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.all });
-          void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.aiModels });
-          void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.reports });
+          queueInvalidate(queryKeys.extensions.list);
+          queueInvalidate(queryKeys.extensions.aiModels);
+          queueInvalidate(queryKeys.extensions.reports);
         }
         if (isActivityEvent === true)
         {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.activities });
+          queueInvalidate(queryKeys.extensions.activities);
         }
         if (channel === ChannelEnum.EXTENSION_REPORT)
         {
-          void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.reports });
+          queueInvalidate(queryKeys.extensions.reports);
         }
         if (channel === ChannelEnum.EXTENSION_AI_MODELS)
         {
           const extensionId = EventService.computeEventEntityId<string>(event);
-          void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.aiModels });
+          queueInvalidate(queryKeys.extensions.aiModels);
           if (extensionId)
           {
-            void queryClient.invalidateQueries({ queryKey: queryKeys.extensions.instructions(extensionId) });
+            queueInvalidate(queryKeys.extensions.instructions(extensionId));
           }
         }
       }
-    });
+    }
 
-    return () =>
+    // We remove deleted entity entries before running invalidations so broad prefixes do not refetch removed queries
+    for (const queryKey of pruneRedundantQueryKeys(keysToRemove))
     {
-      unsubscribe();
-    };
-  }, [ eventStore, queryClient ]);
+      queryClient.removeQueries({ queryKey });
+    }
+    for (const queryKey of pruneRedundantQueryKeys(keysToInvalidate))
+    {
+      void queryClient.invalidateQueries({ queryKey });
+    }
+  }, SOCKET_CACHE_SYNC_INTERVAL_MILLISECONDS);
 
   return null;
 }

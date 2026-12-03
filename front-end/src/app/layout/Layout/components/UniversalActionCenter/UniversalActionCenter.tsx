@@ -12,23 +12,16 @@ import { useNavigate } from "react-router-dom";
 import { ActionIcon, getDefaultZIndex, Group, Kbd, Text, Tooltip, useMantineColorScheme } from "@mantine/core";
 import { randomId } from "@mantine/hooks";
 import { spotlight, Spotlight } from "@mantine/spotlight";
-import { useQuery } from "@tanstack/react-query";
 import { IconChevronRight, IconHistory, IconMoon, IconRestore, IconSearch, IconSun } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
-import {
-  type ImageSummary,
-  type Manifest,
-  type SearchImageSummaryResult,
-  SearchOriginNature
-} from "@picteus/ws-client";
+import { type ImageSummary, type Manifest } from "@picteus/ws-client";
 
 import type { ProcessCommandType } from "types";
 import { computeDeskRoute, ROUTES } from "utils";
-import { queryKeys } from "app/query";
 import { ImageService, StorageService } from "app/services";
 import { useActionModalContext, useDeskTabsContext } from "app/context";
-import { useExtensions, useMarketplaceExtensions, useProcessCommands } from "app/hooks";
+import { useExtensions, useImageSummariesByIds, useMarketplaceExtensions, useProcessCommands } from "app/hooks";
 import {
   ALL_APP_SCREENS,
   Common,
@@ -349,32 +342,15 @@ export default function UniversalActionCenter(): ReactElement
     });
   }, [ toggleActions, query, usageSnapshot, snapshotNowMs ]);
 
-  const { data: recentImagesResult, isLoading: isRecentImagesLoading } = useQuery(
-    {
-      queryKey: queryKeys.images.recentSummaries(recentImageIds),
-      queryFn: (): Promise<SearchImageSummaryResult> =>
-      {
-        return ImageService.searchSummaries(
-          {
-            filter: {
-              origin: {
-                kind: SearchOriginNature.Images,
-                ids: recentImageIds
-              }
-            },
-            range: { take: recentImageIds.length }
-          }
-        );
-      },
-      enabled: recentImageIds.length > 0
-    }
+  const { summaries: recentImageSummaries, isLoading: isRecentImagesLoading } = useImageSummariesByIds(
+    recentImageIds,
+    { scope: "recent" }
   );
 
   const recentImages = useMemo<RecentImageItemType[]>(() =>
   {
-    const summaryItems = recentImagesResult?.items ?? [];
     const summariesById = new Map<string, ImageSummary>(
-      summaryItems.map((summary): [ string, ImageSummary ] => [ summary.id, summary ])
+      recentImageSummaries.map((summary): [ string, ImageSummary ] => [ summary.id, summary ])
     );
 
     return recentImageIds.map((imageId): RecentImageItemType =>
@@ -385,7 +361,7 @@ export default function UniversalActionCenter(): ReactElement
         isLoading: isRecentImagesLoading
       };
     });
-  }, [ recentImageIds, recentImagesResult, isRecentImagesLoading ]);
+  }, [ recentImageIds, recentImageSummaries, isRecentImagesLoading ]);
 
   const filteredRecentImages = useMemo<RecentImageItemType[]>(() =>
   {

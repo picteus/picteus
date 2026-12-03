@@ -958,7 +958,10 @@ export default {
     imageDeleted: "Image deleted",
     imageCreatedDescription: "The image {{imageName}} has been created.",
     imageUpdatedDescription: "The image '{{imageName}}' has been updated.",
-    imageDeletedDescription: "The image '{{imageName}}' has been deleted."
+    imageDeletedDescription: "The image '{{imageName}}' has been deleted.",
+    imagesCreatedBurstTitle: "{{count}} images created",
+    imagesUpdatedBurstTitle: "{{count}} images updated",
+    imagesBurstTitle: "{{count}} images processed"
   },
   imagesScreen: {
     masonryView: "Masonry",

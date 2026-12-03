@@ -9,7 +9,7 @@ export function useCollections(): UseQueryResult<Collection[], Error>
 {
   return useQuery(
     {
-      queryKey: queryKeys.collections.all,
+      queryKey: queryKeys.collections.list,
       queryFn: (): Promise<Collection[]> =>
       {
         return CollectionService.fetchAll();
@@ -48,7 +48,7 @@ export function useCreateCollectionMutation(): UseMutationResult<Collection, Err
       },
       onSuccess: (): void =>
       {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.collections.all });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.collections.list });
       }
     }
   );
@@ -71,7 +71,7 @@ export function useUpdateCollectionMutation(): UseMutationResult<Collection, Err
       },
       onSuccess: (updatedCollection: Collection): void =>
       {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.collections.all });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.collections.list });
         void queryClient.invalidateQueries({ queryKey: queryKeys.collections.detail(updatedCollection.id) });
       }
     }
@@ -88,9 +88,10 @@ export function useDeleteCollectionMutation(): UseMutationResult<void, Error, nu
       {
         return CollectionService.delete(collectionId);
       },
-      onSuccess: (): void =>
+      onSuccess: (_data, collectionId): void =>
       {
-        void queryClient.invalidateQueries({ queryKey: queryKeys.collections.all });
+        void queryClient.invalidateQueries({ queryKey: queryKeys.collections.list });
+        void queryClient.removeQueries({ queryKey: queryKeys.collections.detail(collectionId) });
       }
     }
   );

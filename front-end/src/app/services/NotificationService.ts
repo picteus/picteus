@@ -1,26 +1,35 @@
 import { NotificationType } from "types";
-import { getObjectStore, StoreKind } from "./IndexDbService.ts";
+import { createBatchedIndexedDbStore } from "./IndexDbService.ts";
 
 
-const notificationsKind: StoreKind = "notifications";
+export type NotificationsChangeEventType =
+  | { readonly kind: "added"; readonly notifications: readonly NotificationType[] }
+  | { readonly kind: "deleted"; readonly ids: readonly string[] }
+  | { readonly kind: "cleared" };
 
-let latestNotification: NotificationType | undefined = undefined;
-const latestNotificationListeners: Set<() => void> = new Set();
-const notificationsChangedListeners: Set<() => void> = new Set();
+type NotificationsChangedListenerType = (event: NotificationsChangeEventType) => void;
 
-function notifyListeners(): void
+const notificationsChangedListeners: Set<NotificationsChangedListenerType> = new Set();
+
+function notifyNotificationsChangedListeners(event: NotificationsChangeEventType): void
 {
-  function internalNotifyListeners(listeners: Set<() => void>): void
+  for (const listener of notificationsChangedListeners)
   {
-    for (const listener of listeners)
-    {
-      listener();
-    }
+    listener(event);
   }
-
-  internalNotifyListeners(latestNotificationListeners);
-  internalNotifyListeners(notificationsChangedListeners);
 }
+
+const notificationsStore = createBatchedIndexedDbStore<NotificationType>({
+  kind: "notifications",
+  onBatchPersisted: (persistedNotifications: readonly NotificationType[]): void =>
+  {
+    notifyNotificationsChangedListeners({ kind: "added", notifications: persistedNotifications });
+  },
+  onError: (error: unknown): void =>
+  {
+    console.warn("Failed to flush buffered notifications to IndexedDB", error);
+  }
+});
 
 async function upgrade(_previousVersion: string, currentVersion: string): Promise<void>
 {
@@ -30,13 +39,7 @@ async function upgrade(_previousVersion: string, currentVersion: string): Promis
   }
 }
 
-function subscribeToLatestNotifications(callback: () => void): () => void
-{
-  latestNotificationListeners.add(callback);
-  return () => latestNotificationListeners.delete(callback);
-}
-
-function subscribeToNotificationsChanged(callback: () => void): () => void
+function subscribeToNotificationsChanged(callback: NotificationsChangedListenerType): () => void
 {
   notificationsChangedListeners.add(callback);
   return () => notificationsChangedListeners.delete(callback);
@@ -44,52 +47,17 @@ function subscribeToNotificationsChanged(callback: () => void): () => void
 
 async function getNotifications(): Promise<NotificationType []>
 {
-  const store = await getObjectStore(notificationsKind, "readonly");
-  return new Promise<NotificationType[]>((resolve, reject) =>
-  {
-    const request = store.getAll();
-    request.onsuccess = () =>
-    {
-      const notifications: NotificationType[] = request.result;
-      resolve(notifications.sort((notification1, notification2) => notification2.milliseconds - notification1.milliseconds));
-    };
-    request.onerror = () => reject(request.error);
-  });
+  return notificationsStore.getAllNewestFirst();
 }
 
-async function storeNotification(notification: NotificationType): Promise<void>
+function storeNotification(notification: NotificationType): void
 {
-  const store = await getObjectStore(notificationsKind, "readwrite");
-  store.add(notification);
-  latestNotification = notification;
-  notifyListeners();
-}
-
-function getNotification(): NotificationType | undefined
-{
-  return latestNotification;
+  notificationsStore.add(notification);
 }
 
 async function deleteNotification(id: string): Promise<void>
 {
-  const store = await getObjectStore(notificationsKind, "readwrite");
-  return new Promise<void>((resolve, reject) =>
-  {
-    const deleteRequest = store.delete(id);
-    deleteRequest.onsuccess = () =>
-    {
-      if (latestNotification !== undefined && latestNotification.id === id)
-      {
-        latestNotification = undefined;
-      }
-      notifyListeners();
-      resolve();
-    };
-    deleteRequest.onerror = () =>
-    {
-      reject(deleteRequest.error);
-    };
-  });
+  await deleteNotificationsByIds([ id ]);
 }
 
 async function deleteNotificationsByIds(notificationIds: string[]): Promise<void>
@@ -99,30 +67,8 @@ async function deleteNotificationsByIds(notificationIds: string[]): Promise<void
     return;
   }
 
-  const store = await getObjectStore(notificationsKind, "readwrite");
-  await Promise.all(notificationIds.map((notificationId) =>
-    {
-      return new Promise<void>((resolve, reject) =>
-      {
-        const deleteRequest = store.delete(notificationId);
-        deleteRequest.onsuccess = () =>
-        {
-          resolve();
-        };
-        deleteRequest.onerror = () =>
-        {
-          reject(deleteRequest.error);
-        };
-      });
-    })
-  );
-
-  if (latestNotification !== undefined && notificationIds.includes(latestNotification.id))
-  {
-    latestNotification = undefined;
-  }
-
-  notifyListeners();
+  await notificationsStore.deleteByIds(notificationIds);
+  notifyNotificationsChangedListeners({ kind: "deleted", ids: notificationIds });
 }
 
 async function deleteNotificationsForImage(imageId: string, tabIds: Set<string>): Promise<void>
@@ -168,26 +114,12 @@ async function deleteNotificationsForTab(tabId: string): Promise<void>
 
 async function deleteAllNotifications(): Promise<void>
 {
-  const store = await getObjectStore(notificationsKind, "readwrite");
-  return new Promise<void>((resolve, reject) =>
-  {
-    const clearRequest = store.clear();
-    clearRequest.onsuccess = () =>
-    {
-      latestNotification = undefined;
-      notifyListeners();
-      resolve();
-    };
-    clearRequest.onerror = () =>
-    {
-      reject(clearRequest.error);
-    };
-  });
+  await notificationsStore.clear();
+  notifyNotificationsChangedListeners({ kind: "cleared" });
 }
 
 export default {
   upgrade,
-  subscribeToLatestNotifications,
   subscribeToNotificationsChanged,
   deleteNotification,
   deleteNotificationsForImage,
@@ -195,6 +127,5 @@ export default {
   deleteNotificationsForTabs,
   deleteAllNotifications,
   getNotifications,
-  storeNotification,
-  getNotification
+  storeNotification
 };

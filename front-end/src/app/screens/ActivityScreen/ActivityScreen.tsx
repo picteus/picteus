@@ -5,9 +5,9 @@ import { IconTrash } from "@tabler/icons-react";
 
 import { Image } from "@picteus/ws-client";
 
-import { LogType, SocketEventType } from "types";
+import { EventInformationType, LogType, SocketEventType } from "types";
 import { ToastService } from "utils";
-import { useEventSocket } from "app/context";
+import { useBatchedSocketEvents } from "app/context";
 import { useConfirmAction, useImageDetailModal } from "app/hooks";
 import { EventService, ImageService, StorageService } from "app/services";
 import {
@@ -23,13 +23,15 @@ import {
 } from "app/components";
 
 
+type TableRowDisplayType = {
+  readonly log: LogType;
+};
+
 function ActivityContent(): ReactElement
 {
   const [ t ] = useTranslation();
-  const { eventStore } = useEventSocket();
   const openImageDetailModal = useImageDetailModal();
   const confirmAction = useConfirmAction();
-  type TableRowDisplayType = { log: LogType; };
   const [ rows, setRows ] = useState<TableRowDisplayType[]>([]);
   const [ imageIllustrationUrls, setImageIllustrationUrls ] = useState<Record<string, string>>({});
   const [ isDeleting, setIsDeleting ] = useState<boolean>(false);
@@ -39,11 +41,57 @@ function ActivityContent(): ReactElement
   const endIndex = startIndex + pagination.take;
   const paginatedRows = useMemo(() => rows.slice(startIndex, endIndex), [ endIndex, rows, startIndex ]);
 
-  const load = useCallback(async (): Promise<void> =>
+  const load = useCallback(async (isReplace: boolean): Promise<void> =>
   {
     const events: SocketEventType[] = await EventService.getSocketEvents();
-    setRows(events.map(event => ({ log: EventService.computeLog(event) })));
+    const loadedRows: TableRowDisplayType[] = events.map(socketEvent => ({ log: EventService.computeLog(socketEvent) }));
+    if (isReplace === true)
+    {
+      setRows(loadedRows);
+      return;
+    }
+
+    setRows(previousRows =>
+    {
+      if (previousRows.length === 0)
+      {
+        return loadedRows;
+      }
+      const loadedIds = new Set<string>(loadedRows.map(row => row.log.id));
+      const extraLiveRows = previousRows.filter(row => loadedIds.has(row.log.id) === false);
+      if (extraLiveRows.length === 0)
+      {
+        return loadedRows;
+      }
+      return [ ...extraLiveRows, ...loadedRows ].sort((row1, row2) => row2.log.milliseconds - row1.log.milliseconds);
+    });
   }, []);
+
+  const { clear: clearPendingSocketEvents } = useBatchedSocketEvents((events: readonly EventInformationType[]) =>
+  {
+    // We sort the new batch newest-first and prepend only unseen rows so initial IndexedDB loads never duplicate live events
+    const sortedNewEvents = [ ...events ].sort((event1, event2) => event2.milliseconds - event1.milliseconds);
+    const newRows: TableRowDisplayType[] = sortedNewEvents.map(socketEvent => ({ log: EventService.computeLog(socketEvent) }));
+
+    setRows(previousRows =>
+    {
+      const existingIds = new Set<string>(previousRows.map(row => row.log.id));
+      const unseenRows: TableRowDisplayType[] = [];
+      for (const newRow of newRows)
+      {
+        if (existingIds.has(newRow.log.id) === false)
+        {
+          existingIds.add(newRow.log.id);
+          unseenRows.push(newRow);
+        }
+      }
+      if (unseenRows.length === 0)
+      {
+        return previousRows;
+      }
+      return [ ...unseenRows, ...previousRows ];
+    });
+  });
 
   useEffect(() =>
   {
@@ -101,25 +149,21 @@ function ActivityContent(): ReactElement
 
   useEffect(() =>
   {
-    void load();
-
-    return eventStore.subscribeToSocketEvents(() =>
-    {
-      void load();
-    });
-  }, [ eventStore, load ]);
+    void load(false);
+  }, [ load ]);
 
   async function handleDeleteAllSocketEvents(): Promise<void>
   {
     setIsDeleting(true);
     try
     {
+      clearPendingSocketEvents();
       await EventService.deleteAllSocketEvents();
       setPagination(previousPagination =>
       {
         return { ...previousPagination, currentPage: 1 };
       });
-      await load();
+      await load(true);
       ToastService.success(t("activityScreen.successDelete"));
     }
     catch (_error)
