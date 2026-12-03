@@ -7,6 +7,7 @@ import { type Repository } from "@picteus/ws-client";
 import { shortenPath } from "utils";
 import { useExtensionDisplayName } from "app/hooks";
 import { RepositoriesService } from "app/services";
+
 import IconTile from "../IconTile/IconTile.tsx";
 import RepositoryIcon from "../RepositoryIcon/RepositoryIcon.tsx";
 
@@ -33,33 +34,46 @@ type RepositoryIdentityPropsType =
     }
   );
 
-export default function RepositoryIdentity(props: RepositoryIdentityPropsType): ReactElement
+export default function RepositoryIdentity({
+  repository,
+  name,
+  url,
+  footer,
+  subtitle,
+  description,
+  size = "md"
+}: RepositoryIdentityPropsType): ReactElement
 {
-  const { footer, subtitle, description, size = "md" } = props;
   const [ t ] = useTranslation();
-  const extensionDisplayName = useExtensionDisplayName(props.repository?.extensionId);
+  const extensionDisplayName = useExtensionDisplayName(repository?.extensionId);
 
-  const isFromExtension = props.repository !== undefined && RepositoriesService.isFromExtension(props.repository) === true;
-  const name = props.repository !== undefined ? props.repository.name : props.name;
-  const url = props.repository !== undefined ? props.repository.url : props.url;
-  const source = subtitle ?? (isFromExtension === true && props.repository?.extensionId !== undefined
-    ? t("repositoryScreen.addedBy", { name: extensionDisplayName ?? props.repository.extensionId })
-    : shortenPath(url));
+  const isFromExtension = repository !== undefined && RepositoriesService.isFromExtension(repository) === true;
+  const displayName = repository !== undefined ? repository.name : (name ?? "");
+  const displayUrl = repository !== undefined ? repository.url : (url ?? "");
+  const source = subtitle ?? (isFromExtension === true && repository?.extensionId !== undefined
+    ? t("repositoryScreen.addedBy", { name: extensionDisplayName ?? repository.extensionId })
+    : shortenPath(displayUrl));
   const isCompact = size === "sm";
 
   return (
-    <Flex gap={isCompact === true ? "xs" : "sm"} align="center" wrap="nowrap" miw={0} flex={1}>
+    <Flex
+      gap={isCompact === true ? "xs" : "sm"}
+      align="center"
+      wrap="nowrap"
+      miw={0}
+      flex={footer !== undefined ? 1 : "0 1 auto"}
+    >
       <IconTile
         size={isCompact === true ? 32 : 40}
         isBordered={false}
         bg="light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6))"
       >
-        <RepositoryIcon repository={props.repository} size={isCompact === true ? "sm" : "md"}/>
+        <RepositoryIcon repository={repository} size={isCompact === true ? "sm" : "md"}/>
       </IconTile>
       <Box flex={1} miw={0}>
-        <Text size="sm" fw={500} truncate>{name}</Text>
+        <Text size="sm" fw={500} truncate>{displayName}</Text>
         <Text size="xs" c="dimmed" truncate>{source}</Text>
-        {description && (
+        {description !== undefined && description !== "" && (
           <Text size="xs" c="dimmed" truncate>{description}</Text>
         )}
       </Box>

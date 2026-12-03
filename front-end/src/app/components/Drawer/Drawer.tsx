@@ -46,7 +46,7 @@ export default function Drawer({
       size={size}
       radius={isFlush === true ? 0 : "lg"}
       offset={isFlush === true ? 0 : 8}
-      classNames={isFlush === true ? undefined : { header: style.header }}
+      classNames={isFlush === true ? undefined : { header: style.header, title: style.title }}
       styles={isFlush === true ? {
         content: {
           display: "flex",

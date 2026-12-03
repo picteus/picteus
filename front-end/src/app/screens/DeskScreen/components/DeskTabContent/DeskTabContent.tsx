@@ -18,7 +18,7 @@ import {
 import { ToastService } from "utils";
 import { NotificationService } from "app/services";
 import { useDeskTabsContext } from "app/context";
-import { useImage, useRepositories, useSetRepositoryModeMutation } from "app/hooks";
+import { useImage, useRepositories, useRepositoryLifecycleActions } from "app/hooks";
 import { EmptyResults, Iframe, ImageDetail, ImagesView, LoadingView, Markdown } from "app/components";
 
 
@@ -40,7 +40,7 @@ function DeskTabImageContent({
   const [ t ] = useTranslation();
   const { removeTab } = useDeskTabsContext();
   const { data: repositories = [] } = useRepositories();
-  const setRepositoryModeMutation = useSetRepositoryModeMutation();
+  const { enableRepository } = useRepositoryLifecycleActions();
   const lastKnownRepositoryIdRef = useRef<string | undefined>(undefined);
 
   const knownRepository = useMemo(
@@ -80,24 +80,6 @@ function DeskTabImageContent({
   const imageRepository = image?.repositoryId !== undefined ? repositories.find((repository) => repository.id === image.repositoryId) : knownRepository;
   const isRepositoryDisabled = imageRepository?.mode === RepositoryMode.Disabled || (isError && hasAnyDisabledRepository);
 
-  const handleEnableRepository = useCallback(async (): Promise<void> =>
-  {
-    const targetRepositoryId = imageRepository?.id;
-    if (!targetRepositoryId)
-    {
-      return;
-    }
-    try
-    {
-      await setRepositoryModeMutation.mutateAsync({ id: targetRepositoryId, mode: RepositoryMode.Enabled });
-      ToastService.success(t("repositoryScreen.successEnable"));
-    }
-    catch (error)
-    {
-      ToastService.apiCallI18nError(error, "repositoryScreen.errorMode");
-    }
-  }, [ imageRepository?.id, setRepositoryModeMutation ]);
-
   if (isRepositoryDisabled)
   {
     return (
@@ -108,7 +90,7 @@ function DeskTabImageContent({
           title={t("emptyImages.titleImageRepositoryDisabled")}
           description={t("emptyImages.descriptionImageRepositoryDisabled")}
           buttonText={imageRepository !== undefined ? t("emptyImages.buttonTextEnableRepository") : undefined}
-          buttonAction={imageRepository !== undefined ? () => void handleEnableRepository() : undefined}
+          buttonAction={imageRepository !== undefined ? () => enableRepository(imageRepository) : undefined}
         />
       </>
     );

@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 import { RepositoryMode, SearchOriginNature, SearchSortingProperty } from "@picteus/ws-client";
 
 import { ViewTabDataType } from "types";
-import { shortenPath, ToastService } from "utils";
-import { useRepository, useRepositorySummaries, useSetRepositoryModeMutation } from "app/hooks";
+import { shortenPath } from "utils";
+import { useRepository, useRepositoryLifecycleActions, useRepositorySummaries } from "app/hooks";
 import { EmptyResults, ImagesView, LoadingView, RepositoryIdentity } from "app/components";
 
 import variables from "assets/style/variablesExport.module.scss";
@@ -23,7 +23,7 @@ export default function RepositoryImagesScreen({ repositoryId }: RepositoryImage
   const { data: repository, isLoading } = useRepository(repositoryId);
   const isDisabled = repository?.mode === RepositoryMode.Disabled;
   const { data: summaries } = useRepositorySummaries(repositoryId, 1, !isDisabled);
-  const setRepositoryModeMutation = useSetRepositoryModeMutation();
+  const { enableRepository } = useRepositoryLifecycleActions();
 
   const viewData = useMemo<ViewTabDataType>(() => ({
     mode: "masonry",
@@ -35,22 +35,9 @@ export default function RepositoryImagesScreen({ repositoryId }: RepositoryImage
     }
   }), [ repositoryId ]);
 
-  const handleEnableRepository = useCallback(async (): Promise<void> =>
-  {
-    try
-    {
-      await setRepositoryModeMutation.mutateAsync({ id: repositoryId, mode: RepositoryMode.Enabled });
-      ToastService.success(t("repositoryScreen.successEnable"));
-    }
-    catch (error)
-    {
-      ToastService.apiCallI18nError(error, "repositoryScreen.errorMode");
-    }
-  }, [ repositoryId, setRepositoryModeMutation, t ]);
-
   const computeEmptyResults = useCallback((): ReactElement<typeof EmptyResults> =>
   {
-    if (isDisabled)
+    if (isDisabled && repository !== undefined)
     {
       return (
         <EmptyResults
@@ -58,7 +45,7 @@ export default function RepositoryImagesScreen({ repositoryId }: RepositoryImage
           title={t("emptyImages.titleRepositoryDisabled")}
           description={t("emptyImages.descriptionRepositoryDisabled")}
           buttonText={t("emptyImages.buttonTextEnableRepository")}
-          buttonAction={() => void handleEnableRepository()}
+          buttonAction={() => enableRepository(repository)}
         />
       );
     }
@@ -70,7 +57,7 @@ export default function RepositoryImagesScreen({ repositoryId }: RepositoryImage
         description={t("emptyImages.description")}
       />
     );
-  }, [ handleEnableRepository, isDisabled, t ]);
+  }, [ enableRepository, isDisabled, repository, t ]);
 
   const subtitle = repository !== undefined ? t("repositoryScreen.imagesScreen.subtitle", {
     path: shortenPath(repository.url),

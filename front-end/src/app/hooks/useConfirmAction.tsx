@@ -10,7 +10,7 @@ import { ExtensionIcon } from "app/components";
 
 export interface ConfirmOptions
 {
-  title: string;
+  title: ReactNode;
   message: string;
   question?: string;
   content?: ReactNode;

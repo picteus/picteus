@@ -168,8 +168,10 @@ export default function AddOrUpdateRepository(
 
   const selectedUrl = form.getValues().url;
   const hasSelectedFolder = selectedUrl.trim() !== "";
+  const hasName = form.getValues().name.trim() !== "";
   const folderName = extractFolderName(selectedUrl);
   const conflictingRepository = !isEditMode && hasSelectedFolder ? findSameFolderRepository(selectedUrl) : undefined;
+  const canSubmit = hasName === true && (isEditMode === true || (hasSelectedFolder === true && conflictingRepository === undefined));
   const folderError = conflictingRepository !== undefined ? t("addOrUpdateRepositoryModal.sameFolderConflict", { name: conflictingRepository.name }) : form.errors.url;
   const hasUrlError = Boolean(folderError);
   const { hovered: isFolderHovered, ref: folderHoverRef } = useHover<HTMLButtonElement>();
@@ -284,7 +286,7 @@ export default function AddOrUpdateRepository(
           type="submit"
           form={formId}
           loading={isPending}
-          disabled={isPending || conflictingRepository !== undefined}
+          disabled={isPending === true || canSubmit === false}
         >
           {t(isEditMode ? "button.save" : "addOrUpdateRepositoryModal.addButton")}
         </Button>

@@ -33,6 +33,10 @@ export {
   type UseCatalogViewSettingsResultType
 } from "./useCatalogViewSettings.ts";
 export { default as useExtensionLifecycleActions } from "./useExtensionLifecycleActions.tsx";
+export {
+  default as useRepositoryLifecycleActions,
+  type UseRepositoryLifecycleActionsResultType
+} from "./useRepositoryLifecycleActions.tsx";
 export { default as useExtensionSettingsForm } from "./useExtensionSettingsForm.ts";
 export { default as useModalDiscardGuard } from "./useModalDiscardGuard.ts";
 export * from "./queries";

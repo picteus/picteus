@@ -1,6 +1,13 @@
 .header
 {
   align-items: flex-start;
+  gap: var(--mantine-spacing-sm);
+}
+
+.title
+{
+  flex: 1;
+  min-width: 0;
 }
 
 .children

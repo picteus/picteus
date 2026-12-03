@@ -748,6 +748,10 @@ export default {
     confirmSynchronizeMessage: "Are you sure you want to synchronize the repository '{{name}}'?",
     confirmSynchronizeConsequences:
       "The application will scan its folder to index new or updated images and remove any missing ones from its index, which may take some time.",
+    confirmEnableTitle: "Enable repository",
+    confirmEnableMessage: "Are you sure you want to enable the repository '{{name}}'?",
+    confirmEnableConsequences:
+      "Its images will become visible again in browsing, search, and extensions.",
     confirmDisableTitle: "Disable repository",
     confirmDisableMessage: "Are you sure you want to disable the repository '{{name}}'?",
     confirmDisableConsequences:

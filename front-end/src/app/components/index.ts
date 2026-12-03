@@ -58,6 +58,7 @@ export { default as CollectionIcon } from "./CollectionIcon/CollectionIcon.tsx";
 export { default as CollectionLabel } from "./CollectionLabel/CollectionLabel.tsx";
 export { default as RepositoryIcon } from "./RepositoryIcon/RepositoryIcon.tsx";
 export { default as RepositoryIdentity } from "./RepositoryIdentity/RepositoryIdentity.tsx";
+export { default as RepositoryModalTitle } from "./RepositoryModalTitle/RepositoryModalTitle.tsx";
 export { default as ExtensionIcon } from "./ExtensionIcon/ExtensionIcon.tsx";
 export { default as ExtensionBadge } from "./ExtensionBadge/ExtensionBadge.tsx";
 export { default as CommandIcon } from "./CommandIcon/CommandIcon.tsx";

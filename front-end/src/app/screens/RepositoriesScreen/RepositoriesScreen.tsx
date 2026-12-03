@@ -1,6 +1,6 @@
 import { ReactElement, useCallback, useEffect, useMemo, useState } from "react";
 import { Stack } from "@mantine/core";
-import { IconFolderOpen, IconFolderSearch } from "@tabler/icons-react";
+import { IconFolderSearch } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { Repository, RepositoryActivity } from "@picteus/ws-client";
@@ -19,10 +19,11 @@ import {
 import { RepositoriesService, StorageService } from "app/services";
 import {
   CatalogScreenLayout,
-  Common,
   Drawer,
   EntityIcons,
+  RepositoryIcon,
   RepositoryIdentity,
+  RepositoryModalTitle,
   StackableScreen,
   useStackNavigator
 } from "app/components";
@@ -162,11 +163,26 @@ function RepositoriesScreenContent(): ReactElement
 
   function openAddOrUpdateRepositoryModal(repository?: Repository, initialUrl?: string): void
   {
+    if (repository !== undefined)
+    {
+      addModal({
+        title: (
+          <RepositoryModalTitle
+            repository={repository}
+            title={t("addOrUpdateRepositoryModal.updateTitle")}
+          />
+        ),
+        size: "m",
+        body: <AddOrUpdateRepository repository={repository} initialUrl={initialUrl}/>
+      });
+      return;
+    }
+
     addModal({
-      title: t(`addOrUpdateRepositoryModal.${repository ? "updateTitle" : "addTitle"}`),
-      icon: { icon: <IconFolderOpen stroke={Common.IconStrokeSize}/> },
+      title: t("addOrUpdateRepositoryModal.addTitle"),
+      icon: { icon: <RepositoryIcon size="md"/> },
       size: "m",
-      body: <AddOrUpdateRepository repository={repository} initialUrl={initialUrl}/>
+      body: <AddOrUpdateRepository initialUrl={initialUrl}/>
     });
   }
 

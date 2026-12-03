@@ -15,15 +15,10 @@ import { useTranslation } from "react-i18next";
 
 import { Repository, RepositoryMode, RepositoryState } from "@picteus/ws-client";
 
-import { removeFilePrefixFromUrl, ToastService } from "utils";
-import {
-  useConfirmAction,
-  useDeleteRepositoryMutation,
-  useOpenExplorer,
-  useSetRepositoryModeMutation
-} from "app/hooks";
-import { RepositoriesService } from "app/services";
+import { removeFilePrefixFromUrl } from "utils";
+import { useOpenExplorer, useRepositoryLifecycleActions } from "app/hooks";
 import { Common, EntityIcons, OverflowMenu } from "app/components";
+
 import { REPOSITORY_OPEN_IN_NEW_WINDOW_ENABLED } from "../../RepositoriesConstants.ts";
 
 
@@ -49,47 +44,20 @@ export default function RepositoryMenu({
 }: RepositoryMenuType): ReactElement
 {
   const [ t ] = useTranslation();
-  const confirmAction = useConfirmAction();
-  const deleteRepositoryMutation = useDeleteRepositoryMutation();
-  const setRepositoryModeMutation = useSetRepositoryModeMutation();
+  const {
+    synchronizeRepository,
+    enableRepository,
+    disableRepository,
+    watchRepository,
+    stopWatchingRepository,
+    deleteRepository
+  } = useRepositoryLifecycleActions();
   const openExplorer = useOpenExplorer();
 
   const isDisabled = repository.mode === RepositoryMode.Disabled;
   const isWatching = repository.mode === RepositoryMode.Watching;
   const isIndexing = repository.state === RepositoryState.Indexing;
   const canSynchronize = !isDisabled && repository.available === true && !isIndexing;
-
-  async function handleOnSynchronizeRepository(repositoryId: string): Promise<void>
-  {
-    await RepositoriesService.synchronize({ id: repositoryId });
-  }
-
-  async function handleOnSetRepositoryMode(repositoryId: string, mode: RepositoryMode, successKey: string): Promise<void>
-  {
-    try
-    {
-      await setRepositoryModeMutation.mutateAsync({ id: repositoryId, mode });
-      ToastService.success(t(successKey));
-    }
-    catch (error)
-    {
-      ToastService.apiCallI18nError(error, "repositoryScreen.errorMode");
-    }
-  }
-
-  async function handleOnDeleteRepository(repositoryId: string): Promise<void>
-  {
-    try
-    {
-      await deleteRepositoryMutation.mutateAsync(repositoryId);
-      ToastService.success(t("repositoryScreen.successRemove"));
-      onDeleted();
-    }
-    catch (error)
-    {
-      ToastService.apiCallI18nError(error, "repositoryScreen.errorRemove");
-    }
-  }
 
   const ImageIcon = EntityIcons.image;
 
@@ -130,43 +98,21 @@ export default function RepositoryMenu({
       <Menu.Item
         disabled={!canSynchronize}
         leftSection={<IconReload size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
-        onClick={() =>
-          confirmAction({
-            onConfirm: () => void handleOnSynchronizeRepository(repository.id),
-            options: {
-              title: t("repositoryScreen.confirmSynchronizeTitle"),
-              message: t("repositoryScreen.confirmSynchronizeMessage", {
-                name: repository.name
-              }),
-              content: t("repositoryScreen.confirmSynchronizeConsequences")
-            }
-          })
-        }
+        onClick={() => synchronizeRepository(repository)}
       >
         {t("button.synchronize")}
       </Menu.Item>
       {isDisabled ? (
         <Menu.Item
           leftSection={<IconPlayerPlay size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
-          onClick={() => void handleOnSetRepositoryMode(repository.id, RepositoryMode.Enabled, "repositoryScreen.successEnable")}
+          onClick={() => enableRepository(repository)}
         >
           {t("repositoryScreen.menu.enable")}
         </Menu.Item>
       ) : (
         <Menu.Item
           leftSection={<IconPlayerPause size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
-          onClick={() =>
-            confirmAction({
-              onConfirm: () => void handleOnSetRepositoryMode(repository.id, RepositoryMode.Disabled, "repositoryScreen.successDisable"),
-              options: {
-                title: t("repositoryScreen.confirmDisableTitle"),
-                message: t("repositoryScreen.confirmDisableMessage", {
-                  name: repository.name
-                }),
-                content: t("repositoryScreen.confirmDisableConsequences")
-              }
-            })
-          }
+          onClick={() => disableRepository(repository)}
         >
           {t("repositoryScreen.menu.disable")}
         </Menu.Item>
@@ -175,40 +121,14 @@ export default function RepositoryMenu({
         leftSection={isWatching === true ?
           <IconEyeOff size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/> :
           <IconEye size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
-        onClick={() =>
-          confirmAction({
-            onConfirm: () => void handleOnSetRepositoryMode(
-              repository.id,
-              isWatching === true ? RepositoryMode.Enabled : RepositoryMode.Watching,
-              isWatching === true ? "repositoryScreen.successStopWatching" : "repositoryScreen.successWatch"
-            ),
-            options: {
-              title: t(isWatching === true ? "repositoryScreen.confirmStopWatchingTitle" : "repositoryScreen.confirmWatchTitle"),
-              message: t(isWatching === true ? "repositoryScreen.confirmStopWatchingMessage" : "repositoryScreen.confirmWatchMessage", {
-                name: repository.name
-              }),
-              content: t(isWatching === true ? "repositoryScreen.confirmStopWatchingConsequences" : "repositoryScreen.confirmWatchConsequences")
-            }
-          })
-        }
+        onClick={() => isWatching === true ? stopWatchingRepository(repository) : watchRepository(repository)}
       >
         {isWatching === true ? t("repositoryScreen.menu.stopWatching") : t("repositoryScreen.menu.watch")}
       </Menu.Item>
       <Menu.Item
         color="red"
         leftSection={<IconTrash size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
-        onClick={() =>
-          confirmAction({
-            onConfirm: () => void handleOnDeleteRepository(repository.id),
-            options: {
-              title: t("repositoryScreen.confirmDeleteTitle"),
-              message: t("repositoryScreen.confirmDeleteMessage", {
-                name: repository.name
-              }),
-              content: t("repositoryScreen.confirmDeleteConsequences")
-            }
-          })
-        }
+        onClick={() => deleteRepository(repository, onDeleted)}
       >
         {t("button.delete")}
       </Menu.Item>
