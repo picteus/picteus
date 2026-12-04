@@ -5,6 +5,7 @@ import {
   Code,
   Container,
   createTheme,
+  DataList,
   localStorageColorSchemeManager,
   MantineProvider,
   Text
@@ -27,7 +28,19 @@ import "assets/style/override.scss";
 
 
 const theme = createTheme({
-  fontFamily: "Roboto, sans-serif"
+  fontFamily: "Roboto, sans-serif",
+  components: {
+    DataList: DataList.extend({
+      styles: (_theme, props) => ({
+        itemLabel: props.orientation === "vertical"
+          ? undefined
+          : { width: "var(--data-list-label-width)", flexShrink: 0 },
+        itemValue: props.orientation === "vertical"
+          ? { minWidth: 0, width: "100%" }
+          : { flex: 1, minWidth: 0 }
+      })
+    })
+  }
 });
 
 DefaultConfig.config = new Configuration({

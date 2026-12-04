@@ -1,19 +1,19 @@
-import React, { useEffect, useState } from "react";
-import { Badge, Flex, NumberFormatter, Stack, Text } from "@mantine/core";
+import { type ReactElement, useEffect, useState } from "react";
+import { Badge, NumberFormatter, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import { Collection, ImageSummary, SearchSortingProperty } from "@picteus/ws-client";
 
 import { ToastService } from "utils";
 import { ImageService } from "app/services";
-import { FieldValue, FormatedDate, ImageThumbnailStrip, LoadingView } from "app/components";
+import { DetailList, FormatedDate, ImageThumbnailStrip, LoadingView } from "app/components";
 
 
 type CollectionDetailType = {
   collection: Collection;
 };
 
-export default function CollectionDetail({ collection }: CollectionDetailType)
+export default function CollectionDetail({ collection }: CollectionDetailType): ReactElement
 {
   const [ t ] = useTranslation();
   const [ images, setImages ] = useState<ImageSummary[]>([]);
@@ -28,7 +28,7 @@ export default function CollectionDetail({ collection }: CollectionDetailType)
     }
   }, [ collection ]);
 
-  async function fetchCollectionDetails()
+  async function fetchCollectionDetails(): Promise<void>
   {
     setLoading(true);
     try
@@ -53,7 +53,7 @@ export default function CollectionDetail({ collection }: CollectionDetailType)
     }
   }
 
-  function renderImageStack()
+  function renderImageStack(): ReactElement
   {
     if (images.length === 0)
     {
@@ -73,18 +73,31 @@ export default function CollectionDetail({ collection }: CollectionDetailType)
 
   return (
     <LoadingView visible={loading}>
-      <Stack gap="md">
-        <Flex gap="md">
-          <FieldValue name={t("field.createdOn")}
-                      value={<Text size="sm"><FormatedDate timestamp={collection.creationDate}/></Text>}/>
-          <FieldValue name={t("field.modifiedOn")}
-                      value={<Text size="sm"><FormatedDate timestamp={collection.modificationDate}/></Text>}/>
-        </Flex>
-        <FieldValue name={t("field.imageCount")}
-                    value={<Badge size="lg" variant="light" mt={4}><NumberFormatter value={totalCount}
-                                                                                    thousandSeparator/></Badge>}/>
-        <FieldValue name={t("collectionDetail.latestImages")} value={renderImageStack()}/>
-      </Stack>
+      <DetailList
+        orientation="vertical"
+        items={[
+          {
+            label: t("field.createdOn"),
+            value: <FormatedDate timestamp={collection.creationDate}/>
+          },
+          {
+            label: t("field.modifiedOn"),
+            value: <FormatedDate timestamp={collection.modificationDate}/>
+          },
+          {
+            label: t("field.imageCount"),
+            value: (
+              <Badge size="lg" variant="light" mt={4}>
+                <NumberFormatter value={totalCount} thousandSeparator/>
+              </Badge>
+            )
+          },
+          {
+            label: t("collectionDetail.latestImages"),
+            value: renderImageStack()
+          }
+        ]}
+      />
     </LoadingView>
   );
 }

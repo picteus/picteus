@@ -1,4 +1,4 @@
-import { ReactElement, ReactNode } from "react";
+import { ReactElement } from "react";
 import { Button, CopyButton, Divider, Flex, Stack, Text } from "@mantine/core";
 import { IconAppWindow } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -7,14 +7,13 @@ import { Repository, RepositoryActivity, RepositoryMode } from "@picteus/ws-clie
 
 import { removeFilePrefixFromUrl } from "utils";
 import { useOpenExplorer } from "app/hooks";
-import { ActionLink, Common, CopyText, EntityIcons, FormatedDate, NoValue } from "app/components";
+import { ActionLink, Common, CopyText, DetailList, EntityIcons, FormatedDate, NoValue } from "app/components";
 import { REPOSITORY_OPEN_IN_NEW_WINDOW_ENABLED } from "../../RepositoriesConstants.ts";
 import { RepositoryPreviews, RepositoryStatusPill } from "..";
 
 
 const DRAWER_PREVIEWS_COUNT = 6;
 const DRAWER_PREVIEW_EDGE = 138;
-const DETAIL_LABEL_WIDTH = 96;
 
 
 type RepositoryDrawerContentType = {
@@ -40,16 +39,6 @@ export default function RepositoryDrawerContent({
   const path = removeFilePrefixFromUrl(repository.url) ?? repository.url;
   const hasActions = onViewImages !== undefined || (REPOSITORY_OPEN_IN_NEW_WINDOW_ENABLED && onOpenInNewWindow !== undefined);
   const ImageIcon = EntityIcons.image;
-
-  function renderDetailRow(label: string, value: ReactNode): ReactElement
-  {
-    return (
-      <Flex gap="xs" align="center">
-        <Text size="xs" c="dimmed" w={DETAIL_LABEL_WIDTH} flex="0 0 auto">{label}</Text>
-        {value}
-      </Flex>
-    );
-  }
 
   return (
     <Stack gap="md">
@@ -112,20 +101,28 @@ export default function RepositoryDrawerContent({
         <Text size="xs" fw={500} c="dimmed">{t("field.comment")}</Text>
         {repository.comment ? <Text size="sm">{repository.comment}</Text> : <NoValue/>}
       </Stack>
-      <Stack gap="xs">
-        {renderDetailRow(
-          t("field.id"),
-          <CopyText value={repository.id} inline={true}><Text size="sm">{repository.id}</Text></CopyText>
-        )}
-        {renderDetailRow(
-          t("field.createdOn"),
-          <Text size="sm"><FormatedDate timestamp={repository.creationDate}/></Text>
-        )}
-        {renderDetailRow(
-          t("field.modifiedOn"),
-          <Text size="sm"><FormatedDate timestamp={repository.modificationDate}/></Text>
-        )}
-      </Stack>
+      <DetailList
+        gap="xs"
+        align="center"
+        items={[
+          {
+            label: t("field.id"),
+            value: (
+              <CopyText value={repository.id} inline={true}>
+                <Text size="sm">{repository.id}</Text>
+              </CopyText>
+            )
+          },
+          {
+            label: t("field.createdOn"),
+            value: <FormatedDate timestamp={repository.creationDate}/>
+          },
+          {
+            label: t("field.modifiedOn"),
+            value: <FormatedDate timestamp={repository.modificationDate}/>
+          }
+        ]}
+      />
     </Stack>
   );
 }

@@ -72,7 +72,7 @@ export { default as Iframe } from "./Iframe/Iframe.tsx";
 export { default as TextToImages } from "./TextToImages/TextToImages.tsx";
 export { default as FormatedDate } from "./FormatedDate/FormatedDate.tsx";
 export { default as NoValue } from "./NoValue/NoValue.tsx";
-export { default as FieldValue } from "./FieldValue/FieldValue.tsx";
+export { default as DetailList, type DetailListItemType } from "./DetailList/DetailList.tsx";
 export { default as ContentTitle } from "./ContentTitle/ContentTitle.tsx";
 export { default as ContentIcon } from "./ContentIcon/ContentIcon.tsx";
 export { default as StandardTable } from "./StandardTable/StandardTable.tsx";

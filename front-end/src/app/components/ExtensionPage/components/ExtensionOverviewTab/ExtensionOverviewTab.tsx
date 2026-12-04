@@ -1,5 +1,5 @@
-import { ReactElement, ReactNode, useMemo } from "react";
-import { Badge, Box, Card, CopyButton, Flex, Grid, Group, Paper, Stack, Text, Title, Tooltip } from "@mantine/core";
+import { ReactElement, useMemo } from "react";
+import { Badge, Card, CopyButton, Grid, Group, Paper, Stack, Text, Title, Tooltip } from "@mantine/core";
 import { IconAdjustmentsHorizontal, IconBook, IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
@@ -20,6 +20,7 @@ import { ExtensionInstructionsDataType } from "app/hooks";
 import { AiModelInstructionsService, ExtensionInstructionCapabilitiesType } from "app/services";
 import ActionLink from "../../../ActionLink/ActionLink.tsx";
 import Common from "../../../Common/Common.ts";
+import DetailList from "../../../DetailList/DetailList.tsx";
 import ExtensionCategories from "../../../ExtensionCategories/ExtensionCategories.tsx";
 import ExtensionDiagnosticsBanner from "../ExtensionDiagnosticsBanner/ExtensionDiagnosticsBanner.tsx";
 import ExtensionInformationBanner from "../ExtensionInformationBanner/ExtensionInformationBanner.tsx";
@@ -27,28 +28,6 @@ import Markdown from "../../../Markdown/Markdown.tsx";
 
 
 const MAX_OVERVIEW_MODELS = 3;
-const DETAIL_LABEL_WIDTH = 104;
-
-type DetailRowPropsType =
-  {
-    readonly label: string;
-    readonly align?: "baseline" | "center";
-    readonly children: ReactNode;
-  };
-
-function DetailRow({ label, align = "baseline", children }: DetailRowPropsType): ReactElement
-{
-  return (
-    <Flex align={align} gap="xs">
-      <Text size="sm" c="dimmed" w={DETAIL_LABEL_WIDTH} flex="0 0 auto">
-        {label}
-      </Text>
-      <Box flex={1} miw={0}>
-        {children}
-      </Box>
-    </Flex>
-  );
-}
 
 type ComputeChipType =
   {
@@ -351,63 +330,65 @@ export default function ExtensionOverviewTab({
                   {t("field.details")}
                 </Title>
 
-                <DetailRow label={t("field.id")}>
-                  <Group gap="xs" align="baseline" wrap="wrap">
-                    <Text size="sm" style={{ wordBreak: "break-all" }}>
-                      {manifest.id}
-                    </Text>
-                    <CopyButton value={manifest.id}>
-                      {({ copied, copy }) => (
-                        <ActionLink onClick={copy}>
-                          {t(copied === true ? "button.copied" : "button.copy")}
-                        </ActionLink>
-                      )}
-                    </CopyButton>
-                  </Group>
-                </DetailRow>
-
-                <DetailRow label={t("field.version")}>
-                  <Text size="sm">{manifest.version}</Text>
-                </DetailRow>
-
-                {manifest.author !== undefined && manifest.author.trim().length > 0 && (
-                  <DetailRow label={t("field.author")}>
-                    <Text size="sm">{manifest.author}</Text>
-                  </DetailRow>
-                )}
-
-                {runtimesText.length > 0 && (
-                  <DetailRow label={t("field.runtime")}>
-                    <Text size="sm">{runtimesText}</Text>
-                  </DetailRow>
-                )}
-
-                {computeChips.length > 0 && (
-                  <DetailRow label={t("extensionPage.overview.computesLabel")} align="center">
-                    <Group gap={6} wrap="wrap">
-                      {computeChips.map(chip => (
-                        <Tooltip key={chip.key} label={chip.description} multiline w={240}>
-                          <Badge
-                            variant="light"
-                            color="gray"
-                            radius="xl"
-                            size="sm"
-                            fw={500}
-                            tt="none"
-                          >
-                            {chip.label}
-                          </Badge>
-                        </Tooltip>
-                      ))}
-                    </Group>
-                  </DetailRow>
-                )}
-
-                {manifest.categories.length > 0 && (
-                  <DetailRow label={t("field.categories")}>
-                    <ExtensionCategories categories={manifest.categories} size="sm"/>
-                  </DetailRow>
-                )}
+                <DetailList
+                  items={[
+                    {
+                      label: t("field.id"),
+                      value: (
+                        <Group gap="xs" align="baseline" wrap="wrap">
+                          <Text size="sm" style={{ wordBreak: "break-all" }}>
+                            {manifest.id}
+                          </Text>
+                          <CopyButton value={manifest.id}>
+                            {({ copied, copy }) => (
+                              <ActionLink onClick={copy}>
+                                {t(copied === true ? "button.copied" : "button.copy")}
+                              </ActionLink>
+                            )}
+                          </CopyButton>
+                        </Group>
+                      )
+                    },
+                    {
+                      label: t("field.version"),
+                      value: manifest.version
+                    },
+                    manifest.author !== undefined && manifest.author.trim().length > 0 && {
+                      label: t("field.author"),
+                      value: manifest.author
+                    },
+                    runtimesText.length > 0 && {
+                      label: t("field.runtime"),
+                      value: runtimesText
+                    },
+                    computeChips.length > 0 && {
+                      label: t("extensionPage.overview.computesLabel"),
+                      align: "center",
+                      value: (
+                        <Group gap={6} wrap="wrap">
+                          {computeChips.map(chip => (
+                            <Tooltip key={chip.key} label={chip.description} multiline w={240}>
+                              <Badge
+                                variant="light"
+                                color="gray"
+                                radius="xl"
+                                size="sm"
+                                fw={500}
+                                tt="none"
+                              >
+                                {chip.label}
+                              </Badge>
+                            </Tooltip>
+                          ))}
+                        </Group>
+                      )
+                    },
+                    manifest.categories.length > 0 && {
+                      label: t("field.categories"),
+                      value: <ExtensionCategories categories={manifest.categories} size="sm"/>
+                    }
+                  ]}
+                />
               </Stack>
             </Card>
 
