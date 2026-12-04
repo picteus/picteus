@@ -19,7 +19,6 @@ ENV backendDirectoryName=${backendDirectoryName}
 ENV frontendDirectoryName=${frontendDirectoryName}
 
 WORKDIR /app
-COPY gulpfile.mjs ./
 COPY shared ./shared
 WORKDIR /app/${backendDirectoryName}
 COPY ${backendDirectoryName}/package.json ${backendDirectoryName}/package-lock.json ${backendDirectoryName}/gulpfile.mjs ${backendDirectoryName}/tsconfig.json ${backendDirectoryName}/package-pruning.json ${backendDirectoryName}/database.db ./
@@ -34,9 +33,8 @@ RUN npm install --no-save --install-links \
     && npm run build:copy && npm run prisma:generate && npm run prisma:fix && npm run compile && cp src/generated/prisma-client/libquery_engine-linux-arm64-openssl-3.0.x.so.node ../${buildDirectoryName}/${backendDirectoryName}/src/generated/prisma-client/ && npm run obfuscate \
     # Installs the back-end runtime "node_modules" \
     && ./node_modules/.bin/gulp --gulpfile gulpfile.mjs installNodeModulesForDockerfile \
-    && cp ../gulpfile.mjs gulpfile.mjs && ./node_modules/.bin/gulp --gulpfile gulpfile.mjs fixCaporalModule --directoryPath ../${buildDirectoryName}/${backendDirectoryName}/node_modules/@caporal/core \
     # Cleans up the unneeded files \
-    && cd .. && rm -rf gulpfile.mjs shared ${backendDirectoryName} /root/.npm /root/.cache /tmp/*
+    && cd .. && rm -rf shared ${backendDirectoryName} /root/.npm /root/.cache /tmp/*
 
 # Copies the prepared files
 WORKDIR /app/${buildDirectoryName}

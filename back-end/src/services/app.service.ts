@@ -7,27 +7,27 @@ import { HostService } from "./hostService";
 import { RepositoryService } from "./repositoryService";
 import { CollectionService } from "./collectionService";
 import {
-  ExtendedManifest,
+  type ExtendedManifest,
   ExtensionArchiveReader,
-  ExtensionMessage,
+  type ExtensionMessage,
   ExtensionRegistry,
-  ImageEvent
+  type ImageEvent
 } from "./extensionRegistry";
 import {
-  CapabilityResult,
+  type CapabilityResult,
   ExtensionService,
   ExtensionsUiServer,
   StateChangeOptions as ExtensionStateChangeOptions
 } from "./extensionServices";
-import { ExtensionConnectionRegistry, ExtensionConnectionRunnable } from "./extensionConnectionRegistry";
-import { ExtensionSettingsService, ExtensionSettingsVersions } from "./extensionSettingsService";
+import { ExtensionConnectionRegistry, type ExtensionConnectionRunnable } from "./extensionConnectionRegistry";
+import { ExtensionSettingsService, type ExtensionSettingsVersions } from "./extensionSettingsService";
 import { ExtensionAiModelService } from "./extensionAiModelService";
 import { ExtensionReportService } from "./extensionReportService";
 import { MarketplaceService } from "./marketplaceService";
 import { ExtensionTaskExecutor } from "./extensionTaskExecutor";
-import { ImageService, SearchFileStats, SearchService } from "./imageServices";
+import { ImageService, type SearchFileStats, SearchService } from "./imageServices";
 import { ImageAttachmentService } from "./imageAttachmentService";
-import { GenerativeAIService, ImageAnalyzerService, TextEmbedding, TextEmbeddings } from "./aiServices";
+import { GenerativeAIService, ImageAnalyzerService, type TextEmbedding, type TextEmbeddings } from "./aiServices";
 import { AdministrationService } from "./administrationService";
 import { SettingsService } from "./settingsService";
 import { ApiSecretService } from "./apiSecretService";
@@ -37,20 +37,20 @@ import { NotifierService } from "./notifierService";
 export {
   AdministrationService,
   ApiSecretService,
-  CapabilityResult,
+  type CapabilityResult,
   CollectionService,
   RegularDatabaseService,
-  ExtendedManifest,
+  type ExtendedManifest,
   ExtensionAiModelService,
   ExtensionArchiveReader,
   ExtensionConnectionRegistry,
-  ExtensionConnectionRunnable,
-  ExtensionMessage,
+  type ExtensionConnectionRunnable,
+  type ExtensionMessage,
   ExtensionRegistry,
   ExtensionReportService,
   ExtensionService,
   ExtensionSettingsService,
-  ExtensionSettingsVersions,
+  type ExtensionSettingsVersions,
   ExtensionStateChangeOptions,
   ExtensionTaskExecutor,
   ExtensionsUiServer,
@@ -59,17 +59,17 @@ export {
   HostService,
   ImageAnalyzerService,
   ImageAttachmentService,
-  ImageEvent,
+  type ImageEvent,
   NotificationsGateway,
   NotifierService,
   MiscellaneousService,
   MarketplaceService,
   RepositoryService,
-  SearchFileStats,
+  type SearchFileStats,
   SearchService,
   SettingsService,
-  TextEmbedding,
-  TextEmbeddings,
+  type TextEmbedding,
+  type TextEmbeddings,
   VectorDatabaseAccessor,
   vectorDatabaseAccessorProvider,
   VectorDatabaseService

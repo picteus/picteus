@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+
 import { Logger } from "winston";
 
 
@@ -55,8 +57,8 @@ export type parseCommandLineAndRunType = (logger: Logger, cliArguments: string[]
 
 export async function computeParseCommandLineAndRun(): Promise<parseCommandLineAndRunType>
 {
-  // We lazy-load Caporal because of the issue with the "process.argv" reported at https://github.com/mattallty/Caporal.js/issues/199
-  const Caporal = await import("@caporal/core");
+  // We lazy-load Caporal via createRequire because of the issue with "process.argv" (https://github.com/mattallty/Caporal.js/issues/199) and because @caporal/core's ESM entry point is broken in Node.js ESM
+  const Caporal: typeof import("@caporal/core") = createRequire(import.meta.url)("@caporal/core");
   const program = Caporal.program;
   // @ts-ignore
   type Program = Caporal.Program;

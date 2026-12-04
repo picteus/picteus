@@ -2,6 +2,7 @@ import path from "node:path";
 import fs from "node:fs";
 import process from "node:process";
 import os from "node:os";
+import { createRequire } from "node:module";
 import type { Server } from "node:http";
 
 import { Express, Request, Response } from "express";
@@ -441,8 +442,8 @@ function setExceptionHandlers(): void
 
 async function run(): Promise<void>
 {
-  // We lazy-load Caporal because of the issue with the "process.argv" reported at https://github.com/mattallty/Caporal.js/issues/199
-  const Caporal = await import("@caporal/core");
+  // We lazy-load Caporal via createRequire because of the issue with "process.argv" (https://github.com/mattallty/Caporal.js/issues/199) and because @caporal/core's ESM entry point is broken in Node.js ESM
+  const Caporal: typeof import("@caporal/core") = createRequire(import.meta.url)("@caporal/core");
   // @ts-ignore
   type Program = Caporal.Program;
   // @ts-ignore

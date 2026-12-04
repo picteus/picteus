@@ -48,7 +48,8 @@ export async function ensureNpm(directoryPath: string, version: string): Promise
   try
   {
     const npmCliFilePath = path.join(extractionDirectoryPath, "bin", "npm-cli.js");
-    const childProcess = fork(npmCliFilePath, [ "install", "-g", `npm@${version}`, "--prefix", directoryPath ], extractionDirectoryPath, null);
+    // We clear "execArgv" so forked npm processes do not inherit parent Node.js flags such as --import loaders or --inspect
+    const childProcess = fork(npmCliFilePath, [ "install", "-g", `npm@${version}`, "--prefix", directoryPath ], extractionDirectoryPath, null, []);
     await waitFor(childProcess);
   }
   catch (error)
@@ -65,8 +66,8 @@ export async function runNpm(parameters: string[], directoryPath: string): Promi
   logger.info(`Running the npm command with parameters '${parameters.join(" ")}' in directory '${directoryPath}'`);
   const fromRootPaths = os.platform() === "win32" ? [ "node_modules", "npm", "index.js" ] : [ "bin", "npm" ];
   const npmFilePath = path.join(paths.npmDirectoryPath, ...fromRootPaths);
-  // We redirect the forked process stderr to the parent's process stdout
-  return fork(npmFilePath, parameters, directoryPath, [ "inherit", process.stdout, process.stdout, "ipc" ]);
+  // We redirect the forked process stderr to the parent's process stdout and clear "execArgv" so npm does not inherit parent Node.js flags
+  return fork(npmFilePath, parameters, directoryPath, [ "inherit", process.stdout, process.stdout, "ipc" ], []);
 }
 
 export async function installPackages(packageJsonFilePath: string, isProduction: boolean, sdkArchiveVersion: string, sdkArchiveFilePath: string): Promise<void>

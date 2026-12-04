@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 // A good article about worker threads is available under https://medium.com/@manikmudholkar831995/worker-threads-multitasking-in-nodejs-6028cdf35e9d
@@ -57,15 +58,19 @@ abstract class Manager
 
   protected abstract getMaximumWorkersCount(): number;
 
-  protected constructor(fileName: string, idealWorkersCount?: number)
+  protected constructor(fileNameWithoutExtension: string, idealWorkersCount?: number)
   {
     checkIsMainThread();
     this.maximumThreads = Math.min(idealWorkersCount ?? this.getMaximumWorkersCount(), this.getMaximumWorkersCount());
     // Caution; this is set to "disabled", otherwise the spawned processes do not generate an "exit" event
     const atomics: undefined | "sync" | "async" | "disabled" = "disabled";
+    const workersDirectoryPath = computeWorkersDirectoryPath();
+    const jsFilePath = path.resolve(workersDirectoryPath, `${fileNameWithoutExtension}.js`);
+    const tsFilePath = path.resolve(workersDirectoryPath, `${fileNameWithoutExtension}.ts`);
+    const filename = fs.existsSync(jsFilePath) === false && fs.existsSync(tsFilePath) === true ? tsFilePath : jsFilePath;
     const options =
       {
-        filename: path.resolve(computeWorkersDirectoryPath(), fileName),
+        filename,
         maxThreads: this.maximumThreads,
         env: paths.computeProcessEnvironmentVariables(),
         trackUnmanagedFds: false,
@@ -133,7 +138,7 @@ export class ImageDeclarationManager extends Manager
   constructor(idealWorkersCount?: number)
   {
     logger.debug("Creating an instance of 'ImageDeclarationManager'");
-    super("handleImages.js", idealWorkersCount);
+    super("handleImages", idealWorkersCount);
     logger.debug(`Spreading the processing over ${this.maximumThreads} worker threads`);
     ImageDeclarationManager.instances.push(this);
   }
@@ -201,7 +206,7 @@ export class ExtensionsManager extends Manager
   constructor()
   {
     logger.debug("Creating an instance of 'ExtensionsManager'");
-    super("extensionsRunner.js");
+    super("extensionsRunner");
   }
 
   protected getMaximumWorkersCount(): number
