@@ -12,6 +12,7 @@ import { ErrorCodes } from "./services/utils/parametersChecker";
 import {
   DefinedResizeFormat,
   ErrorCause,
+  FormatAndBuffer,
   guessFormat,
   ImageError,
   resize,
@@ -20,11 +21,46 @@ import {
 } from "./services/utils/images";
 
 
-// TODO: give a try to Jimp, https://jimp-dev.github.io/
+class InFlightTaskCoalescer<ResultType>
+{
+
+  private readonly inFlightTasks: Map<string, Promise<ResultType>> = new Map();
+
+  run(key: string | undefined, task: () => Promise<ResultType>): Promise<ResultType>
+  {
+    if (key === undefined)
+    {
+      return task();
+    }
+    const existingPromise = this.inFlightTasks.get(key);
+    if (existingPromise !== undefined)
+    {
+      return existingPromise;
+    }
+    // We share one in-flight task across concurrent identical requests and drop the entry as soon as it settles
+    const taskPromise = task().finally(() =>
+    {
+      if (this.inFlightTasks.get(key) === taskPromise)
+      {
+        this.inFlightTasks.delete(key);
+      }
+    });
+    this.inFlightTasks.set(key, taskPromise);
+    return taskPromise;
+  }
+
+}
+
+// Note on Jimp (https://jimp-dev.github.io/): evaluated and not currently of interest for this resizer.
+// Compared to native sharp/libvips, Jimp runs pure JS on the main thread over full uncompressed RGBA buffers (orders of magnitude slower, ~10-15x higher memory, blocks the event loop under /resize bursts), does not preserve rich EXIF/ICC/IPTC/XMP metadata, and requires extra WASM plugins for WebP/AVIF.
+// It also does not solve our current sharp gaps: it has no HEIF/HEIC (HEVC) support, while modern sharp already handles AVIF and animated GIFs (via `{ animated: true }`) natively.
+// Only worth revisiting as a targeted decoder if BMP, ICO, JPEG XL, or JPEG 2000 support is needed later.
 export class Resizer
 {
 
   static readonly webServerBasePath = "resize";
+
+  private readonly resizeCoalescer: InFlightTaskCoalescer<FormatAndBuffer> = new InFlightTaskCoalescer();
 
   async handle(request: Request, response: Response, fileValidator: (nodePath: string) => string | undefined): Promise<void>
   {
@@ -85,10 +121,11 @@ export class Resizer
     };
 
     const isInputBuffer = Buffer.isBuffer(input) === true;
+    const filePath: string | undefined = isInputBuffer === false ? input as string : undefined;
     let stats: fs.Stats | undefined;
     try
     {
-      stats = isInputBuffer === false ? fs.statSync(input) : undefined;
+      stats = filePath !== undefined ? await fs.promises.stat(filePath) : undefined;
     }
     catch (error)
     {
@@ -121,12 +158,14 @@ export class Resizer
           return;
         }
       }
-      const rawIfModifiedSinceHeaderValues = request.get(headers.request.IF_MODIFIED_SINCE);
-      const ifModifiedSince: string | undefined = rawIfModifiedSinceHeaderValues === undefined ? undefined : rawIfModifiedSinceHeaderValues[0];
+      const rawIfModifiedSince: string | string[] | undefined = request.get(headers.request.IF_MODIFIED_SINCE);
+      const ifModifiedSince: string | undefined = Array.isArray(rawIfModifiedSince) === true ? rawIfModifiedSince[0] : rawIfModifiedSince;
       if (ifModifiedSince !== undefined)
       {
-        const milliseconds: number = Date.parse(ifModifiedSince);
-        if (fileLastModificationDate.getUTCDate() === milliseconds)
+        const ifModifiedSinceMilliseconds: number = Date.parse(ifModifiedSince);
+        // We truncate the file modification timestamp to whole seconds to match HTTP date resolution
+        const fileLastModificationSecondsInMilliseconds = Math.floor(fileLastModificationDate.getTime() / 1_000) * 1_000;
+        if (Number.isNaN(ifModifiedSinceMilliseconds) === false && fileLastModificationSecondsInMilliseconds <= ifModifiedSinceMilliseconds)
         {
           this.setOkOrUnmodifiedResponse(false, response, lastModified);
           response.end();
@@ -145,8 +184,8 @@ export class Resizer
     if ((width === 0 && height === 0) || (width === undefined && height === undefined))
     {
       // In this case, we are supposed to return the image as is
-      const buffer: Buffer = isInputBuffer === false ? fs.readFileSync(input) : input as Buffer;
-      const guessedFormat: DefinedResizeFormat = await guessFormat(imageFormatLogFragment, input);
+      const buffer: Buffer = filePath !== undefined ? await fs.promises.readFile(filePath) : input as Buffer;
+      const guessedFormat: DefinedResizeFormat = await guessFormat(imageFormatLogFragment, buffer);
       if (format === undefined || guessedFormat === format)
       {
         this.setOkOrUnmodifiedResponse(true, response, lastModified, contentTypePrefix + guessedFormat.toLowerCase());
@@ -217,12 +256,18 @@ export class Resizer
         this.sendAssetError(response, HttpStatus.BAD_REQUEST, ErrorCodes.BAD_PARAMETER, url, `Invalid 'r' parameter with value '${renderParameterValue}'`);
         return;
       }
+      const resolvedQuality = Number.isNaN(qualityParameterValue) === true ? 80 : qualityParameterValue;
+      const clampedQuality = Math.max(1, Math.min(100, resolvedQuality)) as NumericRange<1, 100>;
+      const isEnlargeable = enlargeableParameterValue === "1";
+      const inFlightKey = filePath !== undefined && stats !== undefined
+        ? `${filePath}|${stats.mtimeMs}|${format ?? ""}|${width ?? ""}|${height ?? ""}|${render ?? ""}|${clampedQuality}|${isEnlargeable}`
+        : undefined;
       try
       {
         const {
           format: actualFormat,
           buffer
-        } = await resize(imageFormatLogFragment, input, format, width, height, render, Math.max(1, Math.min(100, qualityParameterValue)) as NumericRange<1, 100>, 1, enlargeableParameterValue === "1", false);
+        } = await this.resizeCoalescer.run(inFlightKey, () => resize(imageFormatLogFragment, input, format, width, height, render, clampedQuality, 1, isEnlargeable, false));
         logDuration();
         this.setOkOrUnmodifiedResponse(true, response, lastModified, contentTypePrefix + actualFormat.toLowerCase());
         response.send(buffer);

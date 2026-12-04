@@ -83,7 +83,7 @@ import { toInstanceAndValidate } from "../src/services/utils/classValidatorWrapp
 
 const { io } = IO;
 
-const { OK, BAD_REQUEST, FORBIDDEN, INTERNAL_SERVER_ERROR } = HttpCodes;
+const { OK, NOT_MODIFIED, BAD_REQUEST, FORBIDDEN, INTERNAL_SERVER_ERROR } = HttpCodes;
 
 describe("Miscellaneous bare", () =>
 {
@@ -1987,6 +1987,28 @@ describe("Miscellaneous via application", () =>
       expect(response.status).toEqual(OK);
       const blob = await response.blob();
       expect(blob.type).toEqual(toMimeType(image.format));
+
+      // We assess the "If-Modified-Since" header revalidation
+      const lastModified = response.headers.get("last-modified");
+      expect(lastModified).not.toBeNull();
+      const ifModifiedSinceHeaderName = "If-Modified-Since";
+      const notModifiedResponse = await fetch(`${baseUrl}?u=${image.uri}`, { headers: { [ifModifiedSinceHeaderName]: lastModified! } });
+      expect(notModifiedResponse.status).toEqual(NOT_MODIFIED);
+      const modifiedResponse = await fetch(`${baseUrl}?u=${image.uri}`, { headers: { [ifModifiedSinceHeaderName]: new Date(0).toUTCString() } });
+      expect(modifiedResponse.status).toEqual(OK);
+    }
+    {
+      // We assess concurrent identical resize requests return matching resized buffers
+      const resizeUrl = `${baseUrl}?u=${encodeURIComponent(image.uri)}&w=64&h=64&r=inbox`;
+      const responses = await Promise.all([ fetch(resizeUrl), fetch(resizeUrl), fetch(resizeUrl) ]);
+      const buffers = await Promise.all(responses.map(async (response) =>
+      {
+        expect(response.status).toEqual(OK);
+        return Buffer.from(await response.arrayBuffer());
+      }));
+      expect(buffers[0].length).toBeGreaterThan(0);
+      expect(buffers[1].equals(buffers[0])).toBe(true);
+      expect(buffers[2].equals(buffers[0])).toBe(true);
     }
     {
       // We assess when the repository is disabled
