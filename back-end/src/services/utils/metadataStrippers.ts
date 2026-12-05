@@ -1,724 +1,871 @@
-type ImageType = "png" | "jpeg" | "webp" | "unknown";
+import { ImageFormat } from "../../dtos/app.dtos";
+import { applicationMetadataGifIdentifier } from "./applicationMetadata";
+import {
+  BufferSliceCollector,
+  buildAsciiBuffer,
+  buildIsoBox,
+  buildWebpRiffOutput,
+  classifyIlocItems,
+  computeGifColorTableSize,
+  computeSerializedIlocSize,
+  findTopLevelBoxes,
+  GIF_ICC_APPLICATION_IDENTIFIER,
+  GIF_XMP_APPLICATION_IDENTIFIER,
+  IlocItem,
+  isGifApplicationExtension,
+  isGifHeader,
+  IsoBox,
+  matchesPrefix,
+  ParsedIloc,
+  parseIinfBox,
+  parseIlocBox,
+  parseIsoBoxes,
+  parsePrimaryItemId,
+  parseWebpChunks,
+  PNG_SIGNATURE,
+  readNullTerminatedString,
+  readUInt16Or32,
+  rebaseIlocItems,
+  rebuildMdatBox,
+  serializeIlocBox,
+  skipGifExtensionBlock,
+  skipGifSubBlocks,
+  WEBP_VP8X_EXIF_FLAG,
+  WEBP_VP8X_ICC_FLAG,
+  WEBP_VP8X_XMP_FLAG,
+  WebpChunk,
+  writeUInt16Or32
+} from "./imageContainers";
 
-function detectImageType(bytes: Uint8Array): ImageType
+
+export enum ImageMetadataType
 {
-  if (bytes.length >= 8 &&
-    bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47 &&
-    bytes[4] === 0x0D && bytes[5] === 0x0A && bytes[6] === 0x1A && bytes[7] === 0x0A)
+  ALL = "all",
+  EXIF = "exif",
+  ICC = "icc",
+  IPTC = "iptc",
+  XMP = "xmp",
+  JFIF = "jfif"
+}
+
+export type StripTypeSet = ReadonlySet<ImageMetadataType>;
+
+export const ALL_METADATA_TYPES: StripTypeSet = new Set<ImageMetadataType>([ ImageMetadataType.ALL ]);
+
+interface InspectedIinf
+{
+
+  readonly version: number;
+  readonly keptInfeBoxes: readonly IsoBox[];
+  readonly removedItemIds: Set<number>;
+
+}
+
+interface RebuiltIpco
+{
+
+  readonly removedIccPropertyCount: number;
+  readonly propertyIndexMap: Map<number, number>;
+  readonly rebuiltBox: Buffer;
+
+}
+
+interface RebuiltIprp
+{
+
+  readonly removedIccPropertyCount: number;
+  readonly rebuiltBox: Buffer;
+
+}
+
+interface MetaRebuildContext
+{
+
+  readonly iinfBox: IsoBox | undefined;
+  readonly inspectedIinf: InspectedIinf | undefined;
+  readonly iprpBox: IsoBox | undefined;
+  readonly rebuiltIprp: RebuiltIprp | undefined;
+  readonly ilocBox: IsoBox | undefined;
+  readonly parsedIloc: ParsedIloc | undefined;
+  readonly keptIlocItems: readonly IlocItem[];
+  readonly removedItemIds: ReadonlySet<number>;
+
+}
+
+const PNG_ALL_METADATA_CHUNKS = new Set<string>([ "tEXt", "zTXt", "iTXt", "eXIf", "iCCP", "tIME" ]);
+const PNG_XMP_KEYWORD = "XML:com.adobe.xmp";
+
+const JPEG_JFIF_HEADER = buildAsciiBuffer("JFIF\0");
+const JPEG_EXIF_HEADER = buildAsciiBuffer("Exif\0\0");
+const JPEG_XMP_HEADER = buildAsciiBuffer("http://ns.adobe.com/xap/1.0/\0");
+const JPEG_XMP_EXTENSION_HEADER = buildAsciiBuffer("http://ns.adobe.com/xmp/extension/\0");
+const JPEG_ICC_HEADER = buildAsciiBuffer("ICC_PROFILE\0");
+const JPEG_IPTC_HEADER = buildAsciiBuffer("Photoshop 3.0\0");
+
+
+function shouldStrip(types: StripTypeSet, targetType: ImageMetadataType): boolean
+{
+  return types.has(ImageMetadataType.ALL) === true || types.has(targetType) === true;
+}
+
+
+/* ============================================================================
+ * JPEG — Single-pass marker segment walker
+ * ============================================================================ */
+
+function shouldDropJpegSegment(image: Buffer, marker: number, payloadStart: number, payloadLength: number, types: StripTypeSet): boolean
+{
+  switch (marker)
   {
-    return "png";
+    case 0xE0:
+      return shouldStrip(types, ImageMetadataType.JFIF) === true && matchesPrefix(image, payloadStart, payloadLength, JPEG_JFIF_HEADER);
+    case 0xE1:
+      return types.has(ImageMetadataType.ALL) === true
+        || (shouldStrip(types, ImageMetadataType.EXIF) === true && matchesPrefix(image, payloadStart, payloadLength, JPEG_EXIF_HEADER))
+        || (shouldStrip(types, ImageMetadataType.XMP) === true && (matchesPrefix(image, payloadStart, payloadLength, JPEG_XMP_HEADER) || matchesPrefix(image, payloadStart, payloadLength, JPEG_XMP_EXTENSION_HEADER)));
+    case 0xE2:
+      return shouldStrip(types, ImageMetadataType.ICC) === true && matchesPrefix(image, payloadStart, payloadLength, JPEG_ICC_HEADER);
+    case 0xED:
+      return shouldStrip(types, ImageMetadataType.IPTC) === true && matchesPrefix(image, payloadStart, payloadLength, JPEG_IPTC_HEADER);
+    case 0xFE:
+      return types.has(ImageMetadataType.ALL) === true;
+    default:
+      return false;
   }
-  if (bytes.length >= 3 && bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF)
+}
+
+function stripJpegMetadata(image: Buffer, types: StripTypeSet): Buffer
+{
+  if (image.length < 4 || image[0] !== 0xFF || image[1] !== 0xD8)
   {
-    return "jpeg";
+    return image;
   }
-  if (bytes.length >= 12 &&
-    bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 && // 'RIFF'
-    bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50)
-  { // 'WEBP'
-    return "webp";
-  }
-  return "unknown";
-}
 
-function toUint8(x: ArrayBuffer | Uint8Array): Uint8Array
-{
-  return x instanceof Uint8Array ? new Uint8Array(x) : new Uint8Array(x);
-}
+  const collector = new BufferSliceCollector(image);
+  let offset = 2;
 
-function readU16BE(b: Uint8Array, o: number): number
-{
-  return (b[o] << 8) | b[o + 1];
-}
-
-function readU32BE(b: Uint8Array, o: number): number
-{
-  return (b[o] * 0x1000000) + ((b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]);
-}
-
-function readU32LE(b: Uint8Array, o: number): number
-{
-  return (b[o]) | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 3] * 0x1000000);
-}
-
-function writeU32LE(b: Uint8Array, o: number, v: number)
-{
-  b[o] = v & 0xFF;
-  b[o + 1] = (v >>> 8) & 0xFF;
-  b[o + 2] = (v >>> 16) & 0xFF;
-  b[o + 3] = (v >>> 24) & 0xFF;
-}
-
-function readFourCC(b: Uint8Array, o: number): string
-{
-  return String.fromCharCode(b[o], b[o + 1], b[o + 2], b[o + 3]);
-}
-
-function writeFourCC(b: Uint8Array, o: number, s: string)
-{
-  b[o] = s.charCodeAt(0) & 0xFF;
-  b[o + 1] = s.charCodeAt(1) & 0xFF;
-  b[o + 2] = s.charCodeAt(2) & 0xFF;
-  b[o + 3] = s.charCodeAt(3) & 0xFF;
-}
-
-function ascii(s: string): Uint8Array
-{
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) out[i] = s.charCodeAt(i) & 0x7F;
-  return out;
-}
-
-function memeq(b: Uint8Array, offset: number, pat: Uint8Array): boolean
-{
-  if (offset + pat.length > b.length) return false;
-  for (let i = 0; i < pat.length; i++) if (b[offset + i] !== pat[i]) return false;
-  return true;
-}
-
-function appendRest(out: number[], src: Uint8Array, start: number)
-{
-  for (let i = start; i < src.length; i++) out.push(src[i]);
-}
-
-type StripingFunction = (input: Uint8Array) => Uint8Array;
-
-function ICC(): StripingFunction
-{
-
-  /**
-   * strip-icc.ts
-   *
-   * Remove embedded ICC profiles from PNG, JPEG/JFIF and WebP images without third‑party libraries.
-   *
-   * Supported removals:
-   *  - PNG: removes the iCCP chunk (leaves sRGB/gAMA/chrm intact)
-   *  - JPEG: removes all APP2 segments with identifier "ICC_PROFILE\0"
-   *  - WebP: removes the RIFF chunk named "ICCP"
-   *
-   * Works in Node and browsers. Accepts ArrayBuffer/Uint8Array and returns a new Uint8Array.
-   */
-
-
-  /* ---------------- PNG (remove iCCP chunk) ---------------- */
-
-  function stripICCPng(src: Uint8Array): Uint8Array
+  while (offset < image.length && image[offset] === 0xFF)
   {
-    // PNG structure: 8-byte signature then repeating [length(4) type(4) data length bytes crc(4)]
-    if (src.length < 8) return src.slice();
-    const out: number[] = [];
-    // copy signature
-    for (let i = 0; i < 8; i++) out.push(src[i]);
-
-    let p = 8;
-    while (p + 12 <= src.length)
+    const segmentStart = offset;
+    let markerOffset = offset + 1;
+    // We skip any 0xFF fill bytes before the marker code (ITU-T T.81 §B.1.1.2).
+    while (markerOffset < image.length && image[markerOffset] === 0xFF)
     {
-      const len = readU32BE(src, p);
-      const type = readFourCC(src, p + 4);
-      const chunkTotal = 12 + len; // length + type + data + crc
-      if (p + chunkTotal > src.length)
-      {
-        // Truncated; bail out with original to avoid corruption.
-        return src.slice();
-      }
+      markerOffset += 1;
+    }
+    if (markerOffset >= image.length)
+    {
+      break;
+    }
 
-      if (type === "iCCP")
+    const marker = image[markerOffset];
+    // Stops at Start of Scan (0xDA) or End of Image (0xD9) to keep the rest of the stream verbatim.
+    if (marker === 0xDA || marker === 0xD9)
+    {
+      break;
+    }
+    // Skips standalone markers without a 2-byte length field.
+    if (marker === 0x00 || marker === 0x01 || (marker >= 0xD0 && marker <= 0xD8))
+    {
+      offset = markerOffset + 1;
+      continue;
+    }
+    if (markerOffset + 3 > image.length)
+    {
+      break;
+    }
+
+    const segmentLength = image.readUInt16BE(markerOffset + 1);
+    const segmentEnd = markerOffset + 1 + segmentLength;
+    if (segmentLength < 2 || segmentEnd > image.length)
+    {
+      break;
+    }
+    if (shouldDropJpegSegment(image, marker, markerOffset + 3, segmentLength - 2, types) === true)
+    {
+      collector.drop(segmentStart, segmentEnd);
+    }
+    offset = segmentEnd;
+  }
+
+  return collector.finish();
+}
+
+
+/* ============================================================================
+ * PNG — Single-pass chunk walker (preserves original CRCs verbatim)
+ * ============================================================================ */
+
+function shouldDropPngChunk(image: Buffer, chunkType: string, dataStart: number, dataLength: number, types: StripTypeSet): boolean
+{
+  if (types.has(ImageMetadataType.ALL) === true)
+  {
+    return PNG_ALL_METADATA_CHUNKS.has(chunkType);
+  }
+  if (chunkType === "iCCP")
+  {
+    return types.has(ImageMetadataType.ICC);
+  }
+  if (chunkType === "eXIf")
+  {
+    return types.has(ImageMetadataType.EXIF);
+  }
+  if (chunkType === "tEXt" || chunkType === "zTXt" || chunkType === "iTXt")
+  {
+    const keyword = readNullTerminatedString(image, dataStart, dataStart + Math.min(dataLength, 80), "latin1").value;
+    return (types.has(ImageMetadataType.XMP) === true && keyword === PNG_XMP_KEYWORD) || (types.has(ImageMetadataType.IPTC) === true && keyword.toLowerCase().includes("iptc") === true);
+  }
+  return false;
+}
+
+function stripPngMetadata(image: Buffer, types: StripTypeSet): Buffer
+{
+  if (image.length < PNG_SIGNATURE.length || image.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE) === false)
+  {
+    return image;
+  }
+
+  const collector = new BufferSliceCollector(image);
+  let offset = PNG_SIGNATURE.length;
+
+  while (offset + 12 <= image.length)
+  {
+    const dataLength = image.readUInt32BE(offset);
+    const chunkTotal = 12 + dataLength;
+    if (offset + chunkTotal > image.length)
+    {
+      // Bails out cleanly with the original buffer when a chunk is truncated.
+      return image;
+    }
+
+    const chunkType = image.toString("ascii", offset + 4, offset + 8);
+    if (chunkType === "IEND")
+    {
+      break;
+    }
+    if (shouldDropPngChunk(image, chunkType, offset + 8, dataLength, types) === true)
+    {
+      collector.drop(offset, offset + chunkTotal);
+    }
+    offset += chunkTotal;
+  }
+
+  return collector.finish();
+}
+
+
+/* ============================================================================
+ * WebP — Single-pass RIFF chunk walker with VP8X flag maintenance (RFC 9649)
+ * ============================================================================ */
+
+function shouldDropWebpChunk(fourCc: string, types: StripTypeSet): boolean
+{
+  if (fourCc === "ICCP")
+  {
+    return shouldStrip(types, ImageMetadataType.ICC);
+  }
+  if (fourCc === "EXIF")
+  {
+    return shouldStrip(types, ImageMetadataType.EXIF);
+  }
+  // Handles both standard RFC 9649 "XMP " and non-standard "XMP\0" emitted by some encoders.
+  if (fourCc === "XMP " || fourCc === "XMP\0")
+  {
+    return shouldStrip(types, ImageMetadataType.XMP);
+  }
+  return false;
+}
+
+function buildPatchedVp8xSlice(image: Buffer, vp8xChunk: WebpChunk, keptChunks: readonly WebpChunk[]): Buffer | undefined
+{
+  const clearedMask = (keptChunks.some(chunk => chunk.fourCc === "ICCP") === false ? WEBP_VP8X_ICC_FLAG : 0)
+    | (keptChunks.some(chunk => chunk.fourCc === "EXIF") === false ? WEBP_VP8X_EXIF_FLAG : 0)
+    | (keptChunks.some(chunk => chunk.fourCc === "XMP " || chunk.fourCc === "XMP\0") === false ? WEBP_VP8X_XMP_FLAG : 0);
+  const vp8xFlags = image[vp8xChunk.dataStart] & ~clearedMask;
+  const canSimplifyToSimpleWebp = vp8xFlags === 0 && keptChunks.length === 1 && (keptChunks[0].fourCc === "VP8 " || keptChunks[0].fourCc === "VP8L");
+  if (canSimplifyToSimpleWebp === true)
+  {
+    return undefined;
+  }
+  const patchedVp8x = Buffer.from(image.subarray(vp8xChunk.start, vp8xChunk.end));
+  patchedVp8x[8] = vp8xFlags;
+  return patchedVp8x;
+}
+
+function buildStrippedWebpOutput(image: Buffer, keptChunks: readonly WebpChunk[], vp8xChunk: WebpChunk | undefined): Buffer
+{
+  const outputSlices: Buffer[] = [];
+  if (vp8xChunk !== undefined)
+  {
+    const patchedVp8x = buildPatchedVp8xSlice(image, vp8xChunk, keptChunks);
+    if (patchedVp8x !== undefined)
+    {
+      outputSlices.push(patchedVp8x);
+    }
+  }
+
+  for (let index = 0; index < keptChunks.length; index++)
+  {
+    const chunk = keptChunks[index];
+    outputSlices.push(image.subarray(chunk.start, chunk.end));
+    // Ensures an odd-sized chunk followed by another chunk has its mandatory RIFF pad byte.
+    if ((chunk.dataSize & 1) === 1 && chunk.end - chunk.dataStart === chunk.dataSize && index < keptChunks.length - 1)
+    {
+      outputSlices.push(Buffer.alloc(1));
+    }
+  }
+
+  return buildWebpRiffOutput(outputSlices);
+}
+
+function stripWebpMetadata(image: Buffer, types: StripTypeSet): Buffer
+{
+  const chunks = parseWebpChunks(image);
+  if (chunks === undefined)
+  {
+    return image;
+  }
+
+  const keptChunks: WebpChunk[] = [];
+  let vp8xChunk: WebpChunk | undefined;
+  let hasDroppedChunk = false;
+
+  for (const chunk of chunks)
+  {
+    if (shouldDropWebpChunk(chunk.fourCc, types) === true)
+    {
+      hasDroppedChunk = true;
+    }
+    else if (chunk.fourCc === "VP8X" && vp8xChunk === undefined && chunk.dataSize >= 10)
+    {
+      vp8xChunk = chunk;
+    }
+    else
+    {
+      keptChunks.push(chunk);
+    }
+  }
+
+  return hasDroppedChunk === false ? image : buildStrippedWebpOutput(image, keptChunks, vp8xChunk);
+}
+
+
+/* ============================================================================
+ * GIF — Single-pass GIF87a/GIF89a block walker (preserves animation & loops)
+ * ============================================================================ */
+
+function shouldDropGifExtensionBlock(image: Buffer, offset: number, types: StripTypeSet): boolean
+{
+  const label = image[offset + 1];
+  if (label === 0xFE)
+  {
+    return types.has(ImageMetadataType.ALL);
+  }
+  if (isGifApplicationExtension(image, offset, GIF_XMP_APPLICATION_IDENTIFIER) === true)
+  {
+    return shouldStrip(types, ImageMetadataType.XMP);
+  }
+  if (isGifApplicationExtension(image, offset, GIF_ICC_APPLICATION_IDENTIFIER) === true)
+  {
+    return shouldStrip(types, ImageMetadataType.ICC);
+  }
+  if (isGifApplicationExtension(image, offset, applicationMetadataGifIdentifier) === true)
+  {
+    return types.has(ImageMetadataType.ALL);
+  }
+  return false;
+}
+
+function stripGifMetadata(image: Buffer, types: StripTypeSet): Buffer
+{
+  if (isGifHeader(image) === false)
+  {
+    return image;
+  }
+
+  let offset = 13 + computeGifColorTableSize(image[10]);
+  if (offset > image.length)
+  {
+    return image;
+  }
+
+  const collector = new BufferSliceCollector(image);
+  while (offset < image.length)
+  {
+    const introducer = image[offset];
+    if (introducer === 0x3B)
+    {
+      break;
+    }
+    if (introducer === 0x2C)
+    {
+      const lzwDataStart = offset + 10 <= image.length ? offset + 10 + computeGifColorTableSize(image[offset + 9]) + 1 : -1;
+      const nextOffset = lzwDataStart !== -1 && lzwDataStart <= image.length ? skipGifSubBlocks(image, lzwDataStart) : -1;
+      if (nextOffset === -1)
       {
-        // Skip this chunk entirely (length + type + data + crc)
-        p += chunkTotal;
+        return image;
+      }
+      offset = nextOffset;
+      continue;
+    }
+    if (introducer !== 0x21 || offset + 2 > image.length)
+    {
+      return image;
+    }
+
+    const shouldDrop = shouldDropGifExtensionBlock(image, offset, types);
+    const nextOffset = skipGifExtensionBlock(image, offset);
+    if (nextOffset === -1)
+    {
+      return image;
+    }
+    if (shouldDrop === true)
+    {
+      collector.drop(offset, nextOffset);
+    }
+    offset = nextOffset;
+  }
+
+  return collector.finish();
+}
+
+
+/* ============================================================================
+ * ISOBMFF (AVIF & HEIF) — Lossless container box rewriter
+ * ============================================================================ */
+
+function inspectIinfBox(buffer: Buffer, iinfBox: IsoBox, types: StripTypeSet): InspectedIinf | undefined
+{
+  const parsedIinf = parseIinfBox(buffer, iinfBox);
+  if (parsedIinf === undefined)
+  {
+    return undefined;
+  }
+
+  const keptInfeBoxes: IsoBox[] = [];
+  const removedItemIds = new Set<number>();
+  for (const entry of parsedIinf.entries)
+  {
+    let shouldDrop = false;
+    if (entry.itemId !== undefined && entry.itemType === "Exif" && shouldStrip(types, ImageMetadataType.EXIF) === true)
+    {
+      shouldDrop = true;
+    }
+    else if (entry.itemId !== undefined && entry.itemType === "mime" && entry.itemTypeOffset !== undefined && shouldStrip(types, ImageMetadataType.XMP) === true)
+    {
+      // We skip the null-terminated item_name, then inspect the null-terminated content_type.
+      const itemName = readNullTerminatedString(buffer, entry.itemTypeOffset + 4, entry.box.end, "ascii");
+      const contentType = readNullTerminatedString(buffer, itemName.nextOffset, entry.box.end, "ascii");
+      shouldDrop = contentType.value.toLowerCase().startsWith("application/rdf+xml");
+    }
+
+    if (shouldDrop === true && entry.itemId !== undefined)
+    {
+      removedItemIds.add(entry.itemId);
+    }
+    else
+    {
+      keptInfeBoxes.push(entry.box);
+    }
+  }
+
+  return { version: parsedIinf.version, keptInfeBoxes, removedItemIds };
+}
+
+function rebuildIinfBox(buffer: Buffer, iinfBox: IsoBox, inspectedIinf: InspectedIinf): Buffer
+{
+  const countSize: 2 | 4 = inspectedIinf.version === 0 ? 2 : 4;
+  const fullBoxHeader = Buffer.allocUnsafe(4 + countSize);
+  buffer.subarray(iinfBox.dataStart, iinfBox.dataStart + 4).copy(fullBoxHeader, 0);
+  writeUInt16Or32(fullBoxHeader, 4, countSize, inspectedIinf.keptInfeBoxes.length);
+  return buildIsoBox("iinf", [ fullBoxHeader, ...inspectedIinf.keptInfeBoxes.map(infeBox => buffer.subarray(infeBox.start, infeBox.end)) ]);
+}
+
+function rebuildIrefReferenceBox(buffer: Buffer, referenceBox: IsoBox, idSize: 2 | 4, removedItemIds: ReadonlySet<number>): Buffer | null | undefined
+{
+  if (referenceBox.end - referenceBox.dataStart < idSize + 2)
+  {
+    return undefined;
+  }
+  const fromItemId = readUInt16Or32(buffer, referenceBox.dataStart, idSize);
+  if (removedItemIds.has(fromItemId) === true)
+  {
+    return null;
+  }
+  const referenceCount = buffer.readUInt16BE(referenceBox.dataStart + idSize);
+  const listStart = referenceBox.dataStart + idSize + 2;
+  if (listStart + referenceCount * idSize > referenceBox.end)
+  {
+    return undefined;
+  }
+
+  const keptTargetIds: number[] = [];
+  for (let index = 0; index < referenceCount; index++)
+  {
+    const targetItemId = readUInt16Or32(buffer, listStart + index * idSize, idSize);
+    if (removedItemIds.has(targetItemId) === false)
+    {
+      keptTargetIds.push(targetItemId);
+    }
+  }
+  if (keptTargetIds.length === 0)
+  {
+    return null;
+  }
+  if (keptTargetIds.length === referenceCount)
+  {
+    return buffer.subarray(referenceBox.start, referenceBox.end);
+  }
+
+  const referencePayload = Buffer.allocUnsafe(idSize + 2 + keptTargetIds.length * idSize);
+  writeUInt16Or32(referencePayload, 0, idSize, fromItemId);
+  referencePayload.writeUInt16BE(keptTargetIds.length, idSize);
+  for (let index = 0; index < keptTargetIds.length; index++)
+  {
+    writeUInt16Or32(referencePayload, idSize + 2 + index * idSize, idSize, keptTargetIds[index]);
+  }
+  return buildIsoBox(referenceBox.type, [ referencePayload ]);
+}
+
+function rebuildIrefBox(buffer: Buffer, irefBox: IsoBox, removedItemIds: ReadonlySet<number>): Buffer | null | undefined
+{
+  if (irefBox.end - irefBox.dataStart < 4)
+  {
+    return undefined;
+  }
+  const idSize: 2 | 4 = buffer[irefBox.dataStart] === 0 ? 2 : 4;
+  const referenceBoxes = parseIsoBoxes(buffer, irefBox.dataStart + 4, irefBox.end);
+  if (referenceBoxes === undefined)
+  {
+    return undefined;
+  }
+
+  const rebuiltReferenceBoxes: Buffer[] = [];
+  for (const referenceBox of referenceBoxes)
+  {
+    const rebuiltReference = rebuildIrefReferenceBox(buffer, referenceBox, idSize, removedItemIds);
+    if (rebuiltReference === undefined)
+    {
+      return undefined;
+    }
+    if (rebuiltReference !== null)
+    {
+      rebuiltReferenceBoxes.push(rebuiltReference);
+    }
+  }
+
+  return rebuiltReferenceBoxes.length === 0 ? null : buildIsoBox("iref", [ buffer.subarray(irefBox.dataStart, irefBox.dataStart + 4), ...rebuiltReferenceBoxes ]);
+}
+
+function rebuildIpcoBox(buffer: Buffer, ipcoBox: IsoBox, types: StripTypeSet): RebuiltIpco | undefined
+{
+  const properties = parseIsoBoxes(buffer, ipcoBox.dataStart, ipcoBox.end);
+  if (properties === undefined)
+  {
+    return undefined;
+  }
+
+  const propertyIndexMap = new Map<number, number>();
+  const keptSlices: Buffer[] = [];
+  let removedIccPropertyCount = 0;
+  let nextOneBasedIndex = 0;
+
+  for (let index = 0; index < properties.length; index++)
+  {
+    const property = properties[index];
+    const colourType = property.type === "colr" && property.end - property.dataStart >= 4 ? buffer.toString("ascii", property.dataStart, property.dataStart + 4) : undefined;
+    // Strips embedded ICC profiles ("rICC" / "prof") while preserving "nclx" color signaling.
+    if (shouldStrip(types, ImageMetadataType.ICC) === true && (colourType === "rICC" || colourType === "prof"))
+    {
+      removedIccPropertyCount += 1;
+    }
+    else
+    {
+      nextOneBasedIndex += 1;
+      propertyIndexMap.set(index + 1, nextOneBasedIndex);
+      keptSlices.push(buffer.subarray(property.start, property.end));
+    }
+  }
+
+  const rebuiltBox = removedIccPropertyCount === 0 ? buffer.subarray(ipcoBox.start, ipcoBox.end) : buildIsoBox("ipco", keptSlices);
+  return { removedIccPropertyCount, propertyIndexMap, rebuiltBox };
+}
+
+function rebuildIpmaBox(buffer: Buffer, ipmaBox: IsoBox, propertyIndexMap: ReadonlyMap<number, number>, removedItemIds: ReadonlySet<number>): Buffer | undefined
+{
+  const sourcePayloadSize = ipmaBox.end - ipmaBox.dataStart;
+  if (sourcePayloadSize < 8)
+  {
+    return undefined;
+  }
+  const idSize: 2 | 4 = buffer[ipmaBox.dataStart] < 1 ? 2 : 4;
+  const hasLargePropertyIndex = (buffer.readUIntBE(ipmaBox.dataStart + 1, 3) & 1) !== 0;
+  const associationByteSize = hasLargePropertyIndex === true ? 2 : 1;
+  const essentialMask = hasLargePropertyIndex === true ? 0x8000 : 0x80;
+  const indexMask = hasLargePropertyIndex === true ? 0x7FFF : 0x7F;
+  const entryCount = buffer.readUInt32BE(ipmaBox.dataStart + 4);
+
+  const output = Buffer.allocUnsafe(sourcePayloadSize);
+  buffer.subarray(ipmaBox.dataStart, ipmaBox.dataStart + 4).copy(output, 0);
+  let readCursor = ipmaBox.dataStart + 8;
+  let writeCursor = 8;
+  let keptEntryCount = 0;
+
+  for (let entryIndex = 0; entryIndex < entryCount; entryIndex++)
+  {
+    if (readCursor + idSize + 1 > ipmaBox.end)
+    {
+      return undefined;
+    }
+    const itemId = readUInt16Or32(buffer, readCursor, idSize);
+    const associationCount = buffer[readCursor + idSize];
+    readCursor += idSize + 1;
+    if (readCursor + associationCount * associationByteSize > ipmaBox.end)
+    {
+      return undefined;
+    }
+    if (removedItemIds.has(itemId) === true)
+    {
+      readCursor += associationCount * associationByteSize;
+      continue;
+    }
+
+    const entryStart = writeCursor;
+    writeUInt16Or32(output, writeCursor, idSize, itemId);
+    writeCursor += idSize + 1;
+    let keptAssociationCount = 0;
+
+    for (let associationIndex = 0; associationIndex < associationCount; associationIndex++)
+    {
+      const encodedAssociation = hasLargePropertyIndex === true ? buffer.readUInt16BE(readCursor) : buffer[readCursor];
+      readCursor += associationByteSize;
+      const oldPropertyIndex = encodedAssociation & indexMask;
+      const mappedIndex = oldPropertyIndex === 0 ? 0 : propertyIndexMap.get(oldPropertyIndex);
+      if (mappedIndex === undefined)
+      {
         continue;
       }
-
-      // Copy this chunk verbatim
-      for (let i = 0; i < chunkTotal; i++) out.push(src[p + i]);
-      p += chunkTotal;
-
-      if (type === "IEND") break; // end of PNG
+      const updatedAssociation = (encodedAssociation & essentialMask) | (mappedIndex & indexMask);
+      if (hasLargePropertyIndex === true)
+      {
+        output.writeUInt16BE(updatedAssociation, writeCursor);
+      }
+      else
+      {
+        output[writeCursor] = updatedAssociation;
+      }
+      writeCursor += associationByteSize;
+      keptAssociationCount += 1;
     }
 
-    return new Uint8Array(out);
-  }
-
-  /* ---------------- JPEG (remove APP2 ICC_PROFILE) ---------------- */
-
-  const stripICCJpeg = (src: Uint8Array): Uint8Array =>
-  {
-    // Basic JPEG segment walker: copies everything except APP2 ICC segments before SOS.
-    if (src.length < 4 || src[0] !== 0xFF || src[1] !== 0xD8) return src.slice(); // not a valid SOI
-
-    const out: number[] = [];
-    // copy SOI
-    out.push(0xFF, 0xD8);
-
-    let p = 2; // after SOI
-    const iccHeader = ascii("ICC_PROFILE\0"); // 12 bytes
-
-    while (p + 4 <= src.length)
+    if (keptAssociationCount === 0)
     {
-      if (src[p] !== 0xFF)
-      {
-        // Unexpected; abort cleanly by appending the rest.
-        appendRest(out, src, p);
-        return new Uint8Array(out);
-      }
-      let marker = src[p + 1];
-
-      // Standalone markers we just copy and advance 2 bytes (e.g., 0xD0..0xD9 excluding 0xDA?)
-      if (marker === 0xD9)
-      { // EOI
-        out.push(0xFF, 0xD9);
-        return new Uint8Array(out);
-      }
-
-      if (marker === 0xDA)
-      { // SOS — copy the rest (scan data) and finish
-        // Copy SOS marker and the rest of the file verbatim
-        out.push(0xFF, 0xDA);
-        // length of SOS segment
-        if (p + 4 > src.length) return src.slice();
-        const len = readU16BE(src, p + 2);
-        // copy length + payload
-        for (let i = 0; i < 2 + len; i++) out.push(src[p + 2 + i]);
-        // copy all remaining bytes (entropy-coded data until EOI)
-        appendRest(out, src, p + 4 + len);
-        return new Uint8Array(out);
-      }
-
-      // Segments with a 2-byte length field
-      if (p + 4 > src.length) return src.slice();
-      const segLen = readU16BE(src, p + 2);
-      const segTotal = 2 + segLen; // includes the two length bytes
-      if (p + segTotal > src.length) return src.slice(); // truncated
-
-      const isAPP2 = marker === 0xE2;
-      if (isAPP2)
-      {
-        const payloadStart = p + 4;
-        const payloadLen = segLen - 2; // length excludes the 2-byte length field
-        const headerOk = payloadLen >= iccHeader.length &&
-          memeq(src, payloadStart, iccHeader);
-        if (headerOk)
-        {
-          // Skip this ICC segment
-          p += segTotal;
-          continue;
-        }
-      }
-
-      // Copy this segment
-      for (let i = 0; i < segTotal; i++) out.push(src[p + i]);
-      p += segTotal;
+      // Rewinds the entry header when every property association for this item was stripped.
+      writeCursor = entryStart;
     }
-
-    return new Uint8Array(out);
-  };
-
-  /* ---------------- WebP (remove ICCP chunk) ---------------- */
-
-  function stripICCWebp(src: Uint8Array): Uint8Array
-  {
-    // WebP container: 'RIFF' size 'WEBP' [chunks...]
-    if (src.length < 12) return src.slice();
-    if (readFourCC(src, 0) !== "RIFF" || readFourCC(src, 8) !== "WEBP") return src.slice();
-
-    const chunks: Uint8Array[] = [];
-    let p = 12;
-    while (p + 8 <= src.length)
+    else
     {
-      const tag = readFourCC(src, p);
-      const size = readU32LE(src, p + 4);
-      const dataStart = p + 8;
-      const dataEnd = dataStart + size;
-      if (dataEnd > src.length)
-      {
-        // Truncated; bail out with original
-        return src.slice();
-      }
-
-      const pad = size % 2 === 1 ? 1 : 0; // chunks are padded to even sizes
-
-      if (tag !== "ICCP")
-      {
-        // Keep this chunk intact (including its header)
-        const chunk = new Uint8Array(8 + size + pad);
-        // Write header
-        writeFourCC(chunk, 0, tag);
-        writeU32LE(chunk, 4, size);
-        // Copy data
-        chunk.set(src.subarray(dataStart, dataEnd), 8);
-        if (pad) chunk[8 + size] = 0; // preserve padding
-        chunks.push(chunk);
-      }
-
-      p = dataEnd + pad;
-    }
-
-    // Rebuild RIFF with updated size
-    const riffPayloadSize = 4 + chunks.reduce((sum, c) => sum + c.length, 0); // 'WEBP' + chunks
-    const out = new Uint8Array(8 + riffPayloadSize);
-    writeFourCC(out, 0, "RIFF");
-    writeU32LE(out, 4, riffPayloadSize);
-    writeFourCC(out, 8, "WEBP");
-    let off = 12;
-    for (const c of chunks)
-    {
-      out.set(c, off);
-      off += c.length;
-    }
-    return out;
-  }
-
-  // noinspection JSUnusedLocalSymbols
-  function stripICC(input: ArrayBuffer | Uint8Array): Uint8Array
-  {
-    const bytes = toUint8(input);
-    const kind = detectImageType(bytes);
-    switch (kind)
-    {
-      case "png":
-        return stripICCPng(bytes);
-      case "jpeg":
-        return stripICCJpeg(bytes);
-      case "webp":
-        return stripICCWebp(bytes);
-      default:
-        // Unknown type: return original bytes unchanged.
-        return bytes.slice();
+      output[entryStart + idSize] = keptAssociationCount;
+      keptEntryCount += 1;
     }
   }
 
-  return stripICCJpeg;
+  output.writeUInt32BE(keptEntryCount, 4);
+  return buildIsoBox("ipma", [ output.subarray(0, writeCursor) ]);
 }
 
-function IPTC(): StripingFunction
+function inspectAndRebuildIprpBox(buffer: Buffer, iprpBox: IsoBox, types: StripTypeSet, removedItemIds: ReadonlySet<number>): RebuiltIprp | undefined
 {
-  /**
-   * strip-iptc.ts
-   *
-   * Remove IPTC metadata from JPEG, PNG and WebP images.
-   */
-
-  // noinspection JSUnusedLocalSymbols
-  function stripIPTC(input: ArrayBuffer | Uint8Array): Uint8Array
+  const iprpChildren = parseIsoBoxes(buffer, iprpBox.dataStart, iprpBox.end);
+  if (iprpChildren === undefined)
   {
-    const bytes = toUint8(input);
-    const kind = detectImageType(bytes);
-    switch (kind)
+    return undefined;
+  }
+
+  const ipcoBox = iprpChildren.find(child => child.type === "ipco");
+  const rebuiltIpco = ipcoBox === undefined ? undefined : rebuildIpcoBox(buffer, ipcoBox, types);
+  if (ipcoBox !== undefined && rebuiltIpco === undefined)
+  {
+    return undefined;
+  }
+
+  const removedIccPropertyCount = rebuiltIpco === undefined ? 0 : rebuiltIpco.removedIccPropertyCount;
+  if (removedIccPropertyCount === 0 && removedItemIds.size === 0)
+  {
+    return { removedIccPropertyCount: 0, rebuiltBox: buffer.subarray(iprpBox.start, iprpBox.end) };
+  }
+
+  const propertyIndexMap = rebuiltIpco === undefined ? new Map<number, number>() : rebuiltIpco.propertyIndexMap;
+  const rebuiltChildren: Buffer[] = [];
+  for (const child of iprpChildren)
+  {
+    if (child === ipcoBox && rebuiltIpco !== undefined)
     {
-      case "jpeg":
-        return stripIptcJpeg(bytes);
-      case "png":
-        return stripIptcPng(bytes);
-      case "webp":
-        return stripIptcWebp(bytes);
-      default:
-        return bytes.slice();
+      rebuiltChildren.push(rebuiltIpco.rebuiltBox);
+    }
+    else if (child.type === "ipma")
+    {
+      const rebuiltIpma = rebuildIpmaBox(buffer, child, propertyIndexMap, removedItemIds);
+      if (rebuiltIpma === undefined)
+      {
+        return undefined;
+      }
+      rebuiltChildren.push(rebuiltIpma);
+    }
+    else
+    {
+      rebuiltChildren.push(buffer.subarray(child.start, child.end));
     }
   }
 
-  /* ---------- JPEG: strip APP13 with IPTC ---------- */
-  const stripIptcJpeg = (src: Uint8Array): Uint8Array =>
-  {
-    if (src.length < 4 || src[0] !== 0xFF || src[1] !== 0xD8) return src.slice();
-    const out: number[] = [0xFF, 0xD8];
-    let p = 2;
-
-    const psHeader = ascii("Photoshop 3.0\0");
-
-    while (p + 4 <= src.length)
-    {
-      if (src[p] !== 0xFF)
-      {
-        appendRest(out, src, p);
-        break;
-      }
-      const marker = src[p + 1];
-
-      if (marker === 0xDA)
-      { // SOS
-        out.push(0xFF, 0xDA);
-        const len = readU16BE(src, p + 2);
-        for (let i = 0; i < 2 + len; i++) out.push(src[p + 2 + i]);
-        appendRest(out, src, p + 4 + len);
-        break;
-      }
-      if (marker === 0xD9)
-      {
-        out.push(0xFF, 0xD9);
-        break;
-      }
-
-      const segLen = readU16BE(src, p + 2);
-      const segTotal = 2 + segLen;
-      if (p + segTotal > src.length)
-      {
-        appendRest(out, src, p);
-        break;
-      }
-
-      const isAPP13 = marker === 0xED;
-      if (isAPP13)
-      {
-        const payloadStart = p + 4;
-        const payloadLen = segLen - 2;
-        if (payloadLen >= psHeader.length && memeq(src, payloadStart, psHeader))
-        {
-          // Skip whole APP13 segment
-          p += segTotal;
-          continue;
-        }
-      }
-      for (let i = 0; i < segTotal; i++) out.push(src[p + i]);
-      p += segTotal;
-    }
-    return new Uint8Array(out);
-  };
-
-  /* ---------- PNG: strip iTXt/zTXt/tEXt with IPTC keyword ---------- */
-  function stripIptcPng(src: Uint8Array): Uint8Array
-  {
-    if (src.length < 8) return src.slice();
-    const out: number[] = [];
-    for (let i = 0; i < 8; i++) out.push(src[i]); // signature
-    let p = 8;
-    while (p + 12 <= src.length)
-    {
-      const len = readU32BE(src, p);
-      const type = readFourCC(src, p + 4);
-      const total = 12 + len;
-      if (p + total > src.length) return src.slice();
-
-      if (type === "iTXt" || type === "zTXt" || type === "tEXt")
-      {
-        const keywordBytes = src.subarray(p + 8, p + 8 + Math.min(len, 64));
-        const keyword = new TextDecoder().decode(keywordBytes);
-        if (keyword.includes("iptc"))
-        {
-          p += total; // drop chunk
-          continue;
-        }
-      }
-      for (let i = 0; i < total; i++) out.push(src[p + i]);
-      p += total;
-      if (type === "IEND") break;
-    }
-    return new Uint8Array(out);
-  }
-
-  /* ---------- WebP: strip IPTC chunk ---------- */
-  function stripIptcWebp(src: Uint8Array): Uint8Array
-  {
-    if (src.length < 12) return src.slice();
-    if (readFourCC(src, 0) !== "RIFF" || readFourCC(src, 8) !== "WEBP") return src.slice();
-
-    const chunks: Uint8Array[] = [];
-    let p = 12;
-    while (p + 8 <= src.length)
-    {
-      const tag = readFourCC(src, p);
-      const size = readU32LE(src, p + 4);
-      const dataStart = p + 8;
-      const dataEnd = dataStart + size;
-      if (dataEnd > src.length) return src.slice();
-      const pad = size % 2;
-
-      if (tag !== "IPTC")
-      {
-        const chunk = new Uint8Array(8 + size + pad);
-        writeFourCC(chunk, 0, tag);
-        writeU32LE(chunk, 4, size);
-        chunk.set(src.subarray(dataStart, dataEnd), 8);
-        if (pad) chunk[8 + size] = 0;
-        chunks.push(chunk);
-      }
-      p = dataEnd + pad;
-    }
-    const riffSize = 4 + chunks.reduce((s, c) => s + c.length, 0);
-    const out = new Uint8Array(8 + riffSize);
-    writeFourCC(out, 0, "RIFF");
-    writeU32LE(out, 4, riffSize);
-    writeFourCC(out, 8, "WEBP");
-    let off = 12;
-    for (const c of chunks)
-    {
-      out.set(c, off);
-      off += c.length;
-    }
-    return out;
-  }
-
-
-  return stripIptcJpeg;
+  return { removedIccPropertyCount, rebuiltBox: buildIsoBox("iprp", rebuiltChildren) };
 }
 
-function XMP(): StripingFunction
+function buildMetaBoxParts(image: Buffer, metaBox: IsoBox, metaChildren: readonly IsoBox[], context: MetaRebuildContext): {
+  readonly parts: Buffer[];
+  readonly ilocPartIndex: number;
+  readonly payloadSize: number
+} | undefined
 {
-  /**
-   * strip-xmp.ts
-   *
-   * Remove embedded XMP metadata from PNG, JPEG, and WebP images without third-party libraries.
-   */
+  const parts: Buffer[] = [ image.subarray(metaBox.dataStart, metaBox.dataStart + 4) ];
+  let ilocPartIndex = -1;
+  let payloadSize = 4;
 
-  // noinspection JSUnusedLocalSymbols
-  function stripXMP(input: ArrayBuffer | Uint8Array): Uint8Array
+  for (const child of metaChildren)
   {
-    const bytes = toUint8(input);
-    const kind = detectImageType(bytes);
-    switch (kind)
+    if (child === context.ilocBox && context.parsedIloc !== undefined)
     {
-      case "png":
-        return stripXmpPng(bytes);
-      case "jpeg":
-        return stripXmpJpeg(bytes);
-      case "webp":
-        return stripXmpWebp(bytes);
-      default:
-        return bytes.slice();
+      ilocPartIndex = parts.length;
+      parts.push(Buffer.alloc(0));
+      payloadSize += computeSerializedIlocSize(context.parsedIloc, context.keptIlocItems);
+    }
+    else if (child === context.iinfBox && context.inspectedIinf !== undefined)
+    {
+      const rebuiltIinf = rebuildIinfBox(image, child, context.inspectedIinf);
+      parts.push(rebuiltIinf);
+      payloadSize += rebuiltIinf.length;
+    }
+    else if (child.type === "iref")
+    {
+      const rebuiltIref = rebuildIrefBox(image, child, context.removedItemIds);
+      if (rebuiltIref === undefined)
+      {
+        return undefined;
+      }
+      if (rebuiltIref !== null)
+      {
+        parts.push(rebuiltIref);
+        payloadSize += rebuiltIref.length;
+      }
+    }
+    else
+    {
+      const slice = child === context.iprpBox && context.rebuiltIprp !== undefined ? context.rebuiltIprp.rebuiltBox : image.subarray(child.start, child.end);
+      parts.push(slice);
+      payloadSize += slice.length;
     }
   }
 
-  /* ---------- PNG: strip iTXt/zTXt chunk with XMP ---------- */
-  function stripXmpPng(src: Uint8Array): Uint8Array
+  return { parts, ilocPartIndex, payloadSize };
+}
+
+function stripIsoBmffMetadata(image: Buffer, types: StripTypeSet): Buffer
+{
+  const topLevel = findTopLevelBoxes(image);
+  const metaChildren = topLevel === undefined ? undefined : parseIsoBoxes(image, topLevel.metaBox.dataStart + 4, topLevel.metaBox.end);
+  if (topLevel === undefined || metaChildren === undefined)
   {
-    if (src.length < 8) return src.slice();
-    const out: number[] = [];
-    for (let i = 0; i < 8; i++) out.push(src[i]); // signature
-
-    let p = 8;
-    while (p + 12 <= src.length)
-    {
-      const len = readU32BE(src, p);
-      const type = readFourCC(src, p + 4);
-      const chunkTotal = 12 + len;
-      if (p + chunkTotal > src.length) return src.slice(); // malformed
-
-      if ((type === "iTXt" || type === "zTXt" || type === "tEXt"))
-      {
-        // keyword string is in chunk data
-        const keywordBytes = src.subarray(p + 8, p + 8 + Math.min(len, 64)); // up to 64 chars
-        const keyword = new TextDecoder().decode(keywordBytes);
-        if (keyword.startsWith("XML:com.adobe.xmp"))
-        {
-          p += chunkTotal; // skip this chunk
-          continue;
-        }
-      }
-      // copy
-      for (let i = 0; i < chunkTotal; i++) out.push(src[p + i]);
-      p += chunkTotal;
-      if (type === "IEND") break;
-    }
-    return new Uint8Array(out);
+    return image;
   }
 
-  /* ---------- JPEG: strip APP1 with XMP namespace ---------- */
-  const stripXmpJpeg = (src: Uint8Array): Uint8Array =>
+  const { topBoxes, metaBox, mdatBoxes } = topLevel;
+  const iinfBox = metaChildren.find(child => child.type === "iinf");
+  const iprpBox = metaChildren.find(child => child.type === "iprp");
+  const ilocBox = metaChildren.find(child => child.type === "iloc");
+  const pitmBox = metaChildren.find(child => child.type === "pitm");
+
+  const inspectedIinf = iinfBox === undefined ? undefined : inspectIinfBox(image, iinfBox, types);
+  const removedItemIds = inspectedIinf === undefined ? new Set<number>() : inspectedIinf.removedItemIds;
+  const primaryItemId = pitmBox === undefined ? undefined : parsePrimaryItemId(image, pitmBox);
+  if ((iinfBox !== undefined && inspectedIinf === undefined) || (primaryItemId !== undefined && removedItemIds.has(primaryItemId) === true))
   {
-    if (src.length < 4 || src[0] !== 0xFF || src[1] !== 0xD8) return src.slice();
-    const out: number[] = [0xFF, 0xD8];
-    let p = 2;
-
-    const xmpHeader = ascii("http://ns.adobe.com/xap/1.0/");
-
-    while (p + 4 <= src.length)
-    {
-      if (src[p] !== 0xFF)
-      {
-        appendRest(out, src, p);
-        break;
-      }
-      const marker = src[p + 1];
-
-      if (marker === 0xDA)
-      { // SOS: copy rest
-        out.push(0xFF, 0xDA);
-        const len = readU16BE(src, p + 2);
-        for (let i = 0; i < 2 + len; i++) out.push(src[p + 2 + i]);
-        appendRest(out, src, p + 4 + len);
-        break;
-      }
-      if (marker === 0xD9)
-      { // EOI
-        out.push(0xFF, 0xD9);
-        break;
-      }
-
-      const segLen = readU16BE(src, p + 2);
-      const segTotal = 2 + segLen;
-      if (p + segTotal > src.length)
-      {
-        appendRest(out, src, p);
-        break;
-      }
-
-      const isAPP1 = marker === 0xE1;
-      if (isAPP1)
-      {
-        const payloadStart = p + 4;
-        const payloadLen = segLen - 2;
-        if (payloadLen >= xmpHeader.length &&
-          memeq(src, payloadStart, xmpHeader))
-        {
-          p += segTotal; // skip XMP
-          continue;
-        }
-      }
-      for (let i = 0; i < segTotal; i++) out.push(src[p + i]);
-      p += segTotal;
-    }
-    return new Uint8Array(out);
-  };
-
-  /* ---------- WebP: strip XMP  chunk ---------- */
-  function stripXmpWebp(src: Uint8Array): Uint8Array
-  {
-    if (src.length < 12) return src.slice();
-    if (readFourCC(src, 0) !== "RIFF" || readFourCC(src, 8) !== "WEBP") return src.slice();
-
-    const chunks: Uint8Array[] = [];
-    let p = 12;
-    while (p + 8 <= src.length)
-    {
-      const tag = readFourCC(src, p);
-      const size = readU32LE(src, p + 4);
-      const dataStart = p + 8;
-      const dataEnd = dataStart + size;
-      if (dataEnd > src.length) return src.slice();
-      const pad = size % 2;
-
-      if (tag !== "XMP ")
-      {
-        const chunk = new Uint8Array(8 + size + pad);
-        writeFourCC(chunk, 0, tag);
-        writeU32LE(chunk, 4, size);
-        chunk.set(src.subarray(dataStart, dataEnd), 8);
-        if (pad) chunk[8 + size] = 0;
-        chunks.push(chunk);
-      }
-      p = dataEnd + pad;
-    }
-
-    const riffPayloadSize = 4 + chunks.reduce((s, c) => s + c.length, 0);
-    const out = new Uint8Array(8 + riffPayloadSize);
-    writeFourCC(out, 0, "RIFF");
-    writeU32LE(out, 4, riffPayloadSize);
-    writeFourCC(out, 8, "WEBP");
-    let off = 12;
-    for (const c of chunks)
-    {
-      out.set(c, off);
-      off += c.length;
-    }
-    return out;
+    return image;
   }
 
-  return stripXmpJpeg;
-}
-
-function JFIF(): StripingFunction
-{
-  /**
-   * strip-jfif.ts
-   *
-   * Removes the JFIF APP0 segment from a JPEG image.
-   */
-
-  const stripJFIF = (input: ArrayBuffer | Uint8Array): Uint8Array =>
+  const rebuiltIprp = iprpBox === undefined ? undefined : inspectAndRebuildIprpBox(image, iprpBox, types, removedItemIds);
+  const removedIccPropertyCount = rebuiltIprp === undefined ? 0 : rebuiltIprp.removedIccPropertyCount;
+  if ((iprpBox !== undefined && rebuiltIprp === undefined) || (removedItemIds.size === 0 && removedIccPropertyCount === 0))
   {
-    const src = toUint8(input);
+    return image;
+  }
 
-    // JPEG must start with SOI marker
-    if (src.length < 4 || src[0] !== 0xFF || src[1] !== 0xD8)
+  const parsedIloc = ilocBox === undefined ? undefined : parseIlocBox(image, ilocBox);
+  const classifiedIloc = parsedIloc === undefined
+    ? { keptItems: [], excisedRanges: [] }
+    : classifyIlocItems(parsedIloc, removedItemIds, mdatBoxes);
+  if ((ilocBox !== undefined && parsedIloc === undefined) || classifiedIloc === undefined)
+  {
+    return image;
+  }
+
+  const metaRebuild = buildMetaBoxParts(image, metaBox, metaChildren, {
+    iinfBox,
+    inspectedIinf,
+    iprpBox,
+    rebuiltIprp,
+    ilocBox,
+    parsedIloc,
+    keptIlocItems: classifiedIloc.keptItems,
+    removedItemIds
+  });
+  if (metaRebuild === undefined)
+  {
+    return image;
+  }
+
+  if (parsedIloc !== undefined && metaRebuild.ilocPartIndex !== -1)
+  {
+    const metaSizeDelta = (8 + metaRebuild.payloadSize) - (metaBox.end - metaBox.start);
+    const rebasedItems = rebaseIlocItems(parsedIloc, classifiedIloc.keptItems, metaBox.start, metaSizeDelta, classifiedIloc.excisedRanges);
+    const rebuiltIlocBuffer = serializeIlocBox(parsedIloc, rebasedItems);
+    if (rebuiltIlocBuffer === undefined)
     {
-      return src.slice();
+      return image;
     }
+    metaRebuild.parts[metaRebuild.ilocPartIndex] = rebuiltIlocBuffer;
+  }
 
-    const out: number[] = [0xFF, 0xD8]; // write SOI
-
-    let p = 2;
-    while (p + 4 <= src.length)
-    {
-      if (src[p] !== 0xFF)
-      {
-        // malformed, just copy rest
-        appendRest(out, src, p);
-        break;
-      }
-      const marker = src[p + 1];
-
-      if (marker === 0xDA || marker === 0xD9)
-      {
-        // Start of Scan or End of Image -> copy rest and stop
-        appendRest(out, src, p);
-        break;
-      }
-
-      if (p + 4 > src.length)
-      {
-        appendRest(out, src, p);
-        break;
-      }
-      const segLen = readU16BE(src, p + 2);
-      const segTotal = 2 + segLen;
-      if (p + segTotal > src.length)
-      {
-        appendRest(out, src, p);
-        break;
-      }
-
-      const isAPP0 = marker === 0xE0;
-      if (isAPP0)
-      {
-        const id = ascii("JFIF\0");
-        const payloadStart = p + 4;
-        const payloadLen = segLen - 2;
-        if (payloadLen >= id.length && memeq(src, payloadStart, id))
-        {
-          // Found JFIF APP0, skip this segment entirely
-          p += segTotal;
-          continue;
-        }
-      }
-
-      // Copy this segment
-      for (let i = 0; i < segTotal; i++) out.push(src[p + i]);
-      p += segTotal;
-    }
-
-    return new Uint8Array(out);
-  };
-
-  return stripJFIF;
+  const rebuiltMetaBox = buildIsoBox("meta", metaRebuild.parts);
+  const outputParts = topBoxes.map(box => box === metaBox ? rebuiltMetaBox : (box.type === "mdat" ? rebuildMdatBox(image, box, classifiedIloc.excisedRanges) : image.subarray(box.start, box.end)));
+  return Buffer.concat(outputParts);
 }
 
-const icc = ICC();
 
-export function stripIccMetadata(image: Buffer): Buffer
+/* ============================================================================
+ * Unified entry point
+ * ============================================================================ */
+
+export function stripImageMetadata(image: Buffer, imageFormat: ImageFormat, typeSet: StripTypeSet): Buffer
 {
-  const array = icc(image);
-  return Buffer.from(array);
-}
+  if (typeSet.size === 0)
+  {
+    return image;
+  }
 
-const iptc = IPTC();
-
-export function stripIptcMetadata(image: Buffer): Buffer
-{
-  const array = iptc(image);
-  return Buffer.from(array);
-}
-
-const xmp = XMP();
-
-export function stripXmpMetadata(image: Buffer): Buffer
-{
-  const array = xmp(image);
-  return Buffer.from(array);
-}
-
-const jfif = JFIF();
-
-export function stripJpegJfifMetadata(image: Buffer): Buffer
-{
-  const array = jfif(image);
-  return Buffer.from(array);
+  switch (imageFormat)
+  {
+    case ImageFormat.JPEG:
+      return stripJpegMetadata(image, typeSet);
+    case ImageFormat.PNG:
+      return stripPngMetadata(image, typeSet);
+    case ImageFormat.WEBP:
+      return stripWebpMetadata(image, typeSet);
+    case ImageFormat.GIF:
+      return stripGifMetadata(image, typeSet);
+    case ImageFormat.AVIF:
+    case ImageFormat.HEIF:
+      return stripIsoBmffMetadata(image, typeSet);
+    default:
+      throw new Error(`Unsupported image format '${imageFormat}' for stripping metadata`);
+  }
 }

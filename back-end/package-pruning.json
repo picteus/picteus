@@ -36,7 +36,6 @@
   "!prisma/{build,prisma-client/runtime/*.mjs}",
   "!chromadb-js-bindings-darwin-arm64",
   "!swagger-ui-dist/{swagger-ui-es-bundle.js,swagger-ui-es-bundle-core.js,swagger-ui.js}",
-  "!exif-js/{spec,example}",
   "!exifr/dist/{full.legacy,lite,mini}*",
   "!rxjs/{src,dist/bundles,dist/esm5,dist/esm}",
   "!class-validator/{bundles,esm5,esm2015}",

@@ -56,7 +56,7 @@ export class AdministrationService implements OnModuleInit
         if (shouldRunRequest === true)
         {
           logger.info(`Running the persistence migration file '${fileFragment}'`);
-          const content = fs.readFileSync(filePath, { encoding: "utf-8" });
+          const content = await fs.promises.readFile(filePath, { encoding: "utf-8" });
           // Taken from https://github.com/prisma/prisma/issues/2868
           const sqlStatements = content
             .split("\n")
@@ -72,7 +72,7 @@ export class AdministrationService implements OnModuleInit
           {
             try
             {
-              const sql = Prisma.sql([sqlStatement]);
+              const sql = Prisma.sql([ sqlStatement ]);
               await prismaClient.$executeRaw(sql);
             }
             catch (error)

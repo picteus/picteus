@@ -10,7 +10,7 @@ import { expect, jest } from "@jest/globals";
 import { pickPort } from "pick-port";
 import AdmZip from "adm-zip";
 import waitForExpect from "wait-for-expect";
-import { Abstract, Type } from "@nestjs/common";
+import { Abstract, StreamableFile, Type } from "@nestjs/common";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { EventEmitter2 } from "@nestjs/event-emitter";
 import { Test, TestingModule } from "@nestjs/testing";
@@ -81,7 +81,8 @@ import {
   TextEventAction
 } from "../src/services/notifierService";
 import { ExtensionService } from "../src/services/extensionServices";
-import { readMetadata, writeMetadata } from "../src/services/utils/images";
+import { computeAttachmentDisposition } from "../src/services/utils/downloader";
+import { ImageMiscellaneousMetadata, readMetadata, writeMetadata } from "../src/services/utils/images";
 import { apiKeyHeaderName, ApiScope } from "../src/app.guards";
 import { ServiceError } from "../src/app.exceptions";
 import { ControllerProxy } from "./controllerProxy";
@@ -142,15 +143,33 @@ export class ImageFeeder
 
   readonly pngImageFileName = "Dali.png";
 
-  readonly jpegImageFileName = "Pieta.jpeg";
+  readonly pngWithDescriptionImageFileName = "image-description.png";
 
-  readonly webpImageFileName = "Hallucination Partielle.webp";
+  readonly jpegWithJpegExtensionImageFileName = "Pieta.jpeg";
+
+  readonly jpegWithJpgExtensionImageFileName = "Apparition of the town of Delft.jpg";
+
+  readonly jpegUserCommentImageFileName =  "image-userComment-string.jpg";
+
+  readonly jpegIptcImageFileName =  "image-IPTC.jpg";
+
+  readonly jpegIccImageFileName =  "image-ICC.jpg";
+
+  readonly webpWithoutMetadataImageFileName = "Hallucination Partielle.webp";
+
+  readonly webpWithMetadataImageFileName = "see-and-rock.webp";
 
   readonly gifImageFileName = "Montres molles.gif";
 
+  readonly gifWithMetadataImageFileName = "rose-with-metadata.gif";
+
   readonly avifFileName = "parrot.avif";
 
+  readonly avifWithMetadataImageFileName = "irvine-with-metadata.avif";
+
   readonly heifFileName = "rock.heif";
+
+  readonly heicFileName = "lake.heic";
 
   getImageFilePath(imageFileName: string): string
   {
@@ -167,6 +186,11 @@ export class ImageFeeder
     const imageFilePath = path.join(directoryPath, imageFileName);
     this.duplicateImage(path.join(this.imagesDirectoryPath, imageFileName), imageFilePath);
     return imageFilePath;
+  }
+
+  copyImages(directoryPath: string, imageFileNames: string[]): string[]
+  {
+    return imageFileNames.map(imageFileName => this.copyImage(directoryPath, imageFileName));
   }
 
   duplicateImage(sourceFilePath: string, destinationFilePath: string): void
@@ -213,6 +237,21 @@ export class ImageFeeder
   {
     const buffer = await writeMetadata(filePath, imageFormat, metadata);
     fs.writeFileSync(filePath, buffer);
+  }
+
+  async verifyNoMetadata(buffer: Buffer, imageFormat: ImageFormat): Promise<ImageMiscellaneousMetadata>
+  {
+    const parsedMetadata = await readMetadata(buffer);
+    expect(parsedMetadata.exif).toBeUndefined();
+    expect(parsedMetadata.icc).toBeUndefined();
+    expect(parsedMetadata.iptc).toBeUndefined();
+    expect(parsedMetadata.xmp).toBeUndefined();
+    expect(parsedMetadata.tiffTagPhotoshop).toBeUndefined();
+    if (imageFormat !== ImageFormat.PNG)
+    {
+      expect(parsedMetadata.all).toBeUndefined();
+    }
+    return parsedMetadata;
   }
 
   computeRecipe(kind: PromptKind, modelTag: string = "google/gemini(high):3.5[dev]"): GenerationRecipe
@@ -983,6 +1022,13 @@ export class Base extends Core
     return this.createInvalidParameterError("id", id, reason);
   }
 
+  verifyStreamableFileHeaders(streamableFile: StreamableFile, expectedFileName: string, expectedMimeType: string): void
+  {
+    const headers = streamableFile.getHeaders();
+    expect(headers.type).toEqual(expectedMimeType);
+    expect(headers.disposition).toEqual(computeAttachmentDisposition(expectedFileName));
+  }
+
 }
 
 class ExtensionChecker
@@ -1203,8 +1249,7 @@ export class ExtensionBuilder extends ExtensionBasisBuilder
   async createRepository(mode: RepositoryMode | undefined = undefined): Promise<Repository>
   {
     const directoryPath = this.base.prepareEmptyDirectory("images", this.base.getWorkingDirectoryPath());
-    this.base.imageFeeder.copyImage(directoryPath, this.base.imageFeeder.pngImageFileName);
-    this.base.imageFeeder.copyImage(directoryPath, this.base.imageFeeder.jpegImageFileName);
+    this.base.imageFeeder.copyImages(directoryPath, [ this.base.imageFeeder.pngImageFileName, this.base.imageFeeder.jpegWithJpegExtensionImageFileName ]);
     const repository = await this.base.createRepository(fileWithProtocol + directoryPath, undefined, undefined, mode);
     if (mode !== RepositoryMode.Disabled)
     {

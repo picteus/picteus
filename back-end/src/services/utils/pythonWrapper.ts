@@ -496,7 +496,7 @@ export async function installViaVirtualEnvironmentRequirements(requirementsFileP
 {
   logger.info(`Installing the Python requirements expressed through the file '${requirementsFilePath}'`);
   const parentDirectoryPath = path.join(requirementsFilePath, "..");
-  const requirementsContent = fs.readFileSync(requirementsFilePath, { encoding: "utf8" });
+  const requirementsContent = await fs.promises.readFile(requirementsFilePath, { encoding: "utf8" });
   const resortToPublicSdk = requirementsContent.indexOf(publicPythonSdkIdentifier) !== -1;
   const resortToInternalSdk = resortToPublicSdk === false && requirementsContent.indexOf(internalPythonSdkIdentifier) !== -1;
   if (resortToInternalSdk === true)

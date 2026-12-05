@@ -4,12 +4,15 @@ import { buffer as streamBuffer } from "node:stream/consumers";
 import { randomUUID } from "node:crypto";
 
 import { validate } from "class-validator";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "@jest/globals";
+import { StreamableFile } from "@nestjs/common";
 import HttpCodes from "http-codes";
+import sharp from "sharp";
+import heicDecode from "heic-decode";
+import { pickPort } from "pick-port";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "@jest/globals";
 
 import { paths } from "../src/paths";
 import { plainToInstanceViaJSON } from "../src/utils";
-import { computeAttachmentDisposition } from "../src/services/utils/downloader";
 import {
   AiModelModality,
   ApplicationMetadata,
@@ -28,6 +31,7 @@ import {
   ImageFormat,
   ImageFormats,
   ImageResizeRender,
+  ImageSummary,
   ManifestCapability,
   ManifestCapabilityCaptionsDetails,
   ManifestCapabilityEligibleTagsDetails,
@@ -59,6 +63,7 @@ import {
   applicationMetadataPropertyName,
   computeFormat,
   ImageMetadataAlgorithm,
+  ImageMetadataType,
   jpegUserCommentId,
   jpegUserCommentName,
   readApplicationMetadata,
@@ -74,21 +79,21 @@ import { ImageAttachmentService } from "../src/services/app.service";
 import { Base, Core, Defaults, ImageFeeder } from "./base";
 import { EventEntity, ImageEventAction } from "../src/services/notifierService";
 import { ChromaServerInstance, startChromaServer } from "./utils/chromaServer";
-import { pickPort } from "pick-port";
 import { getPythonFilePath, pythonVersion } from "../src/services/utils/pythonWrapper";
 
 
 const { OK, BAD_REQUEST } = HttpCodes;
 
 
-type ImageCase = {
-  format: ImageFormat,
-  fileName: string,
-  caption: string,
-  width: number,
-  height: number,
-  metadataItem?: { key: string, value: string | number }
-};
+type ImageCase =
+  {
+    readonly format: ImageFormat,
+    readonly fileName: string,
+    readonly caption: string,
+    readonly width: number,
+    readonly height: number,
+    readonly metadataItem?: { key: string, value: string | number }
+  };
 
 const imageFeeder = new ImageFeeder();
 const imageCases: ImageCase[] =
@@ -103,7 +108,7 @@ const imageCases: ImageCase[] =
     },
     {
       format: ImageFormat.JPEG,
-      fileName: imageFeeder.jpegImageFileName,
+      fileName: imageFeeder.jpegWithJpegExtensionImageFileName,
       caption: "a statue of a bear in a bath tub",
       width: 800,
       height: 744,
@@ -111,7 +116,7 @@ const imageCases: ImageCase[] =
     },
     {
       format: ImageFormat.WEBP,
-      fileName: imageFeeder.webpImageFileName,
+      fileName: imageFeeder.webpWithoutMetadataImageFileName,
       caption: "a woman is standing in front of a table with a white table cloth",
       width: 536,
       height: 423
@@ -188,17 +193,31 @@ describe("Image bare", () =>
         xmp: false
       },
       {
-        fileName: imageFeeder.jpegImageFileName,
+        fileName: imageFeeder.jpegWithJpegExtensionImageFileName,
         exif: false,
         userComment: undefined,
         icc: false,
         iptc: false,
         xmp: false
       },
-      { fileName: "image-IPTC.jpg", exif: true, userComment: undefined, icc: false, iptc: true, xmp: true },
-      { fileName: "image-ICC.jpg", exif: true, userComment: undefined, icc: true, iptc: true, xmp: true },
       {
-        fileName: "image-userComment-string.jpg",
+        fileName: imageFeeder.jpegIptcImageFileName,
+        exif: true,
+        userComment: undefined,
+        icc: false,
+        iptc: true,
+        xmp: true
+      },
+      {
+        fileName: imageFeeder.jpegIccImageFileName,
+        exif: true,
+        userComment: undefined,
+        icc: true,
+        iptc: true,
+        xmp: true
+      },
+      {
+        fileName: imageFeeder.jpegUserCommentImageFileName,
         userComment: "Create a surreal photo of a gorgeous sixties retro woman in a colorful dress kissing a big robot, it s a cloudy day, day in Paris, dark pastel colors, 35mm vintage kodak photography, easynegative, detailxl, CyberRealistic_Negative, perfecteyes, perfect eyes, skin blemish, detailed skin, FRESHIDEAS Illustration 62#, dark, chiaroscuro, low-key\nNegative prompt:  bad hands, bad anatomy, ((deformed)), blurry, bad quality, worst quality, low quality, signature, text, watermark, logo, easynegative, doors, door\nSteps: 28, Sampler: DPM++ 2M Karras, CFG scale: 5.3, Seed: 2421159222, Size: 832x1216, Clip skip: 2, Created Date: 2024-09-11T10:05:18.1716636Z, Civitai resources: [{\"type\":\"checkpoint\",\"modelVersionId\":641087,\"modelName\":\"ZavyChromaXL\",\"modelVersionName\":\"v9.0\"},{\"type\":\"embed\",\"weight\":1,\"modelVersionId\":9208,\"modelName\":\"EasyNegative\",\"modelVersionName\":\"EasyNegative\"},{\"type\":\"embed\",\"weight\":1,\"modelVersionId\":539032,\"modelName\":\"Detail \\u002B\\u002B\",\"modelVersionName\":\"Overall Detail XL\"},{\"type\":\"lora\",\"weight\":0.4,\"modelVersionId\":678485,\"modelName\":\"Midjourney mimic\",\"modelVersionName\":\"v2.0\"},{\"type\":\"embed\",\"weight\":1,\"modelVersionId\":82745,\"modelName\":\"CyberRealistic Negative\",\"modelVersionName\":\"v1.0\"},{\"type\":\"lora\",\"weight\":0.2,\"modelVersionId\":129711,\"modelName\":\"Concept: Perfect Eyes\",\"modelVersionName\":\"v1.0\"},{\"type\":\"lora\",\"weight\":0.25,\"modelVersionId\":148926,\"modelName\":\"Polyhedron_all SDXL 1.0 / skin, hands, eyes (m/f)\",\"modelVersionName\":\"v1.0\"},{\"type\":\"lora\",\"weight\":0.2,\"modelVersionId\":656437,\"modelName\":\"FRESH IDEAS @ 1980s vintage fashion shoot\",\"modelVersionName\":\"v1.0\"},{\"type\":\"lora\",\"weight\":0.3,\"modelVersionId\":332071,\"modelName\":\"Zavy\\u0027s Dark Atmospheric Contrast - SDXL\",\"modelVersionName\":\"v1.0\"},{\"type\":\"embed\",\"modelVersionId\":106916,\"modelName\":\"Civitai Safe Helper\",\"modelVersionName\":\"v1.0\"}], Civitai metadata: {}",
         exif: true,
         icc: false,
@@ -212,29 +231,53 @@ describe("Image bare", () =>
         icc: true,
         iptc: false,
         xmp: false
+      },
+      {
+        fileName: imageFeeder.webpWithMetadataImageFileName,
+        userComment: undefined,
+        exif: true,
+        icc: false,
+        iptc: false,
+        xmp: false
+      },
+      {
+        fileName: imageFeeder.webpWithoutMetadataImageFileName,
+        userComment: undefined,
+        exif: false,
+        icc: false,
+        iptc: false,
+        xmp: false
+      },
+      {
+        fileName: imageFeeder.avifFileName,
+        userComment: undefined,
+        exif: false,
+        icc: false,
+        iptc: false,
+        xmp: false
+      },
+      {
+        fileName: imageFeeder.avifWithMetadataImageFileName,
+        userComment: undefined,
+        exif: true,
+        icc: false,
+        iptc: false,
+        xmp: false
+      },
+      {
+        fileName: imageFeeder.heifFileName,
+        userComment: undefined,
+        exif: true,
+        icc: false,
+        iptc: false,
+        xmp: true
       }
-      // TODO: re-enable this once the WebP metadata writing is supported
-      // {
-      //   fileName: "see-and-rock.webp",
-      //   userComment: undefined,
-      //   exif: true,
-      //   icc: false,
-      //   iptc: false,
-      //   xmp: false
-      // },
-      // {
-      //   fileName: imageFeeder.webpImageFileName,
-      //   userComment: undefined,
-      //   exif: false,
-      //   icc: false,
-      //   iptc: false,
-      //   xmp: false
-      // }
     ]
   )("metadata with image '$fileName'", async (imageCase: ImageCase) =>
   {
     const imageFilePath = imageFeeder.copyImage(core.getWorkingDirectoryPath(), imageCase.fileName);
     const imageFormat = await computeFormat(imageFilePath);
+    const isExifFormat = imageFormat === ImageFormat.JPEG || imageFormat === ImageFormat.WEBP || imageFormat === ImageFormat.AVIF || imageFormat === ImageFormat.HEIF;
 
     const originalMetadata = await readMetadata(imageFilePath);
     expect(originalMetadata.format).toBe(imageFormat);
@@ -247,7 +290,7 @@ describe("Image bare", () =>
     const key = "key";
     const value = "value";
     const innerMetadata = { [key]: value };
-    const metadata = imageFormat === ImageFormat.JPEG ? { [jpegUserCommentId]: JSON.stringify(innerMetadata) } : innerMetadata;
+    const metadata = isExifFormat === true ? { [jpegUserCommentId]: JSON.stringify(innerMetadata) } : innerMetadata;
     {
       fs.writeFileSync(imageFilePath, await writeMetadata(imageFilePath, imageFormat, metadata));
       const parsedMetadata = await readMetadata(imageFilePath);
@@ -257,42 +300,36 @@ describe("Image bare", () =>
       {
         expect(all[key]).toBe(value);
       }
-      else if (imageFormat === ImageFormat.JPEG)
+      else if (isExifFormat === true)
       {
         expect(JSON.parse(all[jpegUserCommentName])[key]).toBe(value);
       }
     }
     {
       const buffer = fs.readFileSync(imageFilePath);
-      const strippedBuffers = [ await stripMetadata(buffer, imageFormat), await stripMetadata(buffer, imageFormat, imageFormat === ImageFormat.PNG ? ImageMetadataAlgorithm.internal : ImageMetadataAlgorithm.sharp) ];
-      const withSharps = [ false, true ];
-      for (let index = 0; index < strippedBuffers.length; index++)
+      const algorithms: {
+        readonly algorithm: ImageMetadataAlgorithm;
+        readonly withSharp: boolean
+      }[] = imageFormat === ImageFormat.JPEG ? [
+          { algorithm: ImageMetadataAlgorithm.internal, withSharp: false },
+          { algorithm: ImageMetadataAlgorithm.sharp, withSharp: true }
+        ]
+        : [ { algorithm: ImageMetadataAlgorithm.internal, withSharp: false } ];
+      for (const { algorithm, withSharp } of algorithms)
       {
-        const strippedBuffer = strippedBuffers[index];
-        const withSharp = withSharps[index];
+        const strippedBuffer = await stripMetadata(buffer, imageFormat, algorithm);
         const parsedMetadata = await readMetadata(strippedBuffer);
         if (withSharp === false)
         {
           expect(strippedBuffer.length).toBeLessThanOrEqual(buffer.length);
-          if (imageFormat === ImageFormat.PNG)
-          {
-            expect(parsedMetadata.all).toBeDefined();
-          }
-          else
-          {
-            expect(parsedMetadata.all).toBeUndefined();
-          }
+        }
+        if (imageFormat === ImageFormat.PNG)
+        {
+          expect(parsedMetadata.all).toBeDefined();
         }
         else
         {
-          if (imageFormat === ImageFormat.PNG)
-          {
-            expect(parsedMetadata.all).toBeDefined();
-          }
-          else
-          {
-            expect(parsedMetadata.all).toBeUndefined();
-          }
+          expect(parsedMetadata.all).toBeUndefined();
         }
         if (parsedMetadata.all !== undefined)
         {
@@ -300,7 +337,7 @@ describe("Image bare", () =>
           {
             expect(parsedMetadata.all[key]).toBeUndefined();
           }
-          else if (imageFormat === ImageFormat.JPEG)
+          else if (isExifFormat === true)
           {
             expect(parsedMetadata.all[jpegUserCommentName]).toBeUndefined();
           }
@@ -314,55 +351,294 @@ describe("Image bare", () =>
     }
   });
 
-  test("applicationMetadata", async () =>
+  test("stripMetadata", async () =>
   {
-    const iptcJpegBuffer = fs.readFileSync(path.join(imageFeeder.imagesDirectoryPath, "image-IPTC.jpg"));
-    const generatedJpegBuffer = fs.readFileSync(path.join(imageFeeder.imagesDirectoryPath, "image-userComment-string.jpg"));
-    const notGeneratedJpegBuffer = fs.readFileSync(path.join(imageFeeder.imagesDirectoryPath, imageFeeder.jpegImageFileName));
-    const notGeneratedPngBuffer = fs.readFileSync(path.join(imageFeeder.imagesDirectoryPath, imageFeeder.pngImageFileName));
-    const automatic1111FilePath = path.join(core.getWorkingDirectoryPath(), `image-${randomUUID()}`);
-    await imageFeeder.prepareAutomatic1111Image(automatic1111FilePath);
-    const automatic1111Buffer = fs.readFileSync(automatic1111FilePath);
-    const comfyUiFilePath = path.join(core.getWorkingDirectoryPath(), `image-${randomUUID()}`);
-    await imageFeeder.prepareComfyUiImage(comfyUiFilePath);
-    const comfyUiBuffer = fs.readFileSync(comfyUiFilePath);
-
+    async function verifyLosslessStrip(originalBuffer: Buffer, imageFormat: ImageFormat, shouldVerifyPixels: boolean, isAnimated: boolean): Promise<Buffer>
     {
-      // We assess with a uni-code value
-      for (const buffer of [ notGeneratedJpegBuffer, notGeneratedPngBuffer ])
+      const strippedBuffer = await stripMetadata(originalBuffer, imageFormat);
+      expect(strippedBuffer.length).toBeLessThan(originalBuffer.length);
+      await imageFeeder.verifyNoMetadata(strippedBuffer, imageFormat);
+      if (shouldVerifyPixels === true)
       {
-        const imageFormat = await computeFormat(buffer);
-        const newApplicationMetadata = { key: "高清" };
-        const modifiedBuffer = await writeApplicationMetadata(buffer, imageFormat, newApplicationMetadata);
-        const modifiedApplicationMetadata = await readApplicationMetadata(modifiedBuffer, imageFormat);
-        expect(modifiedApplicationMetadata).toEqual(newApplicationMetadata);
+        await verifyIdenticalPixels(originalBuffer, strippedBuffer, imageFormat, isAnimated);
+      }
+      // Verifies the zero-copy fast path when no metadata remains.
+      expect(await stripMetadata(strippedBuffer, imageFormat)).toBe(strippedBuffer);
+      return strippedBuffer;
+    }
+
+    async function createBufferWithExifAndIcc(sourceImageFileName: string, targetImageFormat: ImageFormat, exifDescription: string): Promise<Buffer>
+    {
+      const pipeline = sharp(imageFeeder.getImageFilePath(sourceImageFileName)).withExif({ IFD0: { ImageDescription: exifDescription } }).withIccProfile("srgb");
+      if (targetImageFormat === ImageFormat.PNG)
+      {
+        return pipeline.png().toBuffer();
+      }
+      else if (targetImageFormat === ImageFormat.WEBP)
+      {
+        return pipeline.webp().toBuffer();
+      }
+      else
+      {
+        return pipeline.avif({ effort: 0 }).toBuffer();
       }
     }
 
-    const buffers = [ iptcJpegBuffer, generatedJpegBuffer, notGeneratedJpegBuffer, notGeneratedPngBuffer, automatic1111Buffer, comfyUiBuffer ];
-    for (const buffer of buffers)
+    function buildJpegApp1Segment(payload: Buffer): Buffer
+    {
+      const header = Buffer.alloc(4);
+      header[0] = 0xFF;
+      header[1] = 0xE1;
+      header.writeUInt16BE(payload.length + 2, 2);
+      return Buffer.concat([ header, payload ]);
+    }
+
+    function buildGifMetadataExtensions(): { commentExtension: Buffer; xmpExtension: Buffer; iccExtension: Buffer }
+    {
+      const commentText = Buffer.from("Secret GIF comment", "ascii");
+      const commentExtension = Buffer.concat([ Buffer.from([ 0x21, 0xFE, commentText.length ]), commentText, Buffer.from([ 0x00 ]) ]);
+      const xmpPayload = Buffer.from("<x:xmpmeta>Secret GIF XMP</x:xmpmeta>", "ascii");
+      const magicTrailer = Buffer.alloc(258);
+      magicTrailer[0] = 0x01;
+      for (let byteValue = 255; byteValue >= 1; byteValue--)
+      {
+        magicTrailer[256 - byteValue] = byteValue;
+      }
+      magicTrailer[256] = 0x00;
+      magicTrailer[257] = 0x00;
+      const xmpExtension = Buffer.concat([ Buffer.from([ 0x21, 0xFF, 0x0B ]), Buffer.from("XMP DataXMP", "ascii"), xmpPayload, magicTrailer ]);
+      const iccChunk = Buffer.from("FAKE_ICC_PROFILE", "ascii");
+      const iccExtension = Buffer.concat([ Buffer.from([ 0x21, 0xFF, 0x0B ]), Buffer.from("ICCRGBG1012", "ascii"), Buffer.from([ iccChunk.length ]), iccChunk, Buffer.from([ 0x00 ]) ]);
+      return { commentExtension, xmpExtension, iccExtension };
+    }
+
+    async function verifyJpegStripping(): Promise<void>
+    {
+      const jpegBuffer = imageFeeder.readImage(imageFeeder.jpegIccImageFileName);
+      const strippedAll = await verifyLosslessStrip(jpegBuffer, ImageFormat.JPEG, false, false);
+      // Verifies pixel-identical decoding on an sRGB JPEG — "imageFeeder.jpegIccImageFileName" carries a synthetic LCMS ICC profile that shifts colors when stripped
+      await verifyLosslessStrip(imageFeeder.readImage(imageFeeder.jpegIptcImageFileName), ImageFormat.JPEG, true, false);
+
+      // Verifies selective ICC and EXIF stripping.
+      const strippedIccOnly = await stripMetadata(jpegBuffer, ImageFormat.JPEG, ImageMetadataAlgorithm.internal, new Set([ ImageMetadataType.ICC ]));
+      const iccOnlyMetadata = await readMetadata(strippedIccOnly);
+      expect(iccOnlyMetadata.icc).toBeUndefined();
+      expect(iccOnlyMetadata.exif).toBeDefined();
+      expect(iccOnlyMetadata.iptc).toBeDefined();
+      expect(iccOnlyMetadata.xmp).toBeDefined();
+
+      const strippedExifOnly = await stripMetadata(jpegBuffer, ImageFormat.JPEG, ImageMetadataAlgorithm.internal, new Set([ ImageMetadataType.EXIF ]));
+      const exifOnlyMetadata = await readMetadata(strippedExifOnly);
+      expect(exifOnlyMetadata.exif).toBeUndefined();
+      expect(exifOnlyMetadata.icc).toBeDefined();
+      expect(exifOnlyMetadata.xmp).toBeDefined();
+
+      // Verifies back-to-back APP1 segments (EXIF immediately followed by XMP).
+      const fakeExifApp1 = buildJpegApp1Segment(Buffer.from("Exif\0\0MM\0*\0\0\0\x08\0\0\0\0\0\0", "latin1"));
+      const fakeXmpApp1 = buildJpegApp1Segment(Buffer.from("http://ns.adobe.com/xap/1.0/\0<x:xmpmeta/>", "ascii"));
+      const jpegBackToBackApp1 = Buffer.concat([ strippedAll.subarray(0, 2), fakeExifApp1, fakeXmpApp1, strippedAll.subarray(2) ]);
+      expect((await stripMetadata(jpegBackToBackApp1, ImageFormat.JPEG)).equals(strippedAll)).toBe(true);
+      const jpegWithoutXmpOnly = await stripMetadata(jpegBackToBackApp1, ImageFormat.JPEG, ImageMetadataAlgorithm.internal, new Set([ ImageMetadataType.XMP ]));
+      expect(jpegWithoutXmpOnly.equals(Buffer.concat([ strippedAll.subarray(0, 2), fakeExifApp1, strippedAll.subarray(2) ]))).toBe(true);
+    }
+
+    async function verifyPngStripping(): Promise<void>
+    {
+      const pngWithExifAndIcc = await createBufferWithExifAndIcc(imageFeeder.pngImageFileName, ImageFormat.PNG, "Secret PNG EXIF");
+      const pngWithAllMetadata = await writeMetadata(pngWithExifAndIcc, ImageFormat.PNG, { secretKey: "secretValue" });
+      const beforePngMetadata = await readMetadata(pngWithAllMetadata);
+      expect(beforePngMetadata.exif).toBeDefined();
+      expect(beforePngMetadata.icc).toBeDefined();
+      expect(beforePngMetadata.all?.secretKey).toBe("secretValue");
+
+      const strippedPng = await verifyLosslessStrip(pngWithAllMetadata, ImageFormat.PNG, true, false);
+      const afterPngMetadata = await readMetadata(strippedPng);
+      expect(afterPngMetadata.all?.secretKey).toBeUndefined();
+      expect(afterPngMetadata.width).toBe(beforePngMetadata.width);
+      expect(afterPngMetadata.height).toBe(beforePngMetadata.height);
+
+      // Verifies that selective ICC stripping preserves EXIF and tEXt.
+      const pngWithoutIcc = await stripMetadata(pngWithAllMetadata, ImageFormat.PNG, ImageMetadataAlgorithm.internal, new Set([ ImageMetadataType.ICC ]));
+      const pngWithoutIccMetadata = await readMetadata(pngWithoutIcc);
+      expect(pngWithoutIccMetadata.icc).toBeUndefined();
+      expect(pngWithoutIccMetadata.exif).toBeDefined();
+      expect(pngWithoutIccMetadata.all?.secretKey).toBe("secretValue");
+    }
+
+    async function verifyWebpStripping(): Promise<void>
+    {
+      const webpBuffer = imageFeeder.readImage(imageFeeder.webpWithMetadataImageFileName);
+      expect((await readMetadata(webpBuffer)).exif).toBeDefined();
+      await verifyLosslessStrip(webpBuffer, ImageFormat.WEBP, true, false);
+
+      // Verifies VP8X flag maintenance during selective EXIF stripping with ICC preserved.
+      const webpWithExifAndIcc = await createBufferWithExifAndIcc(imageFeeder.webpWithoutMetadataImageFileName, ImageFormat.WEBP, "Secret WebP EXIF");
+      const webpWithoutExif = await stripMetadata(webpWithExifAndIcc, ImageFormat.WEBP, ImageMetadataAlgorithm.internal, new Set([ ImageMetadataType.EXIF ]));
+      const webpWithoutExifMetadata = await readMetadata(webpWithoutExif);
+      expect(webpWithoutExifMetadata.exif).toBeUndefined();
+      expect(webpWithoutExifMetadata.icc).toBeDefined();
+      await verifyIdenticalPixels(webpWithExifAndIcc, webpWithoutExif, ImageFormat.WEBP, false);
+    }
+
+    async function verifyGifStripping(): Promise<void>
+    {
+      await verifyLosslessStrip(imageFeeder.readImage(imageFeeder.gifWithMetadataImageFileName), ImageFormat.GIF, true, false);
+
+      // Verifies animated GIF stripping preserves all frames and the loop extension.
+      const originalGif = imageFeeder.readImage(imageFeeder.gifImageFileName);
+      const trailerIndex = originalGif.length - 1;
+      expect(originalGif[trailerIndex]).toBe(0x3B);
+      const { commentExtension, xmpExtension, iccExtension } = buildGifMetadataExtensions();
+      const gifWithMetadata = Buffer.concat([ originalGif.subarray(0, trailerIndex), commentExtension, xmpExtension, iccExtension, Buffer.from([ 0x3B ]) ]);
+      const strippedGif = await verifyLosslessStrip(gifWithMetadata, ImageFormat.GIF, true, true);
+      expect(strippedGif.equals(originalGif)).toBe(true);
+      const sharpGifMetadata = await sharp(strippedGif, { animated: true }).metadata();
+      expect(sharpGifMetadata.pages).toBe(15);
+
+      // Verifies that selective XMP stripping preserves Comment and ICC extensions.
+      const gifWithoutXmp = await stripMetadata(gifWithMetadata, ImageFormat.GIF, ImageMetadataAlgorithm.internal, new Set([ ImageMetadataType.XMP ]));
+      expect(gifWithoutXmp.equals(Buffer.concat([ originalGif.subarray(0, trailerIndex), commentExtension, iccExtension, Buffer.from([ 0x3B ]) ]))).toBe(true);
+    }
+
+    async function verifyHeifStripping(): Promise<void>
+    {
+      const heifBuffer = imageFeeder.readImage(imageFeeder.heifFileName);
+      const beforeHeifMetadata = await readMetadata(heifBuffer);
+      expect(beforeHeifMetadata.exif).toBeDefined();
+      expect(beforeHeifMetadata.xmp).toBeDefined();
+      await verifyLosslessStrip(heifBuffer, ImageFormat.HEIF, true, false);
+
+      // Verifies selective EXIF and XMP stripping on HEIF.
+      const heifWithoutExif = await stripMetadata(heifBuffer, ImageFormat.HEIF, ImageMetadataAlgorithm.internal, new Set([ ImageMetadataType.EXIF ]));
+      const heifWithoutExifMetadata = await readMetadata(heifWithoutExif);
+      expect(heifWithoutExifMetadata.exif).toBeUndefined();
+      expect(heifWithoutExifMetadata.xmp).toBeDefined();
+
+      const heifWithoutXmp = await stripMetadata(heifBuffer, ImageFormat.HEIF, ImageMetadataAlgorithm.internal, new Set([ ImageMetadataType.XMP ]));
+      const heifWithoutXmpMetadata = await readMetadata(heifWithoutXmp);
+      expect(heifWithoutXmpMetadata.exif).toBeDefined();
+      expect(heifWithoutXmpMetadata.xmp).toBeUndefined();
+    }
+
+    async function verifyAvifStripping(): Promise<void>
+    {
+      const realAvifWithMetadata = imageFeeder.readImage(imageFeeder.avifWithMetadataImageFileName);
+      const beforeRealAvifMetadata = await readMetadata(realAvifWithMetadata);
+      expect(beforeRealAvifMetadata.exif).toBeDefined();
+      expect(beforeRealAvifMetadata.all).toBeDefined();
+      await verifyLosslessStrip(realAvifWithMetadata, ImageFormat.AVIF, true, false);
+
+      const avifWithMetadata = await createBufferWithExifAndIcc(imageFeeder.avifFileName, ImageFormat.AVIF, "Secret AVIF EXIF");
+      const beforeAvifMetadata = await readMetadata(avifWithMetadata);
+      expect(beforeAvifMetadata.exif).toBeDefined();
+      expect(beforeAvifMetadata.icc).toBeDefined();
+      await verifyLosslessStrip(avifWithMetadata, ImageFormat.AVIF, true, false);
+
+      // Verifies that selective EXIF stripping preserves ICC on AVIF.
+      const avifWithoutExif = await stripMetadata(avifWithMetadata, ImageFormat.AVIF, ImageMetadataAlgorithm.internal, new Set([ ImageMetadataType.EXIF ]));
+      const avifWithoutExifMetadata = await readMetadata(avifWithoutExif);
+      expect(avifWithoutExifMetadata.exif).toBeUndefined();
+      expect(avifWithoutExifMetadata.icc).toBeDefined();
+    }
+
+    await verifyJpegStripping();
+    await verifyPngStripping();
+    await verifyWebpStripping();
+    await verifyGifStripping();
+    await verifyHeifStripping();
+    await verifyAvifStripping();
+
+    // Verifies that malformed or truncated inputs fail safely without throwing.
+    const truncatedBuffer = Buffer.from([ 0x00, 0x01, 0x02, 0x03 ]);
+    for (const imageFormat of Object.values(ImageFormat))
+    {
+      expect(await stripMetadata(truncatedBuffer, imageFormat)).toBe(truncatedBuffer);
+    }
+  });
+
+  test("applicationMetadata", async () =>
+  {
+    const automatic1111FilePath = path.join(core.getWorkingDirectoryPath(), `image-${randomUUID()}`);
+    await imageFeeder.prepareAutomatic1111Image(automatic1111FilePath);
+    const comfyUiFilePath = path.join(core.getWorkingDirectoryPath(), `image-${randomUUID()}`);
+    await imageFeeder.prepareComfyUiImage(comfyUiFilePath);
+
+    interface ApplicationMetadataCase
+    {
+
+      readonly buffer: Buffer;
+      readonly isAnimated: boolean;
+      readonly expectedPages?: number;
+
+    }
+
+    const cases: readonly ApplicationMetadataCase[] =
+      [
+        { buffer: imageFeeder.readImage(imageFeeder.jpegIptcImageFileName), isAnimated: false },
+        { buffer: imageFeeder.readImage(imageFeeder.jpegUserCommentImageFileName), isAnimated: false },
+        { buffer: imageFeeder.readImage(imageFeeder.jpegWithJpegExtensionImageFileName), isAnimated: false },
+        { buffer: imageFeeder.readImage(imageFeeder.pngImageFileName), isAnimated: false },
+        { buffer: fs.readFileSync(automatic1111FilePath), isAnimated: false },
+        { buffer: fs.readFileSync(comfyUiFilePath), isAnimated: false },
+        { buffer: imageFeeder.readImage(imageFeeder.webpWithoutMetadataImageFileName), isAnimated: false },
+        { buffer: imageFeeder.readImage(imageFeeder.webpWithMetadataImageFileName), isAnimated: false },
+        { buffer: imageFeeder.readImage(imageFeeder.avifFileName), isAnimated: false },
+        { buffer: imageFeeder.readImage(imageFeeder.avifWithMetadataImageFileName), isAnimated: false },
+        { buffer: imageFeeder.readImage(imageFeeder.heifFileName), isAnimated: false },
+        { buffer: imageFeeder.readImage(imageFeeder.heicFileName), isAnimated: false },
+        { buffer: imageFeeder.readImage(imageFeeder.gifImageFileName), isAnimated: true, expectedPages: 15 },
+        { buffer: imageFeeder.readImage(imageFeeder.gifWithMetadataImageFileName), isAnimated: false }
+      ];
+
+    for (const { buffer, isAnimated, expectedPages } of cases)
     {
       const imageFormat = await computeFormat(buffer);
-      const metadata = await readMetadata(buffer);
-      const applicationMetadata = await readApplicationMetadata(buffer, imageFormat);
-      expect(applicationMetadata).toBeUndefined();
-      const newApplicationMetadata = { key: "value" };
-      const modifiedBuffer = await writeApplicationMetadata(buffer, imageFormat, newApplicationMetadata);
+      const isExifFormat = imageFormat === ImageFormat.JPEG || imageFormat === ImageFormat.WEBP || imageFormat === ImageFormat.AVIF || imageFormat === ImageFormat.HEIF;
+      const originalMetadata = await readMetadata(buffer);
+      expect(await readApplicationMetadata(buffer, imageFormat)).toBeUndefined();
+      expect(originalMetadata.applicationMetadata).toBeUndefined();
+
+      const asciiApplicationMetadata = { key: "value" };
+      const modifiedBuffer = await writeApplicationMetadata(buffer, imageFormat, asciiApplicationMetadata);
       const modifiedMetadata = await readMetadata(modifiedBuffer);
-      const modifiedApplicationMetadata = await readApplicationMetadata(modifiedBuffer, imageFormat);
-      expect(modifiedApplicationMetadata).toBeDefined();
-      expect(modifiedApplicationMetadata).toEqual(newApplicationMetadata);
-      const metadataAll = metadata.all!;
-      const modifiedMetadataAll = modifiedMetadata.all!;
-      if (imageFormat === ImageFormat.PNG)
+      expect(await readApplicationMetadata(modifiedBuffer, imageFormat)).toEqual(asciiApplicationMetadata);
+      expect(modifiedMetadata.applicationMetadata).toEqual(asciiApplicationMetadata);
+
+      if (modifiedMetadata.all !== undefined)
       {
-        delete modifiedMetadataAll[applicationMetadataPropertyName];
+        const modifiedMetadataAll = { ...modifiedMetadata.all };
+        if (imageFormat === ImageFormat.PNG)
+        {
+          delete modifiedMetadataAll[applicationMetadataPropertyName];
+        }
+        else if (isExifFormat === true)
+        {
+          delete modifiedMetadataAll["TargetPrinter"];
+        }
+        expect(modifiedMetadataAll).toEqual(originalMetadata.all ?? {});
       }
-      else if (imageFormat === ImageFormat.JPEG)
+      else
       {
-        delete modifiedMetadataAll["TargetPrinter"];
+        expect(originalMetadata.all).toBeUndefined();
       }
-      expect(modifiedMetadataAll).toEqual(metadataAll);
+      expect(modifiedMetadata.icc).toEqual(originalMetadata.icc);
+      expect(modifiedMetadata.iptc).toEqual(originalMetadata.iptc);
+      expect(modifiedMetadata.xmp).toEqual(originalMetadata.xmp);
+
+      // We overwrite with a Unicode value and verify round-trip, pixel identity, animation frames, and metadata stripping.
+      const unicodeApplicationMetadata = { key: "高清" };
+      const overwrittenBuffer = await writeApplicationMetadata(modifiedBuffer, imageFormat, unicodeApplicationMetadata);
+      expect(await readApplicationMetadata(overwrittenBuffer, imageFormat)).toEqual(unicodeApplicationMetadata);
+      expect((await readMetadata(overwrittenBuffer)).applicationMetadata).toEqual(unicodeApplicationMetadata);
+      await verifyIdenticalPixels(buffer, overwrittenBuffer, imageFormat, isAnimated);
+      if (expectedPages !== undefined)
+      {
+        expect((await sharp(overwrittenBuffer, { animated: true }).metadata()).pages).toBe(expectedPages);
+      }
+
+      const strippedBuffer = await stripMetadata(overwrittenBuffer, imageFormat);
+      expect(await readApplicationMetadata(strippedBuffer, imageFormat)).toBeUndefined();
+      expect((await readMetadata(strippedBuffer)).applicationMetadata).toBeUndefined();
     }
   });
 
@@ -399,6 +675,24 @@ describe("Image bare", () =>
       }
     }
   });
+
+  async function verifyIdenticalPixels(originalBuffer: Buffer, modifiedBuffer: Buffer, imageFormat: ImageFormat, isAnimated: boolean): Promise<void>
+  {
+    if (imageFormat === ImageFormat.HEIF)
+    {
+      // We decode HEIF buffers through heic-decode because Sharp does not decode HEVC streams on all platforms.
+      const decodedOriginal = await (await heicDecode.all({ buffer: originalBuffer }))[0].decode();
+      const decodedModified = await (await heicDecode.all({ buffer: modifiedBuffer }))[0].decode();
+      expect(Buffer.from(decodedOriginal.data).equals(Buffer.from(decodedModified.data))).toBe(true);
+    }
+    else
+    {
+      const sharpOptions = isAnimated === true ? { animated: true } : {};
+      const originalPixels = await sharp(originalBuffer, sharpOptions).raw().toBuffer();
+      const modifiedPixels = await sharp(modifiedBuffer, sharpOptions).raw().toBuffer();
+      expect(originalPixels.equals(modifiedPixels)).toBe(true);
+    }
+  }
 
 });
 
@@ -470,9 +764,9 @@ describe("Image with module", () =>
     const imageFilePath = path.join(directoryPath, fileName);
     await base.imageFeeder.prepareComfyUiImage(imageFilePath);
     const repository = await base.prepareEmptyRepository(directoryPath);
-    const withFeaturesAndTagsImageFilePath = base.imageFeeder.copyImage(directoryPath, base.imageFeeder.webpImageFileName);
+    const withFeaturesAndTagsImageFilePath = base.imageFeeder.copyImage(directoryPath, base.imageFeeder.webpWithoutMetadataImageFileName);
     await base.waitUntilImage(repository.id, withFeaturesAndTagsImageFilePath, true);
-    const otherImageFilePath = base.imageFeeder.copyImage(directoryPath, base.imageFeeder.jpegImageFileName);
+    const otherImageFilePath = base.imageFeeder.copyImage(directoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName);
     await base.waitUntilImage(repository.id, otherImageFilePath, true);
     const image = await base.getRepositoryController().getImageByUrl(fileWithProtocol + imageFilePath);
     const withFeaturesAndTagsImage = await base.getRepositoryController().getImageByUrl(fileWithProtocol + withFeaturesAndTagsImageFilePath);
@@ -799,7 +1093,7 @@ describe("Image with module", () =>
       }
       {
         // We add a repository and an image on it
-        const { repository: newRepository } = await base.prepareRepositoryWithImage(base.imageFeeder.webpImageFileName, "new");
+        const { repository: newRepository } = await base.prepareRepositoryWithImage(base.imageFeeder.webpWithoutMetadataImageFileName, "new");
         expect((await webService(new SearchParameters(new SearchFilter(undefined, new SearchRepositoriesOrigin([ repository.id, newRepository.id ]))))).items.length).toBe(imagesCount + 1);
         expect((await webService(SearchParameters.withRepositoryIdAndSearchCriteria(repository.id))).items.length).toBe(imagesCount);
         expect((await webService(new SearchParameters(new SearchFilter(undefined, new SearchImagesOrigin([ image.id ]))))).items.length).toBe(onlyOne);
@@ -880,7 +1174,7 @@ describe("Image with module", () =>
     }
     {
       // We assess with valid parameters
-      const { image: entity } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegImageFileName);
+      const { image: entity } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName);
       const returnedEntity = await base.getImageController().get(entity.id);
       expect(returnedEntity).toBeDefined();
       expect(returnedEntity.id).toEqual(entity.id);
@@ -889,7 +1183,7 @@ describe("Image with module", () =>
 
   test("modify", async () =>
   {
-    const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegImageFileName);
+    const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName);
     {
       // We assess with an invalid image
       await expect(async () =>
@@ -906,7 +1200,7 @@ describe("Image with module", () =>
     }
     {
       // We assess with valid parameters
-      const buffer = fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, "Apparition of the town of Delft.jpg"));
+      const buffer = base.imageFeeder.readImage(base.imageFeeder.jpegWithJpgExtensionImageFileName);
       const modifiedImage = await base.getImageController().modify(image.id, buffer);
       expect(modifiedImage.sizeInBytes).toEqual(buffer.length);
       const modifiedBuffer = fs.readFileSync(image.url.substring(fileWithProtocol.length));
@@ -926,7 +1220,7 @@ describe("Image with module", () =>
   test("delete", async () =>
   {
     const extension = await base.prepareExtension();
-    const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegImageFileName);
+    const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName);
     await base.getImageController().setTags(Base.allPolicyContext, image.id, extension.manifest.id, [ "tag" ]);
     await base.getImageController().setFeatures(Base.allPolicyContext, image.id, extension.manifest.id, [ new ImageFeature(ImageFeatureType.CAPTION, ImageFeatureFormat.STRING, "name", "string") ]);
     await base.getImageController().setEmbeddings(Base.allPolicyContext, image.id, extension.manifest.id, [ new ImageEmbedding("default", [ 1, 2, 3 ]) ]);
@@ -978,105 +1272,165 @@ describe("Image with module", () =>
 
   test("download", async () =>
   {
-    const directoryPath = base.prepareEmptyDirectory(Defaults.emptyDirectoryName, base.getWorkingDirectoryPath());
-    const key = "key";
-    const value = "value";
-    const metadata = { [key]: value };
-    const pngImageFilePath = base.imageFeeder.copyImage(directoryPath, base.imageFeeder.pngImageFileName);
-    await base.imageFeeder.writeImageMetadata(pngImageFilePath, ImageFormat.PNG, metadata);
-    const jpegImageFilePath = base.imageFeeder.copyImage(directoryPath, base.imageFeeder.jpegImageFileName);
-    await base.imageFeeder.writeImageMetadata(jpegImageFilePath, ImageFormat.JPEG, { [jpegUserCommentId]: JSON.stringify(metadata) });
-    // TODO: re-enable this once the WebP metadata writing is supported
-    // const webpImageFilePath = base.imageFeeder.copyImage(directoryPath, base.imageFeeder.webpImageFileName);
-    // await base.imageFeeder.writeImageMetadata(webpImageFilePath, ImageFormat.WEBP, metadata);
-    await base.prepareEmptyRepository(directoryPath);
+    const invalidResizeStripError = base.createInvalidParameterError("stripMetadata", false, "it must be set to 'true' when the 'width' or 'height' parameter is defined");
+    const invalidFormatStripError = base.createInvalidParameterError("stripMetadata", false, "it must be set to 'true' when the 'format' parameter is different from the original image format");
 
-    const summaries = (await base.getImageController().searchSummaries({})).items;
-    for (const summary of summaries)
+    function verifyDownloadHeaders(streamableFile: StreamableFile, summary: ImageSummary, expectedImageFormat: ImageFormat): void
     {
-      const stripMetadatas = [ undefined, true, false ];
-      for (const stripMetadata of stripMetadatas)
+      const expectedFileName = summary.name.substring(0, summary.name.lastIndexOf(".") + 1) + toFileExtension(expectedImageFormat);
+      base.verifyStreamableFileHeaders(streamableFile, expectedFileName, toMimeType(expectedImageFormat));
+    }
+
+    async function verifyStrippedDownloadMetadata(downloadedBuffer: Buffer, targetImageFormat: ImageFormat, metadataKey: string): Promise<void>
+    {
+      const parsedMetadata = await base.imageFeeder.verifyNoMetadata(downloadedBuffer, targetImageFormat);
+      if (targetImageFormat === ImageFormat.PNG)
       {
-        const imageFormats = [ undefined, ImageFormat.PNG, ImageFormat.JPEG, ImageFormat.WEBP ];
-        for (const requestedImageFormat of imageFormats)
+        expect(parsedMetadata.all).toBeDefined();
+        expect(parsedMetadata.all![metadataKey]).toBeUndefined();
+      }
+    }
+
+    async function verifyCustomImageMetadata(downloadedBuffer: Buffer, targetImageFormat: ImageFormat, hasDifferentFormat: boolean, isResizeRequired: boolean, shouldStripMetadata: boolean, metadataKey: string, metadataValue: string): Promise<void>
+    {
+      if (hasDifferentFormat === true || isResizeRequired === true || shouldStripMetadata === true)
+      {
+        await verifyStrippedDownloadMetadata(downloadedBuffer, targetImageFormat, metadataKey);
+        return;
+      }
+      const parsedMetadata = await readMetadata(downloadedBuffer);
+      expect(parsedMetadata.all).toBeDefined();
+      const allMetadata = parsedMetadata.all!;
+      if (targetImageFormat === ImageFormat.JPEG)
+      {
+        expect(JSON.parse(allMetadata[jpegUserCommentName])[metadataKey]).toBe(metadataValue);
+      }
+      else if (targetImageFormat === ImageFormat.PNG)
+      {
+        expect(allMetadata[metadataKey]).toBe(metadataValue);
+      }
+    }
+
+    async function verifyFullDownloadMatrix(summary: ImageSummary, originalBuffer: Buffer, metadataKey: string, metadataValue: string): Promise<void>
+    {
+      const originalImageFormat = toImageFormat(summary.format);
+      const shouldStripMetadataOptions: (boolean | undefined)[] = [ undefined, true, false ];
+      const requestedImageFormats: (ImageFormat | undefined)[] = [ undefined, ImageFormat.PNG, ImageFormat.JPEG, ImageFormat.WEBP ];
+      const requestedSizes: (number | undefined)[] = [ undefined, 100, 200 ];
+      const requestedRenders: (ImageResizeRender | undefined)[] = [ undefined, ImageResizeRender.Inbox, ImageResizeRender.Outbox ];
+
+      for (const shouldStripMetadataOption of shouldStripMetadataOptions)
+      {
+        for (const requestedImageFormat of requestedImageFormats)
         {
-          const sizes = [ undefined, 100, 200 ];
-          for (const requestedWidth of sizes)
+          for (const requestedWidth of requestedSizes)
           {
-            for (const requestedHeight of sizes)
+            for (const requestedHeight of requestedSizes)
             {
-              for (const requestedRender of [ undefined, ImageResizeRender.Inbox, ImageResizeRender.Outbox ])
+              for (const requestedRender of requestedRenders)
               {
-                const imageId = summary.id;
-                const willStripMetadata = stripMetadata === true;
-                const requireResize = requestedWidth !== undefined || requestedHeight !== undefined;
-                if (requireResize === true && willStripMetadata === false)
+                const shouldStripMetadata = shouldStripMetadataOption === true;
+                const isResizeRequired = requestedWidth !== undefined || requestedHeight !== undefined;
+                if (isResizeRequired === true && shouldStripMetadata === false)
                 {
-                  await expect(async () =>
-                  {
-                    await base.getImageController().download(imageId, requestedImageFormat, requestedWidth, requestedHeight, requestedRender, stripMetadata);
-                  }).rejects.toThrow(new ServiceError(`The parameter 'stripMetadata' with value 'false' is invalid because it must be set to 'true' when the 'width' or 'height' parameter is defined`, BAD_REQUEST, base.badParameterCode));
+                  await expect(() => base.getImageController().download(summary.id, requestedImageFormat, requestedWidth, requestedHeight, requestedRender, shouldStripMetadataOption)).rejects.toThrow(invalidResizeStripError);
                   continue;
                 }
-                const originalImageFormat = summary.format;
-                if (requestedImageFormat !== undefined && requestedImageFormat !== originalImageFormat && willStripMetadata === false)
+                const hasDifferentFormat = requestedImageFormat !== undefined && requestedImageFormat !== originalImageFormat;
+                if (hasDifferentFormat === true && shouldStripMetadata === false)
                 {
-                  await expect(async () =>
-                  {
-                    await base.getImageController().download(imageId, requestedImageFormat, requestedWidth, requestedHeight, requestedRender, stripMetadata);
-                  }).rejects.toThrow(new ServiceError(`The parameter 'stripMetadata' with value 'false' is invalid because it must be set to 'true' when the 'format' parameter is different from the original image format`, BAD_REQUEST, base.badParameterCode));
+                  await expect(() => base.getImageController().download(summary.id, requestedImageFormat, requestedWidth, requestedHeight, requestedRender, shouldStripMetadataOption)).rejects.toThrow(invalidFormatStripError);
                   continue;
                 }
-                const streamableFile = await base.getImageController().download(imageId, requestedImageFormat, requestedWidth, requestedHeight, requestedRender, stripMetadata);
-                const actuallyRequestedImageFormat = requestedImageFormat ?? toImageFormat(originalImageFormat);
-                expect(streamableFile.getHeaders().type).toEqual(toMimeType(actuallyRequestedImageFormat));
-                expect(streamableFile.getHeaders().disposition).toEqual(computeAttachmentDisposition(summary.name.substring(0, summary.name.lastIndexOf(".") + 1) + toFileExtension(actuallyRequestedImageFormat)));
+                const streamableFile = await base.getImageController().download(summary.id, requestedImageFormat, requestedWidth, requestedHeight, requestedRender, shouldStripMetadataOption);
+                const targetImageFormat = requestedImageFormat ?? originalImageFormat;
+                verifyDownloadHeaders(streamableFile, summary, targetImageFormat);
                 const downloadedBuffer = await streamBuffer(streamableFile.getStream());
-                const originalBuffer = fs.readFileSync(summary.url.substring(fileWithProtocol.length));
-                if (requestedImageFormat === undefined || requestedImageFormat === originalImageFormat)
+                if (hasDifferentFormat === false)
                 {
                   expect(downloadedBuffer.length).toBeLessThanOrEqual(originalBuffer.length);
                 }
-                if (willStripMetadata === false && requestedImageFormat === originalImageFormat)
+                if (shouldStripMetadata === false && hasDifferentFormat === false)
                 {
-                  expect(downloadedBuffer.length).toBe(originalBuffer.length);
-                  const base64 = "base64";
-                  expect(downloadedBuffer.toString(base64)).toEqual(originalBuffer.toString(base64));
+                  expect(downloadedBuffer.equals(originalBuffer)).toBe(true);
                 }
-                {
-                  const metadata = await readMetadata(downloadedBuffer);
-                  const withDifferentFormat = requestedImageFormat !== undefined && requestedImageFormat !== originalImageFormat;
-                  if ((withDifferentFormat === true || requireResize === true || willStripMetadata === true) && actuallyRequestedImageFormat !== ImageFormat.PNG)
-                  {
-                    expect(metadata.all).toBeUndefined();
-                  }
-                  else
-                  {
-                    expect(metadata.all).toBeDefined();
-                    const all = metadata.all!;
-                    if (actuallyRequestedImageFormat === ImageFormat.JPEG)
-                    {
-                      const userComment = all[jpegUserCommentName];
-                      if (willStripMetadata === true)
-                      {
-                        expect(userComment).toBeUndefined();
-                      }
-                      else
-                      {
-                        expect(JSON.parse(userComment)[key]).toBe(value);
-                      }
-                    }
-                    else if (actuallyRequestedImageFormat === ImageFormat.PNG)
-                    {
-                      expect(all[key]).toBe(willStripMetadata === true ? undefined : value);
-                    }
-                  }
-                }
+                await verifyCustomImageMetadata(downloadedBuffer, targetImageFormat, hasDifferentFormat, isResizeRequired, shouldStripMetadata, metadataKey, metadataValue);
               }
             }
           }
         }
       }
+    }
+
+    async function verifyAllTargetCodecDownloads(summary: ImageSummary, metadataKey: string): Promise<void>
+    {
+      const originalImageFormat = toImageFormat(summary.format);
+      for (const targetImageFormat of Object.values(ImageFormat))
+      {
+        if (targetImageFormat !== originalImageFormat)
+        {
+          await expect(() => base.getImageController().download(summary.id, targetImageFormat, undefined, undefined, undefined, false)).rejects.toThrow(invalidFormatStripError);
+        }
+        const streamableFile = await base.getImageController().download(summary.id, targetImageFormat, 50, 50, ImageResizeRender.Inbox, true);
+        verifyDownloadHeaders(streamableFile, summary, targetImageFormat);
+        const downloadedBuffer = await streamBuffer(streamableFile.getStream());
+        expect(downloadedBuffer.length).toBeGreaterThan(0);
+        await verifyStrippedDownloadMetadata(downloadedBuffer, targetImageFormat, metadataKey);
+      }
+    }
+
+    async function verifyCodecStripMetadataDownload(summary: ImageSummary, originalBuffer: Buffer, metadataKey: string): Promise<void>
+    {
+      const originalImageFormat = toImageFormat(summary.format);
+      await expect(() => base.getImageController().download(summary.id, undefined, 50, undefined, undefined, false)).rejects.toThrow(invalidResizeStripError);
+      const shouldStripMetadataOptions: (boolean | undefined)[] = [ undefined, false, true ];
+      for (const shouldStripMetadataOption of shouldStripMetadataOptions)
+      {
+        const shouldStripMetadata = shouldStripMetadataOption === true;
+        const streamableFile = await base.getImageController().download(summary.id, undefined, undefined, undefined, undefined, shouldStripMetadataOption);
+        verifyDownloadHeaders(streamableFile, summary, originalImageFormat);
+        const downloadedBuffer = await streamBuffer(streamableFile.getStream());
+        if (shouldStripMetadata === false)
+        {
+          // Verifies that pass-through downloads stream original bytes identically.
+          expect(downloadedBuffer.equals(originalBuffer)).toBe(true);
+        }
+        else
+        {
+          // Verifies that stripped downloads shrink the payload and remove all metadata blocks.
+          expect(downloadedBuffer.length).toBeLessThan(originalBuffer.length);
+          await verifyStrippedDownloadMetadata(downloadedBuffer, originalImageFormat, metadataKey);
+        }
+      }
+    }
+
+    const directoryPath = base.prepareEmptyDirectory(Defaults.emptyDirectoryName, base.getWorkingDirectoryPath());
+    const metadataKey = "key";
+    const metadataValue = "value";
+    const customMetadata: Record<string, string> = { [metadataKey]: metadataValue };
+    const pngImageFilePath = base.imageFeeder.copyImage(directoryPath, base.imageFeeder.pngImageFileName);
+    await base.imageFeeder.writeImageMetadata(pngImageFilePath, ImageFormat.PNG, customMetadata);
+    const jpegImageFilePath = base.imageFeeder.copyImage(directoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName);
+    await base.imageFeeder.writeImageMetadata(jpegImageFilePath, ImageFormat.JPEG, { [jpegUserCommentId]: JSON.stringify(customMetadata) });
+    // We copy fixture images with embedded metadata for codecs that do not support synthetic metadata writing yet.
+    base.imageFeeder.copyImages(directoryPath, [ base.imageFeeder.webpWithMetadataImageFileName, base.imageFeeder.gifWithMetadataImageFileName, base.imageFeeder.avifWithMetadataImageFileName, base.imageFeeder.heifFileName ]);
+    await base.prepareEmptyRepository(directoryPath);
+
+    const summaries = (await base.getImageController().searchSummaries({})).items;
+    for (const summary of summaries)
+    {
+      const originalBuffer = fs.readFileSync(summary.url.substring(fileWithProtocol.length));
+      const originalImageFormat = toImageFormat(summary.format);
+      if (originalImageFormat === ImageFormat.PNG || originalImageFormat === ImageFormat.JPEG)
+      {
+        await verifyFullDownloadMatrix(summary, originalBuffer, metadataKey, metadataValue);
+      }
+      else
+      {
+        await verifyCodecStripMetadataDownload(summary, originalBuffer, metadataKey);
+      }
+      // We verify that every source codec can be downloaded into every available target codec with stripMetadata enabled.
+      await verifyAllTargetCodecDownloads(summary, metadataKey);
     }
   }, base.largeTimeoutInMilliseconds);
 
@@ -1428,7 +1782,7 @@ describe("Image with module", () =>
     const {
       repository,
       image
-    } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegImageFileName, Defaults.emptyDirectoryName, RepositoryMode.Enabled);
+    } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName, Defaults.emptyDirectoryName, RepositoryMode.Enabled);
     const extension = await base.prepareExtension();
     const extensionId = extension.manifest.id;
 
@@ -1771,10 +2125,10 @@ describe("Image with module", () =>
       }
     }
 
-    const image2Id = (await base.addImage(repositoryId, base.imageFeeder.jpegImageFileName)).id;
+    const image2Id = (await base.addImage(repositoryId, base.imageFeeder.jpegWithJpegExtensionImageFileName)).id;
     const image2Embeddings = [ new ImageEmbedding(name, [ 1, 2, 3, 4, 6 ]) ];
     await base.getImageController().setEmbeddings(Base.allPolicyContext, image2Id, extensionId, image2Embeddings);
-    const image3Id = (await base.addImage(repositoryId, base.imageFeeder.webpImageFileName)).id;
+    const image3Id = (await base.addImage(repositoryId, base.imageFeeder.webpWithoutMetadataImageFileName)).id;
     const image3Embeddings = [ new ImageEmbedding(name, [ 1, 2, 3, 5, 6 ]) ];
     await base.getImageController().setEmbeddings(Base.allPolicyContext, image3Id, extensionId, image3Embeddings);
 
@@ -1798,7 +2152,10 @@ describe("Image with module", () =>
     }
     {
       // We assess that images in a disabled repository are excluded from closestImages and closestEmbeddingsImages
-      const { repository: repository2, image: image4 } = await base.prepareRepositoryWithImage(base.imageFeeder.gifImageFileName, "repo2", RepositoryMode.Enabled);
+      const {
+        repository: repository2,
+        image: image4
+      } = await base.prepareRepositoryWithImage(base.imageFeeder.gifImageFileName, "repo2", RepositoryMode.Enabled);
       await base.getImageController().setEmbeddings(Base.allPolicyContext, image4.id, extensionId, [ new ImageEmbedding(name, [ 1, 2, 3, 4, 5 ]) ]);
       expect((await base.getImageController().closestEmbeddingsImages(extensionId, 10, imageEmbedding1)).length).toEqual(4);
       await base.getRepositoryController().setMode(repository2.id, RepositoryMode.Disabled);
@@ -1916,11 +2273,10 @@ describe("Image with module", () =>
     let attachmentUri: string;
     {
       // We properly download the attachment
-      const attachmentBuffer = fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName));
+      const attachmentBuffer = fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName));
       attachmentUri = await base.getImageAttachmentController().create(Base.allPolicyContext, imageId, extensionId, mimeType, attachmentBuffer);
       const streamableFile = await base.getImageAttachmentController().download(attachmentUri);
-      expect(streamableFile.getHeaders().type).toEqual(toMimeType(format));
-      expect(streamableFile.getHeaders().disposition).toEqual(computeAttachmentDisposition(`${attachmentUri.substring(attachmentPrefix.length)}.${toFileExtension(format)}`));
+      base.verifyStreamableFileHeaders(streamableFile, `${attachmentUri.substring(attachmentPrefix.length)}.${toFileExtension(format)}`, toMimeType(format));
       const returnedBuffer = await streamBuffer(streamableFile.getStream());
       const base64 = "base64";
       expect(returnedBuffer.toString(base64)).toEqual(attachmentBuffer.toString(base64));
@@ -1949,10 +2305,13 @@ describe("Image with module", () =>
         await base.getImageAttachmentController().download(uri);
       }).rejects.toThrow(new ServiceError(`The parameter 'uri' with value '${uri}' is invalid because it does not start with '${attachmentPrefix}'`, BAD_REQUEST, base.badParameterCode));
     }
-    const { repository: otherRepository, image: otherImage } = await base.prepareRepositoryWithImage(base.imageFeeder.pngImageFileName, "other", RepositoryMode.Enabled);
-    const otherImageAttachmentUri = await base.getImageAttachmentController().create(Base.allPolicyContext, otherImage.id, extensionId, mimeType, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName)));
+    const {
+      repository: otherRepository,
+      image: otherImage
+    } = await base.prepareRepositoryWithImage(base.imageFeeder.pngImageFileName, "other", RepositoryMode.Enabled);
+    const otherImageAttachmentUri = await base.getImageAttachmentController().create(Base.allPolicyContext, otherImage.id, extensionId, mimeType, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName)));
     const otherExtensionId = (await base.prepareExtension("other")).manifest.id;
-    const otherExtensionAttachmentUri = await base.getImageAttachmentController().create(Base.allPolicyContext, imageId, otherExtensionId, mimeType, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName)));
+    const otherExtensionAttachmentUri = await base.getImageAttachmentController().create(Base.allPolicyContext, imageId, otherExtensionId, mimeType, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName)));
     // We attempt to set a binary feature with an invalid attachment URI
     for (const type of [ ImageFeatureType.METADATA, ImageFeatureType.OTHER ])
     {
@@ -2000,7 +2359,7 @@ describe("Image with module", () =>
       await base.getRepositoryController().setMode(otherRepository.id, RepositoryMode.Disabled);
       await expect(async () =>
       {
-        await base.getImageAttachmentController().create(Base.allPolicyContext, otherImage.id, extensionId, mimeType, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName)));
+        await base.getImageAttachmentController().create(Base.allPolicyContext, otherImage.id, extensionId, mimeType, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName)));
       }).rejects.toThrow(new ServiceError(`The repository with id '${otherRepository.id}' is disabled`, BAD_REQUEST, base.badParameterCode));
       await expect(async () =>
       {
@@ -2162,7 +2521,7 @@ describe("Image with application", () =>
 
   test("capabilities", async () =>
   {
-    const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegImageFileName);
+    const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName);
     const imageId = image.id;
     // extension1 is configured with captions, eligible tags and embeddings
     const extension1 = await base.prepareExtension("extension1", [ ManifestEvent.ProcessStarted, ManifestEvent.ImageCreated, ManifestEvent.ImageUpdated, ManifestEvent.ImageComputeTags, ManifestEvent.ImageComputeFeatures, ManifestEvent.ImageComputeEmbeddings ], [], [ new ManifestImageFeaturesCapability(new ManifestCapabilityCaptionsDetails()), new ManifestImageTagsCapability(new ManifestCapabilityEligibleTagsDetails()), new ManifestEmbeddingsCapability(ManifestCapabilityId.ImageEmbeddings) ]);

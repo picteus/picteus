@@ -1,15 +1,9 @@
 import fs from "node:fs";
-import stream, { Duplex } from "node:stream";
 
 import sharp, { FitEnum, FormatEnum, Metadata, ResizeOptions, Sharp, SharpOptions } from "sharp";
-import EXIF from "exif-js";
 import exif from "exif-reader";
 import { parse as parseIcc } from "icc";
 import heicDecode from "heic-decode";
-import * as AddMetaPng from "meta-png";
-import piexif from "piexifjs";
-import exifremove from "exifremove";
-import ExifTransformer from "exif-be-gone";
 import Exifr from "exifr";
 import { XMLParser } from "fast-xml-parser";
 
@@ -17,21 +11,48 @@ import { logger } from "../../logger";
 import { Json } from "../../bos";
 import { ImageFormat, NumericRange } from "../../dtos/app.dtos";
 import { parametersChecker } from "./parametersChecker";
-import * as PngMetadata from "../../libs/png-metadata/index";
-import { stripIccMetadata, stripIptcMetadata, stripJpegJfifMetadata, stripXmpMetadata } from "./metadataStrippers";
+import { ALL_METADATA_TYPES, ImageMetadataType, stripImageMetadata, StripTypeSet } from "./metadataStrippers";
+import {
+  extractIsoBmffExifPayload,
+  extractWebpExifPayload,
+  injectIsoBmffExifPayload,
+  injectWebpExifPayload
+} from "./imageContainers";
+import {
+  applicationMetadataPropertyName,
+  cleanExifProperties,
+  extractApplicationMetadata,
+  jpegUserCommentId,
+  jpegUserCommentName,
+  mergeExifIfdTags,
+  normalizeTiffExifBuffer,
+  readApplicationMetadata,
+  supportsApplicationMetadata,
+  writeApplicationMetadata,
+  writeMetadataJpeg,
+  writeMetadataPng
+} from "./applicationMetadata";
+
+
+export {
+  ImageMetadataType,
+  StripTypeSet,
+  applicationMetadataPropertyName,
+  jpegUserCommentId,
+  jpegUserCommentName,
+  readApplicationMetadata,
+  supportsApplicationMetadata,
+  writeApplicationMetadata
+};
 
 
 const { parse: parseExifr } = Exifr;
-const { addMetadata } = AddMetaPng;
-const { encodeChunks, extractChunks, writeMetadata: pngWriteMetadata } = PngMetadata.default;
 
 
 type DefinedBitmapFormat = keyof FormatEnum;
 export type BitmapFormat = undefined | DefinedBitmapFormat;
 type BasisBitmapMetadata = Pick<Metadata, "format" | "compression" | "exif" | "icc" | "iptc" | "xmp" | "width" | "height" | "tifftagPhotoshop">
-export type BitmapMetadata = BasisBitmapMetadata & {
-  format: BitmapFormat
-}
+export type BitmapMetadata = BasisBitmapMetadata & { format: BitmapFormat };
 
 export enum ErrorCause {Internal, NotImplemented, InvalidImage}
 
@@ -68,40 +89,11 @@ export type ImageMiscellaneousMetadata =
     height: number | undefined
   };
 
-export enum ImageMetadataType
-{
-  ALL = "all",
-  ICC = "icc",
-  IPTC = "iptc",
-  XMP = "xmp",
-  JFIF = "jfif"
-}
-
 export enum ImageMetadataAlgorithm
 {
   sharp = "sharp",
-  piexif = "piexif",
-  exifremove = "exifremove",
-  exifbegone = "exifbegone",
   internal = "internal"
 }
-
-// We monkey-patch a missing Exif property (values taken from https://exiftool.org/TagNames/EXIF.html)
-piexif.ExifIFD.OffsetTimeOriginal = 0x9011;
-piexif.TAGS.Exif[0x9011] = { name: "OffsetTimeOriginal", type: "Ascii" };
-
-// noinspection JSUnresolvedReference
-export const jpegUserCommentId = piexif.ExifIFD.UserComment;
-
-// noinspection JSUnresolvedReference
-const piexifUserComment = piexif.TAGS.Exif[jpegUserCommentId].name;
-export const jpegUserCommentName = piexifUserComment.charAt(0).toLowerCase() + piexifUserComment.substring(1);
-const targetPrinterId = piexif.ImageIFD.TargetPrinter;
-const piexifTargetPrinter = piexif.TAGS.Image[targetPrinterId].name;
-
-export const applicationMetadataPropertyName = "picteus";
-
-const pngMetadataText = "tEXt";
 
 function computeSharpOptions(): SharpOptions
 {
@@ -159,89 +151,6 @@ export async function computeFormat(filePathOrBuffer: string | Buffer): Promise<
   return computeFormatViaSharp(metadata, Buffer.isBuffer(filePathOrBuffer) === true ? "" : ` '${filePathOrBuffer}'`);
 }
 
-function cleanExifProperties(properties: Record<string, any> | undefined | null): void
-{
-  if (properties === undefined || properties === null)
-  {
-    return;
-  }
-
-  function cleanExifProperty(property: any): string | null | undefined
-  {
-    if (property === undefined || property === null)
-    {
-      return undefined;
-    }
-    if (Array.isArray(property) === true && property.every(item => item instanceof Error) === true)
-    {
-      return null;
-    }
-    const ascii = "ASCII";
-    const unicode = "UNICODE";
-    const cleanString = (characters: number[]): string =>
-    {
-      return characters.filter((item: number) =>
-      {
-        return item !== 0;
-      }).map((character: number) =>
-      {
-        return String.fromCharCode(character);
-      }).join("");
-    };
-    if (Array.isArray(property) === true || Buffer.isBuffer(property) === true || ArrayBuffer.isView(property) === true)
-    {
-      const arrayObject = Buffer.isBuffer(property) === true ? [ ...property ] : (ArrayBuffer.isView(property) === true ? Array.from(property as Uint8Array | Uint16Array | Uint32Array) : property);
-      const containsNoNumber = arrayObject.find((item) =>
-      {
-        return typeof item !== "number";
-      });
-      if (containsNoNumber !== undefined)
-      {
-        for (const item of arrayObject)
-        {
-          cleanExifProperties(item);
-        }
-      }
-      else
-      {
-        const decodedValue = String.fromCharCode(...arrayObject);
-        if (decodedValue.startsWith(ascii) === true || decodedValue.startsWith(unicode) === true)
-        {
-          const string = cleanString(arrayObject);
-          return string.substring((decodedValue.startsWith(ascii) === true ? ascii : unicode).length);
-        }
-      }
-    }
-    else if (typeof property === "string" && property.startsWith(unicode) === true)
-    {
-      const string = cleanString(Array.from(property).map((character) =>
-      {
-        return character.charCodeAt(0);
-      }));
-      return string.substring(unicode.length);
-    }
-    else if (typeof property === "object")
-    {
-      cleanExifProperties(property);
-    }
-  }
-
-  const keys = Object.keys(properties);
-  for (const key of keys)
-  {
-    const child = properties[key];
-    const result = cleanExifProperty(child);
-    if (result === null)
-    {
-      delete properties[key];
-    }
-    else if (result !== undefined)
-    {
-      properties[key] = result;
-    }
-  }
-}
-
 function mergeExifrSegments(exifrSegments: Json | undefined): Json | undefined
 {
   if (exifrSegments === undefined)
@@ -294,34 +203,39 @@ export async function readExifMetadata(imageBuffer: Buffer, exifBuffer: Buffer |
 
   let exifrSegments: Json | undefined;
   let allJsonObject: Json | undefined;
-  try
+  // For WebP, exifr does not understand the RIFF container directly, so we feed it the normalized raw TIFF EXIF bytes; GIF has no EXIF segment.
+  const exifrInput: Buffer | undefined = imageFormat === ImageFormat.WEBP ? (exifBuffer === undefined ? undefined : normalizeTiffExifBuffer(exifBuffer)) : ((imageFormat === ImageFormat.GIF ? undefined : imageBuffer));
+
+  if (exifrInput !== undefined)
   {
-    // We parse all metadata segments once in unmerged form so 'all', 'exif', 'iptc', and application metadata share a single exifr pass
-    exifrSegments = await parseExifr(imageBuffer, unmergedExifrOptions);
-    allJsonObject = mergeExifrSegments(exifrSegments);
-    cleanExifProperties(allJsonObject);
-    if (allJsonObject !== undefined && Object.keys(allJsonObject).length === 0)
+    try
     {
-      allJsonObject = undefined;
+      // We parse all metadata segments once in unmerged form so 'all', 'exif', 'iptc', and application metadata share a single exifr pass
+      exifrSegments = await parseExifr(exifrInput, unmergedExifrOptions);
+      allJsonObject = mergeExifrSegments(exifrSegments);
+      cleanExifProperties(allJsonObject);
+      if (allJsonObject !== undefined && Object.keys(allJsonObject).length === 0)
+      {
+        allJsonObject = undefined;
+      }
+    }
+    catch (error)
+    {
+      if (imageFormat !== ImageFormat.WEBP)
+      {
+        parametersChecker.throwInternalError(`Cannot read the image metadata${error === undefined ? "" : `. Reason: '${(error as Error).message}'`}`);
+      }
     }
   }
-  catch (error)
-  {
-    if (imageFormat !== ImageFormat.WEBP && imageFormat !== ImageFormat.GIF)
-    {
-      // WEBP and GIF images are not handled by the "exifr" library
-      parametersChecker.throwInternalError(`Cannot read the image metadata${error === undefined ? "" : `. Reason: '${(error as Error).message}'`}`);
-    }
-  }
+
   const exifrJsonObject = exifrSegments === undefined ? undefined : exifrSegments.exif;
-  const exifJsJsonObject = imageFormat !== ImageFormat.JPEG ? undefined : EXIF.readFromBinaryFile(imageBuffer.buffer);
   const exifReaderJsonObject = exifBuffer === undefined ? undefined : exif(exifBuffer);
-  const exifJsonObject: Json | undefined = exifrJsonObject !== undefined ? exifrJsonObject : (exifJsJsonObject === undefined ? exifReaderJsonObject : (exifJsJsonObject === undefined ? undefined : exifReaderJsonObject));
+  const exifJsonObject: Json | undefined = exifrJsonObject !== undefined ? exifrJsonObject : exifReaderJsonObject;
   if (exifJsonObject !== undefined)
   {
     cleanExifProperties(exifJsonObject);
   }
-  const applicationMetadata = supportsApplicationMedata(imageFormat) === false ? undefined : extractApplicationMetadata(exifrSegments, imageFormat);
+  const applicationMetadata = supportsApplicationMetadata(imageFormat) === false ? undefined : extractApplicationMetadata(exifrSegments, imageFormat, imageBuffer);
   return { allJsonObject, exifJsonObject, exifrExifAndIptc: exifrSegments, applicationMetadata };
 }
 
@@ -331,7 +245,7 @@ export async function readExifMetadata(imageBuffer: Buffer, exifBuffer: Buffer |
 export async function readMetadata(filePathOrBuffer: string | Buffer): Promise<ImageMiscellaneousMetadata>
 {
   // We read the file once into a Buffer so sharp and exifr operate on the same in-memory bytes without redundant disk I/O
-  const buffer: Buffer = Buffer.isBuffer(filePathOrBuffer) === true ? filePathOrBuffer as Buffer : fs.readFileSync(filePathOrBuffer);
+  const buffer: Buffer = Buffer.isBuffer(filePathOrBuffer) === true ? filePathOrBuffer as Buffer : await fs.promises.readFile(filePathOrBuffer);
   const metadata: BitmapMetadata = await computeMetadataVisSharp(buffer);
   const imageFormat: ImageFormat = computeFormatViaSharp(metadata, Buffer.isBuffer(filePathOrBuffer) === true ? "" : ` '${filePathOrBuffer}'`);
   const {
@@ -360,260 +274,43 @@ async function stripMetadataWithSharp(image: Buffer): Promise<Buffer>
   return await theSharp.toBuffer();
 }
 
-function stripMetadataWithPiexif(image: Buffer): Buffer
+export async function stripMetadata(image: Buffer, imageFormat: ImageFormat, algorithm: ImageMetadataAlgorithm = ImageMetadataAlgorithm.internal, typeSet: StripTypeSet = ALL_METADATA_TYPES): Promise<Buffer>
 {
-  const binaryImage = image.toString("binary");
-  const dataUrl: string = piexif.remove(binaryImage);
-  return Buffer.from(dataUrl, "binary");
-}
-
-function stripMetadataWithExifRemove(image: Buffer)
-{
-  return exifremove.remove(image);
-}
-
-async function stripMetadataWithExifBeGone(image: Buffer): Promise<Buffer>
-{
-  const duplex: Duplex = new Duplex();
-  duplex.push(image);
-  duplex.push(null);
-  const reader: stream.Readable = duplex;
-  const exifTransformer: ExifTransformer = new ExifTransformer();
-  const piped: ExifTransformer = reader.pipe(exifTransformer);
-  return await new Promise<Buffer>((resolve, reject) =>
+  if (algorithm === ImageMetadataAlgorithm.internal)
   {
-    const chunks: Buffer[] = [];
-    piped.on("data", (data: Buffer) =>
-    {
-      chunks.push(data);
-    });
-    piped.on("end", () =>
-    {
-      resolve(Buffer.concat(chunks));
-    });
-    piped.on("error", reject);
-  });
-}
-
-export async function stripMetadata(image: Buffer, imageFormat: ImageFormat, algorithm: ImageMetadataAlgorithm = ImageMetadataAlgorithm.internal, types: ImageMetadataType[] = [ ImageMetadataType.ALL ]): Promise<Buffer>
-{
-  switch (imageFormat)
-  {
-    default:
-      throw new Error(`Unsupported image format '${imageFormat}' for stripping metadata`);
-    case ImageFormat.PNG:
-      if (algorithm !== ImageMetadataAlgorithm.internal)
-      {
-        throw new Error(`Unsupported algorithm '${algorithm}' for stripping metadata of a PNG image`);
-      }
-      if (types.length === 0 || types[0] !== ImageMetadataType.ALL)
-      {
-        throw new Error(`When stripping the metadata of a PNG image, only the stripping of all metadata is supported`);
-      }
-      // An insightful article about the structure of a PNG file is available at https://medium.com/@0xwan/png-structure-for-beginner-8363ce2a9f73
-      const chunks: { name: string, data: Uint8Array }[] = extractChunks(image);
-      const toBeStrippedChunkNames: string [] = [ pngMetadataText ];
-      const filteredChunks: { name: string, data: Uint8Array }[] = chunks.filter((chunk) =>
-      {
-        return toBeStrippedChunkNames.indexOf(chunk.name) === -1;
-      });
-      // @ts-ignore
-      const uint8Array = encodeChunks(filteredChunks);
-      return Buffer.from(uint8Array);
-    case ImageFormat.JPEG:
-      if (algorithm === ImageMetadataAlgorithm.internal)
-      {
-        const buffer = stripMetadataWithExifRemove(image);
-        const all = types.indexOf(ImageMetadataType.ALL) !== -1;
-        const noExifBuffer = (all === false && types.indexOf(ImageMetadataType.ICC) === -1) ? buffer : stripIccMetadata(buffer);
-        const noIpccBuffer = (all == false && types.indexOf(ImageMetadataType.IPTC) === -1) ? noExifBuffer : stripIptcMetadata(noExifBuffer);
-        const noXmpBuffer = (all == false && types.indexOf(ImageMetadataType.XMP) === -1) ? noIpccBuffer : stripXmpMetadata(noIpccBuffer);
-        // noinspection UnnecessaryLocalVariableJS
-        const noIptcBuffer = (all == false && types.indexOf(ImageMetadataType.JFIF) === -1) ? noXmpBuffer : stripJpegJfifMetadata(noXmpBuffer);
-        return noIptcBuffer;
-      }
-      else
-      {
-        if (types.length === 0 || types[0] !== ImageMetadataType.ALL)
-        {
-          throw new Error(`When resorting to the '${algorithm}' algorithm, only the stripping of all metadata is supported`);
-        }
-        switch (algorithm)
-        {
-          default:
-            throw new Error(`Unsupported algorithm '${algorithm}' for stripping metadata of a JPEG image`);
-          case ImageMetadataAlgorithm.sharp:
-            return await stripMetadataWithSharp(image);
-          case ImageMetadataAlgorithm.piexif:
-            return stripMetadataWithPiexif(image);
-          case ImageMetadataAlgorithm.exifremove:
-            return stripMetadataWithExifRemove(image);
-          case ImageMetadataAlgorithm.exifbegone:
-            return await stripMetadataWithExifBeGone(image);
-        }
-      }
+    return stripImageMetadata(image, imageFormat, typeSet);
   }
-}
-
-function writeMetadataPng(buffer: Buffer, metadata: Record<string, string>): Buffer
-{
-  const viaMetaPng = Math.random() > 1;
-  if (viaMetaPng === true)
+  if (algorithm === ImageMetadataAlgorithm.sharp)
   {
-    let array: Uint8Array = buffer;
-    for (const key of Object.keys(metadata))
+    if (typeSet.size === 0 || typeSet.has(ImageMetadataType.ALL) === false)
     {
-      const value = metadata[key];
-      array = addMetadata(array, key, value);
+      throw new Error(`When resorting to the '${algorithm}' algorithm, only the stripping of all metadata is supported`);
     }
-    return Buffer.from(array);
+    if (imageFormat !== ImageFormat.JPEG)
+    {
+      throw new Error(`Unsupported algorithm '${algorithm}' for stripping metadata of a ${imageFormat} image`);
+    }
+    return await stripMetadataWithSharp(image);
   }
-  else
-  {
-    // @ts-ignore
-    return pngWriteMetadata(buffer, { [pngMetadataText]: metadata });
-  }
-}
-
-// A library for writing JPEG XMP metadata is "jpeg-xmp-writer", see https://github.com/Mtillmann/jpeg-xmp-writer
-function writeMetadataJpeg(buffer: Buffer, metadata: Record<string, string>): Buffer
-{
-  const encoding = "binary";
-  const base64Image = buffer.toString(encoding);
-  const newExif = { Exif: metadata };
-  // noinspection JSUnresolvedReference,JSVoidFunctionReturnValueUsed
-  const newBase64Image = piexif.insert(piexif.dump(newExif), base64Image);
-  return Buffer.from(newBase64Image, encoding);
+  throw new Error(`Unsupported algorithm '${algorithm}' for stripping metadata of a ${imageFormat} image`);
 }
 
 export async function writeMetadata(filePathOrBuffer: string | Buffer, imageFormat: ImageFormat, metadata: Record<string, string>): Promise<Buffer>
 {
-  const buffer: Buffer = Buffer.isBuffer(filePathOrBuffer) === true ? filePathOrBuffer as Buffer : fs.readFileSync(filePathOrBuffer);
+  const buffer: Buffer = Buffer.isBuffer(filePathOrBuffer) === true ? filePathOrBuffer as Buffer : await fs.promises.readFile(filePathOrBuffer);
   switch (imageFormat)
   {
     case ImageFormat.PNG:
       return writeMetadataPng(buffer, metadata);
     case ImageFormat.JPEG:
       return writeMetadataJpeg(buffer, metadata);
+    case ImageFormat.WEBP:
+      return injectWebpExifPayload(buffer, mergeExifIfdTags(extractWebpExifPayload(buffer), "Exif", metadata));
+    case ImageFormat.AVIF:
+    case ImageFormat.HEIF:
+      return injectIsoBmffExifPayload(buffer, mergeExifIfdTags(extractIsoBmffExifPayload(buffer), "Exif", metadata));
     default:
       throw new Error(`Unsupported image format '${imageFormat}' for writing metadata`);
-  }
-}
-
-export function supportsApplicationMedata(imageFormat: ImageFormat)
-{
-  return imageFormat === ImageFormat.PNG || imageFormat === ImageFormat.JPEG;
-}
-
-export async function readApplicationMetadata(filePathOrBuffer: string | Buffer, imageFormat: ImageFormat): Promise<Json | undefined>
-{
-  const options =
-    {
-      mergeOutput: false,
-      jfif: false,
-      exif: false,
-      ihdr: imageFormat === ImageFormat.PNG
-    };
-  const exifrSegments = await parseExifr(filePathOrBuffer, options);
-  return extractApplicationMetadata(exifrSegments, imageFormat);
-}
-
-function extractApplicationMetadata(exifrSegments: Json | undefined, imageFormat: ImageFormat): Json | undefined
-{
-  let rawValue: unknown;
-  switch (imageFormat)
-  {
-    case ImageFormat.PNG:
-    {
-      if (exifrSegments === undefined || exifrSegments.ihdr === undefined || exifrSegments.ihdr[applicationMetadataPropertyName] === undefined)
-      {
-        return undefined;
-      }
-      rawValue = exifrSegments.ihdr[applicationMetadataPropertyName];
-      break;
-    }
-    case ImageFormat.JPEG:
-    {
-      if (exifrSegments === undefined || exifrSegments.ifd0 === undefined || exifrSegments.ifd0[piexifTargetPrinter] === undefined)
-      {
-        return undefined;
-      }
-      rawValue = exifrSegments.ifd0[piexifTargetPrinter];
-      break;
-    }
-    default:
-      throw new Error(`Unsupported image format '${imageFormat}' for reading the application metadata`);
-  }
-  const holder: Record<string, unknown> = { value: rawValue };
-  cleanExifProperties(holder);
-  if (typeof holder.value !== "string")
-  {
-    return undefined;
-  }
-  let value: string = holder.value;
-  {
-    // We handle the case when the string was encoded in base64
-    const buffer = Buffer.from(value, "base64");
-    if (buffer.toString("base64") === value)
-    {
-      // We decode the base64-encoded payload
-      value = buffer.toString();
-    }
-  }
-  let json: Json;
-  try
-  {
-    json = JSON.parse(value);
-  }
-  catch (error)
-  {
-    logger.warn("Could not parse the application metadata in JSON");
-    return undefined;
-  }
-  switch (imageFormat)
-  {
-    case ImageFormat.PNG:
-      return json;
-    case ImageFormat.JPEG:
-      return json[applicationMetadataPropertyName];
-  }
-}
-
-export async function writeApplicationMetadata(filePathOrBuffer: string | Buffer, imageFormat: ImageFormat, metadata: Json): Promise<Buffer>
-{
-  const buffer: Buffer = Buffer.isBuffer(filePathOrBuffer) === true ? filePathOrBuffer as Buffer : fs.readFileSync(filePathOrBuffer);
-
-  function encodeInBase64IfNecessary(string: string)
-  {
-    return /^[\x00-\xFF]+$/.test(string) === false ? Buffer.from(string).toString("base64") : string;
-  }
-
-  switch (imageFormat)
-  {
-    case ImageFormat.PNG:
-      // @ts-ignore
-      return writeMetadataPng(buffer, { [applicationMetadataPropertyName]: encodeInBase64IfNecessary(JSON.stringify(metadata)) });
-    case ImageFormat.JPEG:
-      // The documentation about the JPEG metadata markers is available at https://dev.exiv2.org/projects/exiv2/wiki/The_Metadata_in_JPEG_files and the one about EXIF metadata is available at https://exiftool.org/TagNames/EXIF.html
-      const base64 = "base64";
-      const dataUrl = `data:image/jpeg;${base64},${buffer.toString(base64)}`;
-      const previousExif = piexif.load(dataUrl);
-      cleanExifProperties(previousExif);
-      const zerothProfile = "0th";
-      const newZerothValue = previousExif[zerothProfile] === undefined ? {} : previousExif[zerothProfile];
-      newZerothValue[targetPrinterId] = encodeInBase64IfNecessary(JSON.stringify({ [applicationMetadataPropertyName]: metadata }));
-      // const exifProfile = "Exif";
-      // const newZExifValue = previousExif[exifProfile] === undefined ? {} : previousExif[exifProfile];
-      // newZExifValue[piexif.ExifIFD.OffsetTimeOriginal] = "+00:00";
-      // const newExif = { ...previousExif, [exifProfile]: newZExifValue, [zerothProfile]: newZerothValue };
-      const newExif = { ...previousExif, [zerothProfile]: newZerothValue };
-      const encoding = "binary";
-      const base64Image = buffer.toString(encoding);
-      // noinspection JSVoidFunctionReturnValueUsed
-      const newBase64Image = piexif.insert(piexif.dump(newExif), base64Image);
-      return Buffer.from(newBase64Image, encoding);
-    default:
-      throw new Error(`Unsupported image format '${imageFormat}' for writing the application metadata`);
   }
 }
 
@@ -694,7 +391,7 @@ export async function resize(entity: string, input: string | Buffer, format: Res
     }
     options.fit = fit;
   }
-  const inputBuffer: Buffer = Buffer.isBuffer(input) === true ? input as Buffer : fs.readFileSync(input as string);
+  const inputBuffer: Buffer = Buffer.isBuffer(input) === true ? input as Buffer : await fs.promises.readFile(input as string);
   const originalFormat = await guessFormat(entity, inputBuffer);
   let currentBuffer: Buffer = inputBuffer;
   if (originalFormat === "AVIF" || originalFormat === "HEIF")

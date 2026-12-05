@@ -77,7 +77,7 @@ export async function installPackages(packageJsonFilePath: string, isProduction:
   const packageJsonDirectoryPath = path.resolve(packageJsonFilePath, "..");
   {
     // We first install the internal TypeScript SDK if it is required
-    const packageJson: Record<string, any> = JSON.parse(fs.readFileSync(packageJsonFilePath, { encoding: "utf8" }));
+    const packageJson: Record<string, any> = JSON.parse(await fs.promises.readFile(packageJsonFilePath, { encoding: "utf8" }));
     const dependencies = packageJson["dependencies"];
     const requiredSdkVersion = dependencies === undefined ? undefined : dependencies[internalNodeSdkIdentifier];
     if (requiredSdkVersion !== undefined)

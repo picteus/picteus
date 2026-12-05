@@ -52,7 +52,7 @@ export class MarketplaceService implements OnModuleInit
         }
       }
       const defaultIconPath = path.join(paths.serverDirectoryPath, "assets", "extension-default-icon.svg");
-      const defaultBuffer = fs.readFileSync(defaultIconPath);
+      const defaultBuffer = await fs.promises.readFile(defaultIconPath);
       return `data:image/svg+xml;base64,${defaultBuffer.toString("base64")}`;
     }
 
@@ -83,7 +83,7 @@ export class MarketplaceService implements OnModuleInit
   {
     logger.info(`Getting the extension with id '${id}'`);
     const archive = await this.getArchive(id);
-    const manualContent = await new ExtensionArchiveReader(fs.readFileSync(archive.filePath)).extractFile(ExtensionRegistry.manualFileName);
+    const manualContent = await new ExtensionArchiveReader(await fs.promises.readFile(archive.filePath)).extractFile(ExtensionRegistry.manualFileName);
     const manual = manualContent === undefined ? undefined : plainToInstanceViaJSON(ExtensionManual, { instructions: manualContent });
     return plainToInstanceViaJSON(MarketplaceExtensionDetails, {
       manifest: archive.manifest,
@@ -96,14 +96,14 @@ export class MarketplaceService implements OnModuleInit
   {
     logger.info(`Installing the extension with id '${id}' in '${state}' state`);
     const archive = await this.getArchive(id);
-    return this.extensionService.installOrUpdate(undefined, fs.readFileSync(archive.filePath), StateChangeOptions.withState(state), false, true);
+    return this.extensionService.installOrUpdate(undefined, await fs.promises.readFile(archive.filePath), StateChangeOptions.withState(state), false, true);
   }
 
   async update(id: string, state: ExtensionState | undefined): Promise<Extension>
   {
     logger.info(`Updating the extension with id '${id}'${state === undefined ? "" : (` in '${state}' state`)}`);
     const archive = await this.getArchive(id);
-    const installedManifest = this.extensionRegistry.get(id);
+    const installedManifest = await this.extensionRegistry.get(id);
     if (installedManifest === undefined)
     {
       parametersChecker.throwBadParameter("id", id, `the extension with that identifier is not installed`);
@@ -112,7 +112,7 @@ export class MarketplaceService implements OnModuleInit
     {
       parametersChecker.throwBadParameterError(`The extension marketplace version '${archive.manifest.version}' is not greater than the installed version '${installedManifest.version}'`);
     }
-    return this.extensionService.installOrUpdate(id, fs.readFileSync(archive.filePath), StateChangeOptions.withState(state), false, true);
+    return this.extensionService.installOrUpdate(id, await fs.promises.readFile(archive.filePath), StateChangeOptions.withState(state), false, true);
   }
 
   private async getArchive(id: string): Promise<MarketplaceArchiveWithIcon>

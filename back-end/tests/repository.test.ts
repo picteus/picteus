@@ -85,7 +85,7 @@ describe("Repository", () =>
     };
   }
 
-  const includedFileNames = [ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegImageFileName, "Apparition of the town of Delft.jpg", base.imageFeeder.webpImageFileName, base.imageFeeder.gifImageFileName, base.imageFeeder.avifFileName, base.imageFeeder.heifFileName ];
+  const includedFileNames = [ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegWithJpegExtensionImageFileName, base.imageFeeder.jpegWithJpgExtensionImageFileName, base.imageFeeder.webpWithoutMetadataImageFileName, base.imageFeeder.gifImageFileName, base.imageFeeder.avifFileName, base.imageFeeder.heifFileName ];
 
   const nonExistentPath = (process.platform === "win32" ? "C:" : "") + `${path.sep}non-existent${path.sep}path${path.sep}${randomUUID()}`;
 
@@ -599,7 +599,7 @@ describe("Repository", () =>
 
   test("getFeatureNames", async () =>
   {
-    const { images } = await base.prepareRepositoryWithImages([ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegImageFileName, base.imageFeeder.webpImageFileName ]);
+    const { images } = await base.prepareRepositoryWithImages([ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegWithJpegExtensionImageFileName, base.imageFeeder.webpWithoutMetadataImageFileName ]);
     const extension1 = await base.prepareExtension("extension1");
     const extension2 = await base.prepareExtension("extension2");
     const commonImages = [ images[0], images[1] ];
@@ -619,7 +619,7 @@ describe("Repository", () =>
 
   test("getTags", async () =>
   {
-    const { images } = await base.prepareRepositoryWithImages([ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegImageFileName, base.imageFeeder.webpImageFileName ]);
+    const { images } = await base.prepareRepositoryWithImages([ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegWithJpegExtensionImageFileName, base.imageFeeder.webpWithoutMetadataImageFileName ]);
     const extension1 = await base.prepareExtension("extension1");
     const extension2 = await base.prepareExtension("extension2");
     const commonImages = [ images[0], images[1] ];
@@ -638,7 +638,7 @@ describe("Repository", () =>
 
   test("getEmbeddingsNames", async () =>
   {
-    const { images } = await base.prepareRepositoryWithImages([ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegImageFileName ]);
+    const { images } = await base.prepareRepositoryWithImages([ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegWithJpegExtensionImageFileName ]);
     const image1Id = images[0].id;
     const image2Id = images[1].id;
     const extension1 = await base.prepareExtension("extension1");
@@ -728,7 +728,7 @@ describe("Repository", () =>
     {
       // We add a file
       const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.Created, undefined, true);
-      fs.copyFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName), newlyAddedFilePath);
+      fs.copyFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName), newlyAddedFilePath);
       const secondSynchronizationHolder = holdSynchronization();
       try
       {
@@ -822,7 +822,7 @@ describe("Repository", () =>
     {
       // We add a file
       const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.Created, undefined, true);
-      fs.copyFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName), newlyAddedFilePath);
+      fs.copyFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName), newlyAddedFilePath);
       newlyAddedImageSummary = await base.waitUntilImage(id, newlyAddedFilePath, true);
       await base.waitForEvent(listener, EventEntity.Image, ImageEventAction.Created, { id: newlyAddedImageSummary.id });
     }
@@ -877,7 +877,7 @@ describe("Repository", () =>
     await base.getRepositoryController().startOrStop(true);
 
     // We add a file
-    await base.addImage(repository.id, base.imageFeeder.jpegImageFileName);
+    await base.addImage(repository.id, base.imageFeeder.jpegWithJpegExtensionImageFileName);
 
     await base.getRepositoryController().startOrStop(false);
     expect(RepositoryWatcher.get(id)).toBeUndefined();
@@ -885,7 +885,7 @@ describe("Repository", () =>
 
   test("resume indexing", async () =>
   {
-    const { repository } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegImageFileName);
+    const { repository } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName);
     // We stop the repositories
     await base.getRepositoryController().startOrStop(false);
     // We indicate that it is indexing
@@ -926,7 +926,7 @@ describe("Repository", () =>
       const serviceError = new ServiceError(`The repository with id '${repository.id}' is not available`, BAD_REQUEST, base.badParameterCode);
       await base.expectAllToReject(
         [
-          () => base.getRepositoryController().storeImage(repository.id, "name", undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName))),
+          () => base.getRepositoryController().storeImage(repository.id, "name", undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName))),
           () => base.getRepositoryController().synchronize(repository.id),
           () => base.getRepositoryController().setMode(repository.id, RepositoryMode.Watching)
         ],
@@ -975,7 +975,7 @@ describe("Repository", () =>
       await base.expectAllToReject(
         [
           () => base.getRepositoryController().setMode(id, RepositoryMode.Watching),
-          () => base.getRepositoryController().storeImage(id, "name", undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName)))
+          () => base.getRepositoryController().storeImage(id, "name", undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName)))
         ],
         new ServiceError(`The repository with id '${id}' is synchronizing`, BAD_REQUEST, base.badParameterCode)
       );
@@ -1017,8 +1017,8 @@ describe("Repository", () =>
     const {
       repository: repository1,
       images: images1
-    } = await base.prepareRepositoryWithImages([ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegImageFileName ], "repository1", RepositoryMode.Watching);
-    const { images: images2 } = await base.prepareRepositoryWithImages([ base.imageFeeder.webpImageFileName ], "repository2", RepositoryMode.Enabled);
+    } = await base.prepareRepositoryWithImages([ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegWithJpegExtensionImageFileName ], "repository1", RepositoryMode.Watching);
+    const { images: images2 } = await base.prepareRepositoryWithImages([ base.imageFeeder.webpWithoutMetadataImageFileName ], "repository2", RepositoryMode.Enabled);
     const extension = await base.prepareExtension("extension1");
     const image1 = images1[0];
     const image2 = images2[0];
@@ -1206,7 +1206,10 @@ describe("Repository", () =>
 
   test("Rename image", async () =>
   {
-    const { repository, image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegImageFileName);
+    const {
+      repository,
+      image
+    } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName);
     const fileDirectoryPath = path.dirname(image.url.substring(fileWithProtocol.length));
 
     {
@@ -1280,7 +1283,7 @@ describe("Repository", () =>
       repository,
       image: existingImage
     } = await base.prepareRepositoryWithImage(base.imageFeeder.pngImageFileName);
-    const noUserCommentBuffer = readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName));
+    const noUserCommentBuffer = readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName));
 
     {
       // We assess with invalid values
@@ -1309,8 +1312,12 @@ describe("Repository", () =>
     const withUserCommentFilePath = path.join(base.getWorkingDirectoryPath(), `image-${randomUUID()}`);
     await base.imageFeeder.prepareAutomatic1111Image(withUserCommentFilePath);
     const withUserCommentBuffer = readFileSync(withUserCommentFilePath);
-    const withDescriptionBuffer = readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, "image-description.png"));
-    const buffers = [ noUserCommentBuffer, withUserCommentBuffer, withDescriptionBuffer ];
+    const withDescriptionBuffer = base.imageFeeder.readImage(base.imageFeeder.pngWithDescriptionImageFileName);
+    const webpBuffer = base.imageFeeder.readImage(base.imageFeeder.webpWithoutMetadataImageFileName);
+    const avifBuffer = base.imageFeeder.readImage(base.imageFeeder.avifFileName);
+    const heifBuffer = base.imageFeeder.readImage(base.imageFeeder.heifFileName);
+    const gifBuffer = base.imageFeeder.readImage(base.imageFeeder.gifImageFileName);
+    const buffers = [ noUserCommentBuffer, withUserCommentBuffer, withDescriptionBuffer, webpBuffer, avifBuffer, heifBuffer, gifBuffer ];
     const metadataArray = [ undefined, new ApplicationMetadata([ new ApplicationMetadataItem(extension.manifest.id, new GenerationRecipe(2, [], new TextualPrompt("prompt"))) ]), new ApplicationMetadata([ new ApplicationMetadataItem(extension.manifest.id, { key: "value" }) ]) ];
 
     {
@@ -1375,12 +1382,33 @@ describe("Repository", () =>
           const newApplicationMetadata = await readApplicationMetadata(fs.readFileSync(storedImageFilePath), imageFormat);
           expect(newApplicationMetadata).toEqual(metadata);
           const newTags = deepCopy(await exiftool.read(storedImageFilePath));
-          const picteusTag = imageFormat === ImageFormat.JPEG ? "TargetPrinter" : "Picteus";
-          if (metadata !== undefined)
+          const isExifFormat = imageFormat === ImageFormat.JPEG || imageFormat === ImageFormat.WEBP || imageFormat === ImageFormat.AVIF || imageFormat === ImageFormat.HEIF;
+          const picteusTag = imageFormat === ImageFormat.PNG ? "Picteus" : (isExifFormat === true ? "TargetPrinter" : undefined);
+          if (metadata !== undefined && picteusTag !== undefined)
           {
-            expect(newTags[picteusTag]).toEqual(JSON.stringify(imageFormat === ImageFormat.JPEG ? { picteus: metadata } : metadata));
+            expect(newTags[picteusTag]).toEqual(JSON.stringify(isExifFormat === true ? { picteus: metadata } : metadata));
           }
-          const toIgnoreTags = [ "Directory", "FileName", "FileSize", "SourceFile", "FileModifyDate", "FileInodeChangeDate", "FileAccessDate", "CreationTime", "ProfileDateTime", picteusTag, "ExifByteOrder" ];
+          const toIgnoreTags =
+            [
+              "Directory",
+              "FileName",
+              "FileSize",
+              "SourceFile",
+              "FileModifyDate",
+              "FileInodeChangeDate",
+              "FileAccessDate",
+              "CreationTime",
+              "ProfileDateTime",
+              "ExifByteOrder",
+              "FileType",
+              "WebP_Flags",
+              "MediaDataSize",
+              "MediaDataOffset"
+            ];
+          if (picteusTag !== undefined)
+          {
+            toIgnoreTags.push(picteusTag);
+          }
           for (const tag of toIgnoreTags)
           {
             delete originalTags[tag];
@@ -1427,13 +1455,25 @@ describe("Repository", () =>
     const item1 = new ApplicationMetadataItem(extension1.manifest.id, new GenerationRecipe(2, [ "model1" ], new TextualPrompt("prompt1")));
     const item2 = new ApplicationMetadataItem(extension2.manifest.id, { key: "value" });
 
-    const imageBuffer = readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName));
-    const image = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata([ item1 ])), undefined, undefined, undefined, imageBuffer);
-    const storedBuffer = fs.readFileSync(image.url.substring(fileWithProtocol.length));
-    const newImage = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata([ item2 ])), undefined, undefined, undefined, storedBuffer);
-    const applicationMetadata = await readApplicationMetadata(fs.readFileSync(newImage.url.substring(fileWithProtocol.length)), newImage.format);
-    expect(applicationMetadata).toEqual(new ApplicationMetadata([ item1, item2 ]));
-  });
+    const imageFileNames =
+      [
+        base.imageFeeder.jpegWithJpegExtensionImageFileName,
+        base.imageFeeder.pngImageFileName,
+        base.imageFeeder.webpWithoutMetadataImageFileName,
+        base.imageFeeder.avifFileName,
+        base.imageFeeder.heifFileName,
+        base.imageFeeder.gifImageFileName
+      ];
+    for (const imageFileName of imageFileNames)
+    {
+      const imageBuffer = base.imageFeeder.readImage(imageFileName);
+      const image = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata([ item1 ])), undefined, undefined, undefined, imageBuffer);
+      const storedBuffer = fs.readFileSync(image.url.substring(fileWithProtocol.length));
+      const newImage = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata([ item2 ])), undefined, undefined, undefined, storedBuffer);
+      const applicationMetadata = await readApplicationMetadata(fs.readFileSync(newImage.url.substring(fileWithProtocol.length)), newImage.format);
+      expect(applicationMetadata).toEqual(new ApplicationMetadata([ item1, item2 ]));
+    }
+  }, base.xLargeTimeoutInMilliseconds);
 
   async function checkActivity(repositoryId: string, kind: RepositoryActivityKind): Promise<void>
   {

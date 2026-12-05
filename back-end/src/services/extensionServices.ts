@@ -182,7 +182,7 @@ export class ExtensionsUiServer
         return;
       }
 
-      const manifest: ExtendedManifest | undefined = this.extensionsRegistry.get(extensionId);
+      const manifest: ExtendedManifest | undefined = await this.extensionsRegistry.get(extensionId);
       if (manifest === undefined)
       {
         response.status(HttpStatus.NOT_FOUND).type(ExtensionsUiServer.textPlain).send(`Non-existent extension with id '${extensionId}'`);
@@ -478,7 +478,7 @@ export class ExtensionService
       if (message.type === "started" || message.type === "stopped")
       {
         const hasExtensionStarted = message.type === "started";
-        const manifest = this.extensionRegistry.get(extensionId);
+        const manifest = await this.extensionRegistry.get(extensionId);
         if (manifest === undefined)
         {
           logger.error(`Received a '${message.type}' message for the unknown extension with id '${extensionId}'`);
@@ -666,8 +666,8 @@ export class ExtensionService
   async get(id: string): Promise<ExtensionAndManual>
   {
     logger.info(`Getting the extension with id '${id}'`);
-    const extendedManifest = this.extensionRegistry.getOrThrow(id);
-    const manual = this.extensionRegistry.getManual(extendedManifest);
+    const extendedManifest = await this.extensionRegistry.getOrThrow(id);
+    const manual = await this.extensionRegistry.getManual(extendedManifest);
     // We need to remove the "directoryPath" property from the extended manifest
     const { directoryPath, ...manifest } = extendedManifest;
     return plainToInstanceViaJSON(ExtensionAndManual, {
@@ -761,7 +761,7 @@ export class ExtensionService
   {
     // TODO: forbid this while a repository is synchronizing
     logger.info(`Uninstalling the extension with id '${id}'`);
-    const manifest = checkExistence === true ? this.extensionRegistry.getOrThrow(id) : this.extensionRegistry.get(id);
+    const manifest = await (checkExistence === true ? this.extensionRegistry.getOrThrow(id) : this.extensionRegistry.get(id));
     // The directory of the extension may have been deleted
     if (manifest !== undefined)
     {
@@ -802,7 +802,7 @@ export class ExtensionService
   async compile(id: string, checkExistence: boolean): Promise<void>
   {
     logger.info(`Compiling the extension with id '${id}'`);
-    const manifest = checkExistence === true ? this.extensionRegistry.getOrThrow(id) : this.extensionRegistry.get(id)!;
+    const manifest = (await (checkExistence === true ? this.extensionRegistry.getOrThrow(id) : this.extensionRegistry.get(id)))!;
     if (this.detectedUnpackedExtensionIds.has(manifest.id) === false)
     {
       parametersChecker.throwBadParameter("id", id, "that extension is non unpacked");
@@ -838,7 +838,7 @@ export class ExtensionService
   {
     // TODO: add a start and a stop event, and for that, we need an acknowledgment from the extension for every action
     logger.info(`Synchronizing the images through the extension with id '${id}'`);
-    const manifest: ExtendedManifest = this.extensionRegistry.getOrThrow(id);
+    const manifest: ExtendedManifest = await this.extensionRegistry.getOrThrow(id);
     this.extensionRegistry.checkNotPaused(id);
     for (const instructions of manifest.instructions)
     {
@@ -950,7 +950,7 @@ export class ExtensionService
   async runCommand(entity: CommandEntity.Process | CommandEntity.Images, id: string, commandId: string, commandParameters: Record<string, any> | undefined, searchParameters: SearchParameters | undefined): Promise<void>
   {
     logger.info(`Running on the extension with id '${id}' the command with id '${commandId}' attached to the entity '${entity}'`);
-    const extension = this.extensionRegistry.getOrThrow(id);
+    const extension = await this.extensionRegistry.getOrThrow(id);
     if (this.extensionRegistry.getState(id) === ExtensionState.Paused)
     {
       parametersChecker.throwBadParameterError(`Cannot run the command with id '${commandId}' on the extension with id '${id}' because the latter is paused`);
@@ -1082,7 +1082,7 @@ export class ExtensionService
       }
       const filePath = path.join(temporaryDirectoryPath, "extension.tar.gz");
       await generateTarGz(temporaryDirectoryPath, filePath, logFragment);
-      buffer = fs.readFileSync(filePath);
+      buffer = await fs.promises.readFile(filePath);
     }
     else
     {
@@ -1141,7 +1141,7 @@ export class ExtensionService
     {
       const buildDirectoryPath = getTemporaryDirectoryPath();
       await archiveReader.extractFunction!(buildDirectoryPath);
-      const packageJsonFilePath = this.checkNodePackageJson(buildDirectoryPath, true);
+      const packageJsonFilePath = await this.checkNodePackageJson(buildDirectoryPath, true);
       if (packageJsonFilePath === undefined)
       {
         logger.warn(`The archive contains a '${ManifestRuntimeEnvironment.Node}' runtime but does not contain a '${packageJsonFileName}' file`);
@@ -1156,7 +1156,7 @@ export class ExtensionService
           await waitFor(childProcess);
         }
         {
-          const packageJson: Record<string, any> = JSON.parse(fs.readFileSync(packageJsonFilePath, { encoding: "utf8" }));
+          const packageJson: Record<string, any> = JSON.parse(await fs.promises.readFile(packageJsonFilePath, { encoding: "utf8" }));
           const dependencies = packageJson["dependencies"];
           if (dependencies[internalNodeSdkIdentifier] !== undefined)
           {
@@ -1289,7 +1289,7 @@ export class ExtensionService
     logger.info(`Analyzing the unpacked extension under directory '${sourceDirectoryPath}'`);
     if (fs.existsSync(path.join(sourceDirectoryPath, ExtensionRegistry.manifestFileName)) === true)
     {
-      const manifest = this.extensionRegistry.parseManifest(path.join(sourceDirectoryPath, ExtensionRegistry.manifestFileName));
+      const manifest = await this.extensionRegistry.parseManifest(path.join(sourceDirectoryPath, ExtensionRegistry.manifestFileName));
       this.detectedUnpackedExtensionIds.add(manifest.id);
       logger.info(`Registering the unpacked extension with id '${manifest.id}' in directory '${sourceDirectoryPath}'`);
       const targetDirectoryPath = this.extensionRegistry.computeExtensionDirectoryPath(manifest.id);
@@ -1746,7 +1746,7 @@ export class ExtensionService
                 {
                   try
                   {
-                    SyntaxValidator.validate(fs.readFileSync(filePath, "utf8"), { xmlDeclaraion: { optional: true } });
+                    SyntaxValidator.validate(await fs.promises.readFile(filePath, "utf8"), { xmlDeclaraion: { optional: true } });
                     isOk = true;
                   }
                   catch (_error)
@@ -1787,7 +1787,7 @@ export class ExtensionService
     }
   }
 
-  private checkNodePackageJson(directoryPath: string, checkForRunScript: boolean): string | undefined
+  private async checkNodePackageJson(directoryPath: string, checkForRunScript: boolean): Promise<string | undefined>
   {
     const packageJsonFilePath = path.join(directoryPath, packageJsonFileName);
     if (fs.existsSync(packageJsonFilePath) === false)
@@ -1802,7 +1802,7 @@ export class ExtensionService
         let packageJson: Record<string, any>;
         try
         {
-          packageJson = JSON.parse(fs.readFileSync(packageJsonFilePath, { encoding: "utf-8" }));
+          packageJson = JSON.parse(await fs.promises.readFile(packageJsonFilePath, { encoding: "utf-8" }));
         }
         catch (error)
         {
@@ -1854,7 +1854,7 @@ export class ExtensionService
         if (runtime.environment === ManifestRuntimeEnvironment.Node)
         {
           // This requires a Node.js runtime environment to create: we install the dependency packages
-          const packageJsonFilePath = this.checkNodePackageJson(directoryPath, false);
+          const packageJsonFilePath = await this.checkNodePackageJson(directoryPath, false);
           if (packageJsonFilePath === undefined)
           {
             logger.warn(`There is no '${packageJsonFileName}' file in the extension with id '${id}', which relies on the '${ManifestRuntimeEnvironment.Node} runtime: no runtime will be prepared'`);
@@ -1907,7 +1907,7 @@ export class ExtensionService
   {
     if (runtime.environment === ManifestRuntimeEnvironment.Node)
     {
-      const packageJsonFilePath = this.checkNodePackageJson(directoryPath, true);
+      const packageJsonFilePath = await this.checkNodePackageJson(directoryPath, true);
       if (packageJsonFilePath === undefined)
       {
         logger.warn(`The extension declares a '${ManifestRuntimeEnvironment.Node}' runtime but does not contain a '${packageJsonFileName}' file: nothing to compile`);

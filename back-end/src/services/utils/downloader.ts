@@ -97,7 +97,7 @@ export function downloadAndStoreFile(url: string, filePath: string, logFragment:
 export async function inflateZip(archiveFilePathOrBuffer: string | Buffer, targetDirectoryPath: string, logFragment: string): Promise<void>
 {
   logger.info(`Inflating the ${logFragment} zip file${Buffer.isBuffer(archiveFilePathOrBuffer) === true ? "" : ` '${archiveFilePathOrBuffer}'`} into directory '${targetDirectoryPath}'`);
-  const buffer: Buffer = Buffer.isBuffer(archiveFilePathOrBuffer) === true ? archiveFilePathOrBuffer : fs.readFileSync(archiveFilePathOrBuffer);
+  const buffer: Buffer = Buffer.isBuffer(archiveFilePathOrBuffer) === true ? archiveFilePathOrBuffer : await fs.promises.readFile(archiveFilePathOrBuffer);
   const zip: AdmZip = new AdmZip(buffer);
   zip.extractAllTo(targetDirectoryPath, true);
 }

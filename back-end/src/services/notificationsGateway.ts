@@ -370,7 +370,7 @@ export class NotificationsGateway
       if (extensionId !== undefined)
       {
         // We need to check the manifest to know which events the extension is interested in
-        const manifest = this.extensionRegistry.get(extensionId)!;
+        const manifest = (await this.extensionRegistry.get(extensionId))!;
         this.perSocketIdExtensionId.set(socketId, extensionId);
         {
           let socketIds = this.perExtensionIdSocketIds.get(extensionId);
@@ -956,7 +956,7 @@ export class NotificationsGateway
       }
       else
       {
-        resolve({ value: fs.readFileSync(nodePath) });
+        resolve({ value: await fs.promises.readFile(nodePath) });
       }
     }
     else if (isWriteFileIntent(intent) === true)

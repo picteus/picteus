@@ -425,35 +425,22 @@ export class ImageService
     }
     const mimeType = toMimeType(requestedFormat);
     const filePath = entity.url.substring(fileWithProtocol.length);
-    let alreadyResized = false;
     const imageEntity = "file '" + filePath + "'";
     let readable: stream.Readable;
-    const stripMetadataFunction = async (bufferOrFilePath: Buffer | string): Promise<stream.Readable> =>
-    {
-      const buffer: Buffer = Buffer.isBuffer(bufferOrFilePath) === true ? bufferOrFilePath : fs.readFileSync(bufferOrFilePath);
-      const strippedBuffer: Buffer = stripMetadata === false ? buffer : await imageStripMetadata(buffer, requestedFormat);
-      return stream.Readable.from(strippedBuffer);
-    };
-    if (requestedFormat !== originalFormat)
+    if (requestedFormat !== originalFormat || requiresResize === true)
     {
       const formatAndBuffer = await resize(imageEntity, filePath, requestedFormat, width, height, resizeRender, undefined, undefined, false, stripMetadata === false);
-      alreadyResized = requiresResize;
       readable = stream.Readable.from(formatAndBuffer.buffer);
+    }
+    else if (stripMetadata === false)
+    {
+      readable = fs.createReadStream(filePath);
     }
     else
     {
-      readable = await stripMetadataFunction(filePath);
-    }
-    if (alreadyResized === false && requiresResize === true)
-    {
-      const buffers: Uint8Array[] = [];
-      for await (const data of readable)
-      {
-        buffers.push(data);
-      }
-      const buffer = Buffer.concat(buffers);
-      const formatAndBuffer = await resize(imageEntity, buffer, requestedFormat, width, height, resizeRender, undefined, undefined, false, stripMetadata === false);
-      readable = stream.Readable.from(formatAndBuffer.buffer);
+      const buffer = await fs.promises.readFile(filePath);
+      const strippedBuffer = await imageStripMetadata(buffer, requestedFormat);
+      readable = stream.Readable.from(strippedBuffer);
     }
 
     const requestedExtension = toFileExtension(requestedFormat);

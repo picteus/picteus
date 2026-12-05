@@ -1104,7 +1104,7 @@ describe("Extensions", () =>
     {
       // We attach features with a binary attachment, and embeddings to the extension
       const stringFeature = new ImageFeature(ImageFeatureType.CAPTION, ImageFeatureFormat.STRING, undefined, "A feature");
-      const attachmentUri = await base.getImageAttachmentController().create(Base.allPolicyContext, imageId, id, toMimeType(ImageFormat.JPEG), fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegImageFileName)));
+      const attachmentUri = await base.getImageAttachmentController().create(Base.allPolicyContext, imageId, id, toMimeType(ImageFormat.JPEG), fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName)));
       const binaryFeature = new ImageFeature(ImageFeatureType.OTHER, ImageFeatureFormat.BINARY, undefined, attachmentUri);
       const features = [ stringFeature, binaryFeature ];
       await base.getImageController().setFeatures(Base.allPolicyContext, imageId, id, features);
@@ -1179,7 +1179,7 @@ describe("Extensions", () =>
     {
       // We make sure that no tags nor features' computation event is processed when the extension is paused
       await base.getRepositoryController().setMode(repository.id, RepositoryMode.Watching);
-      await base.addImage(repository.id, base.imageFeeder.jpegImageFileName);
+      await base.addImage(repository.id, base.imageFeeder.jpegWithJpegExtensionImageFileName);
       expect(fs.existsSync(tagsEventFilePath)).toEqual(false);
       expect(fs.existsSync(featuresEventFilePath)).toEqual(false);
     }
@@ -1643,7 +1643,7 @@ describe("Extensions", () =>
     }
     {
       // We create images and check that the events were properly throttled
-      base.imageFeeder.copyImage(repository.getLocation().toFilePath(), base.imageFeeder.webpImageFileName);
+      base.imageFeeder.copyImage(repository.getLocation().toFilePath(), base.imageFeeder.webpWithoutMetadataImageFileName);
       base.imageFeeder.copyImage(repository.getLocation().toFilePath(), base.imageFeeder.gifImageFileName);
       let fileNames: string[] = [];
       await waitForExpect(async () =>
@@ -2875,7 +2875,7 @@ describe("Extensions", () =>
     const directoryPath = await new ExtensionGenerator().run(extensionsDirectoryPath, options, false);
     const manifestFilePath = path.join(directoryPath, "manifest.json");
     expect(fs.existsSync(manifestFilePath)).toEqual(true);
-    const manifest = base.getModuleProvider(ExtensionRegistry).parseManifest(manifestFilePath);
+    const manifest = await base.getModuleProvider(ExtensionRegistry).parseManifest(manifestFilePath);
     expect(manifest.id).toBe(options.id);
     expect(manifest.name).toBe(options.name);
     expect(manifest.version).toBe(ExtensionGenerator.version);
@@ -3206,7 +3206,7 @@ describe("Extensions", () =>
       await triggerAndWaitForDeclareAiModels("recovered");
       await waitForExpect(async () => expectSingleAiModel("Model recovered"));
 
-      const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegImageFileName);
+      const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName);
       // We send an image command to check that the throttling bottleneck keeps not waiting for a socket response coming from the extension
       await extensionController.runImageCommand(Base.allPolicyContext, extensionId, "commandId", {
         search: { filter: { origin: { kind: SearchOriginKind.Images, ids: [ image.id ] } } }
@@ -3482,7 +3482,7 @@ describe("Extensions", () =>
         }
       });
 
-      await base.prepareRepositoryWithImages([ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegImageFileName ], undefined, RepositoryMode.Enabled);
+      await base.prepareRepositoryWithImages([ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegWithJpegExtensionImageFileName ], undefined, RepositoryMode.Enabled);
 
       // We verify that both sockets receive 'image.created' even though the extension socket never acknowledged it
       await waitForExpect(() =>

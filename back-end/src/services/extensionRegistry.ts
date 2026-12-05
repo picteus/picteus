@@ -146,9 +146,9 @@ export class ExtensionRegistry
     logger.debug("Instantiating an ExtensionsRegistry");
   }
 
-  parseManifest(filePath: string): ExtendedManifest
+  async parseManifest(filePath: string): Promise<ExtendedManifest>
   {
-    const content = fs.readFileSync(filePath, { encoding: "utf8" });
+    const content = await fs.promises.readFile(filePath, { encoding: "utf8" });
     const manifestJson: Manifest = JSON.parse(content);
     const manifest: Manifest = plainToInstanceViaJSON(Manifest, manifestJson);
     const directoryPath = path.resolve(filePath, "..");
@@ -165,7 +165,7 @@ export class ExtensionRegistry
     const manifestArchives: ManifestPathArchive[] = [];
     for (const archiveFilePath of archiveFilePaths)
     {
-      const archive = fs.readFileSync(archiveFilePath);
+      const archive = await fs.promises.readFile(archiveFilePath);
       const manifest = await new ExtensionArchiveReader(archive).extractManifest();
       const shouldBePreinstalled = ExtensionRegistry.preInstalledExtensionIds.has(manifest.id);
       if (withPreinstalled !== shouldBePreinstalled)
@@ -189,7 +189,7 @@ export class ExtensionRegistry
       let extendedManifest: ExtendedManifest;
       try
       {
-        extendedManifest = this.parseManifest(filePath);
+        extendedManifest = await this.parseManifest(filePath);
       }
       catch (error)
       {
@@ -238,18 +238,18 @@ export class ExtensionRegistry
     }
   }
 
-  get(id: string): ExtendedManifest | undefined
+  async get(id: string): Promise<ExtendedManifest | undefined>
   {
     if (this.exists(id) === false)
     {
       return undefined;
     }
-    return this.parseManifest(this.computeManifestFilePath(id));
+    return await this.parseManifest(this.computeManifestFilePath(id));
   }
 
-  getOrThrow(id: string, parameterName: string = "id"): ExtendedManifest
+  async getOrThrow(id: string, parameterName: string = "id"): Promise<ExtendedManifest>
   {
-    const manifest = this.get(id);
+    const manifest = await this.get(id);
     if (manifest === undefined)
     {
       parametersChecker.throwBadParameter(parameterName, id, "there is no extension with that identifier");
@@ -267,14 +267,14 @@ export class ExtensionRegistry
     });
   }
 
-  getManual(manifest: Manifest): ExtensionManual | undefined
+  async getManual(manifest: Manifest): Promise<ExtensionManual | undefined>
   {
     const readmeFilePath = path.join(this.computeExtensionDirectoryPath(manifest.id), ExtensionRegistry.manualFileName);
     if (fs.existsSync(readmeFilePath) === false)
     {
       return undefined;
     }
-    const instructions = fs.readFileSync(readmeFilePath, { encoding: "utf8" });
+    const instructions = await fs.promises.readFile(readmeFilePath, { encoding: "utf8" });
     return new ExtensionManual(instructions);
   }
 

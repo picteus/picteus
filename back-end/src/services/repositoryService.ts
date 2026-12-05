@@ -38,7 +38,7 @@ import { RepositoryWatcher } from "./utils/repositoryWatcher";
 import {
   computeFormat,
   readApplicationMetadata,
-  supportsApplicationMedata,
+  supportsApplicationMetadata,
   writeApplicationMetadata
 } from "./utils/images";
 import { plainToInstanceViaJSON } from "../utils";
@@ -685,9 +685,9 @@ export class RepositoryService implements OnModuleInit, OnModuleDestroy
     if (applicationMetadata !== undefined)
     {
       const applicationMetadataParameterName = "applicationMetadata";
-      if (supportsApplicationMedata(imageFormat) === false)
+      if (supportsApplicationMetadata(imageFormat) === false)
       {
-        parametersChecker.throwBadParameter(applicationMetadataParameterName, applicationMetadata, "only PNG and JPEG images are supported for application metadata");
+        parametersChecker.throwBadParameter(applicationMetadataParameterName, applicationMetadata, `image format '${imageFormat}' is not supported for application metadata`);
       }
       let json: Json;
       try

@@ -131,7 +131,7 @@ describe("WebServices", () =>
   {
     const imageApi = await computeWrapper().computeController<ImageApi>(ImageApi);
     paths.repositoriesDirectoryPath = base.prepareEmptyDirectory(Defaults.emptyDirectoryName);
-    const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegImageFileName);
+    const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName);
     const width = 111;
     const height = 113;
     const resizeRender = "outbox";
@@ -160,7 +160,7 @@ describe("WebServices", () =>
   test("Extension permissions", async () =>
   {
     paths.repositoriesDirectoryPath = base.prepareEmptyDirectory(Defaults.emptyDirectoryName);
-    const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegImageFileName, "initial");
+    const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName, "initial");
     const extension = await base.prepareExtension();
     const extensionId = extension.manifest.id;
     const extensionDirectoryPath = path.join(paths.installedExtensionsDirectoryPath, extensionId);

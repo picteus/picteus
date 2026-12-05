@@ -122,7 +122,7 @@ class ExtensionsRunner
       throw new Error("Cannot start the ExtensionsRunner because of missing parameters");
     }
     this.webServicesBaseUrl = webServicesBaseUrl;
-    this.startProcesses(extensionsApiKeys);
+    await this.startProcesses(extensionsApiKeys);
     this.state = RunnerState.Started;
     logger.debug("The ExtensionsRunner is now started");
   }
@@ -144,13 +144,13 @@ class ExtensionsRunner
     logger.debug("The ExtensionsRunner is now stopped");
   }
 
-  startProcesses(extensionsApiKeys: ExtensionsApiKeys): void
+  async startProcesses(extensionsApiKeys: ExtensionsApiKeys): Promise<void>
   {
     this.checkState([ RunnerState.Starting, RunnerState.Started ], "start some processes");
     for (const extensionsApiKey of extensionsApiKeys)
     {
       logger.info(`Starting the extension with id '${extensionsApiKey.id}' and API key '${extensionsApiKey.key}'`);
-      const manifest: ExtendedManifest | undefined = this.extensionsRegistry.get(extensionsApiKey.id);
+      const manifest: ExtendedManifest | undefined = await this.extensionsRegistry.get(extensionsApiKey.id);
       if (manifest === undefined)
       {
         throw new Error(`Cannot start the extension with id '${extensionsApiKey.id}' because it does not exist`);
@@ -158,7 +158,7 @@ class ExtensionsRunner
       // We forget the previous extension API key if it existed
       this.extensionsApiKeys.push(extensionsApiKey);
       this.manifests.push(manifest);
-      this.writeParametersFileAndCache(manifest);
+      await this.writeParametersFileAndCache(manifest);
       this.runStartProcess(manifest);
     }
   }
@@ -251,7 +251,7 @@ class ExtensionsRunner
     return string;
   }
 
-  private writeParametersFileAndCache(manifest: ExtendedManifest): void
+  private async writeParametersFileAndCache(manifest: ExtendedManifest): Promise<void>
   {
     {
       const fileName = "parameters.json";
@@ -259,7 +259,7 @@ class ExtensionsRunner
       const parameters = this.computeParametersProperties(manifest);
       const data = stringify(parameters);
       const filePath = path.join(manifest.directoryPath, fileName);
-      const currentData = fs.existsSync(filePath) === false ? undefined : fs.readFileSync(filePath, { encoding: "utf8" });
+      const currentData = fs.existsSync(filePath) === false ? undefined : await fs.promises.readFile(filePath, { encoding: "utf8" });
       const shouldWrite = data !== currentData;
       if (shouldWrite === true)
       {
@@ -481,7 +481,7 @@ export async function startProcesses({ extensionsApiKeys }: {
   extensionsApiKeys: ExtensionsApiKeys
 }): Promise<void>
 {
-  return ExtensionsRunner.get().startProcesses(extensionsApiKeys);
+  return await ExtensionsRunner.get().startProcesses(extensionsApiKeys);
 }
 
 // noinspection JSUnusedGlobalSymbols

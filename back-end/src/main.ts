@@ -134,8 +134,8 @@ class InternalServer
       // 1. openssl genrsa -out key.pem
       // 2. openssl req -new -key key.pem -out csr.pem
       // 3. openssl x509 -req -days 365 -in csr.pem -signkey key.pem -out cert.pem
-      const privateKey: string = fs.readFileSync(path.join(secretsDirectoryPath, "key.pem")).toString(encoding);
-      const certificate: string = fs.readFileSync(path.join(secretsDirectoryPath, "cert.pem")).toString(encoding);
+      const privateKey: string = (await fs.promises.readFile(path.join(secretsDirectoryPath, "key.pem"))).toString(encoding);
+      const certificate: string = (await fs.promises.readFile(path.join(secretsDirectoryPath, "cert.pem"))).toString(encoding);
       httpsOptions =
         {
           key: privateKey,

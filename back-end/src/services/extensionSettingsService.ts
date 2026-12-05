@@ -98,7 +98,7 @@ export class ExtensionSettingsService
   async setSettings(id: string, settings: ExtensionSettings): Promise<void>
   {
     logger.info(`Setting the settings of the extension with id '${id}'`);
-    const extension = this.extensionRegistry.getOrThrow(id);
+    const extension = await this.extensionRegistry.getOrThrow(id);
     const value = settings.value;
     const withStrippedUiPropertiesExtensionSettings = deepCopy(extension.settings);
     const uiProperties = stripAndExtractParametersUiProperties(withStrippedUiPropertiesExtensionSettings);
@@ -125,7 +125,7 @@ export class ExtensionSettingsService
   async resetSettings(id: string): Promise<ExtensionSettings>
   {
     logger.info(`Resets the settings of the extension with id '${id}'`);
-    const extension = this.extensionRegistry.getOrThrow(id);
+    const extension = await this.extensionRegistry.getOrThrow(id);
     const withStrippedUiPropertiesExtensionSettings = extension.settings;
     stripAndExtractParametersUiProperties(withStrippedUiPropertiesExtensionSettings);
     const value = computeDefaultValueFromSchema(withStrippedUiPropertiesExtensionSettings);

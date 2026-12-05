@@ -177,7 +177,7 @@ export class ExtensionAiModelService
   async declareAiModels(id: string): Promise<void>
   {
     logger.info(`Requesting AI models declaration for the extension with id '${id}'`);
-    const manifest: ExtendedManifest = this.extensionRegistry.getOrThrow(id);
+    const manifest: ExtendedManifest = await this.extensionRegistry.getOrThrow(id);
     if (Manifest.hasAiModelCapabilities(manifest) === false)
     {
       parametersChecker.throwBadParameter("id", id, "the extension does not declare any AI model capability");
@@ -194,7 +194,7 @@ export class ExtensionAiModelService
 
   async triggerAiModelsDeclaration(id: string): Promise<void>
   {
-    const manifest = this.extensionRegistry.get(id);
+    const manifest = await this.extensionRegistry.get(id);
     if (manifest === undefined || Manifest.hasAiModelCapabilities(manifest) === false)
     {
       return;
