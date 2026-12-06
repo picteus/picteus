@@ -16,7 +16,8 @@ import {
 } from "../dtos/app.dtos";
 import { plainToInstanceViaJSON } from "../utils";
 import { parametersChecker, StringNature } from "./utils/parametersChecker";
-import { ExtensionArchiveReader, ExtensionRegistry, ManifestPathArchive } from "./extensionRegistry";
+import { ExtensionArchiveReader } from "./utils/extensionArchiveReader";
+import { ExtensionRegistry, ManifestPathArchive } from "./extensionRegistry";
 import { ExtensionService, StateChangeOptions } from "./extensionServices";
 
 

@@ -103,9 +103,10 @@ import {
 import { fromCapacityToImageEventAction, Json } from "../bos";
 import { resize } from "./utils/images";
 import { WatcherEvent, WatcherTerminator, watchPath } from "./utils/pathWatcher";
+import { ExtensionArchiveReader } from "./utils/extensionArchiveReader";
 import { RegularDatabaseService } from "./regularDatabaseService";
 import { VectorDatabaseAccessor } from "./vectorDatabaseAccessor";
-import { ExtendedManifest, ExtensionArchiveReader, ExtensionMessage, ExtensionRegistry } from "./extensionRegistry";
+import { ExtendedManifest, ExtensionMessage, ExtensionRegistry } from "./extensionRegistry";
 import { ExtensionConnectionRegistry } from "./extensionConnectionRegistry";
 import { ExtensionSettingsService } from "./extensionSettingsService";
 import { CapabilityAdditionalParameters, ExtensionAiModelService } from "./extensionAiModelService";

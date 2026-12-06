@@ -6,10 +6,11 @@ import { paths } from "../paths";
 import { stringify } from "../utils";
 import { ExtensionGenerationOptions, Manifest, ManifestEvent, ManifestRuntimeEnvironment } from "../dtos/app.dtos";
 import { parametersChecker } from "./utils/parametersChecker";
+import { ExtensionArchiveReader } from "./utils/extensionArchiveReader";
 import { waitFor } from "./utils/processWrapper";
 import { internalNodeSdkIdentifier, packageJsonFileName, publicNodeSdkIdentifier, runNpm } from "./utils/npmWrapper";
 import { internalPythonSdkIdentifier, publicPythonSdkIdentifier } from "./utils/pythonWrapper";
-import { ExtensionArchiveReader, ExtensionRegistry } from "./extensionRegistry";
+import { ExtensionRegistry } from "./extensionRegistry";
 
 
 export class ExtensionGenerator

@@ -1,19 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
-import { promisify } from "node:util";
-import { unzip } from "node:zlib";
-import { Readable } from "node:stream";
 
 import { fdir } from "fdir";
-import tar from "tar-fs";
-import AdmZip from "adm-zip";
 import { Injectable } from "@nestjs/common";
 
 import { logger } from "../logger";
 import { paths } from "../paths";
 import { plainToInstanceViaJSON } from "../utils";
 import {
-  Extension,
   ExtensionManual,
   ExtensionState,
   Manifest,
@@ -22,14 +16,9 @@ import {
   ManifestExtensionCommand,
   ManifestRuntimeEnvironment
 } from "../dtos/app.dtos";
-import {
-  CompressedType,
-  computeCompressedType,
-  getTemporaryDirectoryPath,
-  inflateGzippedTarball,
-  inflateZip
-} from "./utils/downloader";
+import { inflateGzippedTarball, inflateZip } from "./utils/downloader";
 import { parametersChecker } from "./utils/parametersChecker";
+import { ExtensionArchiveReader } from "./utils/extensionArchiveReader";
 import { ImageEventAction } from "./notifierService";
 
 
@@ -49,6 +38,102 @@ export type ExtensionMessage =
     readonly value: string
   };
 
+type CachedManifestEntry =
+  {
+    readonly modificationTimeNs: bigint,
+    readonly sizeInBytes: bigint,
+    readonly inodeNumber: bigint,
+    readonly manifest: ExtendedManifest
+  };
+
+class ManifestCache
+{
+
+  private readonly perFilePathEntriesMap = new Map<string, CachedManifestEntry>();
+
+  async read(filePath: string): Promise<ExtendedManifest>
+  {
+    const resolvedFilePath = path.resolve(filePath);
+    const stats = await fs.promises.stat(resolvedFilePath, { bigint: true });
+    return await this.readWithStats(resolvedFilePath, stats);
+  }
+
+  async readIfFile(filePath: string): Promise<ExtendedManifest | undefined>
+  {
+    const resolvedFilePath = path.resolve(filePath);
+    let stats: fs.BigIntStats;
+    try
+    {
+      stats = await fs.promises.stat(resolvedFilePath, { bigint: true });
+    }
+    catch (error)
+    {
+      const errorCode = (error as NodeJS.ErrnoException).code;
+      if (errorCode === "ENOENT" || errorCode === "ENOTDIR")
+      {
+        this.perFilePathEntriesMap.delete(resolvedFilePath);
+        return undefined;
+      }
+      throw error;
+    }
+    if (stats.isFile() === false)
+    {
+      this.perFilePathEntriesMap.delete(resolvedFilePath);
+      return undefined;
+    }
+    return await this.readWithStats(resolvedFilePath, stats);
+  }
+
+  pruneDirectory(rootDirectoryPath: string, retainedFilePaths: ReadonlySet<string>): void
+  {
+    const resolvedRootDirectoryPath = path.resolve(rootDirectoryPath);
+    const resolvedRootPrefix = resolvedRootDirectoryPath.endsWith(path.sep) === true ? resolvedRootDirectoryPath : resolvedRootDirectoryPath + path.sep;
+    for (const cachedFilePath of this.perFilePathEntriesMap.keys())
+    {
+      if (cachedFilePath.startsWith(resolvedRootPrefix) === true && retainedFilePaths.has(cachedFilePath) === false)
+      {
+        this.perFilePathEntriesMap.delete(cachedFilePath);
+      }
+    }
+  }
+
+  private async readWithStats(resolvedFilePath: string, stats: fs.BigIntStats): Promise<ExtendedManifest>
+  {
+    const cachedEntry = this.perFilePathEntriesMap.get(resolvedFilePath);
+    if (
+      cachedEntry !== undefined &&
+      cachedEntry.modificationTimeNs === stats.mtimeNs &&
+      cachedEntry.sizeInBytes === stats.size &&
+      cachedEntry.inodeNumber === stats.ino
+    )
+    {
+      return cachedEntry.manifest;
+    }
+
+    try
+    {
+      const content = await fs.promises.readFile(resolvedFilePath, { encoding: "utf8" });
+      const manifestJson: Manifest = JSON.parse(content);
+      const manifest: Manifest = plainToInstanceViaJSON(Manifest, manifestJson);
+      const directoryPath = path.resolve(resolvedFilePath, "..");
+      const extendedManifest = ExtensionRegistry.from(manifest, directoryPath);
+      this.perFilePathEntriesMap.set(resolvedFilePath, {
+        modificationTimeNs: stats.mtimeNs,
+        sizeInBytes: stats.size,
+        inodeNumber: stats.ino,
+        manifest: extendedManifest
+      });
+      return extendedManifest;
+    }
+    catch (error)
+    {
+      this.perFilePathEntriesMap.delete(resolvedFilePath);
+      throw error;
+    }
+  }
+
+}
+
 @Injectable()
 export class ExtensionRegistry
 {
@@ -66,6 +151,8 @@ export class ExtensionRegistry
   private static readonly pausedFileName = ".paused";
 
   private static readonly preInstalledExtensionIds = new Set<string>([ "image-commons", "color-embeddings", "embeddings" ]);
+
+  private readonly manifestCache = new ManifestCache();
 
   static async getSdkInfo(environment: ManifestRuntimeEnvironment): Promise<SdkInfo>
   {
@@ -148,11 +235,7 @@ export class ExtensionRegistry
 
   async parseManifest(filePath: string): Promise<ExtendedManifest>
   {
-    const content = await fs.promises.readFile(filePath, { encoding: "utf8" });
-    const manifestJson: Manifest = JSON.parse(content);
-    const manifest: Manifest = plainToInstanceViaJSON(Manifest, manifestJson);
-    const directoryPath = path.resolve(filePath, "..");
-    return ExtensionRegistry.from(manifest, directoryPath);
+    return await this.manifestCache.read(filePath);
   }
 
   async listPrebuiltExtensionArchivePaths(withPreinstalled: boolean): Promise<ManifestPathArchive[]>
@@ -179,41 +262,43 @@ export class ExtensionRegistry
 
   async list(includePaused: boolean, sortResult: boolean = false): Promise<ExtendedManifest[]>
   {
-    logger.debug(`Listing the ${includePaused === true ? "" : "active "}extensions in directory '${paths.installedExtensionsDirectoryPath}'${includePaused === true ? " including the paused ones" : ""}`);
-    // We also take into considerations the symbolic links
-    const filePaths = new fdir().withFullPaths().withSymlinks().withMaxDepth(1).glob(`./**/${ExtensionRegistry.manifestFileName}`).crawl(paths.installedExtensionsDirectoryPath).sync();
-    logger.info(`Found ${filePaths.length} extension(s)`);
-    const manifests: ExtendedManifest[] = [];
-    for (const filePath of filePaths)
+    const rootDirectoryPath = paths.installedExtensionsDirectoryPath;
+    logger.debug(`Listing the ${includePaused === true ? "" : "active "}extensions in directory '${rootDirectoryPath}'${includePaused === true ? " including the paused ones" : ""}`);
+    let directoryEntries: fs.Dirent[];
+    try
     {
-      let extendedManifest: ExtendedManifest;
-      try
-      {
-        extendedManifest = await this.parseManifest(filePath);
-      }
-      catch (error)
-      {
-        // This is a corrupted manifest file, hence we skip it
-        logger.warn(`The extension manifest '${filePath}' is JSON-malformed`, error);
-        continue;
-      }
-      const directoryName = path.basename(extendedManifest.directoryPath);
-      if (extendedManifest.id !== directoryName)
-      {
-        logger.warn(`The manifest with id '${extendedManifest.id}' is located in a folder with a different name '${directoryName}'`);
-        continue;
-      }
-      if (includePaused === true || this.isPaused(extendedManifest.id) === false)
-      {
-        manifests.push(extendedManifest);
-      }
+      directoryEntries = await fs.promises.readdir(rootDirectoryPath, { withFileTypes: true });
     }
+    catch (error)
+    {
+      if ((error as NodeJS.ErrnoException).code === "ENOENT")
+      {
+        this.manifestCache.pruneDirectory(rootDirectoryPath, new Set<string>());
+        logger.info("Found 0 extension(s)");
+        return [];
+      }
+      throw error;
+    }
+
+    // We consider both regular subdirectories and symbolic links pointing to unpacked extension folders
+    const candidateEntries = directoryEntries.filter(directoryEntry => directoryEntry.isDirectory() === true || directoryEntry.isSymbolicLink() === true);
+    const retainedFilePaths = new Set<string>(candidateEntries.map(directoryEntry => path.resolve(rootDirectoryPath, directoryEntry.name, ExtensionRegistry.manifestFileName)));
+    this.manifestCache.pruneDirectory(rootDirectoryPath, retainedFilePaths);
+
+    let directoryNames = candidateEntries.map(directoryEntry => directoryEntry.name);
+    if (includePaused === false)
+    {
+      const isPausedFlags = await Promise.all(directoryNames.map(directoryName => this.isDirectoryPaused(path.resolve(rootDirectoryPath, directoryName))));
+      directoryNames = directoryNames.filter((_directoryName, index) => isPausedFlags[index] === false);
+    }
+
+    const loadedManifests = await Promise.all(directoryNames.map(directoryName => this.loadExtensionManifest(rootDirectoryPath, directoryName)));
+    const manifests = loadedManifests.filter((manifest): manifest is ExtendedManifest => manifest !== undefined);
+    logger.debug(`Found ${manifests.length} extension(s)`);
+
     if (sortResult === true)
     {
-      return manifests.sort((manifest1: ExtendedManifest, manifest2: ExtendedManifest) =>
-      {
-        return manifest1.id.localeCompare(manifest2.id);
-      });
+      return manifests.sort((manifest1: ExtendedManifest, manifest2: ExtendedManifest) => manifest1.id.localeCompare(manifest2.id));
     }
     else
     {
@@ -240,11 +325,7 @@ export class ExtensionRegistry
 
   async get(id: string): Promise<ExtendedManifest | undefined>
   {
-    if (this.exists(id) === false)
-    {
-      return undefined;
-    }
-    return await this.parseManifest(this.computeManifestFilePath(id));
+    return await this.manifestCache.readIfFile(this.computeManifestFilePath(id));
   }
 
   async getOrThrow(id: string, parameterName: string = "id"): Promise<ExtendedManifest>
@@ -340,6 +421,45 @@ export class ExtensionRegistry
     return path.join(paths.installedExtensionsDirectoryPath, id);
   }
 
+  private async loadExtensionManifest(rootDirectoryPath: string, directoryName: string): Promise<ExtendedManifest | undefined>
+  {
+    const manifestFilePath = path.resolve(rootDirectoryPath, directoryName, ExtensionRegistry.manifestFileName);
+    let extendedManifest: ExtendedManifest | undefined;
+    try
+    {
+      extendedManifest = await this.manifestCache.readIfFile(manifestFilePath);
+    }
+    catch (error)
+    {
+      // We skip corrupted manifest files rather than failing the entire listing
+      logger.warn(`The extension manifest '${manifestFilePath}' is JSON-malformed`, error);
+      return undefined;
+    }
+    if (extendedManifest === undefined)
+    {
+      return undefined;
+    }
+    if (extendedManifest.id !== directoryName)
+    {
+      logger.warn(`The manifest with id '${extendedManifest.id}' is located in a folder with a different name '${directoryName}'`);
+      return undefined;
+    }
+    return extendedManifest;
+  }
+
+  private async isDirectoryPaused(directoryPath: string): Promise<boolean>
+  {
+    try
+    {
+      await fs.promises.access(path.join(directoryPath, ExtensionRegistry.pausedFileName));
+      return true;
+    }
+    catch
+    {
+      return false;
+    }
+  }
+
   private computePausedFilePath(id: string): string
   {
     return path.join(this.computeExtensionDirectoryPath(id), ExtensionRegistry.pausedFileName);
@@ -352,147 +472,3 @@ export class ExtensionRegistry
 
 }
 
-export class ExtensionArchiveReader
-{
-
-  readonly archive: Buffer;
-
-  readonly type: CompressedType;
-
-  directoryPrefix?: string;
-
-  extractFunction?: (directoryPath: string) => Promise<void>;
-
-  constructor(archive: Buffer, doCheckBinaryWeight: boolean = false)
-  {
-    this.archive = archive;
-    if (doCheckBinaryWeight)
-    {
-      if (archive.length > Extension.ARCHIVE_MAXIMUM_BINARY_WEIGHT_IN_BYTES)
-      {
-        throw new Error(`The provided extension archive exceeds the maximum allowed binary weight of ${Extension.ARCHIVE_MAXIMUM_BINARY_WEIGHT_IN_BYTES} bytes`);
-      }
-    }
-    const type = computeCompressedType(this.archive);
-    if (type === null)
-    {
-      parametersChecker.throwBadParameterError("The body MIME type cannot be determined");
-    }
-    this.type = type;
-    logger.debug(`The archive compressed type is '${type}'`);
-  }
-
-  async extractFile(fileName: string): Promise<string | undefined>
-  {
-    const buffer = await this.extractFileBuffer(fileName);
-    return buffer === undefined ? undefined : buffer.toString("utf8");
-  }
-
-  async extractFileBuffer(fileName: string): Promise<Buffer | undefined>
-  {
-    const isExpectedEntry = (file: string) =>
-    {
-      if (file === fileName)
-      {
-        return "";
-      }
-      else if (file.endsWith("/" + fileName) === true)
-      {
-        return file.substring(0, file.length - ("/" + fileName).length);
-      }
-      else
-      {
-        return undefined;
-      }
-    };
-    let fileBuffer: Buffer | undefined;
-    if (this.type === "tar.gz")
-    {
-      // This is not a zip content but might be a compressed tarball
-      const do_unzip = promisify(unzip);
-      const buffer: Buffer = await do_unzip(new Uint8Array(this.archive));
-      const stream = Readable.from(buffer);
-      const extract = tar.extract(getTemporaryDirectoryPath());
-      stream.pipe(extract);
-      for await (const entry of extract)
-      {
-        const header = entry.header;
-        if (header.type === "file")
-        {
-          const possibleDirectoryPrefix = isExpectedEntry(header.name);
-          if (possibleDirectoryPrefix !== undefined)
-          {
-            this.directoryPrefix = possibleDirectoryPrefix;
-            const chunks: Buffer[] = [];
-            for await (const chunk of entry)
-            {
-              chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-            }
-            fileBuffer = Buffer.concat(chunks);
-            this.extractFunction = async (directoryPath: string) =>
-            {
-              return new Promise<void>((resolve, reject) =>
-              {
-                Readable.from(buffer).pipe(tar.extract(directoryPath)).on("finish", resolve).on("error", reject);
-              });
-            };
-            break;
-          }
-        }
-        entry.resume();
-      }
-    }
-    else if (this.type === "zip")
-    {
-      let zip: AdmZip;
-      try
-      {
-        zip = new AdmZip(this.archive);
-      }
-      catch (error)
-      {
-        parametersChecker.throwBadParameterError("The body is not a zip content");
-      }
-      const zipEntries: AdmZip.IZipEntry[] = zip.getEntries();
-      for (const zipEntry of zipEntries)
-      {
-        if (zipEntry.isDirectory === false)
-        {
-          const possibleDirectoryPrefix = isExpectedEntry(zipEntry.entryName);
-          if (possibleDirectoryPrefix !== undefined)
-          {
-            this.directoryPrefix = possibleDirectoryPrefix;
-            fileBuffer = zipEntry.getData();
-            this.extractFunction = async (directoryPath: string) =>
-            {
-              zip.extractAllTo(directoryPath, true);
-            };
-            break;
-          }
-        }
-      }
-    }
-    return fileBuffer;
-  }
-
-  async extractManifest(): Promise<Manifest>
-  {
-    const manifestRawString: string | undefined = await this.extractFile(ExtensionRegistry.manifestFileName);
-    if (manifestRawString === undefined)
-    {
-      parametersChecker.throwBadParameterError(`The body zip content does not contain the manifest '${ExtensionRegistry.manifestFileName}' file`);
-    }
-
-    let manifestObject;
-    try
-    {
-      manifestObject = JSON.parse(manifestRawString);
-    }
-    catch (error)
-    {
-      parametersChecker.throwBadParameterError(`The archive contains a manifest '${ExtensionRegistry.manifestFileName}' file which is not a valid JSON content`);
-    }
-    return manifestObject;
-  }
-
-}

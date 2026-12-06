@@ -6,13 +6,7 @@ import { MiscellaneousService } from "./miscellaneousService";
 import { HostService } from "./hostService";
 import { RepositoryService } from "./repositoryService";
 import { CollectionService } from "./collectionService";
-import {
-  type ExtendedManifest,
-  ExtensionArchiveReader,
-  type ExtensionMessage,
-  ExtensionRegistry,
-  type ImageEvent
-} from "./extensionRegistry";
+import { type ExtendedManifest, type ExtensionMessage, ExtensionRegistry, type ImageEvent } from "./extensionRegistry";
 import {
   type CapabilityResult,
   ExtensionService,
@@ -42,7 +36,6 @@ export {
   RegularDatabaseService,
   type ExtendedManifest,
   ExtensionAiModelService,
-  ExtensionArchiveReader,
   ExtensionConnectionRegistry,
   type ExtensionConnectionRunnable,
   type ExtensionMessage,
