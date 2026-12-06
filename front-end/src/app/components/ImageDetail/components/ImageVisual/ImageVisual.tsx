@@ -1,4 +1,4 @@
-import React, { ReactNode, useEffect, useRef, useState } from "react";
+import React, { ReactElement, ReactNode, useEffect, useRef, useState } from "react";
 import { ActionIcon, Alert, Box, Center, Divider, Flex, Group, Slider, Stack, Text } from "@mantine/core";
 import { useResizeObserver } from "@mantine/hooks";
 import { IconArrowLeft, IconArrowRight, IconCircleX } from "@tabler/icons-react";
@@ -9,7 +9,7 @@ import { Image, ImageDimensions as PicteusImageDimensions, ImageResizeRender } f
 import { WithNavigationType } from "types";
 import { ImageService } from "app/services";
 import { ImageCommand, ImageSelectCheckbox, OverlayIndicator } from "app/components";
-import { useImageCommands, useImageDateChanged } from "app/hooks";
+import { useImageCommands, useImageDateChanged, useKey } from "app/hooks";
 
 import style from "./ImageVisual.module.scss";
 
@@ -107,6 +107,32 @@ function TopBar({ image, zoom, onZoomChange }: TopBarPropsType): ReactNode
   );
 }
 
+type NavigationArrowPropsType = {
+  direction: "previous" | "next";
+  isVisible: boolean;
+  onClick: () => void;
+};
+
+function NavigationArrow({ direction, isVisible, onClick }: NavigationArrowPropsType): ReactElement
+{
+  const isPrevious = direction === "previous";
+
+  return (
+    <ActionIcon
+      flex="0 0 auto"
+      size="xl"
+      ml={isPrevious === true ? "sm" : undefined}
+      mr={isPrevious === false ? "sm" : undefined}
+      style={isVisible === true ? undefined : { visibility: "hidden" }}
+      disabled={isVisible === false}
+      variant="default"
+      onClick={onClick}
+    >
+      {isPrevious === true ? <IconArrowLeft/> : <IconArrowRight/>}
+    </ActionIcon>
+  );
+}
+
 type ImageVisualPropsType = {
   image: Image;
   withNavigation: WithNavigationType;
@@ -116,8 +142,7 @@ export default function ImageVisual({ image, withNavigation }: ImageVisualPropsT
 {
   const resizeRender: ImageResizeRender = "inbox";
   const [ t ] = useTranslation();
-  const leftArrowRef = useRef<HTMLButtonElement>(null);
-  const rightArrowRef = useRef<HTMLButtonElement>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
   const [ imageWrapperRef, imageWrapperRectangle ] = useResizeObserver();
   const imageRef = useRef<HTMLImageElement>(null);
   const [ placeholder, setPlaceholder ] = useState<boolean>(true);
@@ -152,26 +177,23 @@ export default function ImageVisual({ image, withNavigation }: ImageVisualPropsT
     }
   }, [ imageWrapperRectangle, hasImageDateChanged, image ]);
 
-  useEffect(() =>
-  {
-    if (withNavigation.hasPrevious === false)
-    {
-      if (withNavigation.hasNext === true && rightArrowRef.current !== null)
-      {
-        rightArrowRef.current.focus();
-      }
-    }
-    else if (withNavigation.hasNext === false)
-    {
-      if (withNavigation.hasPrevious === true && leftArrowRef.current !== null)
-      {
-        leftArrowRef.current.focus();
-      }
-    }
-  }, [ withNavigation ]);
+  useKey("ArrowLeft", withNavigation.onPrevious, {
+    isEnabled: withNavigation.hasPrevious === true,
+    modifier: "none",
+    scopeRef: containerRef,
+    shouldIgnoreInteractiveTargets: true
+  });
+
+  useKey("ArrowRight", withNavigation.onNext, {
+    isEnabled: withNavigation.hasNext === true,
+    modifier: "none",
+    scopeRef: containerRef,
+    shouldIgnoreInteractiveTargets: true
+  });
 
   return (
     <Stack
+      ref={containerRef}
       h="100%"
       gap={0}
       bg="light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-8))"
@@ -191,17 +213,12 @@ export default function ImageVisual({ image, withNavigation }: ImageVisualPropsT
         gap="sm"
         py={15}
       >
-        <ActionIcon
-          ref={leftArrowRef}
-          size={"xl"}
-          ml={"sm"}
-          style={withNavigation.hasPrevious ? {} : { visibility: "hidden" }}
-          variant="default"
+        <NavigationArrow
+          direction="previous"
+          isVisible={withNavigation.hasPrevious === true}
           onClick={withNavigation.onPrevious}
-        >
-          <IconArrowLeft/>
-        </ActionIcon>
-        <Box ref={imageWrapperRef} flex={1} h="100%" pos="relative">
+        />
+        <Box ref={imageWrapperRef} flex={1} miw={0} h="100%" pos="relative">
           {imageExpectedDimensions && imageWrapperDimensions && imageWrapperDimensions.width > 0 && imageWrapperDimensions.height > 0 && (
             <Center h="100%" w="100%">
               <Box
@@ -259,16 +276,11 @@ export default function ImageVisual({ image, withNavigation }: ImageVisualPropsT
             </Box>
           )}
         </Box>
-        <ActionIcon
-          ref={rightArrowRef}
-          style={withNavigation.hasNext ? {} : { visibility: "hidden" }}
-          size={"xl"}
-          mr={"sm"}
-          variant="default"
+        <NavigationArrow
+          direction="next"
+          isVisible={withNavigation.hasNext === true}
           onClick={withNavigation.onNext}
-        >
-          <IconArrowRight/>
-        </ActionIcon>
+        />
       </Flex>
     </Stack>
   );

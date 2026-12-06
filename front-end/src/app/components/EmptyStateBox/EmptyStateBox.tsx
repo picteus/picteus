@@ -1,5 +1,5 @@
 import { type CSSProperties, type ReactElement, type ReactNode } from "react";
-import { Box, Stack, type StyleProp, Text } from "@mantine/core";
+import { Center, EmptyState, type StyleProp } from "@mantine/core";
 
 
 type EmptyStateBoxPropsType = {
@@ -19,36 +19,37 @@ export default function EmptyStateBox({
 }: EmptyStateBoxPropsType): ReactElement
 {
   return (
-    <Stack
-      justify="center"
-      align="center"
+    <Center
       flex={1}
       w="100%"
       mih={minHeight}
       mx="auto"
       p="xl"
-      gap="xs"
       bd="1px dashed var(--mantine-color-default-border)"
       bdrs="md"
       bg="light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6))"
-      ta="center"
     >
-      {icon !== undefined && icon}
-      {title !== undefined && (
-        <Text size="md" fw={600} ta="center">
-          {title}
-        </Text>
-      )}
-      {description !== undefined && (
-        <Text size="sm" c="dimmed" ta="center" maw={440}>
-          {description}
-        </Text>
-      )}
-      {action !== undefined && (
-        <Box mt={4}>
-          {action}
-        </Box>
-      )}
-    </Stack>
+      <EmptyState
+        size="sm"
+        icon={icon}
+        title={title}
+        description={description}
+        vars={() => ({
+          root: {
+            "--empty-state-indicator-size": "28px",
+            "--empty-state-gap": "var(--mantine-spacing-xs)"
+          }
+        })}
+        styles={{
+          description: { maxWidth: 440 }
+        }}
+      >
+        {action !== undefined && (
+          <EmptyState.Actions mt={4}>
+            {action}
+          </EmptyState.Actions>
+        )}
+      </EmptyState>
+    </Center>
   );
 }

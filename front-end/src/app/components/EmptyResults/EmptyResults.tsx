@@ -1,46 +1,51 @@
-import React from "react";
-import { Button, Center, Group, Stack, Text, Title } from "@mantine/core";
-import { IconProps } from "@tabler/icons-react";
-
-import style from "./EmptyResults.module.scss";
+import { type ForwardRefExoticComponent, type ReactElement, type RefAttributes } from "react";
+import { Button, Center, EmptyState } from "@mantine/core";
+import { type IconProps } from "@tabler/icons-react";
 
 
-type EmptyResultsType = {
-  icon: React.ForwardRefExoticComponent<IconProps & React.RefAttributes<SVGSVGElement>>;
-  isSmall?: boolean;
-  title: string;
-  description: string;
-  buttonText?: string;
-  buttonAction?: () => void;
+type EmptyResultsPropsType = {
+  readonly icon: ForwardRefExoticComponent<IconProps & RefAttributes<SVGSVGElement>>;
+  readonly isSmall?: boolean;
+  readonly title: string;
+  readonly description: string;
+  readonly buttonText?: string;
+  readonly buttonAction?: () => void;
 };
 
 export default function EmptyResults({
-  icon,
-  isSmall,
+  icon: Icon,
+  isSmall = false,
   title,
   description,
   buttonText,
   buttonAction
-}: EmptyResultsType)
+}: EmptyResultsPropsType): ReactElement
 {
   return (
-    <Center className={style.container}>
-      <Stack gap={isSmall ? "md" : "lg"} align="center">
-        <Center>
-          {React.createElement(icon, { size: isSmall ? 100 : 140, stroke: 1, className: style.icon })}
-        </Center>
-        <Title size={isSmall ? "lg" : undefined}>{title}</Title>
-        <Text c="dimmed" size={isSmall ? "md" : "lg"} ta="center">
-          {description}
-        </Text>
-        {buttonAction && (
-          <Group justify="center">
+    <Center h="100%" m="auto" style={{ alignSelf: "center" }}>
+      <EmptyState
+        size={isSmall === true ? "lg" : "xl"}
+        icon={<Icon stroke={1}/>}
+        title={title}
+        description={description}
+        vars={() => ({
+          root: {
+            "--empty-state-indicator-size": isSmall === true ? "100px" : "140px",
+            "--empty-state-indicator-color": "var(--mantine-color-gray-5)",
+            "--empty-state-gap": isSmall === true ? "var(--mantine-spacing-md)" : "var(--mantine-spacing-lg)",
+            "--empty-state-title-fz": isSmall === true ? "var(--mantine-font-size-lg)" : "var(--mantine-h1-font-size)",
+            "--empty-state-description-fz": isSmall === true ? "var(--mantine-font-size-md)" : "var(--mantine-font-size-lg)"
+          }
+        })}
+      >
+        {buttonAction !== undefined && (
+          <EmptyState.Actions>
             <Button size="md" onClick={buttonAction}>
               {buttonText}
             </Button>
-          </Group>
+          </EmptyState.Actions>
         )}
-      </Stack>
+      </EmptyState>
     </Center>
   );
 }

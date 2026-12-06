@@ -497,6 +497,7 @@ export default function ModalComponent({ modal, onClose }: ModalComponentType): 
         trapFocus={true}
         returnFocus={false}
         opened={opened}
+        centered={true}
         fullScreen={isFullScreen}
         withCloseButton={modal.withCloseButton ?? true}
         size={size}

@@ -1,5 +1,4 @@
 import React, { ReactElement, useEffect, useMemo, useState } from "react";
-import { getHotkeyHandler, useFocusTrap } from "@mantine/hooks";
 import { Group as ResizableGroup, Layout, Panel, Separator } from "react-resizable-panels";
 import { useTranslation } from "react-i18next";
 
@@ -32,7 +31,6 @@ export default function ImageDetail({
 }: ImageDetailPropsType): ReactElement
 {
   const [ t ] = useTranslation();
-  const ref = useFocusTrap();
   const navigation = useImageNavigation({
     selectedImage: "metadata" in image ? image as Image : undefined,
     images,
@@ -99,17 +97,12 @@ export default function ImageDetail({
     }
   }, [ image, navigation.setSelectedImage, onClose, t ]);
 
-  function handleOnLayoutChanged(layout: Layout)
+  function handleOnLayoutChanged(layout: Layout): void
   {
     const size = Object.values(layout);
     StorageService.setVisualizerPanelSizes(size);
     setPanelSizes(size);
   }
-
-  const handleOnKeyDown = getHotkeyHandler([
-    [ "ArrowLeft", navigation.onPrevious ],
-    [ "ArrowRight", navigation.onNext ]
-  ]);
 
   const imageData = navigation.selectedImage as Image;
   const currentImageId = imageData?.id;
@@ -131,8 +124,7 @@ export default function ImageDetail({
   }, [ currentImageId ]);
 
   return (
-    <ResizableGroup elementRef={ref} orientation="horizontal" onLayoutChanged={handleOnLayoutChanged}
-                    onKeyDown={handleOnKeyDown}>
+    <ResizableGroup orientation="horizontal" onLayoutChanged={handleOnLayoutChanged}>
       <Panel id="left" defaultSize={`${panelSizes[0]}%`} minSize="40%" className={style.left}>
         {imageData && <ImageVisual image={imageData} withNavigation={navigation}/>}
       </Panel>
