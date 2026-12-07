@@ -10,6 +10,7 @@ import {
   ValidationPipeOptions
 } from "@nestjs/common";
 
+import { ServiceError } from "../app.exceptions";
 import { jsonContentClassMetadata } from "./tech.controllers";
 import { parametersChecker } from "../services/utils/parametersChecker";
 
@@ -44,7 +45,7 @@ export class ArrayValidationPipe<T> implements PipeTransform<any, T[] | undefine
     }
     else
     {
-      return [value];
+      return [ value ];
     }
   }
 
@@ -122,7 +123,7 @@ export class DeepObjectPipeTransform<R> implements PipeTransform<unknown, R | un
       const match = key.match(this.regexp);
       if (match !== null)
       {
-        const [, parentKey, nestedKey] = match;
+        const [ , parentKey, nestedKey ] = match;
         let currentObject: Record<string, any> = { [nestedKey]: childValue };
         let currentKey = parentKey;
         do
@@ -176,8 +177,12 @@ export class DeepObjectPipeTransform<R> implements PipeTransform<unknown, R | un
 
 }
 
-export function exceptionFactory(errors: ValidationError[]): any
+export function exceptionFactory(errors: ValidationError[] | string): ServiceError
 {
+  if (typeof errors === "string")
+  {
+    return parametersChecker.computeBadParameterError(errors);
+  }
   if (errors.length === 0)
   {
     throw new Error("Cannot handle a validation issue with no error");

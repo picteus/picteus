@@ -1,5 +1,4 @@
 import { ImageFormat } from "../../dtos/app.dtos";
-import { applicationMetadataGifIdentifier } from "./applicationMetadata";
 import {
   BufferSliceCollector,
   buildAsciiBuffer,
@@ -354,7 +353,7 @@ function stripWebpMetadata(image: Buffer, types: StripTypeSet): Buffer
  * GIF — Single-pass GIF87a/GIF89a block walker (preserves animation & loops)
  * ============================================================================ */
 
-function shouldDropGifExtensionBlock(image: Buffer, offset: number, types: StripTypeSet): boolean
+function shouldDropGifExtensionBlock(image: Buffer, offset: number, types: StripTypeSet, extraGifApplicationIdentifiers: readonly Buffer[]): boolean
 {
   const label = image[offset + 1];
   if (label === 0xFE)
@@ -369,14 +368,10 @@ function shouldDropGifExtensionBlock(image: Buffer, offset: number, types: Strip
   {
     return shouldStrip(types, ImageMetadataType.ICC);
   }
-  if (isGifApplicationExtension(image, offset, applicationMetadataGifIdentifier) === true)
-  {
-    return types.has(ImageMetadataType.ALL);
-  }
-  return false;
+  return types.has(ImageMetadataType.ALL) === true && extraGifApplicationIdentifiers.some(identifier => isGifApplicationExtension(image, offset, identifier) === true) === true;
 }
 
-function stripGifMetadata(image: Buffer, types: StripTypeSet): Buffer
+function stripGifMetadata(image: Buffer, types: StripTypeSet, extraGifApplicationIdentifiers: readonly Buffer[] = []): Buffer
 {
   if (isGifHeader(image) === false)
   {
@@ -413,7 +408,7 @@ function stripGifMetadata(image: Buffer, types: StripTypeSet): Buffer
       return image;
     }
 
-    const shouldDrop = shouldDropGifExtensionBlock(image, offset, types);
+    const shouldDrop = shouldDropGifExtensionBlock(image, offset, types, extraGifApplicationIdentifiers);
     const nextOffset = skipGifExtensionBlock(image, offset);
     if (nextOffset === -1)
     {
@@ -845,7 +840,7 @@ function stripIsoBmffMetadata(image: Buffer, types: StripTypeSet): Buffer
  * Unified entry point
  * ============================================================================ */
 
-export function stripImageMetadata(image: Buffer, imageFormat: ImageFormat, typeSet: StripTypeSet): Buffer
+export function stripImageMetadata(image: Buffer, imageFormat: ImageFormat, typeSet: StripTypeSet, extraGifApplicationIdentifiers: readonly Buffer[] = []): Buffer
 {
   if (typeSet.size === 0)
   {
@@ -861,7 +856,7 @@ export function stripImageMetadata(image: Buffer, imageFormat: ImageFormat, type
     case ImageFormat.WEBP:
       return stripWebpMetadata(image, typeSet);
     case ImageFormat.GIF:
-      return stripGifMetadata(image, typeSet);
+      return stripGifMetadata(image, typeSet, extraGifApplicationIdentifiers);
     case ImageFormat.AVIF:
     case ImageFormat.HEIF:
       return stripIsoBmffMetadata(image, typeSet);

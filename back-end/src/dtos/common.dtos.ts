@@ -50,6 +50,11 @@ export type NumericRange<
 
 export const fileWithProtocol = "file://";
 
+export function toFilePath(fileUrl: string): string
+{
+  return fileUrl.startsWith(fileWithProtocol) === true ? fileUrl.substring(fileWithProtocol.length) : fileUrl;
+}
+
 export const attachmentUriPrefix = "attachment://";
 
 const alphaNumericPattern = "0-9a-f";

@@ -7,7 +7,7 @@ import { headers, methods } from "http-constants";
 import { HttpStatus } from "@nestjs/common";
 
 import { logger } from "./logger";
-import { fileWithProtocol, NumericRange } from "./dtos/app.dtos";
+import { NumericRange, toFilePath } from "./dtos/app.dtos";
 import { ErrorCodes } from "./services/utils/parametersChecker";
 import {
   DefinedResizeFormat,
@@ -75,8 +75,7 @@ export class Resizer
         });
       return;
     }
-    const index = url.indexOf(fileWithProtocol);
-    const nodePath = index === -1 ? url : url.substring(fileWithProtocol.length);
+    const nodePath = toFilePath(url);
     const result = fileValidator(nodePath);
     if (result !== undefined)
     {

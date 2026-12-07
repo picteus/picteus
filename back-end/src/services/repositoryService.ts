@@ -26,7 +26,8 @@ import {
   RepositoryMode,
   RepositoryState,
   SearchOriginKind,
-  toFileExtension
+  toFileExtension,
+  toFilePath
 } from "../dtos/app.dtos";
 import { Json } from "../bos";
 import { RegularDatabaseService } from "./regularDatabaseService";
@@ -155,7 +156,7 @@ export class RepositoryService implements OnModuleInit, OnModuleDestroy
         parametersChecker.throwBadParameter("extensionId", extensionId, "the repository attached to the extension with that identifier already exists");
       }
     }
-    let directoryPath = path.resolve(url.substring(fileWithProtocol.length));
+    let directoryPath = path.resolve(toFilePath(url));
     {
       {
         // We translate the URL according to the repository mapping paths
@@ -217,7 +218,7 @@ export class RepositoryService implements OnModuleInit, OnModuleDestroy
       {
         parametersChecker.throwBadParameter("url", url, "a repository with the same URL already exists");
       }
-      const repositoryDirectoryPath = repository.url.substring(fileWithProtocol.length);
+      const repositoryDirectoryPath = toFilePath(repository.url);
       if (isParentDirectory(repositoryDirectoryPath, directoryPath) === true)
       {
         parametersChecker.throwBadParameter("url", url, `the already existing repository with id '${repository.id}' and URL '${repository.url}' is in conflict with it`);
@@ -605,9 +606,9 @@ export class RepositoryService implements OnModuleInit, OnModuleDestroy
       parametersChecker.throwBadParameter("imageId", imageId, `it does not belong to the repository with id '${id}'`);
     }
 
-    const currentFilePath = imageEntity.url.substring(fileWithProtocol.length);
+    const currentFilePath = toFilePath(imageEntity.url);
     const currentExtension = path.extname(currentFilePath);
-    const repositoryDirectoryPath = repository.url.substring(fileWithProtocol.length);
+    const repositoryDirectoryPath = toFilePath(repository.url);
     const futureDirectoryPath = relativeDirectoryPath === undefined ? repositoryDirectoryPath : path.join(repositoryDirectoryPath, relativeDirectoryPath);
     const futureFilePath = path.join(futureDirectoryPath, `${nameWithoutExtension}${currentExtension}`);
     if (futureFilePath === currentFilePath)
@@ -673,7 +674,7 @@ export class RepositoryService implements OnModuleInit, OnModuleDestroy
     }
     const repository = await this.getRepository(id);
     RepositoryService.checkOperable(repository);
-    const repositoryDirectoryPath = repository.url.substring(fileWithProtocol.length);
+    const repositoryDirectoryPath = toFilePath(repository.url);
     const fileDirectoryPath = relativeDirectoryPath === undefined ? repositoryDirectoryPath : path.resolve(repositoryDirectoryPath, relativeDirectoryPath);
     const fileName = `${actualNameWithoutExtension}.${fileExtension}`;
     const filePath = path.resolve(fileDirectoryPath, fileName);
@@ -723,7 +724,7 @@ export class RepositoryService implements OnModuleInit, OnModuleDestroy
       if (parsedApplicationMetadata !== undefined)
       {
         const previousMetadata = await readApplicationMetadata(buffer, imageFormat);
-        if (previousMetadata !== undefined)
+        if (previousMetadata !== undefined && Array.isArray(previousMetadata.items) === true)
         {
           // We merge with the already existing metadata
           logger.debug(`Merging the application metadata for the image with path '${filePath}'`);
@@ -844,7 +845,7 @@ export class RepositoryService implements OnModuleInit, OnModuleDestroy
           const toDeletedImageIds: string[] = [];
           for (const image of images)
           {
-            const filePath = image.url.substring(fileWithProtocol.length);
+            const filePath = toFilePath(image.url);
             if (filePaths.indexOf(filePath) === -1)
             {
               // The image must have been deleted in the meantime

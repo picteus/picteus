@@ -19,6 +19,7 @@ import {
   injectWebpExifPayload
 } from "./imageContainers";
 import {
+  applicationMetadataGifIdentifier,
   applicationMetadataPropertyName,
   cleanExifProperties,
   extractApplicationMetadata,
@@ -27,6 +28,7 @@ import {
   mergeExifIfdTags,
   normalizeTiffExifBuffer,
   readApplicationMetadata,
+  removeApplicationMetadata,
   supportsApplicationMetadata,
   writeApplicationMetadata,
   writeMetadataJpeg,
@@ -41,6 +43,7 @@ export {
   jpegUserCommentId,
   jpegUserCommentName,
   readApplicationMetadata,
+  removeApplicationMetadata,
   supportsApplicationMetadata,
   writeApplicationMetadata
 };
@@ -278,7 +281,7 @@ export async function stripMetadata(image: Buffer, imageFormat: ImageFormat, alg
 {
   if (algorithm === ImageMetadataAlgorithm.internal)
   {
-    return stripImageMetadata(image, imageFormat, typeSet);
+    return stripImageMetadata(image, imageFormat, typeSet, [ applicationMetadataGifIdentifier ]);
   }
   if (algorithm === ImageMetadataAlgorithm.sharp)
   {

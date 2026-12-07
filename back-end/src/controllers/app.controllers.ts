@@ -102,6 +102,7 @@ import {
   ImageTag,
   integerIdSchema,
   type IntegerIdType,
+  Json,
   KeyedDiagnostic,
   ManifestCapabilityId,
   MarketplaceExtension,
@@ -2534,7 +2535,7 @@ export class ImageController
       type: Image
     }
   )
-  @CheckPolicies(withOneOfPolicies([ ApiScope.ImageWrite ]))
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ImageBitmapWrite ]))
   async modify(@Param("id") id: string, @Body() buffer: Buffer): Promise<Image>
   {
     return await this.imageService.modify(id, buffer);
@@ -2664,6 +2665,75 @@ export class ImageController
   async getMetadata(@Param("id") id: string): Promise<ImageMetadata>
   {
     return await this.imageService.getMetadata(id);
+  }
+
+  @Get(":id/getApplicationMetadata")
+  @ApiOperation(
+    {
+      summary: "Gets the application metadata of an image",
+      description: "Returns the application metadata embedded in an image file for all extensions."
+    }
+  )
+  @ApiParam({ name: "id", description: "The image identifier", schema: imageIdSchema, required: true })
+  @ApiResponse(
+    {
+      status: OK,
+      description: "The image application metadata",
+      type: ApplicationMetadata
+    }
+  )
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
+  async getApplicationMetadata(@Param("id") id: string): Promise<ApplicationMetadata>
+  {
+    return await this.imageService.getApplicationMetadata(id);
+  }
+
+  @Put(":id/setApplicationMetadata")
+  @ApiOperation(
+    {
+      summary: "Sets the application metadata of an image for an extension",
+      description: "Sets or overwrites all application metadata items embedded in an image file for a given extension."
+    }
+  )
+  @ApiParam({ name: "id", description: "The image identifier", schema: imageIdSchema, required: true })
+  @ApiQuery({
+    name: "extensionId",
+    description: "The extension identifier",
+    schema: extensionIdSchema,
+    required: true
+  })
+  @ApiExtraModels(GenerationRecipe)
+  @ApiBody({
+    description: "The application metadata item values associated with the extension",
+    schema:
+      {
+        type: "array",
+        items:
+          {
+            oneOf:
+              [
+                {
+                  description: "The image recipe",
+                  $ref: getSchemaPath(GenerationRecipe)
+                },
+                {
+                  description: "The image free metadata value",
+                  type: "object",
+                  additionalProperties: true
+                }
+              ]
+          },
+        minItems: 0
+      },
+    required: true
+  })
+  @HttpCode(NO_CONTENT)
+  @ApiResponse(noContentApiResponseOptions)
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ImageApplicationMetadataWrite ]))
+  async setApplicationMetadata(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Query("extensionId") extensionId: ExtensionIdType, @Body(new ParseArrayPipe({ exceptionFactory })) values: (GenerationRecipe | Json)[]): Promise<void>
+  {
+    checkExtensionOwnership(policyContext, extensionId);
+    return await this.imageService.setApplicationMetadata(id, extensionId, values);
   }
 
   @Get(":id/getFeatures")

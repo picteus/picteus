@@ -4,7 +4,7 @@ import { buffer as streamBuffer } from "node:stream/consumers";
 import { randomUUID } from "node:crypto";
 
 import { validate } from "class-validator";
-import { StreamableFile } from "@nestjs/common";
+import { ForbiddenException, StreamableFile } from "@nestjs/common";
 import HttpCodes from "http-codes";
 import sharp from "sharp";
 import heicDecode from "heic-decode";
@@ -30,8 +30,10 @@ import {
   ImageFeatureType,
   ImageFormat,
   ImageFormats,
+  ImageMetadata,
   ImageResizeRender,
   ImageSummary,
+  Json,
   ManifestCapability,
   ManifestCapabilityCaptionsDetails,
   ManifestCapabilityEligibleTagsDetails,
@@ -56,6 +58,7 @@ import {
   SearchTagsResult,
   TextualPrompt,
   toFileExtension,
+  toFilePath,
   toMimeType
 } from "../src/dtos/app.dtos";
 import { toImageFormat } from "../src/bos";
@@ -68,12 +71,14 @@ import {
   jpegUserCommentName,
   readApplicationMetadata,
   readMetadata,
+  removeApplicationMetadata,
   resize,
   ResizeRender,
   stripMetadata,
   writeApplicationMetadata,
   writeMetadata
 } from "../src/services/utils/images";
+import { ApiScope, PolicyContext } from "../src/app.guards";
 import { ServiceError } from "../src/app.exceptions";
 import { ImageAttachmentService } from "../src/services/app.service";
 import { Base, Core, Defaults, ImageFeeder } from "./base";
@@ -82,7 +87,7 @@ import { ChromaServerInstance, startChromaServer } from "./utils/chromaServer";
 import { getPythonFilePath, pythonVersion } from "../src/services/utils/pythonWrapper";
 
 
-const { OK, BAD_REQUEST } = HttpCodes;
+const { OK, BAD_REQUEST, INTERNAL_SERVER_ERROR } = HttpCodes;
 
 
 type ImageCase =
@@ -96,6 +101,24 @@ type ImageCase =
   };
 
 const imageFeeder = new ImageFeeder();
+const EXIF_APPLICATION_METADATA_FORMATS = new Set<ImageFormat>([ ImageFormat.JPEG, ImageFormat.WEBP, ImageFormat.AVIF, ImageFormat.HEIF ]);
+
+interface AncillaryMetadata
+{
+
+  readonly icc?: unknown;
+  readonly iptc?: unknown;
+  readonly xmp?: unknown;
+
+}
+
+function expectSameAncillaryMetadata(actualMetadata: AncillaryMetadata, expectedMetadata: AncillaryMetadata): void
+{
+  expect(actualMetadata.icc).toEqual(expectedMetadata.icc);
+  expect(actualMetadata.iptc).toEqual(expectedMetadata.iptc);
+  expect(actualMetadata.xmp).toEqual(expectedMetadata.xmp);
+}
+
 const imageCases: ImageCase[] =
   [
     {
@@ -590,13 +613,26 @@ describe("Image bare", () =>
         { buffer: imageFeeder.readImage(imageFeeder.gifWithMetadataImageFileName), isAnimated: false }
       ];
 
+    async function expectNoApplicationMetadata(candidateBuffer: Buffer, imageFormat: ImageFormat, metadata: { readonly applicationMetadata?: unknown }): Promise<void>
+    {
+      expect(await readApplicationMetadata(candidateBuffer, imageFormat)).toBeUndefined();
+      expect(metadata.applicationMetadata).toBeUndefined();
+    }
+
+    async function verifyIdenticalPixelsAndPages(originalBuffer: Buffer, candidateBuffer: Buffer, imageFormat: ImageFormat, isAnimated: boolean, expectedPages: number | undefined): Promise<void>
+    {
+      await verifyIdenticalPixels(originalBuffer, candidateBuffer, imageFormat, isAnimated);
+      if (expectedPages !== undefined)
+      {
+        expect((await sharp(candidateBuffer, { animated: true }).metadata()).pages).toBe(expectedPages);
+      }
+    }
+
     for (const { buffer, isAnimated, expectedPages } of cases)
     {
       const imageFormat = await computeFormat(buffer);
-      const isExifFormat = imageFormat === ImageFormat.JPEG || imageFormat === ImageFormat.WEBP || imageFormat === ImageFormat.AVIF || imageFormat === ImageFormat.HEIF;
       const originalMetadata = await readMetadata(buffer);
-      expect(await readApplicationMetadata(buffer, imageFormat)).toBeUndefined();
-      expect(originalMetadata.applicationMetadata).toBeUndefined();
+      await expectNoApplicationMetadata(buffer, imageFormat, originalMetadata);
 
       const asciiApplicationMetadata = { key: "value" };
       const modifiedBuffer = await writeApplicationMetadata(buffer, imageFormat, asciiApplicationMetadata);
@@ -611,7 +647,7 @@ describe("Image bare", () =>
         {
           delete modifiedMetadataAll[applicationMetadataPropertyName];
         }
-        else if (isExifFormat === true)
+        else if (EXIF_APPLICATION_METADATA_FORMATS.has(imageFormat) === true)
         {
           delete modifiedMetadataAll["TargetPrinter"];
         }
@@ -621,24 +657,24 @@ describe("Image bare", () =>
       {
         expect(originalMetadata.all).toBeUndefined();
       }
-      expect(modifiedMetadata.icc).toEqual(originalMetadata.icc);
-      expect(modifiedMetadata.iptc).toEqual(originalMetadata.iptc);
-      expect(modifiedMetadata.xmp).toEqual(originalMetadata.xmp);
+      expectSameAncillaryMetadata(modifiedMetadata, originalMetadata);
 
-      // We overwrite with a Unicode value and verify round-trip, pixel identity, animation frames, and metadata stripping.
+      // We overwrite with a Unicode value and verify round-trip, pixel identity, animation frames, removal, and metadata stripping.
       const unicodeApplicationMetadata = { key: "高清" };
       const overwrittenBuffer = await writeApplicationMetadata(modifiedBuffer, imageFormat, unicodeApplicationMetadata);
       expect(await readApplicationMetadata(overwrittenBuffer, imageFormat)).toEqual(unicodeApplicationMetadata);
       expect((await readMetadata(overwrittenBuffer)).applicationMetadata).toEqual(unicodeApplicationMetadata);
-      await verifyIdenticalPixels(buffer, overwrittenBuffer, imageFormat, isAnimated);
-      if (expectedPages !== undefined)
-      {
-        expect((await sharp(overwrittenBuffer, { animated: true }).metadata()).pages).toBe(expectedPages);
-      }
+      await verifyIdenticalPixelsAndPages(buffer, overwrittenBuffer, imageFormat, isAnimated, expectedPages);
+
+      const removedBuffer = await removeApplicationMetadata(overwrittenBuffer, imageFormat);
+      const removedMetadata = await readMetadata(removedBuffer);
+      await expectNoApplicationMetadata(removedBuffer, imageFormat, removedMetadata);
+      expect(removedMetadata.all).toEqual(originalMetadata.all);
+      expectSameAncillaryMetadata(removedMetadata, originalMetadata);
+      await verifyIdenticalPixelsAndPages(buffer, removedBuffer, imageFormat, isAnimated, expectedPages);
 
       const strippedBuffer = await stripMetadata(overwrittenBuffer, imageFormat);
-      expect(await readApplicationMetadata(strippedBuffer, imageFormat)).toBeUndefined();
-      expect((await readMetadata(strippedBuffer)).applicationMetadata).toBeUndefined();
+      await expectNoApplicationMetadata(strippedBuffer, imageFormat, await readMetadata(strippedBuffer));
     }
   });
 
@@ -1203,7 +1239,7 @@ describe("Image with module", () =>
       const buffer = base.imageFeeder.readImage(base.imageFeeder.jpegWithJpgExtensionImageFileName);
       const modifiedImage = await base.getImageController().modify(image.id, buffer);
       expect(modifiedImage.sizeInBytes).toEqual(buffer.length);
-      const modifiedBuffer = fs.readFileSync(image.url.substring(fileWithProtocol.length));
+      const modifiedBuffer = fs.readFileSync(toFilePath(image.url));
       expect(modifiedBuffer).toEqual(buffer);
     }
     {
@@ -1247,7 +1283,7 @@ describe("Image with module", () =>
       // We assess with an existing image, omitting shouldDeleteFile (defaults to false)
       const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.Deleted, undefined, true);
       await base.getImageController().delete(image.id);
-      expect(fs.existsSync(image.url.substring(fileWithProtocol.length))).toEqual(true);
+      expect(fs.existsSync(toFilePath(image.url))).toEqual(true);
       await base.waitForEvent(listener, EventEntity.Image, ImageEventAction.Deleted, { id: image.id });
       expect((await base.getImageController().searchSummaries({})).items.length).toBe(0);
       expect((await base.getRegularDatabaseProvider().imageMetadata.findMany()).length).toBe(0);
@@ -1265,7 +1301,7 @@ describe("Image with module", () =>
       // We assess with an existing image with shouldDeleteFile set to true
       const { image: otherImage } = await base.prepareRepositoryWithImage(base.imageFeeder.pngImageFileName, "other");
       await base.getImageController().delete(otherImage.id, true);
-      expect(fs.existsSync(otherImage.url.substring(fileWithProtocol.length))).toEqual(false);
+      expect(fs.existsSync(toFilePath(otherImage.url))).toEqual(false);
       expect((await base.getImageController().searchSummaries({})).items.length).toBe(0);
     }
   });
@@ -1419,7 +1455,7 @@ describe("Image with module", () =>
     const summaries = (await base.getImageController().searchSummaries({})).items;
     for (const summary of summaries)
     {
-      const originalBuffer = fs.readFileSync(summary.url.substring(fileWithProtocol.length));
+      const originalBuffer = fs.readFileSync(toFilePath(summary.url));
       const originalImageFormat = toImageFormat(summary.format);
       if (originalImageFormat === ImageFormat.PNG || originalImageFormat === ImageFormat.JPEG)
       {
@@ -1766,7 +1802,7 @@ describe("Image with module", () =>
 
       {
         // We delete the image and check that the features are deleted
-        const filePath = image.url.substring(fileWithProtocol.length);
+        const filePath = toFilePath(image.url);
         // We wait for the image to be considered as deleted by the server
         await base.waitUntilImage(image.repositoryId, filePath, false, () =>
         {
@@ -1963,7 +1999,7 @@ describe("Image with module", () =>
       // We delete the image and make sure that the tags are deleted along with it
       await base.getRepositoryController().setMode(repository.id, RepositoryMode.Watching);
       await base.waitUntilRepositoryWatching(repository.id);
-      const filePath = image.url.substring(fileWithProtocol.length);
+      const filePath = toFilePath(image.url);
       await base.waitUntilImage(repository.id, filePath, false, () =>
       {
         fs.rmSync(filePath);
@@ -2078,7 +2114,7 @@ describe("Image with module", () =>
     }
     {
       // We delete the image and check that the embeddings are deleted
-      const filePath = image.url.substring(fileWithProtocol.length);
+      const filePath = toFilePath(image.url);
       // We wait for the image to be considered deleted by the server
       await base.waitUntilImage(image.repositoryId, filePath, false, () =>
       {
@@ -2375,30 +2411,254 @@ describe("Image with module", () =>
   {
     const extension1 = await base.prepareExtension("id1");
     const extension2 = await base.prepareExtension("id2");
+    const extension1Id = extension1.manifest.id;
+    const extension2Id = extension2.manifest.id;
+    const imageController = base.getImageController();
     const repository = await base.prepareEmptyRepository();
-    const value1 = { key: "value" };
-    const value2 = new GenerationRecipe(2, [ "model" ], new TextualPrompt("prompt"));
-    const image = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata([ new ApplicationMetadataItem(extension1.manifest.id, value1), new ApplicationMetadataItem(extension2.manifest.id, value2) ])), undefined, undefined, undefined, fs.readFileSync(base.imageFeeder.getImageFilePath(base.imageFeeder.pngImageFileName)));
 
-    // We copy an image with application metadata
-    const buffer = fs.readFileSync(image.url.substring(fileWithProtocol.length));
-    const filePath = path.join(repository.url.substring(fileWithProtocol.length), image.name + "-new." + toFileExtension(image.format));
-    fs.writeFileSync(filePath, buffer);
-    const newImage = await base.waitUntilImage(repository.id, filePath, true);
-    const features = await base.getImageController().getAllFeatures(newImage.id);
-    expect(features.length).toEqual(2);
-    const extensions = [ extension1, extension2 ];
-    const values = [ value1, value2 ];
-    for (let index = 0; index < features.length; index++)
+    async function ingestBuffer(fileName: string, buffer: Buffer): Promise<{ id: string, filePath: string }>
     {
-      const feature = features[index];
-      expect(feature.id).toEqual(extensions[index].manifest.id);
-      expect(feature.name).toBeUndefined();
-      expect(feature.type).toEqual(ImageFeatureType.RECIPE);
-      expect(feature.format).toEqual(ImageFeatureFormat.JSON);
-      expect(feature.value).toEqual(JSON.stringify(values[index]));
+      const filePath = path.join(toFilePath(repository.url), fileName);
+      fs.writeFileSync(filePath, buffer);
+      const image = await base.waitUntilImage(repository.id, filePath, true);
+      return { id: image.id, filePath };
     }
-  });
+
+    async function expectGetApplicationMetadataError(imageId: string, expectedError: Error | (new (...constructorArguments: never[]) => Error)): Promise<void>
+    {
+      await expect(async () =>
+      {
+        await imageController.getApplicationMetadata(imageId);
+      }).rejects.toThrow(expectedError);
+    }
+
+    async function expectSetApplicationMetadataError(policyContext: PolicyContext, imageId: string, extensionId: string, values: unknown, expectedError: Error | (new (...constructorArguments: never[]) => Error)): Promise<void>
+    {
+      await expect(async () =>
+      {
+        await imageController.setApplicationMetadata(policyContext, imageId, extensionId, values as (GenerationRecipe | Json)[]);
+      }).rejects.toThrow(expectedError);
+    }
+
+    // We verify that ingesting an image carrying embedded application metadata extracts Metadata / Recipe features and preserves all items.
+    let storedImageId: string;
+    {
+      const value1 = { key: "value" };
+      const value1Recipe = new GenerationRecipe(2, [ "model-1" ], new TextualPrompt("prompt-1"));
+      const value2 = new GenerationRecipe(2, [ "model-2" ], new TextualPrompt("prompt-2"));
+      const expectedItems: ApplicationMetadataItem[] =
+        [
+          new ApplicationMetadataItem(extension1Id, value1),
+          new ApplicationMetadataItem(extension1Id, value1Recipe),
+          new ApplicationMetadataItem(extension2Id, value2)
+        ];
+      const image = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata(expectedItems)), undefined, undefined, undefined, fs.readFileSync(base.imageFeeder.getImageFilePath(base.imageFeeder.pngImageFileName)));
+      storedImageId = image.id;
+
+      // We copy the stored image into the watched repository so file discovery ingests it.
+      const { id: ingestedImageId } = await ingestBuffer(`${image.name}-new.${toFileExtension(image.format)}`, fs.readFileSync(toFilePath(image.url)));
+      const features = await imageController.getAllFeatures(ingestedImageId);
+      const expectedFeatureTypes: ImageFeatureType[] = [ ImageFeatureType.METADATA, ImageFeatureType.RECIPE, ImageFeatureType.RECIPE ];
+      expect(features.length).toEqual(expectedItems.length);
+      for (let index = 0; index < features.length; index++)
+      {
+        const feature = features[index];
+        expect(feature.id).toEqual(expectedItems[index].extensionId);
+        expect(feature.name).toBeUndefined();
+        expect(feature.type).toEqual(expectedFeatureTypes[index]);
+        expect(feature.format).toEqual(ImageFeatureFormat.JSON);
+        expect(feature.value).toEqual(JSON.stringify(expectedItems[index].value));
+      }
+      expect(await imageController.getAllRecipes(ingestedImageId)).toEqual([ value1Recipe, value2 ]);
+      expect(await imageController.getApplicationMetadata(ingestedImageId)).toEqual(new ApplicationMetadata(expectedItems));
+    }
+
+    // We verify invalid parameters, ownership, schema, malformed metadata, and repository state checks.
+    {
+      const sampleValues: Json[] = [ { key: "value" } ];
+      const inexistentImageId = randomUUID();
+      const missingImageError = new ServiceError(`The parameter 'id' with value '${inexistentImageId}' is invalid because there is no image with that identifier`, BAD_REQUEST, base.badParameterCode);
+      await expectGetApplicationMetadataError(inexistentImageId, missingImageError);
+      await expectSetApplicationMetadataError(Base.allPolicyContext, inexistentImageId, extension1Id, sampleValues, missingImageError);
+
+      const inexistentExtensionId = randomUUID();
+      await expectSetApplicationMetadataError(Base.allPolicyContext, storedImageId, inexistentExtensionId, sampleValues, new ServiceError(`The parameter 'extensionId' with value '${inexistentExtensionId}' is invalid because that extension is not installed`, BAD_REQUEST, base.badParameterCode));
+
+      const extension1PolicyContext: PolicyContext =
+        {
+          scopes: [ ApiScope.ImageApplicationMetadataWrite ],
+          extensionId: extension1Id
+        };
+      await expectSetApplicationMetadataError(extension1PolicyContext, storedImageId, extension2Id, sampleValues, ForbiddenException);
+
+      const invalidSchemaError = new ServiceError("The parameter 'applicationMetadata' is invalid because it does not comply with the application metadata schema", BAD_REQUEST, base.badParameterCode);
+      const invalidValuesList: readonly unknown[] =
+        [
+          undefined,
+          null,
+          "not-an-array",
+          42,
+          { key: "not-an-array" },
+          [ undefined ],
+          [ null ],
+          [ "not-an-object" ],
+          [ 42 ],
+          [ [ "nested-array" ] ],
+          [ { schemaVersion: 99, modelTags: [], prompt: { kind: "textual", text: "bad" } } ]
+        ];
+      for (const invalidValues of invalidValuesList)
+      {
+        await expectSetApplicationMetadataError(Base.allPolicyContext, storedImageId, extension1Id, invalidValues, invalidSchemaError);
+      }
+
+      // We verify that malformed embedded application metadata causes getApplicationMetadata to throw a wrapped internal error.
+      const malformedBuffer = await writeApplicationMetadata(base.imageFeeder.readImage(base.imageFeeder.pngImageFileName), ImageFormat.PNG, { invalid: true });
+      const { id: malformedImageId, filePath: malformedFilePath } = await ingestBuffer(`malformed-${randomUUID()}.png`, malformedBuffer);
+      await expectGetApplicationMetadataError(malformedImageId, new ServiceError(`Could not parse the application metadata of the image in file '${malformedFilePath}'. Reason: 'Cannot read properties of undefined (reading 'length')'`, INTERNAL_SERVER_ERROR, base.internalErrorCode));
+
+      await base.getRepositoryController().setMode(repository.id, RepositoryMode.Disabled);
+      await expectSetApplicationMetadataError(Base.allPolicyContext, storedImageId, extension1Id, sampleValues, new ServiceError(`The repository with id '${repository.id}' is disabled`, BAD_REQUEST, base.badParameterCode));
+      await base.getRepositoryController().setMode(repository.id, RepositoryMode.Enabled);
+    }
+
+    // We verify "getApplicationMetadata()" and "setApplicationMetadata()" round-trips across all supported image formats.
+    {
+      function expectNoTemporaryFiles(directoryPath: string): void
+      {
+        expect(fs.readdirSync(directoryPath).filter(entry => entry.endsWith(".tmp"))).toEqual([]);
+      }
+
+      function parseExifWithoutBigEndian(exifJson: string): Json
+      {
+        const parsedExif: Json = JSON.parse(exifJson);
+        delete parsedExif["bigEndian"];
+        return parsedExif;
+      }
+
+      function expectPersistedApplicationMetadata(actualMetadata: ImageMetadata, imageFormat: ImageFormat): void
+      {
+        if (imageFormat === ImageFormat.PNG)
+        {
+          expect(actualMetadata.all).toBeDefined();
+          expect(JSON.parse(actualMetadata.all!)[applicationMetadataPropertyName]).toBeDefined();
+        }
+        else if (EXIF_APPLICATION_METADATA_FORMATS.has(imageFormat) === true)
+        {
+          expect(actualMetadata.all).toBeDefined();
+          expect(JSON.parse(actualMetadata.all!)["TargetPrinter"]).toBeDefined();
+          expect(actualMetadata.exif).toBeDefined();
+        }
+      }
+
+      function expectRestoredMetadata(actualMetadata: ImageMetadata, originalMetadata: ImageMetadata): void
+      {
+        expect(actualMetadata.all).toEqual(originalMetadata.all);
+        if (originalMetadata.exif === undefined)
+        {
+          expect(actualMetadata.exif).toBeUndefined();
+        }
+        else
+        {
+          expect(actualMetadata.exif).toBeDefined();
+          expect(parseExifWithoutBigEndian(actualMetadata.exif!)).toEqual(parseExifWithoutBigEndian(originalMetadata.exif));
+        }
+        expectSameAncillaryMetadata(actualMetadata, originalMetadata);
+      }
+
+      const recipe1 = new GenerationRecipe(2, [ "model-1" ], new TextualPrompt("a mountain landscape"));
+      const freeValue1 = { step: 1, tag: "initial" };
+      const initialExtension1Items: ApplicationMetadataItem[] =
+        [
+          new ApplicationMetadataItem(extension1Id, recipe1),
+          new ApplicationMetadataItem(extension1Id, freeValue1)
+        ];
+      const reorderedInitialValues: Json[] =
+        [
+          {
+            prompt: { text: "a mountain landscape", kind: PromptKind.Textual },
+            modelTags: [ "model-1" ],
+            schemaVersion: 2
+          },
+          { tag: "initial", step: 1 }
+        ];
+      const freeValueUpdated = { key: "高清", nested: { count: 2 } };
+      const updatedExtension1Item = new ApplicationMetadataItem(extension1Id, freeValueUpdated);
+      const recipe2 = new GenerationRecipe(2, [ "model-2" ], new TextualPrompt("an ocean sunset"));
+      const freeValue2 = { source: "extension2" };
+      const extension2Items: ApplicationMetadataItem[] =
+        [
+          new ApplicationMetadataItem(extension2Id, recipe2),
+          new ApplicationMetadataItem(extension2Id, freeValue2)
+        ];
+
+      const formatFileNames: readonly string[] =
+        [
+          base.imageFeeder.jpegUserCommentImageFileName,
+          base.imageFeeder.pngWithDescriptionImageFileName,
+          base.imageFeeder.webpWithMetadataImageFileName,
+          base.imageFeeder.avifWithMetadataImageFileName,
+          base.imageFeeder.heifFileName,
+          base.imageFeeder.gifWithMetadataImageFileName
+        ];
+
+      const updatedListener = base.registerEventListener(EventEntity.Image, ImageEventAction.Updated, undefined, false);
+      for (let formatIndex = 0; formatIndex < formatFileNames.length; formatIndex++)
+      {
+        const { repository: formatRepository, image } = await base.prepareRepositoryWithImage(formatFileNames[formatIndex], `format-${formatIndex}`, RepositoryMode.Enabled);
+        const imageId = image.id;
+        const imageFilePath = toFilePath(image.url);
+        const repositoryDirectoryPath = toFilePath(formatRepository.url);
+        const originalFeatures = await imageController.getAllFeatures(imageId);
+        const originalRecipes = await imageController.getAllRecipes(imageId);
+        const originalMetadata = await imageController.getMetadata(imageId);
+
+        async function setAndExpect(extensionId: string, values: (GenerationRecipe | Json)[], expectedItems: ApplicationMetadataItem[], shouldEmitUpdatedEvent: boolean): Promise<void>
+        {
+          updatedListener.mockClear();
+          await imageController.setApplicationMetadata(Base.allPolicyContext, imageId, extensionId, values);
+          if (shouldEmitUpdatedEvent === true)
+          {
+            base.expectEvent(updatedListener, EventEntity.Image, ImageEventAction.Updated, { id: imageId });
+          }
+          else
+          {
+            expect(updatedListener).toHaveBeenCalledTimes(0);
+          }
+          expect(await imageController.getApplicationMetadata(imageId)).toEqual(new ApplicationMetadata(expectedItems));
+          // Verifies that recipes and features are not synchronized.
+          expect(await imageController.getAllFeatures(imageId)).toEqual(originalFeatures);
+          expect(await imageController.getAllRecipes(imageId)).toEqual(originalRecipes);
+        }
+
+        expect(await imageController.getApplicationMetadata(imageId)).toEqual(new ApplicationMetadata([]));
+
+        // We set multiple items (GenerationRecipe and free-form object) for extension1 and verify persisted metadata and file stats.
+        await setAndExpect(extension1Id, [ recipe1, freeValue1 ], initialExtension1Items, true);
+        expectPersistedApplicationMetadata(await imageController.getMetadata(imageId), image.format);
+        expect((await imageController.get(imageId)).sizeInBytes).toEqual(fs.statSync(imageFilePath).size);
+        expectNoTemporaryFiles(repositoryDirectoryPath);
+
+        // We verify that setting identical items (even with different key order) is a no-op with no event.
+        await setAndExpect(extension1Id, reorderedInitialValues, initialExtension1Items, false);
+
+        // We overwrite extension1's items with a single free-form Unicode object.
+        await setAndExpect(extension1Id, [ freeValueUpdated ], [ updatedExtension1Item ], true);
+
+        // We add multiple items for extension2 without losing extension1's items.
+        await setAndExpect(extension2Id, [ recipe2, freeValue2 ], [ updatedExtension1Item, ...extension2Items ], true);
+
+        // We remove extension1's items via an empty array and verify that repeating the call is a no-op.
+        await setAndExpect(extension1Id, [], extension2Items, true);
+        await setAndExpect(extension1Id, [], extension2Items, false);
+
+        // We remove extension2's remaining items via an empty array and verify full metadata restoration.
+        await setAndExpect(extension2Id, [], [], true);
+        expect(await readApplicationMetadata(imageFilePath, image.format)).toBeUndefined();
+        expectRestoredMetadata(await imageController.getMetadata(imageId), originalMetadata);
+        expectNoTemporaryFiles(repositoryDirectoryPath);
+      }
+    }
+  }, base.xLargeTimeoutInMilliseconds);
 
   test("computeFormat", async () =>
   {

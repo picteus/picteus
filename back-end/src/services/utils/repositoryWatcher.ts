@@ -6,7 +6,8 @@ import {
   fileWithProtocol,
   ImageFormat,
   ImageFormats,
-  Repository
+  Repository,
+  toFilePath
 } from "../../dtos/app.dtos";
 import { logger } from "../../logger";
 import { parametersChecker } from "./parametersChecker";
@@ -183,7 +184,7 @@ export class RepositoryWatcher
               {
                 // The files have not been destroyed and added, but instead the same one has been renamed
                 const url = unlinkedImage.url;
-                const previousFilePath = url.substring(fileWithProtocol.length);
+                const previousFilePath = toFilePath(url);
                 if (unlinkedImage.fileModificationDate.getTime() === addedStats.fileDates.modificationDate)
                 {
                   logger.debug(`The file '${previousFilePath}' has been renamed as '${filePath}'`);

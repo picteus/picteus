@@ -39,7 +39,6 @@ import {
   ExtensionSettings,
   ExtensionState,
   FieldLengths,
-  fileWithProtocol,
   ImageEmbedding,
   ImageFeature,
   ImageFeatureFormat,
@@ -62,6 +61,7 @@ import {
   RepositoryMode,
   SearchOriginKind,
   SearchParameters,
+  toFilePath,
   toMimeType,
   UserInterfaceAnchor
 } from "../src/dtos/app.dtos";
@@ -3321,7 +3321,7 @@ describe("Extensions", () =>
       const summary = summaries[0];
 
       const now = new Date();
-      const filePath = summary.url.substring(fileWithProtocol.length);
+      const filePath = toFilePath(summary.url);
       const timestampInSeconds = now.getTime() / 1_000;
       fs.utimesSync(filePath, timestampInSeconds, timestampInSeconds);
       await waitForExpect(() =>

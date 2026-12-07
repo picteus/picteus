@@ -592,7 +592,8 @@ export class ApplicationMetadataItem
   @ValidateNested()
   @Type((type) =>
   {
-    if (type?.object?.value["modelTags"])
+    const candidateValue = type?.object?.value;
+    if (candidateValue !== undefined && candidateValue !== null && typeof candidateValue === "object" && "modelTags" in candidateValue)
     {
       return GenerationRecipe;
     }

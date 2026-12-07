@@ -195,7 +195,11 @@ describe("WebServices", () =>
     await repositoryApi.repositoryStoreImage({ id: newRepository.id, body: blob });
 
     const createFetchError = (status: HttpStatus, code: number, message: string): FetchError =>
-      new FetchError(new ApiCallError({ status, code, message }), "The request failed and the interceptors did not return an alternative response");
+      new FetchError(new ApiCallError({
+        status,
+        code,
+        message
+      }), "The request failed and the interceptors did not return an alternative response");
 
     const forbiddenError = createFetchError(HttpStatus.FORBIDDEN, 2, "Forbidden resource");
 

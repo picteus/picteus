@@ -14,8 +14,11 @@ import {
   injectGifApplicationExtensionBlock,
   injectIsoBmffExifPayload,
   injectPngTextChunks,
-  injectWebpExifPayload
+  injectWebpExifPayload,
+  removeGifApplicationExtensionBlock,
+  removePngTextChunks
 } from "./imageContainers";
+import { ImageMetadataType, stripImageMetadata } from "./metadataStrippers";
 
 
 const { parse: parseExifr } = Exifr;
@@ -362,4 +365,122 @@ export async function writeApplicationMetadata(filePathOrBuffer: string | Buffer
   }
 
   throw new Error(`Unsupported image format '${imageFormat}' for writing the application metadata`);
+}
+
+function isEmptyExifDict(exifDict: Record<string, unknown>): boolean
+{
+  const ifdKeys = [ "0th", "Exif", "GPS", "Interop", "1st" ];
+  const hasIfdTag = ifdKeys.some(key =>
+  {
+    const section = exifDict[key];
+    return section !== undefined && section !== null && typeof section === "object" && Object.keys(section as Record<string, unknown>).length > 0;
+  });
+  const hasThumbnail = exifDict["thumbnail"] !== undefined && exifDict["thumbnail"] !== null && exifDict["thumbnail"] !== "";
+  return hasIfdTag === false && hasThumbnail === false;
+}
+
+function removeExifTargetPrinterTag(existingExifPayload: Buffer | undefined): Buffer | null | undefined
+{
+  if (existingExifPayload === undefined || existingExifPayload.length === 0)
+  {
+    return undefined;
+  }
+  const tiffBytes = normalizeTiffExifBuffer(existingExifPayload);
+  const exifBinary = Buffer.concat([ EXIF_HEADER_PREFIX, tiffBytes ]).toString("binary");
+  let previousExif: Record<string, unknown>;
+  try
+  {
+    previousExif = piexif.load(exifBinary) as Record<string, unknown>;
+    cleanExifProperties(previousExif);
+  }
+  catch (error)
+  {
+    logger.warn(`Could not parse existing EXIF payload before removing application metadata. Reason: '${(error as Error).message}'`);
+    return undefined;
+  }
+
+  const zerothProfile = "0th";
+  const existingZeroth = previousExif[zerothProfile] as Record<string | number, unknown> | undefined;
+  if (existingZeroth === undefined || existingZeroth[targetPrinterId] === undefined)
+  {
+    return undefined;
+  }
+
+  const updatedZeroth = { ...existingZeroth };
+  delete updatedZeroth[targetPrinterId];
+  const updatedExif: Record<string, unknown> = { ...previousExif, [zerothProfile]: updatedZeroth };
+  if (isEmptyExifDict(updatedExif) === true)
+  {
+    return null;
+  }
+  // noinspection JSUnresolvedReference
+  const dumpedExifBinary: string = piexif.dump(updatedExif);
+  return normalizeTiffExifBuffer(Buffer.from(dumpedExifBinary, "binary"));
+}
+
+function removeApplicationMetadataJpeg(buffer: Buffer): Buffer
+{
+  const base64 = "base64";
+  const dataUrl = `data:image/jpeg;${base64},${buffer.toString(base64)}`;
+  const previousExif = piexif.load(dataUrl) as Record<string, unknown>;
+  cleanExifProperties(previousExif);
+  const zerothProfile = "0th";
+  const existingZeroth = previousExif[zerothProfile] as Record<string | number, unknown> | undefined;
+  if (existingZeroth === undefined || existingZeroth[targetPrinterId] === undefined)
+  {
+    return buffer;
+  }
+  const updatedZeroth = { ...existingZeroth };
+  delete updatedZeroth[targetPrinterId];
+  const updatedExif: Record<string, unknown> = { ...previousExif, [zerothProfile]: updatedZeroth };
+  if (isEmptyExifDict(updatedExif) === true)
+  {
+    return stripImageMetadata(buffer, ImageFormat.JPEG, new Set([ ImageMetadataType.EXIF ]));
+  }
+  const encoding = "binary";
+  const binaryImage = buffer.toString(encoding);
+  // noinspection JSUnresolvedReference,JSVoidFunctionReturnValueUsed
+  const updatedBinaryImage = piexif.insert(piexif.dump(updatedExif), binaryImage);
+  return Buffer.from(updatedBinaryImage, encoding);
+}
+
+export async function removeApplicationMetadata(filePathOrBuffer: string | Buffer, imageFormat: ImageFormat): Promise<Buffer>
+{
+  const buffer = await resolveBuffer(filePathOrBuffer);
+  if (imageFormat === ImageFormat.PNG)
+  {
+    return removePngTextChunks(buffer, [ applicationMetadataPropertyName ]);
+  }
+  if (imageFormat === ImageFormat.GIF)
+  {
+    return removeGifApplicationExtensionBlock(buffer, applicationMetadataGifIdentifier);
+  }
+  if (imageFormat === ImageFormat.JPEG)
+  {
+    return removeApplicationMetadataJpeg(buffer);
+  }
+  if (imageFormat === ImageFormat.WEBP)
+  {
+    const updatedTiffExif = removeExifTargetPrinterTag(extractWebpExifPayload(buffer));
+    if (updatedTiffExif === undefined)
+    {
+      return buffer;
+    }
+    return updatedTiffExif === null
+      ? stripImageMetadata(buffer, ImageFormat.WEBP, new Set([ ImageMetadataType.EXIF ]))
+      : injectWebpExifPayload(buffer, updatedTiffExif);
+  }
+  if (imageFormat === ImageFormat.AVIF || imageFormat === ImageFormat.HEIF)
+  {
+    const updatedTiffExif = removeExifTargetPrinterTag(extractIsoBmffExifPayload(buffer));
+    if (updatedTiffExif === undefined)
+    {
+      return buffer;
+    }
+    return updatedTiffExif === null
+      ? stripImageMetadata(buffer, imageFormat, new Set([ ImageMetadataType.EXIF ]))
+      : injectIsoBmffExifPayload(buffer, updatedTiffExif);
+  }
+
+  throw new Error(`Unsupported image format '${imageFormat}' for removing the application metadata`);
 }

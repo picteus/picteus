@@ -1,6 +1,8 @@
 import path from "node:path";
 import fs from "node:fs";
 import stream from "node:stream";
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { ClassConstructor } from "class-transformer";
 import { ModuleRef } from "@nestjs/core";
 import { forwardRef, Inject, Injectable, StreamableFile } from "@nestjs/common";
@@ -20,7 +22,7 @@ import {
 import { ImageFeatureWhereInput } from ".prisma/models/ImageFeature";
 import { logger } from "../logger";
 import { paths } from "../paths";
-import { plainToInstanceViaJSON } from "../utils";
+import { deepCopy, plainToInstanceViaJSON } from "../utils";
 import { computeAttachmentDisposition } from "./utils/downloader";
 import { parametersChecker, StringNature } from "./utils/parametersChecker";
 import { fileMetadata } from "./utils/fileMetadata";
@@ -29,6 +31,7 @@ import { ServiceError } from "../app.exceptions";
 import {
   AiModelModality,
   ApplicationMetadata,
+  ApplicationMetadataItem,
   Collection,
   computeImageFormatsExtensions,
   ConstantsRegistry,
@@ -81,6 +84,7 @@ import {
   SearchSortingProperty,
   SearchTagsResult,
   toFileExtension,
+  toFilePath,
   toMimeType
 } from "../dtos/app.dtos";
 import { Json, toImageFormat } from "../bos";
@@ -100,9 +104,13 @@ import {
   computeFormat,
   FormatAndBuffer,
   ImageMiscellaneousMetadata,
+  readApplicationMetadata,
   readMetadata,
+  removeApplicationMetadata,
   resize,
-  stripMetadata as imageStripMetadata
+  stripMetadata as imageStripMetadata,
+  supportsApplicationMetadata,
+  writeApplicationMetadata
 } from "./utils/images";
 import { ImageAttachmentService } from "./imageAttachmentService";
 
@@ -345,12 +353,10 @@ export class ImageService
       parametersChecker.throwBadParameterError(`Cannot change the image format '${imageFormat}' into '${updatedImageFormat}'`);
     }
     const repositoryEntity = await this.moduleRef.get(RepositoryService).getRepository(entity.repositoryId);
-    const filePath = entity.url.substring(fileWithProtocol.length);
-    const repositoryDirectoryPath = repositoryEntity.url.substring(fileWithProtocol.length);
-    const relativeFilePath = filePath.substring(repositoryDirectoryPath.length + 1);
-    return RepositoryWatcher.ignore<Image>(entity.repositoryId, [ relativeFilePath ], async () =>
+    const filePath = toFilePath(entity.url);
+    const repositoryDirectoryPath = toFilePath(repositoryEntity.url);
+    return await this.replaceImageFile<Image>(entity.repositoryId, repositoryDirectoryPath, filePath, buffer, async () =>
     {
-      fs.writeFileSync(filePath, buffer);
       const imageDeclarationManager = new ImageDeclarationManager(1);
       try
       {
@@ -375,10 +381,10 @@ export class ImageService
       {
         parametersChecker.throwBadParameterError(`Cannot delete an image belonging to a repository with a type different from '${RepositoryLocationType.File}'`);
       }
-      const filePath = entity.url.substring(fileWithProtocol.length);
+      const filePath = toFilePath(entity.url);
       if (fs.existsSync(filePath) === true)
       {
-        const repositoryDirectoryPath = repositoryEntity.url.substring(fileWithProtocol.length);
+        const repositoryDirectoryPath = toFilePath(repositoryEntity.url);
         return await RepositoryWatcher.ignore<void>(entity.repositoryId, [ path.relative(repositoryDirectoryPath, filePath) ], async () =>
         {
           fs.rmSync(filePath);
@@ -424,7 +430,7 @@ export class ImageService
       parametersChecker.throwBadParameter("stripMetadata", stripMetadata + "", "it must be set to 'true' when the 'format' parameter is different from the original image format");
     }
     const mimeType = toMimeType(requestedFormat);
-    const filePath = entity.url.substring(fileWithProtocol.length);
+    const filePath = toFilePath(entity.url);
     const imageEntity = "file '" + filePath + "'";
     let readable: stream.Readable;
     if (requestedFormat !== originalFormat || requiresResize === true)
@@ -462,6 +468,149 @@ export class ImageService
     logger.info(`Getting the metadata for the image with id '${id}'`);
     const entity: ImageWithIncludes = await this.getPersistedImage(id, true, false, false);
     return plainToInstanceViaJSON(ImageMetadata, this.metadataToDto(entity.metadata!));
+  }
+
+  async getApplicationMetadata(id: string): Promise<ApplicationMetadata>
+  {
+    logger.info(`Getting the application metadata for the image with id '${id}'`);
+    const entity = await this.getPersistedImage(id, false, false, false);
+    const imageFormat = toImageFormat(entity.format);
+    if (supportsApplicationMetadata(imageFormat) === false)
+    {
+      parametersChecker.throwBadParameter("id", id, `image format '${imageFormat}' is not supported for application metadata`);
+    }
+    const filePath = toFilePath(entity.url);
+    const rawMetadata = await readApplicationMetadata(filePath, imageFormat);
+    if (rawMetadata === undefined)
+    {
+      return new ApplicationMetadata([]);
+    }
+    try
+    {
+      return await this.moduleRef.get(SearchService).computeApplicationMetadata(rawMetadata, false);
+    }
+    catch (error)
+    {
+      const message = `Could not parse the application metadata of the image in file '${filePath}'. Reason: '${(error as Error).message}'`;
+      parametersChecker.throwInternalError(message);
+    }
+  }
+
+  async setApplicationMetadata(id: string, extensionId: string, values: (GenerationRecipe | Json)[]): Promise<void>
+  {
+    logger.info(`${Array.isArray(values) === true && values.length === 0 ? "Removing" : "Setting"} the application metadata for the image with id '${id}' and the extension with id '${extensionId}'`);
+    this.checkExtension(extensionId);
+    const entity = await this.getPersistedImage(id, false, false, false);
+    const repositoryEntity = await this.moduleRef.get(RepositoryService).getRepository(entity.repositoryId);
+    RepositoryService.checkOperable(repositoryEntity);
+    if (repositoryEntity.type !== RepositoryLocationType.File)
+    {
+      parametersChecker.throwBadParameterError(`Cannot modify the application metadata of an image belonging to a repository with a type different from '${RepositoryLocationType.File}'`);
+    }
+    const imageFormat = toImageFormat(entity.format);
+    const applicationMetadataParameterName = "applicationMetadata";
+    if (supportsApplicationMetadata(imageFormat) === false)
+    {
+      parametersChecker.throwBadParameter(applicationMetadataParameterName, undefined, `image format '${imageFormat}' is not supported for application metadata`);
+    }
+
+    if (Array.isArray(values) === false)
+    {
+      parametersChecker.throwBadParameter(applicationMetadataParameterName, undefined, "it does not comply with the application metadata schema");
+    }
+
+    const searchService = this.moduleRef.get(SearchService);
+    let validatedItems: ApplicationMetadataItem[] = [];
+    if (values.length > 0)
+    {
+      try
+      {
+        const plainItems = values.map(value => ({ extensionId, value: deepCopy<Json>(value) }));
+        validatedItems = (await searchService.computeApplicationMetadata({ items: plainItems }, true)).items;
+      }
+      catch (_error)
+      {
+        parametersChecker.throwBadParameter(applicationMetadataParameterName, undefined, "it does not comply with the application metadata schema");
+      }
+    }
+
+    const filePath = toFilePath(entity.url);
+    const repositoryDirectoryPath = toFilePath(repositoryEntity.url);
+    const currentBuffer = await fs.promises.readFile(filePath);
+    const previousMetadataJson = await readApplicationMetadata(currentBuffer, imageFormat);
+    let previousItems: ApplicationMetadataItem[] = [];
+    if (previousMetadataJson !== undefined)
+    {
+      try
+      {
+        previousItems = (await searchService.computeApplicationMetadata(previousMetadataJson, false)).items;
+      }
+      catch (error)
+      {
+        logger.warn(`Could not parse the existing application metadata of the image in file '${filePath}'. Reason: '${(error as Error).message}'`, error);
+      }
+    }
+
+    const nextItems: ApplicationMetadataItem[] = [];
+    let replaced = false;
+    for (const previousItem of previousItems)
+    {
+      if (previousItem.extensionId === extensionId)
+      {
+        if (replaced === false)
+        {
+          nextItems.push(...validatedItems);
+          replaced = true;
+        }
+      }
+      else
+      {
+        nextItems.push(previousItem);
+      }
+    }
+    if (validatedItems.length > 0 && replaced === false)
+    {
+      nextItems.push(...validatedItems);
+    }
+
+    const previousPlainItems = deepCopy(previousItems);
+    const nextPlainItems = deepCopy(nextItems);
+    if (isDeepStrictEqual(previousPlainItems, nextPlainItems) === true)
+    {
+      return;
+    }
+
+    const updatedBuffer = nextItems.length === 0 ? await removeApplicationMetadata(currentBuffer, imageFormat) : await writeApplicationMetadata(currentBuffer, imageFormat, new ApplicationMetadata(nextItems));
+    await this.replaceImageFile<void>(entity.repositoryId, repositoryDirectoryPath, filePath, updatedBuffer, async () =>
+    {
+      const details = await searchService.computeImageDetails(filePath, entity.sourceUrl ?? undefined);
+      const metadataUpdate =
+        {
+          all: details.metadata.all ?? null,
+          exif: details.metadata.exif ?? null,
+          icc: details.metadata.icc ?? null,
+          iptc: details.metadata.iptc ?? null,
+          xmp: details.metadata.xmp ?? null,
+          tiffTagPhotoshop: details.metadata.tiffTagPhotoshop ?? null,
+          others: details.metadata.others ?? null
+        };
+      await this.regularDatabaseService.images.update({
+        where: { id },
+        data: {
+          internalId: details.internalId,
+          sizeInBytes: details.sizeInBytes,
+          fileCreationDate: new Date(details.fileDates.creationDate),
+          fileModificationDate: new Date(details.fileDates.modificationDate),
+          metadata: {
+            upsert: {
+              create: metadataUpdate,
+              update: metadataUpdate
+            }
+          }
+        }
+      });
+    });
+    this.notifierService.emit(EventEntity.Image, ImageEventAction.Updated, undefined, { id });
   }
 
   async getFeatures(id: string, extensionId: string): Promise<ImageFeature[]>
@@ -1319,6 +1468,40 @@ export class ImageService
     return entity;
   }
 
+  private async replaceImageFile<T>(repositoryId: string, repositoryDirectoryPath: string, filePath: string, buffer: Buffer, afterWrite: () => Promise<T>): Promise<T>
+  {
+    const relativeFilePath = path.relative(repositoryDirectoryPath, filePath);
+    const temporaryFilePath = path.join(path.dirname(filePath), `.${path.basename(filePath)}.${randomUUID()}.tmp`);
+    const relativeTemporaryFilePath = path.relative(repositoryDirectoryPath, temporaryFilePath);
+    return await RepositoryWatcher.ignore<T>(repositoryId, [ relativeFilePath, relativeTemporaryFilePath ], async () =>
+    {
+      let fileHandle: fs.promises.FileHandle | undefined;
+      try
+      {
+        const mode = fs.existsSync(filePath) === true ? (await fs.promises.stat(filePath)).mode : undefined;
+        fileHandle = await fs.promises.open(temporaryFilePath, "w", mode);
+        await fileHandle.writeFile(buffer);
+        await fileHandle.sync();
+        await fileHandle.close();
+        fileHandle = undefined;
+        await fs.promises.rename(temporaryFilePath, filePath);
+      }
+      catch (error)
+      {
+        if (fileHandle !== undefined)
+        {
+          await fileHandle.close().catch(() => undefined);
+        }
+        if (fs.existsSync(temporaryFilePath) === true)
+        {
+          await fs.promises.rm(temporaryFilePath, { force: true }).catch(() => undefined);
+        }
+        throw error;
+      }
+      return await afterWrite();
+    });
+  }
+
   private async runCapabilitiesOnImage(id: string, manifests: ExtendedManifest[], extensionService: ExtensionService, capabilityIds: ManifestCapabilityId[]): Promise<void>
   {
     for (const manifest of manifests)
@@ -1587,6 +1770,21 @@ export class SearchService
 
   public async computeApplicationMetadata(applicationMetadataJson: Json, validateMetadata: boolean): Promise<ApplicationMetadata>
   {
+    if (validateMetadata === true)
+    {
+      if (applicationMetadataJson === undefined || applicationMetadataJson === null || Array.isArray(applicationMetadataJson.items) === false)
+      {
+        throw new Error("Application metadata must define an 'items' array");
+      }
+      for (let index = 0; index < applicationMetadataJson.items.length; index++)
+      {
+        const rawValue = applicationMetadataJson.items[index]?.value;
+        if (rawValue === undefined || rawValue === null || typeof rawValue !== "object" || Array.isArray(rawValue) === true)
+        {
+          throw new Error(`Application metadata item at index ${index} must have a JSON object value`);
+        }
+      }
+    }
     const result = await toInstanceAndValidate<ApplicationMetadata>(ApplicationMetadata, applicationMetadataJson, true, validateMetadata);
     if ("error" in result)
     {

@@ -4,6 +4,7 @@ import { Image as PersistedImage, Prisma } from ".prisma/client";
 import { logger } from "../logger";
 import {
   fileWithProtocol,
+  GenerationRecipe,
   ImageFeatureFormat,
   ImageFeatureType,
   RepositoryLocation,
@@ -51,7 +52,7 @@ async function computeImageEntities(_ports: DualPorts, repositoryIdAndFileDetail
     features: applicationMetadata === undefined ? undefined : applicationMetadata.items.map((item) =>
     {
       return {
-        type: ImageFeatureType.RECIPE,
+        type: item.value instanceof GenerationRecipe === true ? ImageFeatureType.RECIPE : ImageFeatureType.METADATA,
         format: ImageFeatureFormat.JSON,
         extensionId: item.extensionId,
         stringValue: JSON.stringify(item.value)

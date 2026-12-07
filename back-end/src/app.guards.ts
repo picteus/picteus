@@ -55,13 +55,14 @@ export enum ApiScope
   MarketplaceWrite = "marketplace:write",
   CollectionRead = "collection:read",
   CollectionWrite = "collection:write",
+  ImageApplicationMetadataWrite = "image:applicationmetadata:write",
   ImageAttachmentWrite = "image:attachment:write",
+  ImageBitmapWrite = "image:bitmap:write",
   ImageDelete = "image:delete",
   ImageEmbeddingWrite = "image:embedding:write",
   ImageFeatureWrite = "image:feature:write",
   ImageRead = "image:read",
   ImageTagWrite = "image:tag:write",
-  ImageWrite = "image:write",
   RepositoryEnsure = "repository:ensure",
   RepositoryManage = "repository:manage",
   RepositoryRead = "repository:read",
@@ -338,7 +339,7 @@ export class AuthenticationGuard implements CanActivate
   {
     return {
       extensionId,
-      scopes: [ ApiScope.ExtensionAiModelsWrite, ApiScope.ExtensionChromeExtensionInstall, ApiScope.ExtensionRun, ApiScope.ExtensionSettingsRead, ApiScope.ExtensionSettingsWrite, ApiScope.ExtensionReportWrite, ApiScope.ImageAttachmentWrite, ApiScope.ImageEmbeddingWrite, ApiScope.ImageFeatureWrite, ApiScope.ImageRead, ApiScope.ImageTagWrite, ApiScope.RepositoryEnsure, ApiScope.RepositoryRead, ApiScope.RepositoryStoreImage ]
+      scopes: [ ApiScope.ExtensionAiModelsWrite, ApiScope.ExtensionChromeExtensionInstall, ApiScope.ExtensionRun, ApiScope.ExtensionSettingsRead, ApiScope.ExtensionSettingsWrite, ApiScope.ExtensionReportWrite, ApiScope.ImageApplicationMetadataWrite, ApiScope.ImageAttachmentWrite, ApiScope.ImageEmbeddingWrite, ApiScope.ImageFeatureWrite, ApiScope.ImageRead, ApiScope.ImageTagWrite, ApiScope.RepositoryEnsure, ApiScope.RepositoryRead, ApiScope.RepositoryStoreImage ]
     };
   }
 

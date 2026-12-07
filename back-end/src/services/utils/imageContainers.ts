@@ -264,17 +264,11 @@ function buildPngTextChunk(keyword: string, value: string): Buffer
   return chunk;
 }
 
-export function injectPngTextChunks(image: Buffer, entries: Record<string, string>): Buffer
+function filterPngTextChunksAfterIhdr(image: Buffer, removedKeywords: ReadonlySet<string>): { readonly ihdrEnd: number; readonly tail: Buffer; readonly collector: BufferSliceCollector }
 {
   if (image.length < PNG_SIGNATURE.length + 12 || image.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE) === false)
   {
     throw new Error("Invalid PNG image container");
-  }
-
-  const entryPairs = Object.entries(entries);
-  if (entryPairs.length === 0)
-  {
-    return image;
   }
 
   const ihdrDataLength = image.readUInt32BE(PNG_SIGNATURE.length);
@@ -285,7 +279,6 @@ export function injectPngTextChunks(image: Buffer, entries: Record<string, strin
     throw new Error("Invalid PNG IHDR chunk");
   }
 
-  const entryKeySet = new Set<string>(Object.keys(entries));
   const tail = image.subarray(ihdrEnd);
   const collector = new BufferSliceCollector(tail);
   let offset = 0;
@@ -307,7 +300,7 @@ export function injectPngTextChunks(image: Buffer, entries: Record<string, strin
     if (chunkType === "tEXt")
     {
       const keyword = readNullTerminatedString(tail, offset + 8, offset + 8 + Math.min(dataLength, 80), "latin1").value;
-      if (entryKeySet.has(keyword) === true)
+      if (removedKeywords.has(keyword) === true)
       {
         collector.drop(offset, offset + chunkTotal);
       }
@@ -315,9 +308,41 @@ export function injectPngTextChunks(image: Buffer, entries: Record<string, strin
     offset += chunkTotal;
   }
 
+  return { ihdrEnd, tail, collector };
+}
+
+export function injectPngTextChunks(image: Buffer, entries: Record<string, string>): Buffer
+{
+  const entryPairs = Object.entries(entries);
+  if (entryPairs.length === 0)
+  {
+    if (image.length < PNG_SIGNATURE.length + 12 || image.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE) === false)
+    {
+      throw new Error("Invalid PNG image container");
+    }
+    return image;
+  }
+
+  const { ihdrEnd, collector } = filterPngTextChunksAfterIhdr(image, new Set<string>(Object.keys(entries)));
   // Inserts new tEXt chunks immediately after IHDR (before IDAT) so streaming metadata readers find them without scanning pixel data.
   const newTextChunks = entryPairs.map(([ keyword, value ]) => buildPngTextChunk(keyword, value));
   return Buffer.concat([ image.subarray(0, ihdrEnd), ...newTextChunks, ...collector.collectSlices() ]);
+}
+
+export function removePngTextChunks(image: Buffer, keywords: readonly string[]): Buffer
+{
+  if (keywords.length === 0)
+  {
+    if (image.length < PNG_SIGNATURE.length + 12 || image.subarray(0, PNG_SIGNATURE.length).equals(PNG_SIGNATURE) === false)
+    {
+      throw new Error("Invalid PNG image container");
+    }
+    return image;
+  }
+
+  const { ihdrEnd, tail, collector } = filterPngTextChunksAfterIhdr(image, new Set<string>(keywords));
+  const filteredTail = collector.finish();
+  return filteredTail === tail ? image : Buffer.concat([ image.subarray(0, ihdrEnd), filteredTail ]);
 }
 
 
@@ -637,7 +662,7 @@ export function extractGifApplicationExtensionPayload(image: Buffer, application
   return undefined;
 }
 
-export function injectGifApplicationExtensionBlock(image: Buffer, applicationIdentifier: Buffer, payload: Buffer): Buffer
+function filterGifApplicationExtensionBlocks(image: Buffer, applicationIdentifier: Buffer): { readonly collector: BufferSliceCollector; readonly trailerOffset: number }
 {
   if (isGifHeader(image) === false)
   {
@@ -688,6 +713,12 @@ export function injectGifApplicationExtensionBlock(image: Buffer, applicationIde
     offset = nextOffset;
   }
 
+  return { collector, trailerOffset };
+}
+
+export function injectGifApplicationExtensionBlock(image: Buffer, applicationIdentifier: Buffer, payload: Buffer): Buffer
+{
+  const { collector, trailerOffset } = filterGifApplicationExtensionBlocks(image, applicationIdentifier);
   collector.drop(trailerOffset, image.length);
   const prefixSlices = collector.collectSlices();
   const extensionBlock = buildGifApplicationExtensionBlock(applicationIdentifier, payload);
@@ -699,6 +730,12 @@ export function injectGifApplicationExtensionBlock(image: Buffer, applicationIde
     GIF_89A_SIGNATURE.copy(output, 0);
   }
   return output;
+}
+
+export function removeGifApplicationExtensionBlock(image: Buffer, applicationIdentifier: Buffer): Buffer
+{
+  const { collector } = filterGifApplicationExtensionBlocks(image, applicationIdentifier);
+  return collector.finish();
 }
 
 

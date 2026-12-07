@@ -8,9 +8,9 @@ import {
   extensionIdSchema,
   FieldLengths,
   fileUrlPattern,
-  fileWithProtocol,
   namePattern,
   repositoryIdSchema,
+  toFilePath,
   uniqueIdPattern
 } from "./common.dtos";
 
@@ -68,9 +68,9 @@ export class RepositoryLocation
   @Expose()
   readonly url: string;
 
-  toFilePath()
+  toFilePath(): string
   {
-    return this.url.substring(fileWithProtocol.length);
+    return toFilePath(this.url);
   }
 
 }

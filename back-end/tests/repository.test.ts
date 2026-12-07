@@ -41,7 +41,8 @@ import {
   SearchSortingProperty,
   SearchTags,
   TextualPrompt,
-  toFileExtension
+  toFileExtension,
+  toFilePath
 } from "../src/dtos/app.dtos";
 import { ServiceError } from "../src/app.exceptions";
 import { ApiScope, type PolicyContext } from "../src/app.guards";
@@ -1210,7 +1211,7 @@ describe("Repository", () =>
       repository,
       image
     } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName);
-    const fileDirectoryPath = path.dirname(image.url.substring(fileWithProtocol.length));
+    const fileDirectoryPath = path.dirname(toFilePath(image.url));
 
     {
       // We assess with invalid parameters
@@ -1367,7 +1368,7 @@ describe("Repository", () =>
           expect(image.sourceUrl).toBe(sourceUrl);
           expect(image.parentId).toBe(parentImageId);
           expect((await base.getImageController().searchSummaries(SearchParameters.withRepositoryIdAndSearchCriteria(repository.id))).totalCount).toBe(imagesCount);
-          const storedImageFilePath = image.url.substring(fileWithProtocol.length);
+          const storedImageFilePath = toFilePath(image.url);
           const fileDescriptor = fs.openSync(storedImageFilePath, "r");
           try
           {
@@ -1453,6 +1454,7 @@ describe("Repository", () =>
     const extension2 = await base.prepareExtension("id2");
     const repository = await base.prepareEmptyRepository();
     const item1 = new ApplicationMetadataItem(extension1.manifest.id, new GenerationRecipe(2, [ "model1" ], new TextualPrompt("prompt1")));
+    const item1Second = new ApplicationMetadataItem(extension1.manifest.id, { step: 2 });
     const item2 = new ApplicationMetadataItem(extension2.manifest.id, { key: "value" });
 
     const imageFileNames =
@@ -1467,11 +1469,18 @@ describe("Repository", () =>
     for (const imageFileName of imageFileNames)
     {
       const imageBuffer = base.imageFeeder.readImage(imageFileName);
-      const image = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata([ item1 ])), undefined, undefined, undefined, imageBuffer);
-      const storedBuffer = fs.readFileSync(image.url.substring(fileWithProtocol.length));
+      const image = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata([ item1, item1Second ])), undefined, undefined, undefined, imageBuffer);
+      const storedBuffer = fs.readFileSync(toFilePath(image.url));
       const newImage = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata([ item2 ])), undefined, undefined, undefined, storedBuffer);
-      const applicationMetadata = await readApplicationMetadata(fs.readFileSync(newImage.url.substring(fileWithProtocol.length)), newImage.format);
-      expect(applicationMetadata).toEqual(new ApplicationMetadata([ item1, item2 ]));
+      const mergedBuffer = fs.readFileSync(toFilePath(newImage.url));
+      const applicationMetadata = await readApplicationMetadata(mergedBuffer, newImage.format);
+      expect(applicationMetadata).toEqual(new ApplicationMetadata([ item1, item1Second, item2 ]));
+
+      // Re-storing with another item for extension1 appends it while preserving all previously stored items
+      const item1Third = new ApplicationMetadataItem(extension1.manifest.id, new GenerationRecipe(2, [ "model1-v2" ], new TextualPrompt("prompt1-updated")));
+      const appendedImage = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata([ item1Third ])), undefined, undefined, undefined, mergedBuffer);
+      const appendedMetadata = await readApplicationMetadata(fs.readFileSync(toFilePath(appendedImage.url)), appendedImage.format);
+      expect(appendedMetadata).toEqual(new ApplicationMetadata([ item1, item1Second, item2, item1Third ]));
     }
   }, base.xLargeTimeoutInMilliseconds);
 

@@ -284,7 +284,7 @@ export class ParametersChecker
     throw new ServiceError("Not implemented", NOT_IMPLEMENTED, ErrorCodes.NOT_IMPLEMENTED);
   }
 
-  private computeBadParameterError(message: string): ServiceError
+  computeBadParameterError(message: string): ServiceError
   {
     return new ServiceError(message, BAD_REQUEST, ErrorCodes.BAD_PARAMETER);
   }
