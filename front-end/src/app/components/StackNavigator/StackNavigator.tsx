@@ -139,6 +139,7 @@ export default function StackNavigator({
 {
   const [ stack, setStack ] = useState<StackedComponentType[]>([]);
   const stackRef = useRef<StackedComponentType[]>(stack);
+  const containerRef = useRef<HTMLDivElement>(null);
   const parentModalContext = useActionModalContext();
 
   const push = useCallback((stackedComponent: StackedComponentType): void =>
@@ -192,6 +193,9 @@ export default function StackNavigator({
     {
       pop();
     }
+  }, {
+    isEnabled: stack.length > 0 && stack[stack.length - 1].closeOnEscape !== false,
+    scopeRef: containerRef
   });
 
   const popToRoot = useCallback((): void =>
@@ -291,7 +295,7 @@ export default function StackNavigator({
   return (
     <ActionModalContext.Provider value={actionModalContextValue}>
       <StackContext.Provider value={stackContextValue}>
-        <Box pos="relative" w="100%" h="100%" className={style.container}>
+        <Box ref={containerRef} pos="relative" w="100%" h="100%" className={style.container}>
           <Box
             pos="absolute"
             inset={0}

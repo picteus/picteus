@@ -8,7 +8,7 @@ function isElementVisible(element: HTMLElement): boolean
   return (
     element.isConnected === true &&
     element.getClientRects().length > 0 &&
-    window.getComputedStyle(element).visibility !== "hidden" &&
+    window.getComputedStyle(element).visibility === "visible" &&
     element.closest("[inert]") === null
   );
 }
