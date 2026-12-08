@@ -1,11 +1,12 @@
 {
-  "name": "@picteus/freepik",
+  "name": "@picteus/magnific",
   "version": "1.7.0",
-  "productName": "Freepik",
-  "description": "Accesses to all sorts of Freepik image-related features.",
+  "productName": "Magnific",
+  "description": "Accesses to all sorts of Magnific image-related features.",
   "keywords": [
     "picteus",
     "extension",
+    "magnific",
     "freepik"
   ],
   "author": {
@@ -35,17 +36,22 @@
     "MANUAL.md"
   ],
   "scripts": {
+    "chrome-extension:prerequisites": "git submodule add --force https://github.com/picteus/picteus-chrome-extensions.git picteus-chrome-extensions",
+    "chrome-extension:build": "npm --prefix picteus-chrome-extensions install && cross-var npm --prefix picteus-chrome-extensions run magnific:package -- $npm_config_local_prefix/dist",
     "openapi": "openapi-generator-cli generate --skip-validate-spec --strict-spec false --log-to-stderr -i openapi.yaml -g typescript-fetch -o ./src/generated --global-property apiDocs=false,modelDocs=false --additional-properties=supportsES6=true,prefixParameterInterfaces=true",
     "compile": "tsc && tsc-alias --resolve-full-paths",
-    "build": "npm run openapi && npm run compile"
+    "test": "node --import tsx --test src/instructions.test.ts",
+    "build": "npm run chrome-extension:prerequisites && npm run chrome-extension:build && npm run openapi && npm run compile"
   },
   "devDependencies": {
     "typescript": "5.9.2",
     "@types/node": "22.17.1",
     "tsc-alias": "1.8.17",
-    "@openapitools/openapi-generator-cli": "2.38.0"
+    "@openapitools/openapi-generator-cli": "2.38.0",
+    "tsx": "4.23.13"
   },
   "dependencies": {
+    "adm-zip": "0.6.1",
     "@picteus/internal-extension-sdk": "0.22.0"
   }
 }

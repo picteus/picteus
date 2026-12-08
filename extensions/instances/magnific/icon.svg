@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-0.0025 0 589.465 407.99" width="589.465px" height="407.99px">
+  <defs>
+    <style>
+      .cls-1 {
+      fill: #101010;
+      }
+    </style>
+  </defs>
+  <g id="Elements">
+    <path class="cls-1" d="M 353.68 0 L 294.73 140.68 L 235.81 0 L 117.91 0 L 0.01 407.99 C -1.57 407.99 147.37 407.99 147.37 407.99 L 294.73 225.09 L 442.09 407.99 C 442.09 407.99 591.03 407.99 589.45 407.99 L 471.58 0 L 353.68 0 Z"/>
+  </g>
+</svg>

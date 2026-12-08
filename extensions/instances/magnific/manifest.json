@@ -1,8 +1,8 @@
 {
   "$schema": "https://picteus.github.io/picteus/jsonschema/manifest-v6.schema.json",
-  "id": "freepik",
+  "id": "magnific",
   "version": "1.7.0",
-  "name": "Freepik",
+  "name": "Magnific",
   "description": "Accesses to Magnific image upscaling and expansion features.",
   "categories": [
     "capture",
@@ -21,6 +21,7 @@
         "image.created",
         "image.updated",
         "image.computeTags",
+        "image.computeFeatures",
         "image.runCommand"
       ],
       "throttlingPolicies": [
@@ -29,6 +30,7 @@
             "image.created",
             "image.updated",
             "image.computeTags",
+            "image.computeFeatures",
             "image.runCommand"
           ],
           "maximumCount": 4
@@ -37,6 +39,9 @@
       "capabilities": [
         {
           "id": "image.tags"
+        },
+        {
+          "id": "image.features"
         }
       ],
       "execution": {
@@ -255,7 +260,7 @@
           "anchor": "sidebar",
           "isExternal": true
         },
-        "url": "https://www.freepik.com/pikaso"
+        "url": "https://www.magnific.com"
       }
     ]
   },
@@ -265,7 +270,7 @@
       "apiKey": {
         "type": "string",
         "title": "API Key",
-        "description": "The API key used when interacting with Freepik.",
+        "description": "The API key used when interacting with Magnific.",
         "ui": {
           "widget": "password"
         }
