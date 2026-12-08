@@ -1,55 +1,105 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 
 import { Image } from "@picteus/ws-client";
 
 import { ImageOrSummary, ViewMode, WithNavigationType } from "types";
+import { ApiCallError } from "utils";
 import { ImageService } from "app/services";
+import { queryKeys } from "app/query";
 
 
-type ImageVisualizerContextValue = {
+type ImageVisualizerStateType = {
   selectedImage: ImageOrSummary | undefined;
   images: ImageOrSummary[];
   viewMode: ViewMode;
 };
 
-export default function useImageNavigation(initialValue?: ImageVisualizerContextValue): WithNavigationType & {
+type ImageVisualizerInitialValueType = ImageVisualizerStateType & {
+  initialTargetImageId?: string;
+};
+
+type FetchImageOptionsType = {
+  readonly onError?: (error: ApiCallError) => void;
+};
+
+export default function useImageNavigation(initialValue?: ImageVisualizerInitialValueType): WithNavigationType & {
   setImages: (images: ImageOrSummary[]) => void;
   containsImage: (imageId: string) => boolean;
   setSelectedImage: (selectedImage: ImageOrSummary) => void;
   selectedImage: ImageOrSummary | undefined;
   updateImage: (image: Image) => void;
+  loadSelectedImage: (imageId: string, options?: FetchImageOptionsType) => void;
+  refreshImage: (imageId: string, options?: FetchImageOptionsType) => void;
   removeImage: (imageId: string) => number;
-  removeImagesByRepositoryId: (repositoryId: string) => number;
+  removeImagesByRepositoryId: (repositoryId: string, onHydrateError?: (error: ApiCallError) => void) => number;
 }
 {
-  const [ state, setState ] = useState<ImageVisualizerContextValue>(initialValue ?? {
-    selectedImage: undefined,
-    images: [],
-    viewMode: "masonry"
-  });
-  const stateRef = useRef<ImageVisualizerContextValue>(state);
-  const targetImageIdRef = useRef<string | undefined>(initialValue?.selectedImage?.id);
-  const navigationRequestIdRef = useRef<number>(0);
+  const queryClient = useQueryClient();
+  const [ state, setState ] = useState<ImageVisualizerStateType>(() => ({
+    selectedImage: initialValue?.selectedImage,
+    images: initialValue?.images ?? [],
+    viewMode: initialValue?.viewMode ?? "masonry"
+  }));
+  const stateRef = useRef<ImageVisualizerStateType>(state);
+  const targetImageIdRef = useRef<string | undefined>(initialValue?.selectedImage?.id ?? initialValue?.initialTargetImageId);
+  const requestSequenceRef = useRef<number>(0);
+  // Tracks the latest in-flight request sequence per image so out-of-order HTTP responses cannot overwrite newer updates
+  const latestRequestIdByImageIdRef = useRef<Map<string, number>>(new Map<string, number>());
+  const isMountedRef = useRef<boolean>(true);
 
-  const syncNavigationTarget = useCallback((nextTargetImageId: string | undefined): number =>
-  {
-    targetImageIdRef.current = nextTargetImageId;
-    navigationRequestIdRef.current += 1;
-    return navigationRequestIdRef.current;
-  }, []);
-
-  useEffect(() =>
+  useLayoutEffect(() =>
   {
     stateRef.current = state;
   }, [ state ]);
 
   useEffect(() =>
   {
+    isMountedRef.current = true;
     return (): void =>
     {
-      syncNavigationTarget(undefined);
+      isMountedRef.current = false;
+      requestSequenceRef.current += 1;
+      latestRequestIdByImageIdRef.current.clear();
     };
-  }, [ syncNavigationTarget ]);
+  }, []);
+
+  const beginImageFetch = useCallback((imageId: string): number =>
+  {
+    requestSequenceRef.current += 1;
+    const requestId = requestSequenceRef.current;
+    latestRequestIdByImageIdRef.current.set(imageId, requestId);
+    return requestId;
+  }, []);
+
+  const isLatestImageFetch = useCallback((imageId: string, requestId: number): boolean =>
+  {
+    return isMountedRef.current === true && latestRequestIdByImageIdRef.current.get(imageId) === requestId;
+  }, []);
+
+  const applyFetchedImage = useCallback((fetchedImage: Image, requestId: number): void =>
+  {
+    if (isLatestImageFetch(fetchedImage.id, requestId) === false)
+    {
+      return;
+    }
+
+    queryClient.setQueryData(queryKeys.images.detail(fetchedImage.id), fetchedImage);
+
+    setState(previousState =>
+    {
+      const images = [ ...previousState.images ];
+      const index = images.findIndex(anImage => anImage.id === fetchedImage.id);
+      if (index !== -1)
+      {
+        images.splice(index, 1, fetchedImage);
+      }
+      const shouldUpdateSelected = targetImageIdRef.current === fetchedImage.id
+        || (targetImageIdRef.current === undefined && previousState.selectedImage?.id === fetchedImage.id);
+      const selectedImage = shouldUpdateSelected === true ? fetchedImage : previousState.selectedImage;
+      return { ...previousState, images, selectedImage };
+    });
+  }, [ isLatestImageFetch, queryClient ]);
 
   const setImages = useCallback((images: ImageOrSummary[]): void =>
   {
@@ -58,17 +108,21 @@ export default function useImageNavigation(initialValue?: ImageVisualizerContext
 
   const containsImage = useCallback((imageId: string): boolean =>
   {
-    return stateRef.current.images.find(image => image.id === imageId) !== undefined || stateRef.current.selectedImage?.id === imageId;
+    return targetImageIdRef.current === imageId
+      || stateRef.current.selectedImage?.id === imageId
+      || stateRef.current.images.some(image => image.id === imageId);
   }, []);
 
   const setSelectedImage = useCallback((selectedImage: ImageOrSummary): void =>
   {
-    syncNavigationTarget(selectedImage.id);
+    targetImageIdRef.current = selectedImage.id;
+    latestRequestIdByImageIdRef.current.delete(selectedImage.id);
     setState(previousState => ({ ...previousState, selectedImage }));
-  }, [ syncNavigationTarget ]);
+  }, []);
 
   const updateImage = useCallback((image: Image): void =>
   {
+    latestRequestIdByImageIdRef.current.delete(image.id);
     setState(previousState =>
     {
       const images = [ ...previousState.images ];
@@ -82,61 +136,161 @@ export default function useImageNavigation(initialValue?: ImageVisualizerContext
     });
   }, []);
 
+  const refreshImage = useCallback((imageId: string, options?: FetchImageOptionsType): void =>
+  {
+    const requestId = beginImageFetch(imageId);
+
+    ImageService.get({ id: imageId }).then(fetchedImage =>
+    {
+      applyFetchedImage(fetchedImage, requestId);
+    }).catch((error: ApiCallError) =>
+    {
+      if (isLatestImageFetch(imageId, requestId) === true)
+      {
+        options?.onError?.(error);
+      }
+    });
+  }, [ applyFetchedImage, beginImageFetch, isLatestImageFetch ]);
+
+  const loadSelectedImage = useCallback((imageId: string, options?: FetchImageOptionsType): void =>
+  {
+    targetImageIdRef.current = imageId;
+    const requestId = beginImageFetch(imageId);
+
+    ImageService.get({ id: imageId }).then(fetchedImage =>
+    {
+      applyFetchedImage(fetchedImage, requestId);
+    }).catch((error: ApiCallError) =>
+    {
+      if (isLatestImageFetch(imageId, requestId) === true)
+      {
+        if (targetImageIdRef.current === imageId)
+        {
+          targetImageIdRef.current = stateRef.current.selectedImage?.id;
+        }
+        options?.onError?.(error);
+      }
+    });
+  }, [ applyFetchedImage, beginImageFetch, isLatestImageFetch ]);
+
   const removeImage = useCallback((imageId: string): number =>
   {
-    const initialIndex = stateRef.current.images.findIndex(anImage => anImage.id === imageId);
-    const newLength = initialIndex !== -1 ? stateRef.current.images.length - 1 : stateRef.current.images.length;
+    latestRequestIdByImageIdRef.current.delete(imageId);
+    const previousImages = stateRef.current.images;
+    const removedIndex = previousImages.findIndex(anImage => anImage.id === imageId);
+    const remainingImages = removedIndex !== -1
+      ? [ ...previousImages.slice(0, removedIndex), ...previousImages.slice(removedIndex + 1) ]
+      : previousImages;
+
+    const currentSelectedId = targetImageIdRef.current ?? stateRef.current.selectedImage?.id;
+    let nextSelectedImage: ImageOrSummary | undefined = stateRef.current.selectedImage;
+    let imageIdToHydrate: string | undefined = undefined;
+
+    if (currentSelectedId === imageId)
+    {
+      const fallbackImage = remainingImages.length === 0
+        ? undefined
+        : (removedIndex >= 1 ? remainingImages[removedIndex - 1] : remainingImages[Math.max(0, removedIndex)]);
+      targetImageIdRef.current = fallbackImage?.id;
+      if (fallbackImage !== undefined && !("metadata" in fallbackImage))
+      {
+        nextSelectedImage = undefined;
+        imageIdToHydrate = fallbackImage.id;
+      }
+      else
+      {
+        nextSelectedImage = fallbackImage;
+      }
+    }
 
     setState(previousState =>
     {
-      const images = [ ...previousState.images ];
-      const index = images.findIndex(anImage => anImage.id === imageId);
-      if (index !== -1)
-      {
-        images.splice(index, 1);
-      }
-      const selectedImage = previousState.selectedImage?.id === imageId ? (index >= 1 ? images[index - 1] : (images.length === 0 ? undefined : images[index])) : previousState.selectedImage;
-      syncNavigationTarget(selectedImage?.id);
+      const images = previousState.images.filter(anImage => anImage.id !== imageId);
+      const selectedImage = previousState.selectedImage?.id === imageId
+        ? nextSelectedImage
+        : previousState.selectedImage;
       return { ...previousState, images, selectedImage };
     });
 
-    return newLength;
-  }, [ syncNavigationTarget ]);
-
-  const removeImagesByRepositoryId = useCallback((repositoryId: string): number =>
-  {
-    const remainingImages = stateRef.current.images.filter(anImage => anImage.repositoryId !== repositoryId);
-    const newLength = remainingImages.length;
-
-    setState(previousState =>
+    if (imageIdToHydrate !== undefined)
     {
-      const previousImages = previousState.images;
-      const selectedIndex = previousImages.findIndex(anImage => anImage.id === previousState.selectedImage?.id);
-      const images = previousImages.filter(anImage => anImage.repositoryId !== repositoryId);
-      let selectedImage = previousState.selectedImage;
+      loadSelectedImage(imageIdToHydrate);
+    }
 
-      if (selectedImage?.repositoryId === repositoryId)
+    return remainingImages.length;
+  }, [ loadSelectedImage ]);
+
+  const removeImagesByRepositoryId = useCallback((
+    repositoryId: string,
+    onHydrateError?: (error: ApiCallError) => void
+  ): number =>
+  {
+    const previousImages = stateRef.current.images;
+    for (const anImage of previousImages)
+    {
+      if (anImage.repositoryId === repositoryId)
       {
-        if (images.length === 0)
+        latestRequestIdByImageIdRef.current.delete(anImage.id);
+      }
+    }
+    const remainingImages = previousImages.filter(anImage => anImage.repositoryId !== repositoryId);
+
+    const currentSelectedImage = stateRef.current.selectedImage;
+    const currentSelectedId = targetImageIdRef.current ?? currentSelectedImage?.id;
+    const currentSelectedEntry = previousImages.find(anImage => anImage.id === currentSelectedId) ?? currentSelectedImage;
+    let nextSelectedImage: ImageOrSummary | undefined = currentSelectedImage;
+    let imageIdToHydrate: string | undefined = undefined;
+
+    if (currentSelectedEntry?.repositoryId === repositoryId)
+    {
+      if (currentSelectedId !== undefined)
+      {
+        latestRequestIdByImageIdRef.current.delete(currentSelectedId);
+      }
+      if (remainingImages.length === 0)
+      {
+        targetImageIdRef.current = undefined;
+        nextSelectedImage = undefined;
+      }
+      else
+      {
+        const selectedIndex = previousImages.findIndex(anImage => anImage.id === currentSelectedId);
+        const nextCandidate = selectedIndex !== -1
+          ? previousImages.slice(selectedIndex + 1).find(anImage => anImage.repositoryId !== repositoryId)
+          : undefined;
+        const previousCandidate = selectedIndex > 0
+          ? previousImages.slice(0, selectedIndex).reverse().find(anImage => anImage.repositoryId !== repositoryId)
+          : undefined;
+        const fallbackImage = nextCandidate ?? previousCandidate ?? remainingImages[0];
+        targetImageIdRef.current = fallbackImage.id;
+        if (!("metadata" in fallbackImage))
         {
-          selectedImage = undefined;
+          nextSelectedImage = undefined;
+          imageIdToHydrate = fallbackImage.id;
         }
         else
         {
-          const nextCandidate = previousImages.slice(selectedIndex + 1).find(anImage => anImage.repositoryId !== repositoryId);
-          const previousCandidate = selectedIndex > 0
-            ? previousImages.slice(0, selectedIndex).reverse().find(anImage => anImage.repositoryId !== repositoryId)
-            : undefined;
-          selectedImage = nextCandidate ?? previousCandidate ?? images[0];
+          nextSelectedImage = fallbackImage;
         }
       }
+    }
 
-      syncNavigationTarget(selectedImage?.id);
+    setState(previousState =>
+    {
+      const images = previousState.images.filter(anImage => anImage.repositoryId !== repositoryId);
+      const selectedImage = previousState.selectedImage?.repositoryId === repositoryId
+        ? nextSelectedImage
+        : previousState.selectedImage;
       return { ...previousState, images, selectedImage };
     });
 
-    return newLength;
-  }, [ syncNavigationTarget ]);
+    if (imageIdToHydrate !== undefined)
+    {
+      loadSelectedImage(imageIdToHydrate, { onError: onHydrateError });
+    }
+
+    return remainingImages.length;
+  }, [ loadSelectedImage ]);
 
   const computeHas = useCallback((direction: "previous" | "next"): boolean =>
   {
@@ -183,24 +337,9 @@ export default function useImageNavigation(initialValue?: ImageVisualizerContext
     }
 
     const targetImage = previousAndNextImages[newIndex];
-    const requestId = syncNavigationTarget(targetImage.id);
-
     // We make a call to make sure that the data is up to date
-    ImageService.get({ id: targetImage.id }).then(fetchedImage =>
-    {
-      if (navigationRequestIdRef.current !== requestId)
-      {
-        return;
-      }
-      setState(previousValue => ({ ...previousValue, selectedImage: fetchedImage }));
-    }).catch(() =>
-    {
-      if (navigationRequestIdRef.current === requestId)
-      {
-        targetImageIdRef.current = stateRef.current.selectedImage?.id;
-      }
-    });
-  }, [ syncNavigationTarget ]);
+    loadSelectedImage(targetImage.id);
+  }, [ loadSelectedImage ]);
 
   const onPrevious = useCallback((): void =>
   {
@@ -218,6 +357,8 @@ export default function useImageNavigation(initialValue?: ImageVisualizerContext
     setSelectedImage,
     selectedImage: state.selectedImage,
     updateImage,
+    loadSelectedImage,
+    refreshImage,
     removeImage,
     removeImagesByRepositoryId,
     hasPrevious,
@@ -230,6 +371,8 @@ export default function useImageNavigation(initialValue?: ImageVisualizerContext
     setSelectedImage,
     state.selectedImage,
     updateImage,
+    loadSelectedImage,
+    refreshImage,
     removeImage,
     removeImagesByRepositoryId,
     hasPrevious,

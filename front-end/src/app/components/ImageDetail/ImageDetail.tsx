@@ -1,4 +1,4 @@
-import React, { ReactElement, useEffect, useMemo, useState } from "react";
+import React, { ReactElement, useEffect, useMemo, useRef, useState } from "react";
 import { Group as ResizableGroup, Layout, Panel, Separator } from "react-resizable-panels";
 import { useTranslation } from "react-i18next";
 
@@ -8,7 +8,7 @@ import { ChannelEnum, ImageOrSummary, ViewMode } from "types";
 import { ToastService } from "utils";
 import { useSocketEvent, useSocketEvents } from "app/context";
 import { useImageNavigation } from "app/hooks";
-import { EventService, ImageService, StorageService } from "app/services";
+import { EventService, StorageService } from "app/services";
 import { ImageData, ImageTop, ImageVisual } from "./components";
 import { ImageDataSectionsProvider } from "./context/ImageDataSectionsContext.tsx";
 
@@ -33,10 +33,24 @@ export default function ImageDetail({
   const [ t ] = useTranslation();
   const navigation = useImageNavigation({
     selectedImage: "metadata" in image ? image as Image : undefined,
+    initialTargetImageId: image.id,
     images,
     viewMode
   });
   const [ panelSizes, setPanelSizes ] = useState<number[]>(StorageService.getVisualizerPanelSizes());
+
+  const onCloseRef = useRef<(() => void) | undefined>(onClose);
+  const translateRef = useRef(t);
+
+  useEffect(() =>
+  {
+    onCloseRef.current = onClose;
+  }, [ onClose ]);
+
+  useEffect(() =>
+  {
+    translateRef.current = t;
+  }, [ t ]);
 
   const imageEventChannels = useMemo(() =>
   {
@@ -44,7 +58,6 @@ export default function ImageDetail({
       ChannelEnum.IMAGE_UPDATED,
       ChannelEnum.IMAGE_TAGS_UPDATED,
       ChannelEnum.IMAGE_FEATURES_UPDATED,
-      ChannelEnum.IMAGE_EMBEDDINGS_UPDATED,
       ChannelEnum.IMAGE_DELETED
     ] as const;
   }, []);
@@ -52,16 +65,21 @@ export default function ImageDetail({
   useSocketEvents(imageEventChannels, (event) =>
   {
     const imageId = EventService.computeEventEntityId<string>(event);
+    if (imageId === undefined)
+    {
+      return;
+    }
+
     if (event.channel === ChannelEnum.IMAGE_DELETED)
     {
       if (navigation.removeImage(imageId) === 0)
       {
-        onClose?.();
+        onCloseRef.current?.();
       }
     }
-    else if (navigation.containsImage(imageId))
+    else if (navigation.containsImage(imageId) === true)
     {
-      ImageService.get({ id: imageId }).then((anImage) => navigation.updateImage(anImage)).catch(ToastService.apiCallError);
+      navigation.refreshImage(imageId, { onError: ToastService.apiCallError });
     }
   });
 
@@ -70,32 +88,31 @@ export default function ImageDetail({
     const repositoryId = EventService.computeEventEntityId<string>(event);
     if (repositoryId !== undefined)
     {
-      const remainingCount = navigation.removeImagesByRepositoryId(repositoryId);
+      const remainingCount = navigation.removeImagesByRepositoryId(repositoryId, () =>
+      {
+        onCloseRef.current?.();
+      });
       if (remainingCount === 0)
       {
-        onClose?.();
-      }
-      else if (navigation.selectedImage !== undefined && !("metadata" in navigation.selectedImage))
-      {
-        ImageService.get({ id: navigation.selectedImage.id }).then(navigation.setSelectedImage).catch(() =>
-        {
-          onClose?.();
-        });
+        onCloseRef.current?.();
       }
     }
   });
 
+  const imageId = image.id;
+
   useEffect(() =>
   {
-    if (image)
-    {
-      ("metadata" in image ? Promise.resolve(image as Image) : ImageService.get({ id: image.id })).then(navigation.setSelectedImage).catch(() =>
+    // We load by image id rather than reacting to the image prop reference so delayed parent refetches
+    // (such as TanStack Query cache invalidations) or callback changes cannot overwrite newer socket updates.
+    navigation.loadSelectedImage(imageId, {
+      onError: (): void =>
       {
-        onClose?.();
-        ToastService.warning(t("message.notFoundImage"));
-      });
-    }
-  }, [ image, navigation.setSelectedImage, onClose, t ]);
+        onCloseRef.current?.();
+        ToastService.warning(translateRef.current("message.notFoundImage"));
+      }
+    });
+  }, [ imageId, navigation.loadSelectedImage ]);
 
   function handleOnLayoutChanged(layout: Layout): void
   {
