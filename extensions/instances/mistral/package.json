@@ -1,6 +1,6 @@
 {
   "name": "@picteus/mistral",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "productName": "Picteus Mistral extension",
   "description": "Integrates Mistral into Picteus.",
   "keywords": [
@@ -46,6 +46,6 @@
   },
   "dependencies": {
     "@mistralai/mistralai": "3.5.0",
-    "@picteus/internal-extension-sdk": "0.22.0"
+    "@picteus/internal-extension-sdk": "0.23.0"
   }
 }

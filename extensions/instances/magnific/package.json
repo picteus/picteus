@@ -1,6 +1,6 @@
 {
   "name": "@picteus/magnific",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "productName": "Magnific",
   "description": "Accesses to all sorts of Magnific image-related features.",
   "keywords": [
@@ -52,6 +52,6 @@
   },
   "dependencies": {
     "adm-zip": "0.6.1",
-    "@picteus/internal-extension-sdk": "0.22.0"
+    "@picteus/internal-extension-sdk": "0.23.0"
   }
 }
