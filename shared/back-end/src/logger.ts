@@ -19,7 +19,8 @@ function computeFileTransport(options: FileLoggerOptions): typeof transports.Fil
     filename: `picteus-${options.name}.log`,
     format: format.uncolorize(),
     maxFiles: 20,
-    maxsize: 1_024 * 1_024
+    maxsize: 1_024 * 1_024,
+    tailable: true
   });
 }
 
