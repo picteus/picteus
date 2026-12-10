@@ -20,6 +20,12 @@
 | `PUT` | `/extension/{id}/resetSettings` | Resets extension settings. |
 | `GET` | `/extension/listAiModels` | Lists AI models declared by installed extensions. |
 | `PUT` | `/extension/{id}/setAiModels` | Sets the AI models declared by an extension. |
+| `PUT` | `/extension/{id}/declareAiModels` | Requests an enabled, connected extension with AI model capabilities to re-declare its AI models. |
+| `GET` | `/extension/listReports` | Lists runtime reports (information and diagnostics) published by installed extensions. |
+| `PUT` | `/extension/{id}/setReport` | Sets an extension's runtime report (information and report-origin diagnostics). |
+| `PUT` | `/extension/{id}/addDiagnostics` | Adds or updates keyed execution-origin diagnostics reported by an extension. |
+| `DELETE` | `/extension/{id}/deleteDiagnostics` | Deletes execution-origin diagnostics reported by an extension. |
+| `PUT` | `/extension/{id}/assess` | Requests an enabled, connected extension to re-assess its configuration and refresh its report. |
 | `GET` | `/extension/{id}/getCaptionInstructions` | Gets the extension's caption instructions. |
 | `PUT` | `/extension/{id}/setCaptionInstructions` | Sets the extension's caption instructions. |
 | `GET` | `/extension/{id}/getEligibleTagsInstructions` | Gets the extension's eligible-tag instructions. |
@@ -35,13 +41,20 @@ See the [extensions documentation](../../extensions/guide.md) for extension auth
 
 ## AI models and capability instructions
 
-Extensions declare AI models with the modalities they support. The extension API can list those models and replace an
-extension's declarations. For an extension that supports captions, eligible tags, or embeddings, the corresponding
-instruction endpoints get or replace its configured model instructions. Instructions include the selected model and
-whether it is enabled and should run automatically during image indexing. Caption and eligible-tag instructions also
-include their question; eligible-tag instructions include the candidate tags.
+Extensions that declare at least one AI model capability — captions, eligible tags, image embeddings, or text embeddings — register their available AI models and supported modalities via `PUT /extension/{id}/setAiModels`. `PUT /extension/{id}/declareAiModels` asks an enabled, connected extension with AI model capabilities to re-declare its models; it dispatches the `extension.declareAiModels` event asynchronously and returns `204 No Content` without waiting for completion. When `setAiModels` changes the stored model set or prunes instructions referencing removed models, the back-end emits an `extension.aiModels` Socket.IO event carrying `{ id }`. Extension API keys receive `extension:aimodels:write` scoped to their own extension identifier; listing AI models requires `extension:aimodels:read`, and triggering declaration requires `extension:manage`. See [lifecycle methods to override](../../extensions/reference/class.md#lifecycle-methods-to-override) for the `onDeclareAiModels` / `on_declare_ai_models` hook behavior.
+
+For an extension that supports captions, eligible tags, or embeddings, the corresponding instruction endpoints get or replace its configured model instructions. Instructions include the selected model and whether it is enabled and should run automatically during image indexing. Caption and eligible-tag instructions also include their question; eligible-tag instructions include the candidate tags.
 
 For embedding behavior and model modalities, see [Embeddings](../embedding.md#model-instructions). Endpoint payloads and scopes are defined in the [generated API reference](reference/picteus).
+
+## Runtime reports, diagnostics, and assessment
+
+Running extensions can publish ephemeral runtime reports held in memory by the back-end and listed across installed extensions via `GET /extension/listReports`. Each extension report combines optional Markdown **information** with two isolated diagnostic buckets distinguished by `origin`:
+
+- **report-origin diagnostics (`origin: "report"`)** — published together with optional Markdown information via `PUT /extension/{id}/setReport` (up to 8 items). Each `setReport` call atomically replaces the extension's information (omitting `information` clears it) and its `report`-origin diagnostics while leaving `execution`-origin diagnostics untouched ;
+- **execution-origin diagnostics (`origin: "execution"`)** — structured warnings and errors carrying a mandatory `key`, appended or overwritten in place by `key` via `PUT /extension/{id}/addDiagnostics` (up to 32 distinct keys) and removed selectively (by `key` and/or `concern`) or in full via `DELETE /extension/{id}/deleteDiagnostics`. Neither `addDiagnostics` nor `deleteDiagnostics` ever modifies `information` or `report`-origin diagnostics.
+
+`PUT /extension/{id}/assess` asks an enabled, connected extension to re-evaluate its configuration (`onAssess` / `on_assess`) and publish a fresh report. All stored report state is cleared when an extension stops, restarts, or is uninstalled — and on back-end shutdown — while reports published before an unexpected process crash are retained until the extension is stopped or restarted. Extension API keys receive `extension:report:write` scoped to their own extension identifier; listing reports requires `extension:report:read`, and triggering assessment requires `extension:manage`. Endpoint payloads, limits, and scopes are defined in the [generated API reference](reference/picteus).
 
 ## Extension synchronization
 

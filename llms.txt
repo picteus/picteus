@@ -22,12 +22,13 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [ViewKit model reference](https://picteus.github.io/picteus/docs/extensions/reference/viewkit/models-reference.md): Declarative UI specification and visual component kit for representing structured entity data, metrics, layouts, and interactive actions.
 - [Unpacked extensions](https://picteus.github.io/picteus/docs/extensions/unpacked.md): This document explains what an "unpacked" extension is and how to leverage unpacked directories during development.
 - [Extensions documentation](https://picteus.github.io/picteus/docs/extensions.md): Extensions are a central part of Picteus because they allow the application to evolve without requiring changes to its core. An extension can add o...
+- [Application metadata](https://picteus.github.io/picteus/docs/manual/application-metadata.md): Application metadata is structured data that Picteus embeds directly inside a supported image file. Unlike the enrichment facets stored in the rela...
 - [Container image](https://picteus.github.io/picteus/docs/manual/container.md): Picteus can run inside containerized environments — such as Docker, Podman, or LXC / LXD. The container image bundles the back-end REST server, the...
 - [Databases](https://picteus.github.io/picteus/docs/manual/databases.md): The Picteus back-end embeds two distinct, complementary database systems to manage and persist all application data: a relational SQL database for ...
 - [Embeddings](https://picteus.github.io/picteus/docs/manual/embedding.md): An image embedding is a numerical vector produced by an encoder model. Picteus stores image embeddings in its vector database and uses them for ima...
-- [Facets](https://picteus.github.io/picteus/docs/manual/facets.md): In Picteus, **facets** represent the distinct dimensions of data and metadata that qualify an image beyond its raw binary file. Picteus distinguish...
+- [Facets](https://picteus.github.io/picteus/docs/manual/facets.md): In Picteus, **facets** represent distinct dimensions of data that qualify an image beyond its binary pixels. Image information is organized into **...
 - [Features](https://picteus.github.io/picteus/docs/manual/features.md): In Picteus, an image **feature** is a structured, typed, and attributed metadata entity attached to an image, generated programmatically by extensi...
-- [Image generation recipes](https://picteus.github.io/picteus/docs/manual/recipe.md): An image generation recipe is a specialized image feature that records the instructions and context used to create an AI-generated image. The share...
+- [Image generation recipes](https://picteus.github.io/picteus/docs/manual/recipe.md): An image generation recipe records the instructions and context used to create an AI-generated image. The shared `GenerationRecipe` schema gives ex...
 - [Schemas](https://picteus.github.io/picteus/docs/manual/schemas.md): Important Picteus concepts are captured through formal contracts embodied in schemas. These schemas define the shape, required properties, allowed ...
 - [Tags](https://picteus.github.io/picteus/docs/manual/tags.md): In Picteus, an image **tag** is a lightweight, flat, categorical textual label attached to an image and attributed to a specific extension namespac...
 - [Administration](https://picteus.github.io/picteus/docs/manual/webservicesapi/administration.md): Administrative operations are intentionally limited:
@@ -50,9 +51,13 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [Lists all collections](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/collection-list.md): Returns all the collections.
 - [Updates a collection](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/collection-update.md): Enables to modify its name, comment and parameters.
 - [Indicates the extension activities](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-activities.md): Returns all the installed and active extensions activities.
+- [Adds execution diagnostics for an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-add-diagnostics.md): Adds execution-origin diagnostics for an extension, updating existing entries with a matching key in place, and returns all execution diagnostics f...
+- [Requests an extension to reassess its health and report](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-assess.md): Sends an assessment request to an extension so it can re-evaluate its runtime status and publish a fresh report.
 - [Builds an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-build.md): Compiles and packages an extension from its source code.
 - [Changes the state of an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-change-state.md): Depending on the state, the extension will be stopped or started.
 - [Compiles an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-compile.md): Compiles an unpacked extension.
+- [Requests an extension to declare its AI models](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-declare-ai-models.md): Sends a declaration request to an extension so it can discover and register its available AI models.
+- [Deletes execution diagnostics for an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-delete-diagnostics.md): Removes execution-origin diagnostics previously added by an extension, optionally filtered by key and/or concern.
 - [Generates an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-generate.md): Scaffolds an extension respecting a set of specifications.
 - [Gets the caption instructions for an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-get-caption-instructions.md): Returns the caption instructions declared for an extension.
 - [Provides the extensions configuration](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-get-configuration.md): Returns the details in terms of all installed extensions capabilities, i.e. what they can offer, and the command they offer.
@@ -63,6 +68,7 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [Installs a Chrome extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-install-chrome-extension.md): It will only work provided the server is hosted by an Electron application.
 - [Installs an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-install.md): Analyzes the extension and installs it.
 - [Lists the AI models declared by all extensions](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-list-ai-models.md): Returns the AI models declared by all installed extensions.
+- [Lists the runtime reports reported by all extensions](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-list-reports.md): Returns the runtime reports reported by all enabled extensions.
 - [Lists extensions](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-list.md): Returns all installed extensions matching the search criteria.
 - [Resets the settings of an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-reset-settings.md): Reverts the settings of an extension to its default value.
 - [Runs a command exposed by an extension, on images](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-run-image-command.md): Runs the command specified for images, by triggering the relevant event to the extension to images matching search parameters.
@@ -71,6 +77,7 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [Sets the caption instructions for an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-set-caption-instructions.md): Overwrites the caption instructions declared for an extension.
 - [Sets the eligible tags instructions for an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-set-eligible-tags-instructions.md): Overwrites the eligible tags instructions declared for an extension.
 - [Sets the embedding instructions for an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-set-embedding-instructions.md): Overwrites the embedding instructions declared for an extension.
+- [Sets the runtime report for an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-set-report.md): Overwrites the runtime information and report-origin diagnostics for an extension, leaving execution-origin diagnostics untouched.
 - [Sets an extension settings](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-set-settings.md): Defines the settings of an extension.
 - [Synchronizes the images via an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-synchronize.md): Iterates over all images available in the repositories and asks the extension to operate its work if the image is not indexed by it.
 - [Uninstalls an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-uninstall.md): Stops the extension and uninstalls it.
@@ -88,6 +95,7 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [Gets all the features of an image](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-get-all-features.md): Returns the features of an image for all extensions.
 - [Gets all the recipes of an image](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-get-all-recipes.md): Returns the recipes of an image for all extensions.
 - [Gets all the tags of an image](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-get-all-tags.md): Returns the tags of an image for all extensions.
+- [Gets the application metadata of an image](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-get-application-metadata.md): Returns the application metadata embedded in an image file for all extensions.
 - [Gets the identifiers of the image collections](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-get-collection-ids.md): Returns the identifiers of the collections the image belongs to.
 - [Gets the embeddings of an image](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-get-embeddings.md): Returns the computed embeddings of an image for a given extension.
 - [Gets all the features of an image for an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-get-features.md): Returns the features of an image given an extension.
@@ -104,6 +112,7 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [Run capabilities on images](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-search-run-capabilities.md): Runs all extensions capabilities against the images following search parameters.
 - [Retrieves image summaries](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-search-summaries.md): Retrieves image summaries following search parameters.
 - [Retrieves image tags](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-search-tags.md): Retrieves image tags following search parameters.
+- [Sets the application metadata of an image for an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-set-application-metadata.md): Sets or overwrites all application metadata items embedded in an image file for a given extension.
 - [Sets the embeddings of an image](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-set-embeddings.md): Sets the computed embeddings of an image for a given extension.
 - [Sets the features of an image](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-set-features.md): Stores the provided features of an image for a given extension.
 - [Sets the tags of an image](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-set-tags.md): Sets the tags of an image for a given extension.
@@ -150,6 +159,10 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [ConfigurationExtensionCommand](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/configurationextensioncommand.md): The definition of an extension command
 - [ConstantsRegistry](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/constantsregistry.md): Contains the definition of all the application constants
 - [Dates](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/dates.md): A pair of creation and modification dates
+- [Diagnostic](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/diagnostic.md): A warning or error diagnostic submitted by an extension
+- [DiagnosticConcern](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/diagnosticconcern.md): The functional concern qualified by the diagnostic
+- [DiagnosticOrigin](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/diagnosticorigin.md): The reporting mechanism which produced the diagnostic
+- [DiagnosticSeverity](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/diagnosticseverity.md): The diagnostic severity
 - [EligibleTagsInstruction](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/eligibletagsinstruction.md): An instruction for computing eligible tags with an AI model
 - [EmbeddingInstruction](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/embeddinginstruction.md): An instruction for computing embeddings with an AI model
 - [Extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extension.md): The full definition of an extension
@@ -158,6 +171,7 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [ExtensionAiModel](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionaimodel.md): An AI model declared by an extension, with its owner and declaration date
 - [ExtensionAndManual](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionandmanual.md): The manual and instructions of an extension
 - [ExtensionCategory](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensioncategory.md): The categories the extension belongs to
+- [ExtensionDiagnostic](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensiondiagnostic.md): A diagnostic reported by an extension, enriched with owner, origin, and timestamps
 - [ExtensionGenerationOptions](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensiongenerationoptions.md): The options for generating an extension
 - [ExtensionIdImageEmbeddingName](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionidimageembeddingname.md): An extension identifier, plus an embedding name
 - [ExtensionImageEmbeddings](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionimageembeddings.md): The image embeddings vectors computed by an extension
@@ -166,7 +180,9 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [ExtensionImageFeaturesAttribute](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionimagefeaturesattribute.md): Per image extension image features
 - [ExtensionImageTag](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionimagetag.md): A tag set on an image for a given extension
 - [ExtensionImageTagsAttribute](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionimagetagsattribute.md): Per image extension image tags
+- [ExtensionInformation](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensioninformation.md): Runtime information stored for an extension
 - [ExtensionManual](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionmanual.md): The instructions of an extension
+- [ExtensionReport](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionreport.md): Runtime report stored for an extension
 - [ExtensionsConfiguration](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionsconfiguration.md): The extensions' configuration in respect of their capabilities and commands
 - [ExtensionSettings](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionsettings.md): The settings of an extension
 - [ExtensionState](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionstate.md): The state of the extension
@@ -185,7 +201,9 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [ImageMetadata](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/imagemetadata.md): The image metadata
 - [ImageResizeRender](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/imageresizerender.md)
 - [ImageSummary](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/imagesummary.md): Basic information about an image, i.e. a summary information about an image
+- [Information](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/information.md): Runtime information
 - [InstructionsPrompt](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/instructionsprompt.md): The instructions of an AI-based generated image
+- [KeyedDiagnostic](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/keyeddiagnostic.md): A keyed warning or error diagnostic submitted by an extension during execution
 - [Manifest](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/manifest.md): The manifest of an extension
 - [ManifestCapability](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/manifestcapability.md): The expression of an extension's capability
 - [ManifestCapabilityCaptionsDetails](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/manifestcapabilitycaptionsdetails.md): A marker to indicate the capability to compute captions
@@ -209,6 +227,7 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [MarketplaceExtension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/marketplaceextension.md): The marketplace extension
 - [MarketplaceExtensionDetails](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/marketplaceextensiondetails.md): The details of a marketplace extension
 - [PromptKind](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/promptkind.md): The kind of prompt
+- [Report](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/report.md): Runtime report submitted by an extension, combining optional information and report-origin diagnostics
 - [Repository](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/repository.md): A warehouse of images located in the same unit
 - [RepositoryActivity](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/repositoryactivity.md): The activity of a repository
 - [RepositoryActivityKind](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/repositoryactivitykind.md): The kind of activity of the repository

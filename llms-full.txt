@@ -563,15 +563,18 @@ if __name__ == "__main__":
 
 ### Lifecycle methods to override
 
-The base class provides several lifecycle methods that your implementation class can override to handle startup, updates, settings changes, and graceful shutdown:
+The base class provides several lifecycle methods that your implementation class can override to handle startup, configuration, health assessment, updates, and graceful shutdown:
 
 | Method (TypeScript) | Method (Python) | Trigger & Responsibility |
 |:---|:---|:---|
-| `initialize(): Promise<boolean>` | `async initialize(self) -> bool` | Called at process startup before socket connection. Return `true` to establish the WebSocket connection, or `false` for standalone jobs. |
-| `onReady(communicator?: Communicator): Promise<void>` | `async on_ready(self, communicator: Optional[Communicator]) -> None` | Called when the extension socket connects and the server sends `extension.ready`. Ideal for startup logging and initial status announcements. |
-| `onTerminate(): Promise<void>` | `async on_terminate(self) -> None` | Called when the process receives `SIGTERM`. Use for resource cleanup — closing database handles, releasing child processes. |
+| `onInitialize(): Promise<boolean>` | `async on_initialize(self) -> bool` | Called at process startup before socket connection. Return `true` to establish the WebSocket connection, or `false` for standalone jobs. |
 | `onUpgrade(communicator: Communicator, versions: Versions): Promise<void>` | `async on_upgrade(self, communicator: Communicator, versions: Versions) -> None` | Triggered when the extension version is installed or upgraded (`versions.previous` vs `versions.current`). |
-| `onSettings(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_settings(self, communicator: Communicator, value: SettingsValue) -> None` | Triggered whenever the user updates the extension's settings in the UI. |
+| `onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>` | `async on_setup(self, communicator: Communicator, value: SettingsValue, reason: SetupReason) -> None` | Called on startup when the server sends `extension.ready` (`SetupReason.Start` / `SetupReason.START`) and whenever the user updates extension settings (`SetupReason.Settings` / `SetupReason.SETTINGS`), receiving the settings directly without calling `getSettings()`. |
+| `onDeclareAiModels(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_declare_ai_models(self, communicator: Communicator, value: SettingsValue) -> None` | Called automatically by the back-end after `onSetup` succeeds on startup (`SetupReason.Start` / `SetupReason.START`) and on demand via `PUT /extension/{id}/declareAiModels` for extensions declaring at least one AI model capability — `image.features` with `caption: true`, `image.tags` with `eligibleTags: true`, `image.embeddings`, or `text.embeddings`. Use it to discover and register available AI models via `extensionSetAiModels` / `extension_set_ai_models`. When settings change (`SetupReason.Settings` / `SetupReason.SETTINGS`), it is the extension's responsibility in `onSetup` to invoke `onDeclareAiModels` whenever a model-affecting setting changed. |
+| `onAssess(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_assess(self, communicator: Communicator, value: SettingsValue) -> None` | Triggered on demand when the server sends `extension.assess` (via `PUT /extension/{id}/assess`) to re-evaluate the extension's configuration and publish a fresh report via `setReport`. |
+| `onTerminate(): Promise<void>` | `async on_terminate(self) -> None` | Called when the process receives `SIGTERM`. Use for resource cleanup — closing database handles, releasing child processes. |
+
+If `onSetup` throws an unhandled error on startup (`SetupReason.Start` / `SetupReason.START`), the SDK publishes a fallback error report via `setReport` before terminating the process with exit code `3`; the back-end retains that crash report until the extension is stopped or restarted. If `onSetup` throws on a settings update (`SetupReason.Settings` / `SetupReason.SETTINGS`), if `onAssess` throws, or if `onDeclareAiModels` throws when triggered via `extension.declareAiModels`, the SDK publishes a fallback error report via `setReport` and keeps the extension process running; `PUT /extension/{id}/declareAiModels` returns `204 No Content` immediately without waiting for `onDeclareAiModels` to complete. When a dynamic extension has no configured client — for example, a missing API key or server URL — `onDeclareAiModels` should return early without calling `extensionSetAiModels` / `extension_set_ai_models`; when a configured dynamic extension fails to query its upstream provider or server, it should abort without calling `extensionSetAiModels` / `extension_set_ai_models` and record a keyed execution-origin diagnostic under key `"aiModels"` via `extensionAddDiagnostics` / `extension_add_diagnostics` — clearing it via `extensionDeleteDiagnostics` / `extension_delete_diagnostics` on success — so previously declared models, capability instructions, and `setReport` information are preserved.
 
 ---
 
@@ -2012,7 +2015,7 @@ Picteus provides first-class SDKs for **TypeScript / Node.js** and **Python**. B
 To build a Picteus extension, you need two fundamental components:
 
 1. **a manifest file `manifest.json`**: this JSON file defines all contracts between your extension and the application. It declares metadata, required execution runtimes, subscribed event topics, registered UI commands, user-configurable settings schemas, and UI fragment integrations.
-2. **an extension class**: an implementation class written in TypeScript or Python that inherits from the base `PicteusExtension` class provided by the SDK. This class overloads lifecycle hooks (`initialize`, `onReady`, `onTerminate`) and event handlers (`onImagesCommand`, `onImageCreated`, etc.) to execute your custom business logic.
+2. **an extension class**: an implementation class written in TypeScript or Python that inherits from the base `PicteusExtension` class provided by the SDK. This class overloads lifecycle hooks (`onInitialize`, `onSetup`, `onDeclareAiModels`, `onAssess`, `onTerminate`) and event handlers (`onImagesCommand`, `onImageCreated`, etc.) to execute your custom business logic.
 
 ---
 
@@ -2209,18 +2212,20 @@ import {
   PicteusExtension,
   Communicator,
   CommandParameters,
-  IntentToastType
+  IntentToastType,
+  SettingsValue,
+  SetupReason
 } from "@picteus/extension-sdk";
 
 class MyTsExtension extends PicteusExtension {
 
-  protected async initialize(): Promise<boolean> {
+  protected async onInitialize(): Promise<boolean> {
     this.logger.info("Initializing MyTsExtension");
     return true;
   }
 
-  protected async onReady(communicator?: Communicator): Promise<void> {
-    communicator?.sendLog("MyTsExtension is ready to handle events", "info");
+  protected async onSetup(communicator: Communicator, settings: SettingsValue, reason: SetupReason): Promise<void> {
+    communicator.sendLog(`MyTsExtension configured (${reason})`, "info");
   }
 
   protected async onImageCreated(communicator: Communicator, imageId: string): Promise<void> {
@@ -2284,6 +2289,8 @@ from picteus_extension_sdk import (
     PicteusExtension,
     Communicator,
     CommandParameters,
+    SettingsValue,
+    SetupReason,
     ToastIntent,
     IntentToast,
     IntentToastType
@@ -2291,13 +2298,12 @@ from picteus_extension_sdk import (
 
 class MyPyExtension(PicteusExtension):
 
-    async def initialize(self) -> bool:
+    async def on_initialize(self) -> bool:
         self.logger.info("Initializing MyPyExtension")
         return True
 
-    async def on_ready(self, communicator: Communicator | None) -> None:
-        if communicator is not None:
-            communicator.send_log("MyPyExtension is ready", "info")
+    async def on_setup(self, communicator: Communicator, settings: SettingsValue, reason: SetupReason) -> None:
+        communicator.send_log(f"MyPyExtension configured ({reason})", "info")
 
     async def on_image_created(self, communicator: Communicator, image_id: str) -> None:
         communicator.send_log(f"New image ingested: {image_id}", "debug")
@@ -3554,6 +3560,79 @@ An extension must provide a `manifest.json` file and an implementation class inh
 
 ---
 
+## Application metadata
+
+Application metadata is structured data that Picteus embeds directly inside a supported image file. Unlike the
+enrichment facets stored in the relational or vector databases, application metadata travels with the file and remains
+associated with it when the file is copied or moved without transcoding or metadata stripping.
+
+Each item is owned by an extension:
+
+| Property | Description |
+|:---|:---|
+| `extensionId` | The identifier of the extension that owns the item. |
+| `value` | A generation recipe or an extension-specific free-form JSON object. |
+
+An item's `value` must be a JSON object. Objects containing `modelTags` are validated as a
+[generation recipe](recipe.md) — capturing provenance such as the model, prompt, software, and input assets — while
+other JSON objects are stored as free-form data for an integration's own needs.
+
+Application metadata complements built-in file metadata — EXIF, IPTC, XMP, ICC, and Photoshop TIFF — rather than
+replacing it. Picteus extracts built-in metadata into `ImageMetadata` and never modifies it through the application
+metadata API. See [Facets](facets.md#application-metadata) for how application metadata compares with built-in metadata
+and the enrichment triplet.
+
+### Supported image formats
+
+Application metadata is supported for:
+
+- PNG;
+- GIF;
+- JPEG;
+- WEBP;
+- AVIF;
+- HEIF.
+
+Write operations require the image to belong to an operable `file` repository. Requests targeting unsupported formats
+or repository types are rejected.
+
+### Reading and writing
+
+`GET /image/{id}/getApplicationMetadata` requires `image:read` and returns an object containing an `items` array with
+every application metadata item embedded in the image file across all extensions — or an empty `items` array when none
+is present.
+
+`PUT /image/{id}/setApplicationMetadata?extensionId=<extensionId>` requires `image:applicationmetadata:write` and
+replaces all items owned by the supplied extension. An API key scoped to an extension can only write items for that
+extension. Supply a JSON array of item values to add or replace the extension's items:
+
+```json
+[
+  {
+    "schemaVersion": 2,
+    "modelTags": ["example/model:1"],
+    "prompt": {
+      "kind": "textual",
+      "text": "A lighthouse on a rocky coast"
+    },
+    "software": "example-generator"
+  }
+]
+```
+
+Passing an empty array removes the extension's items. When no items remain for any extension, Picteus removes the
+application metadata block from the file. If the resulting items are unchanged, the operation completes without
+modifying the file. Otherwise, Picteus rewrites the image file, updates the stored image record — file size,
+timestamps, and built-in metadata —, and emits an `image.updated` event.
+
+When downloading an image through `GET /image/{id}/download` with `stripMetadata=true` — or when resizing or converting
+formats, which requires stripping metadata — embedded metadata is removed from the returned binary, including
+application metadata.
+
+The complete request and response schemas are available in the [generated API reference](webservicesapi/reference/picteus).
+
+---
+
 ## Container image
 
 Picteus can run inside containerized environments — such as Docker, Podman, or LXC / LXD. The container image bundles the back-end REST server, the embedded front-end web application UI, the Chroma vector database, the extension runtimes, and the SDKs in a single self-contained package.
@@ -3732,7 +3811,7 @@ While Picteus currently uses SQLite for relational persistence and Chroma DB for
 
 #### Technology & version
 
-- **Database engine**: SQLite (managed through Prisma ORM v6.19) ;
+- **Database engine**: SQLite (managed through Prisma ORM v7.10) ;
 - **Storage mechanism**: single-file transactional database on the local filesystem.
 
 #### Prisma schema & entities overview
@@ -3743,14 +3822,15 @@ The relational database structure and migrations are defined in the Prisma schem
 
 The schema defines the following core entities:
 
-| Entity / Model | Role & contained information |
+| Entity / model | Role & contained information |
 |:---|:---|
 | `Settings` | Global application configuration parameters stored as typed key-value records. |
 | `ApiSecret` | Programmatic API access secrets, storing token hashes, expiration dates, comments, and security scopes. |
-| `ExtensionSettings` | Per-extension persistent user configuration JSON payloads and extension version tracking metadata. |
-| `Repository` | Physical image storage repositories, storing filesystem path URLs, extension associations, operating modes, availability, state, and modification dates. |
+| `ExtensionSettings` | Per-extension persistent user configuration JSON payloads, capability instructions — captions, eligible tags, and embeddings —, and extension version tracking metadata. |
+| `AiModel` | AI models declared by extensions, storing technical identifiers, display names, optional comments, supported modalities, and creation timestamps. Each `(extensionId, technicalId)` pair is unique. |
+| `Repository` | Physical image storage repositories, storing filesystem path URLs, extension associations, operating modes, availability, state, and modification dates. Repository URLs and extension associations are unique. |
 | `Collection` | User-defined image collections, storing collection names, descriptions, and dynamic JSON search query filters. |
-| `Image` | Core image records, capturing file properties — width, height, byte size, format, URL, creation/modification timestamps —, repository relationships, and parent/child precedence links for transformed images. |
+| `Image` | Core image records, capturing file properties — width, height, byte size, format, URL, creation/modification timestamps —, repository relationships, and parent/child precedence links for transformed images. Image URLs and internal identifiers are unique. |
 | `ImageMetadata` | Raw and structured metadata extracted from image files, including EXIF, IPTC, XMP, ICC color profiles, and Photoshop TIFF tags. |
 | `ImageFeature` | Structured features extracted by extensions, supporting string or floating-point numeric values, categorized by feature type and format. |
 | `ImageTag` | Keyword tags associated with an image, attributed to specific extension identifiers. |
@@ -3762,7 +3842,7 @@ The schema defines the following core entities:
 
 #### Technology & version
 
-- **Database engine**: Chroma DB (v1.0.20, managed via the `chromadb` client) ;
+- **Database engine**: Chroma DB (v1.0.20, managed via the `chromadb` client v3.5) ;
 - **Embedding storage**: persistent collections indexed with Hierarchical Navigable Small World — HNSW — graphs using cosine distance metrics.
 
 #### Functionality & network exposure
@@ -3942,46 +4022,57 @@ Extensions configure available AI models and embedding instructions through the 
 
 ## Facets
 
-In Picteus, **facets** represent the distinct dimensions of data and metadata that qualify an image beyond its raw
-binary file. Picteus distinguishes two categories of image data: **built-in metadata** — immutable intrinsic properties
-such as EXIF, IPTC, XMP, and ICC data extracted directly from the image file upon ingestion — and the **image enrichment
-facets triplet** — categorical tags, structured features, and vector embeddings — which extensions or automated
-pipelines compute and write. Together, these dimensions support multi-layered search, automated classification, dynamic
-UI presentations, and targeted extension workflows.
+In Picteus, **facets** represent distinct dimensions of data that qualify an image beyond its binary pixels. Image
+information is organized into **built-in metadata**, **application metadata**, and the **image enrichment facets
+triplet**:
+
+- **built-in metadata**: immutable file-level information extracted by Picteus — such as EXIF, IPTC, XMP, and ICC data;
+- **application metadata**: structured, extension-owned data embedded directly in the image file by Picteus;
+- **the enrichment triplet**: tags, features, and vector embeddings, which extensions compute and store for search,
+  classification, presentation, and workflow automation.
+
+Together, these data sources support multi-layered search, provenance, automated classification, dynamic UI
+presentations, and targeted extension workflows.
 
 ---
 
 ### The image enrichment facets triplet
 
-The enrichment triplet groups the three extension-driven facets that Picteus uses to dynamically augment an image's knowledge corpus. Unlike built-in metadata — which is extracted automatically from the image file upon ingestion and cannot be modified — these three facets are entirely computed and persisted by extensions or automated pipelines. Each operates at a different level of abstraction, fulfills a distinct query need, and is stored in the database engine best suited to its access patterns:
+The enrichment triplet groups the three extension-driven facets that Picteus uses to dynamically augment an image's knowledge corpus. Unlike built-in metadata — which is extracted automatically from the image file upon ingestion and cannot be modified — and unlike application metadata — which is embedded directly in the image file —, these three facets are computed and persisted in Picteus databases by extensions or automated pipelines. Each operates at a different level of abstraction, fulfills a distinct query need, and is stored in the database engine best suited to its access patterns:
 
 ```
-+-----------------------------------------------------------------------------------+
-|                                   Picteus image                                   |
-+-----------------------------------------------------------------------------------+
-        |                          |                        |               |
-        | (extracted,              |                        |               |
-        |  read-only)              +---[ Enrichment triplet ]---------------+
-        v                          v                        v               v
-+------------------+     +------------------+     +------------------+  +-----------+
-| Built-in         |     | Categorical      |     | Structured       |  | Vector    |
-| metadata         |     | tags             |     | features         |  | embeddings|
-| (ImageMetadata)  |     | (ImageTag)       |     | (ImageFeature)   |  | (ChromaDB)|
-+------------------+     +------------------+     +------------------+  +-----------+
-| - EXIF           |     | - Flat keywords  |     | - Typed & named  |  | - CLIP    |
-| - IPTC           |     | - Extension-bound|     | - Numbers & text |  | - SigLIP  |
-| - XMP            |     | - Fast taxonomy  |     | - JSON recipes   |  | - FaceNet |
-| - ICC profiles   |     | - Multi-select   |     | - Dynamic UIs    |  | - Cosine  |
-| - Photoshop TIFF |     |   pill filters   |     | - Binary links   |  |   distance|
-+------------------+     +------------------+     +------------------+  +-----------+
-        |                          |                        |               |
-        +--------------------------+------------------------+               |
-                                   |                                        |
-                                   v                                        v
-                    +------------------------------+         +----------------------+
-                    | Relational SQL Database      |         | Vector Database      |
-                    | (SQLite via Prisma ORM)      |         | (Chroma DB)          |
-                    +------------------------------+         +----------------------+
++------------------------------------------------------------------------------------------------------+
+|                                            Picteus image                                             |
++------------------------------------------------------------------------------------------------------+
+        |                     |                          |                        |               |
+        | (extracted,         | (embedded,               |                        |               |
+        |  read-only)         |  extension-owned)        +---[ Enrichment triplet ]---------------+
+        v                     v                          v                        v               v
++------------------+  +------------------+     +------------------+     +------------------+  +-----------+
+| Built-in         |  | Application      |     | Categorical      |     | Structured       |  | Vector    |
+| metadata         |  | metadata         |     | tags             |     | features         |  | embeddings|
+| (ImageMetadata)  |  | (file block)     |     | (ImageTag)       |     | (ImageFeature)   |  | (ChromaDB)|
++------------------+  +------------------+     +------------------+     +------------------+  +-----------+
+| - EXIF           |  | - Extension ID   |     | - Flat keywords  |     | - Typed & named  |  | - CLIP    |
+| - IPTC           |  | - JSON recipes   |     | - Extension-bound|     | - Numbers & text |  | - SigLIP  |
+| - XMP            |  | - Free-form JSON |     | - Fast taxonomy  |     | - JSON recipes   |  | - FaceNet |
+| - ICC profiles   |  | - Portable with  |     | - Multi-select   |     | - Dynamic UIs    |  | - Cosine  |
+| - Photoshop TIFF |  |   the image file |     |   pill filters   |     | - Binary links   |  |   distance|
++------------------+  +------------------+     +------------------+     +------------------+  +-----------+
+        |                     |                          |                        |               |
+        |                     v                          |                        |               |
+        |             +------------------+               |                        |               |
+        |             | Supported image  |               |                        |               |
+        |             | file on disk     |               |                        |               |
+        |             +------------------+               |                        |               |
+        |                                                |                        |               |
+        +------------------------------------------------+------------------------+               |
+                                                         |                                        |
+                                                         v                                        v
+                                          +------------------------------+         +----------------------+
+                                          | Relational SQL database      |         | Vector database      |
+                                          | (SQLite via Prisma ORM)      |         | (Chroma DB)          |
+                                          +------------------------------+         +----------------------+
 ```
 
 ---
@@ -4006,6 +4097,31 @@ Built-in metadata represents the intrinsic properties extracted directly from th
 - **Nature and immutability**: unlike other facets that extensions can dynamically compute, replace, or overwrite,
   built-in metadata is **immutable**. It reflects the capture conditions and embedded attributes recorded by the camera,
   scanner, or authoring software.
+
+---
+
+### Application metadata
+
+Application metadata is structured, mutable, extension-owned data embedded directly within the image file itself rather
+than stored in a database. Because this metadata lives inside the image file, it travels with the asset whenever the
+file is copied, moved, archived, or shared — without requiring any database export, synchronization, or central catalog.
+This favors a decentralized mechanism: any Picteus instance knows how to read embedded application metadata directly
+from the image file, recovering generation provenance, workflow parameters, external resource identifiers, or any
+extension-specific JSON object independently of the database that originally indexed it.
+
+Application metadata differs from built-in metadata:
+
+| Aspect | Built-in metadata | Application metadata |
+|:---|:---|:---|
+| Origin | Extracted from the file's native metadata blocks | Written by a Picteus extension through the application API |
+| Ownership | Belongs to the source file or its authoring software | Owned by an extension identifier |
+| Mutability | Read-only in Picteus | Replaceable or removable by the owning extension |
+| Storage | Parsed and persisted in the SQL `ImageMetadata` record | Embedded directly in the image file — no database required |
+| Portability | May remain when the file is copied, depending on metadata preservation | Travels with the file independently of any database and is readable by any Picteus instance |
+
+Application metadata uses items with an `extensionId` and a `value` — either a generation recipe or a free-form JSON
+object. Picteus can read all items embedded in the file and can replace or remove the items owned by one extension.
+For supported formats, ownership rules, and API usage, see [Application metadata](application-metadata.md).
 
 ---
 
@@ -4078,7 +4194,7 @@ For details on embedding computation, Chroma DB collections, and similarity sear
 
 ### How facets work together
 
-Built-in metadata and the enrichment triplet are deliberately designed to complement rather than duplicate each other. They operate in harmony during search, exploration, and workflow execution:
+Built-in metadata, application metadata, and the enrichment triplet are designed to complement rather than duplicate each other. They operate together during search, exploration, and workflow execution:
 
 1. **Latent semantic discovery via embeddings**: the user searches with natural language text or an image reference,
    querying Chroma DB to locate conceptually similar items across millions of candidates;
@@ -4087,8 +4203,9 @@ Built-in metadata and the enrichment triplet are deliberately designed to comple
 3. **Parametric refinement via features**: the query builder applies relational and quantitative constraints to
    structured features — such as filtering for `steps >= 30`, `sampler = "DPM++ 2M Karras"`, or ensuring a caption
    contains `"rain"`;
-4. **Validation via built-in metadata**: the user inspects the immutable capture metadata — verifying camera model, lens
-   parameters, original capture date, or color profile;
+4. **Validation via built-in and application metadata**: the user or an extension inspects the immutable capture
+   metadata — camera model, lens parameters, capture date, or color profile — alongside portable extension-owned
+   application metadata embedded in the file;
 5. **Action execution via gated commands**: with the image selected, extension commands gated on assigned tags — such as
    sending the generation recipe to an external editing application — become available.
 
@@ -4106,27 +4223,29 @@ image and filtered-image synchronization targets the requested image or matching
 
 Extensions persist their results through the [tag write endpoints](webservicesapi/images.md#tags)
 (`setTags` or `ensureTags`), [feature write endpoints](webservicesapi/images.md#features)
-(`setFeatures` or `ensureFeatures`), and [embedding write endpoint](webservicesapi/images.md#embeddings)
-(`setEmbeddings`). See [extension synchronization](webservicesapi/extensions.md#extension-synchronization) and
+(`setFeatures` or `ensureFeatures`), and [embedding write endpoints](webservicesapi/images.md#embeddings)
+(`setEmbeddings` or `ensureEmbeddings`). See [extension synchronization](webservicesapi/extensions.md#extension-synchronization) and
 [single-image and filtered-image capability requests](webservicesapi/images.md#running-image-capabilities) for the
 services that initiate computation.
 
 ---
 
-### Storage architecture: relational SQL and vector database
+### Storage architecture
 
-Picteus separates its persistence layers according to data characteristics and querying requirements —
+Picteus separates its persistence layers according to data characteristics, portability, and querying requirements —
 see [Databases](databases.md) for details:
 
-| Facet                   | Database engine                    | Storage table / collection   | Primary index / query mechanism                                      |
-|:------------------------|:-----------------------------------|:-----------------------------|:---------------------------------------------------------------------|
-| **Built-in metadata**   | relational SQL — SQLite via Prisma | `ImageMetadata`              | Foreign key index on `imageId`                                       |
-| **Categorical tags**    | relational SQL — SQLite via Prisma | `ImageTag`                   | B-tree indexes on `value`, `extensionId`, `imageId`                  |
-| **Structured features** | relational SQL — SQLite via Prisma | `ImageFeature`               | B-tree indexes on `type`, `format`, `name`, `extensionId`, `imageId` |
-| **Vector embeddings**   | Vector database (Chroma DB)        | Extension-scoped collections | HNSW graphs using cosine distance metrics                            |
+| Facet | Storage engine | Storage table / collection | Primary index / query mechanism |
+|:---|:---|:---|:---|
+| **Built-in metadata** | Relational SQL — SQLite via Prisma | `ImageMetadata` | Foreign key index on `imageId` |
+| **Application metadata** | Supported image file | Extension-owned metadata item | `extensionId` groups items within the file |
+| **Categorical tags** | Relational SQL — SQLite via Prisma | `ImageTag` | B-tree indexes on `value`, `extensionId`, `imageId` |
+| **Structured features** | Relational SQL — SQLite via Prisma | `ImageFeature` | B-tree indexes on `type`, `format`, `name`, `extensionId`, `imageId` |
+| **Vector embeddings** | Vector database — Chroma DB | Extension-scoped collections | HNSW graphs using cosine distance metrics |
 
-Relational SQL entities maintain referential integrity through foreign key cascades: deleting an image immediately
-removes its built-in metadata, tags, features, and auxiliary attachments.
+Relational SQL entities maintain referential integrity through foreign key cascades: deleting an image record
+immediately removes its built-in metadata, tags, features, and auxiliary attachments — while embedded application
+metadata remains in the image file unless the physical file is also deleted.
 
 See [Databases](databases.md) for SQLite configuration, database migrations, and Chroma DB management.
 
@@ -4134,11 +4253,11 @@ See [Databases](databases.md) for SQLite configuration, database migrations, and
 
 ### Web services API access
 
-All image enrichment facets are exposed through the Picteus REST web services API. See
+Built-in metadata, application metadata, and image enrichment facets are exposed through the Picteus REST web services API. See
 the [Web services API](webservicesapi/index.md) overview for shared conventions and
-the [image endpoint reference](webservicesapi/images#endpoint-summary) for image metadata, enrichment, and
-multi-criteria search endpoints. The [Tags](tags.md), [Features](features.md), and [Embeddings](embedding.md) pages
-explain the domain concepts and behavior.
+the [image endpoint reference](webservicesapi/images.md#endpoint-summary) for image metadata, enrichment, and
+multi-criteria search endpoints. The [Application metadata](application-metadata.md), [Tags](tags.md),
+[Features](features.md), and [Embeddings](embedding.md) pages explain the domain concepts and behavior.
 
 ---
 
@@ -4805,9 +4924,9 @@ class MyPythonExtension(PicteusExtension):
 
 ## Image generation recipes
 
-An image generation recipe is a specialized image feature that records the instructions and context used to create an
-AI-generated image. The shared `GenerationRecipe` schema gives extensions a common structure for capturing generation
-provenance across different services and applications.
+An image generation recipe records the instructions and context used to create an AI-generated image. The shared
+`GenerationRecipe` schema gives extensions a common structure for capturing generation provenance across different
+services and applications.
 
 ### The role of image recipes
 
@@ -4847,6 +4966,11 @@ A recipe has required fields and optional context:
 | `inceptionDate` |    No    | Records when the recipe was created.                                 |
 | `inputAssets`   |    No    | Lists identifiers or URLs for assets used as inputs.                 |
 | `aspectRatio`   |    No    | Records the output image aspect ratio.                               |
+
+Each `modelTags` item identifies a model or model version as `[namespace/]model[:version]`. Namespaces, model names,
+and versions may contain letters, digits, hyphen, underscore, dot, parentheses, and square brackets, with a total
+length of 1 to 4,096 characters. The optional `software` field follows the same `[namespace/]name[:version]` format
+with a maximum length of 128 characters.
 
 The `prompt` field has two forms, identified by its `kind` value:
 
@@ -4894,16 +5018,20 @@ The contents of an `instructions` value depend on the generating software or ser
 data; the corresponding extension or integration is responsible for understanding its specific format.
 
 For the general feature model and validation rules, see [Features](features.md). For the API endpoint that returns
-parsed recipes associated with an image, see the [image web services reference](webservicesapi/images).
+parsed recipes associated with an image, see the [image web services reference](webservicesapi/images.md).
 
 ### Recipe storage and validation
 
-In the feature model, a recipe is an `ImageFeatureType.RECIPE` feature with the `json` format. It is stored like other
-image features, but the `setFeatures` and `ensureFeatures` web services validate its value against the recipe schema
-before accepting it. See the [feature write endpoints](webservicesapi/images#features),
-the [OpenAPI specification](https://github.com/picteus/picteus/blob/main/back-end/openapi.json), and
-the [recipe JSON schema](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/recipe-v2.schema.json) for
-the endpoint behavior and contract.
+A `GenerationRecipe` can be stored in two ways:
+
+- as an `ImageFeatureType.RECIPE` feature with the `json` format in the relational database, validated by `setFeatures`
+  and `ensureFeatures` — see the [feature write endpoints](webservicesapi/images.md#features);
+- as an embedded [application metadata](application-metadata.md) item inside a supported image file, validated by
+  `setApplicationMetadata` when the submitted item contains `modelTags`.
+
+See the [OpenAPI specification](https://github.com/picteus/picteus/blob/main/back-end/openapi.json) and the
+[recipe JSON schema](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/recipe-v2.schema.json) for the
+endpoint behavior and contract.
 
 ---
 
@@ -5547,6 +5675,12 @@ Extension endpoints install, build, compile, configure, run, and remove Picteus 
 | `PUT` | `/extension/{id}/resetSettings` | Resets extension settings. |
 | `GET` | `/extension/listAiModels` | Lists AI models declared by installed extensions. |
 | `PUT` | `/extension/{id}/setAiModels` | Sets the AI models declared by an extension. |
+| `PUT` | `/extension/{id}/declareAiModels` | Requests an enabled, connected extension with AI model capabilities to re-declare its AI models. |
+| `GET` | `/extension/listReports` | Lists runtime reports (information and diagnostics) published by installed extensions. |
+| `PUT` | `/extension/{id}/setReport` | Sets an extension's runtime report (information and report-origin diagnostics). |
+| `PUT` | `/extension/{id}/addDiagnostics` | Adds or updates keyed execution-origin diagnostics reported by an extension. |
+| `DELETE` | `/extension/{id}/deleteDiagnostics` | Deletes execution-origin diagnostics reported by an extension. |
+| `PUT` | `/extension/{id}/assess` | Requests an enabled, connected extension to re-assess its configuration and refresh its report. |
 | `GET` | `/extension/{id}/getCaptionInstructions` | Gets the extension's caption instructions. |
 | `PUT` | `/extension/{id}/setCaptionInstructions` | Sets the extension's caption instructions. |
 | `GET` | `/extension/{id}/getEligibleTagsInstructions` | Gets the extension's eligible-tag instructions. |
@@ -5562,13 +5696,20 @@ See the [extensions documentation](../../extensions/guide.md) for extension auth
 
 ### AI models and capability instructions
 
-Extensions declare AI models with the modalities they support. The extension API can list those models and replace an
-extension's declarations. For an extension that supports captions, eligible tags, or embeddings, the corresponding
-instruction endpoints get or replace its configured model instructions. Instructions include the selected model and
-whether it is enabled and should run automatically during image indexing. Caption and eligible-tag instructions also
-include their question; eligible-tag instructions include the candidate tags.
+Extensions that declare at least one AI model capability — captions, eligible tags, image embeddings, or text embeddings — register their available AI models and supported modalities via `PUT /extension/{id}/setAiModels`. `PUT /extension/{id}/declareAiModels` asks an enabled, connected extension with AI model capabilities to re-declare its models; it dispatches the `extension.declareAiModels` event asynchronously and returns `204 No Content` without waiting for completion. When `setAiModels` changes the stored model set or prunes instructions referencing removed models, the back-end emits an `extension.aiModels` Socket.IO event carrying `{ id }`. Extension API keys receive `extension:aimodels:write` scoped to their own extension identifier; listing AI models requires `extension:aimodels:read`, and triggering declaration requires `extension:manage`. See [lifecycle methods to override](../../extensions/reference/class.md#lifecycle-methods-to-override) for the `onDeclareAiModels` / `on_declare_ai_models` hook behavior.
+
+For an extension that supports captions, eligible tags, or embeddings, the corresponding instruction endpoints get or replace its configured model instructions. Instructions include the selected model and whether it is enabled and should run automatically during image indexing. Caption and eligible-tag instructions also include their question; eligible-tag instructions include the candidate tags.
 
 For embedding behavior and model modalities, see [Embeddings](../embedding.md#model-instructions). Endpoint payloads and scopes are defined in the [generated API reference](reference/picteus).
+
+### Runtime reports, diagnostics, and assessment
+
+Running extensions can publish ephemeral runtime reports held in memory by the back-end and listed across installed extensions via `GET /extension/listReports`. Each extension report combines optional Markdown **information** with two isolated diagnostic buckets distinguished by `origin`:
+
+- **report-origin diagnostics (`origin: "report"`)** — published together with optional Markdown information via `PUT /extension/{id}/setReport` (up to 8 items). Each `setReport` call atomically replaces the extension's information (omitting `information` clears it) and its `report`-origin diagnostics while leaving `execution`-origin diagnostics untouched ;
+- **execution-origin diagnostics (`origin: "execution"`)** — structured warnings and errors carrying a mandatory `key`, appended or overwritten in place by `key` via `PUT /extension/{id}/addDiagnostics` (up to 32 distinct keys) and removed selectively (by `key` and/or `concern`) or in full via `DELETE /extension/{id}/deleteDiagnostics`. Neither `addDiagnostics` nor `deleteDiagnostics` ever modifies `information` or `report`-origin diagnostics.
+
+`PUT /extension/{id}/assess` asks an enabled, connected extension to re-evaluate its configuration (`onAssess` / `on_assess`) and publish a fresh report. All stored report state is cleared when an extension stops, restarts, or is uninstalled — and on back-end shutdown — while reports published before an unexpected process crash are retained until the extension is stopped or restarted. Extension API keys receive `extension:report:write` scoped to their own extension identifier; listing reports requires `extension:report:read`, and triggering assessment requires `extension:manage`. Endpoint payloads, limits, and scopes are defined in the [generated API reference](reference/picteus).
 
 ### Extension synchronization
 
@@ -5614,6 +5755,21 @@ The image service provides access to image records, binary representations, meta
 | `GET` | `/image/{id}/download` | Downloads an image with format, size, quality, and metadata options. |
 | `GET` | `/image/{id}/mediaUrl` | Gets a media URL for an image. |
 | `PUT` | `/image/{id}/modify` | Modifies supported image properties. |
+| `GET` | `/image/{id}/getApplicationMetadata` | Gets application metadata embedded in an image file. |
+| `PUT` | `/image/{id}/setApplicationMetadata` | Replaces application metadata embedded for one extension. |
+| `GET` | `/image/{id}/getTags` | Gets tags of an image for one extension. |
+| `GET` | `/image/{id}/getAllTags` | Gets tags of an image across all extensions. |
+| `PUT` | `/image/{id}/setTags` | Replaces tags of an image for one extension. |
+| `PUT` | `/image/{id}/ensureTags` | Adds missing tags to an image for one extension. |
+| `GET` | `/image/{id}/getFeatures` | Gets features of an image for one extension. |
+| `GET` | `/image/{id}/getAllFeatures` | Gets features of an image across all extensions. |
+| `PUT` | `/image/{id}/setFeatures` | Replaces features of an image for one extension. |
+| `PUT` | `/image/{id}/ensureFeatures` | Upserts features of an image for one extension. |
+| `GET` | `/image/{id}/getAllRecipes` | Gets parsed generation recipes of an image across all extensions. |
+| `GET` | `/image/{id}/getEmbeddings` | Gets embeddings of an image for one extension. |
+| `GET` | `/image/{id}/getAllEmbeddings` | Gets embeddings of an image across all extensions. |
+| `PUT` | `/image/{id}/setEmbeddings` | Replaces embeddings of an image for one extension. |
+| `PUT` | `/image/{id}/ensureEmbeddings` | Adds or updates embeddings of an image for one extension. |
 | `DELETE` | `/image/{id}/delete` | Deletes an image. |
 | `PUT` | `/image/convert` | Converts an image binary to a requested format. |
 | `PUT` | `/image/format` | Computes the format of an image binary. |
@@ -5642,6 +5798,20 @@ The back-end sends the matching capability events to extensions, which write com
 and embedding endpoints below.
 See [Computing and updating enrichment facets](../facets.md#computing-and-updating-enrichment-facets)
 for the workflow.
+
+### Application metadata
+
+The application metadata endpoints read and replace structured, extension-owned items embedded directly in supported
+image files:
+
+| Method | Endpoint | Permission |
+|:---|:---|:---|
+| `GET` | `/image/{id}/getApplicationMetadata` | `image:read` |
+| `PUT` | `/image/{id}/setApplicationMetadata` | `image:applicationmetadata:write` |
+
+`getApplicationMetadata` returns all items embedded in the image file across all extensions. `setApplicationMetadata`
+replaces all items owned by the requested `extensionId` — passing an empty array removes that extension's items. For
+supported formats, ownership rules, and write behavior, see [Application metadata](../application-metadata.md).
 
 ### Tags
 
@@ -6056,6 +6226,46 @@ Returns all the installed and active extensions activities.
 
 ---
 
+## Adds execution diagnostics for an extension
+
+Adds execution-origin diagnostics for an extension, updating existing entries with a matching key in place, and returns all execution diagnostics for the extension.
+
+  Request
+
+<ParamsDetails
+  {...require("./extension-add-diagnostics.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./extension-add-diagnostics.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./extension-add-diagnostics.StatusCodes.json")}
+>
+
+---
+
+## Requests an extension to reassess its health and report
+
+Sends an assessment request to an extension so it can re-evaluate its runtime status and publish a fresh report.
+
+  Request
+
+<ParamsDetails
+  {...require("./extension-assess.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./extension-assess.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./extension-assess.StatusCodes.json")}
+>
+
+---
+
 ## Builds an extension
 
 Compiles and packages an extension from its source code.
@@ -6112,6 +6322,46 @@ Compiles an unpacked extension.
 
 <StatusCodes
   {...require("./extension-compile.StatusCodes.json")}
+>
+
+---
+
+## Requests an extension to declare its AI models
+
+Sends a declaration request to an extension so it can discover and register its available AI models.
+
+  Request
+
+<ParamsDetails
+  {...require("./extension-declare-ai-models.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./extension-declare-ai-models.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./extension-declare-ai-models.StatusCodes.json")}
+>
+
+---
+
+## Deletes execution diagnostics for an extension
+
+Removes execution-origin diagnostics previously added by an extension, optionally filtered by key and/or concern.
+
+  Request
+
+<ParamsDetails
+  {...require("./extension-delete-diagnostics.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./extension-delete-diagnostics.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./extension-delete-diagnostics.StatusCodes.json")}
 >
 
 ---
@@ -6316,6 +6566,26 @@ Returns the AI models declared by all installed extensions.
 
 ---
 
+## Lists the runtime reports reported by all extensions
+
+Returns the runtime reports reported by all enabled extensions.
+
+  Request
+
+<ParamsDetails
+  {...require("./extension-list-reports.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./extension-list-reports.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./extension-list-reports.StatusCodes.json")}
+>
+
+---
+
 ## Lists extensions
 
 Returns all installed extensions matching the search criteria.
@@ -6472,6 +6742,26 @@ Overwrites the embedding instructions declared for an extension.
 
 <StatusCodes
   {...require("./extension-set-embedding-instructions.StatusCodes.json")}
+>
+
+---
+
+## Sets the runtime report for an extension
+
+Overwrites the runtime information and report-origin diagnostics for an extension, leaving execution-origin diagnostics untouched.
+
+  Request
+
+<ParamsDetails
+  {...require("./extension-set-report.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./extension-set-report.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./extension-set-report.StatusCodes.json")}
 >
 
 ---
@@ -6816,6 +7106,26 @@ Returns the tags of an image for all extensions.
 
 ---
 
+## Gets the application metadata of an image
+
+Returns the application metadata embedded in an image file for all extensions.
+
+  Request
+
+<ParamsDetails
+  {...require("./image-get-application-metadata.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./image-get-application-metadata.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./image-get-application-metadata.StatusCodes.json")}
+>
+
+---
+
 ## Gets the identifiers of the image collections
 
 Returns the identifiers of the collections the image belongs to.
@@ -7132,6 +7442,26 @@ Retrieves image tags following search parameters.
 
 <StatusCodes
   {...require("./image-search-tags.StatusCodes.json")}
+>
+
+---
+
+## Sets the application metadata of an image for an extension
+
+Sets or overwrites all application metadata items embedded in an image file for a given extension.
+
+  Request
+
+<ParamsDetails
+  {...require("./image-set-application-metadata.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./image-set-application-metadata.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./image-set-application-metadata.StatusCodes.json")}
 >
 
 ---
@@ -7894,6 +8224,46 @@ A pair of creation and modification dates
 
 ---
 
+## Diagnostic
+
+A warning or error diagnostic submitted by an extension
+
+<Schema
+  {...require("./diagnostic.Schema.json")}
+>
+
+---
+
+## DiagnosticConcern
+
+The functional concern qualified by the diagnostic
+
+<Schema
+  {...require("./diagnosticconcern.Schema.json")}
+>
+
+---
+
+## DiagnosticOrigin
+
+The reporting mechanism which produced the diagnostic
+
+<Schema
+  {...require("./diagnosticorigin.Schema.json")}
+>
+
+---
+
+## DiagnosticSeverity
+
+The diagnostic severity
+
+<Schema
+  {...require("./diagnosticseverity.Schema.json")}
+>
+
+---
+
 ## EligibleTagsInstruction
 
 An instruction for computing eligible tags with an AI model
@@ -7970,6 +8340,16 @@ The categories the extension belongs to
 
 <Schema
   {...require("./extensioncategory.Schema.json")}
+>
+
+---
+
+## ExtensionDiagnostic
+
+A diagnostic reported by an extension, enriched with owner, origin, and timestamps
+
+<Schema
+  {...require("./extensiondiagnostic.Schema.json")}
 >
 
 ---
@@ -8054,12 +8434,32 @@ Per image extension image tags
 
 ---
 
+## ExtensionInformation
+
+Runtime information stored for an extension
+
+<Schema
+  {...require("./extensioninformation.Schema.json")}
+>
+
+---
+
 ## ExtensionManual
 
 The instructions of an extension
 
 <Schema
   {...require("./extensionmanual.Schema.json")}
+>
+
+---
+
+## ExtensionReport
+
+Runtime report stored for an extension
+
+<Schema
+  {...require("./extensionreport.Schema.json")}
 >
 
 ---
@@ -8242,12 +8642,32 @@ Basic information about an image, i.e. a summary information about an image
 
 ---
 
+## Information
+
+Runtime information
+
+<Schema
+  {...require("./information.Schema.json")}
+>
+
+---
+
 ## InstructionsPrompt
 
 The instructions of an AI-based generated image
 
 <Schema
   {...require("./instructionsprompt.Schema.json")}
+>
+
+---
+
+## KeyedDiagnostic
+
+A keyed warning or error diagnostic submitted by an extension during execution
+
+<Schema
+  {...require("./keyeddiagnostic.Schema.json")}
 >
 
 ---
@@ -8478,6 +8898,16 @@ The kind of prompt
 
 <Schema
   {...require("./promptkind.Schema.json")}
+>
+
+---
+
+## Report
+
+Runtime report submitted by an extension, combining optional information and report-origin diagnostics
+
+<Schema
+  {...require("./report.Schema.json")}
 >
 
 ---
@@ -8918,11 +9348,23 @@ A repository has one of three operating modes:
 Use `PUT /repository/{id}/setMode` to change the mode. Switching to `disabled` stops repository operations; switching
 to `enabled` or `watching` starts synchronization. The `watching` mode is supported for file repositories.
 
+### Repository availability and state
+
+The repository response distinguishes the configured operating mode from the runtime status:
+
+| Property | Description |
+|:---|:---|
+| `mode` | The configured operating mode: `disabled`, `enabled`, or `watching`. |
+| `available` | Whether the repository back-end storage is accessible. |
+| `state` | The synchronization state: `unindexed`, `indexing`, or `ready`. |
+
 ### Extension-attached repositories
 
 Extensions can create or retrieve a dedicated repository with `PUT /repository/ensure`. The request identifies the
 extension with `extensionId`, and the repository stores that association. Repository names and comments remain user-
-visible configuration fields. The location type is `file`, and the operating mode is selected explicitly with `mode`.
+visible configuration fields. The location type is `file`, and a newly created repository starts in `watching` mode.
+The `name` and optional `comment` query parameters are applied when the repository is created; they do not change an
+existing repository. Use `PUT /repository/{id}/setMode` to change the mode afterward.
 
 The OpenAPI specification is authoritative for parameters, payloads, permissions, and response schemas. See [Images](images.md) for image-level enrichment endpoints.
 
@@ -8949,15 +9391,18 @@ The user manual explains the conceptual entities that make up Picteus and how to
 
 - [Web services API](manual/webservicesapi/index.md) — use the shared API guidance and navigate to endpoint documentation by domain;
 - [Databases](manual/databases.md) — understand the relational and vector databases used to persist Picteus data;
-- [Facets](manual/facets.md) — understand built-in metadata and the tags, features, and embeddings enrichment model;
+- [Facets](manual/facets.md) — understand built-in metadata, application metadata, and the enrichment model;
+- [Application metadata](manual/application-metadata.md) — store and extract structured, extension-owned data in image files;
 - [Tags](manual/tags.md) — configure and use categorical image tags;
-- [Features](manual/features.md) — work with structured image features, validation, and recipes;
+- [Features](manual/features.md) — work with structured image features and validation;
+- [Image generation recipes](manual/recipe.md) — capture structured generation provenance for AI-generated images;
 - [Embeddings](manual/embedding.md) — use vector embeddings and similarity search;
-- [Container](manual/container.md) — run Picteus in its containerized environment and access its exposed services;
+- [Schemas](manual/schemas.md) — locate the OpenAPI and JSON Schema contracts used across Picteus;
+- [Container](manual/container.md) — run Picteus in its containerized environment and access its exposed services.
 
 ### Guidance
 
-Start with [Facets](manual/facets.md) to understand the conceptual entities and data model. Use [Tags](manual/tags.md), [Features](manual/features.md), and [Embeddings](manual/embedding.md) for the corresponding enrichment mechanisms, and consult [Databases](manual/databases.md) when storage or maintenance details matter.
+Start with [Facets](manual/facets.md) to understand the conceptual entities and data model. Use [Application metadata](manual/application-metadata.md), [Tags](manual/tags.md), [Features](manual/features.md), and [Embeddings](manual/embedding.md) for the corresponding data mechanisms, and consult [Databases](manual/databases.md) when storage or maintenance details matter.
 
 The [Web services API](manual/webservicesapi/index.md) is the entry point for programmatic access. Its overview contains conventions shared by all services, while its domain documentation describes the available endpoint groups. Use [Container](manual/container.md) for deployment-specific instructions.
 

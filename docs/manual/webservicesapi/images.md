@@ -11,6 +11,21 @@
 | `GET` | `/image/{id}/download` | Downloads an image with format, size, quality, and metadata options. |
 | `GET` | `/image/{id}/mediaUrl` | Gets a media URL for an image. |
 | `PUT` | `/image/{id}/modify` | Modifies supported image properties. |
+| `GET` | `/image/{id}/getApplicationMetadata` | Gets application metadata embedded in an image file. |
+| `PUT` | `/image/{id}/setApplicationMetadata` | Replaces application metadata embedded for one extension. |
+| `GET` | `/image/{id}/getTags` | Gets tags of an image for one extension. |
+| `GET` | `/image/{id}/getAllTags` | Gets tags of an image across all extensions. |
+| `PUT` | `/image/{id}/setTags` | Replaces tags of an image for one extension. |
+| `PUT` | `/image/{id}/ensureTags` | Adds missing tags to an image for one extension. |
+| `GET` | `/image/{id}/getFeatures` | Gets features of an image for one extension. |
+| `GET` | `/image/{id}/getAllFeatures` | Gets features of an image across all extensions. |
+| `PUT` | `/image/{id}/setFeatures` | Replaces features of an image for one extension. |
+| `PUT` | `/image/{id}/ensureFeatures` | Upserts features of an image for one extension. |
+| `GET` | `/image/{id}/getAllRecipes` | Gets parsed generation recipes of an image across all extensions. |
+| `GET` | `/image/{id}/getEmbeddings` | Gets embeddings of an image for one extension. |
+| `GET` | `/image/{id}/getAllEmbeddings` | Gets embeddings of an image across all extensions. |
+| `PUT` | `/image/{id}/setEmbeddings` | Replaces embeddings of an image for one extension. |
+| `PUT` | `/image/{id}/ensureEmbeddings` | Adds or updates embeddings of an image for one extension. |
 | `DELETE` | `/image/{id}/delete` | Deletes an image. |
 | `PUT` | `/image/convert` | Converts an image binary to a requested format. |
 | `PUT` | `/image/format` | Computes the format of an image binary. |
@@ -39,6 +54,20 @@ The back-end sends the matching capability events to extensions, which write com
 and embedding endpoints below.
 See [Computing and updating enrichment facets](../facets.md#computing-and-updating-enrichment-facets)
 for the workflow.
+
+## Application metadata
+
+The application metadata endpoints read and replace structured, extension-owned items embedded directly in supported
+image files:
+
+| Method | Endpoint | Permission |
+|:---|:---|:---|
+| `GET` | `/image/{id}/getApplicationMetadata` | `image:read` |
+| `PUT` | `/image/{id}/setApplicationMetadata` | `image:applicationmetadata:write` |
+
+`getApplicationMetadata` returns all items embedded in the image file across all extensions. `setApplicationMetadata`
+replaces all items owned by the requested `extensionId` — passing an empty array removes that extension's items. For
+supported formats, ownership rules, and write behavior, see [Application metadata](../application-metadata.md).
 
 ## Tags
 
