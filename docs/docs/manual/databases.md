@@ -19,7 +19,7 @@ While Picteus currently uses SQLite for relational persistence and Chroma DB for
 
 ### Technology & version
 
-- **Database engine**: SQLite (managed through Prisma ORM v6.19) ;
+- **Database engine**: SQLite (managed through Prisma ORM v7.10) ;
 - **Storage mechanism**: single-file transactional database on the local filesystem.
 
 ### Prisma schema & entities overview
@@ -30,14 +30,15 @@ The relational database structure and migrations are defined in the Prisma schem
 
 The schema defines the following core entities:
 
-| Entity / Model | Role & contained information |
+| Entity / model | Role & contained information |
 |:---|:---|
 | `Settings` | Global application configuration parameters stored as typed key-value records. |
 | `ApiSecret` | Programmatic API access secrets, storing token hashes, expiration dates, comments, and security scopes. |
-| `ExtensionSettings` | Per-extension persistent user configuration JSON payloads and extension version tracking metadata. |
-| `Repository` | Physical image storage repositories, storing filesystem path URLs, extension associations, operating modes, availability, state, and modification dates. |
+| `ExtensionSettings` | Per-extension persistent user configuration JSON payloads, capability instructions — captions, eligible tags, and embeddings —, and extension version tracking metadata. |
+| `AiModel` | AI models declared by extensions, storing technical identifiers, display names, optional comments, supported modalities, and creation timestamps. Each `(extensionId, technicalId)` pair is unique. |
+| `Repository` | Physical image storage repositories, storing filesystem path URLs, extension associations, operating modes, availability, state, and modification dates. Repository URLs and extension associations are unique. |
 | `Collection` | User-defined image collections, storing collection names, descriptions, and dynamic JSON search query filters. |
-| `Image` | Core image records, capturing file properties — width, height, byte size, format, URL, creation/modification timestamps —, repository relationships, and parent/child precedence links for transformed images. |
+| `Image` | Core image records, capturing file properties — width, height, byte size, format, URL, creation/modification timestamps —, repository relationships, and parent/child precedence links for transformed images. Image URLs and internal identifiers are unique. |
 | `ImageMetadata` | Raw and structured metadata extracted from image files, including EXIF, IPTC, XMP, ICC color profiles, and Photoshop TIFF tags. |
 | `ImageFeature` | Structured features extracted by extensions, supporting string or floating-point numeric values, categorized by feature type and format. |
 | `ImageTag` | Keyword tags associated with an image, attributed to specific extension identifiers. |
@@ -49,7 +50,7 @@ The schema defines the following core entities:
 
 ### Technology & version
 
-- **Database engine**: Chroma DB (v1.0.20, managed via the `chromadb` client) ;
+- **Database engine**: Chroma DB (v1.0.20, managed via the `chromadb` client v3.5) ;
 - **Embedding storage**: persistent collections indexed with Hierarchical Navigable Small World — HNSW — graphs using cosine distance metrics.
 
 ### Functionality & network exposure

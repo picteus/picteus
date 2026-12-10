@@ -1,8 +1,8 @@
 # Image generation recipes
 
-An image generation recipe is a specialized image feature that records the instructions and context used to create an
-AI-generated image. The shared `GenerationRecipe` schema gives extensions a common structure for capturing generation
-provenance across different services and applications.
+An image generation recipe records the instructions and context used to create an AI-generated image. The shared
+`GenerationRecipe` schema gives extensions a common structure for capturing generation provenance across different
+services and applications.
 
 ## The role of image recipes
 
@@ -42,6 +42,11 @@ A recipe has required fields and optional context:
 | `inceptionDate` |    No    | Records when the recipe was created.                                 |
 | `inputAssets`   |    No    | Lists identifiers or URLs for assets used as inputs.                 |
 | `aspectRatio`   |    No    | Records the output image aspect ratio.                               |
+
+Each `modelTags` item identifies a model or model version as `[namespace/]model[:version]`. Namespaces, model names,
+and versions may contain letters, digits, hyphen, underscore, dot, parentheses, and square brackets, with a total
+length of 1 to 4,096 characters. The optional `software` field follows the same `[namespace/]name[:version]` format
+with a maximum length of 128 characters.
 
 The `prompt` field has two forms, identified by its `kind` value:
 
@@ -89,13 +94,17 @@ The contents of an `instructions` value depend on the generating software or ser
 data; the corresponding extension or integration is responsible for understanding its specific format.
 
 For the general feature model and validation rules, see [Features](features.md). For the API endpoint that returns
-parsed recipes associated with an image, see the [image web services reference](webservicesapi/images).
+parsed recipes associated with an image, see the [image web services reference](webservicesapi/images.md).
 
 ## Recipe storage and validation
 
-In the feature model, a recipe is an `ImageFeatureType.RECIPE` feature with the `json` format. It is stored like other
-image features, but the `setFeatures` and `ensureFeatures` web services validate its value against the recipe schema
-before accepting it. See the [feature write endpoints](webservicesapi/images#features),
-the [OpenAPI specification](https://github.com/picteus/picteus/blob/main/back-end/openapi.json), and
-the [recipe JSON schema](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/recipe-v2.schema.json) for
-the endpoint behavior and contract.
+A `GenerationRecipe` can be stored in two ways:
+
+- as an `ImageFeatureType.RECIPE` feature with the `json` format in the relational database, validated by `setFeatures`
+  and `ensureFeatures` — see the [feature write endpoints](webservicesapi/images.md#features);
+- as an embedded [application metadata](application-metadata.md) item inside a supported image file, validated by
+  `setApplicationMetadata` when the submitted item contains `modelTags`.
+
+See the [OpenAPI specification](https://github.com/picteus/picteus/blob/main/back-end/openapi.json) and the
+[recipe JSON schema](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/recipe-v2.schema.json) for the
+endpoint behavior and contract.

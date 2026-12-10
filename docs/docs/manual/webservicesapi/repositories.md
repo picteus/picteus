@@ -34,10 +34,22 @@ A repository has one of three operating modes:
 Use `PUT /repository/{id}/setMode` to change the mode. Switching to `disabled` stops repository operations; switching
 to `enabled` or `watching` starts synchronization. The `watching` mode is supported for file repositories.
 
+## Repository availability and state
+
+The repository response distinguishes the configured operating mode from the runtime status:
+
+| Property | Description |
+|:---|:---|
+| `mode` | The configured operating mode: `disabled`, `enabled`, or `watching`. |
+| `available` | Whether the repository back-end storage is accessible. |
+| `state` | The synchronization state: `unindexed`, `indexing`, or `ready`. |
+
 ## Extension-attached repositories
 
 Extensions can create or retrieve a dedicated repository with `PUT /repository/ensure`. The request identifies the
 extension with `extensionId`, and the repository stores that association. Repository names and comments remain user-
-visible configuration fields. The location type is `file`, and the operating mode is selected explicitly with `mode`.
+visible configuration fields. The location type is `file`, and a newly created repository starts in `watching` mode.
+The `name` and optional `comment` query parameters are applied when the repository is created; they do not change an
+existing repository. Use `PUT /repository/{id}/setMode` to change the mode afterward.
 
 The OpenAPI specification is authoritative for parameters, payloads, permissions, and response schemas. See [Images](images.md) for image-level enrichment endpoints.

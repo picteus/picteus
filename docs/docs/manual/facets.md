@@ -1,45 +1,56 @@
 # Facets
 
-In Picteus, **facets** represent the distinct dimensions of data and metadata that qualify an image beyond its raw
-binary file. Picteus distinguishes two categories of image data: **built-in metadata** — immutable intrinsic properties
-such as EXIF, IPTC, XMP, and ICC data extracted directly from the image file upon ingestion — and the **image enrichment
-facets triplet** — categorical tags, structured features, and vector embeddings — which extensions or automated
-pipelines compute and write. Together, these dimensions support multi-layered search, automated classification, dynamic
-UI presentations, and targeted extension workflows.
+In Picteus, **facets** represent distinct dimensions of data that qualify an image beyond its binary pixels. Image
+information is organized into **built-in metadata**, **application metadata**, and the **image enrichment facets
+triplet**:
+
+- **built-in metadata**: immutable file-level information extracted by Picteus — such as EXIF, IPTC, XMP, and ICC data;
+- **application metadata**: structured, extension-owned data embedded directly in the image file by Picteus;
+- **the enrichment triplet**: tags, features, and vector embeddings, which extensions compute and store for search,
+  classification, presentation, and workflow automation.
+
+Together, these data sources support multi-layered search, provenance, automated classification, dynamic UI
+presentations, and targeted extension workflows.
 
 ---
 
 ## The image enrichment facets triplet
 
-The enrichment triplet groups the three extension-driven facets that Picteus uses to dynamically augment an image's knowledge corpus. Unlike built-in metadata — which is extracted automatically from the image file upon ingestion and cannot be modified — these three facets are entirely computed and persisted by extensions or automated pipelines. Each operates at a different level of abstraction, fulfills a distinct query need, and is stored in the database engine best suited to its access patterns:
+The enrichment triplet groups the three extension-driven facets that Picteus uses to dynamically augment an image's knowledge corpus. Unlike built-in metadata — which is extracted automatically from the image file upon ingestion and cannot be modified — and unlike application metadata — which is embedded directly in the image file —, these three facets are computed and persisted in Picteus databases by extensions or automated pipelines. Each operates at a different level of abstraction, fulfills a distinct query need, and is stored in the database engine best suited to its access patterns:
 
 ```
-+-----------------------------------------------------------------------------------+
-|                                   Picteus image                                   |
-+-----------------------------------------------------------------------------------+
-        |                          |                        |               |
-        | (extracted,              |                        |               |
-        |  read-only)              +---[ Enrichment triplet ]---------------+
-        v                          v                        v               v
-+------------------+     +------------------+     +------------------+  +-----------+
-| Built-in         |     | Categorical      |     | Structured       |  | Vector    |
-| metadata         |     | tags             |     | features         |  | embeddings|
-| (ImageMetadata)  |     | (ImageTag)       |     | (ImageFeature)   |  | (ChromaDB)|
-+------------------+     +------------------+     +------------------+  +-----------+
-| - EXIF           |     | - Flat keywords  |     | - Typed & named  |  | - CLIP    |
-| - IPTC           |     | - Extension-bound|     | - Numbers & text |  | - SigLIP  |
-| - XMP            |     | - Fast taxonomy  |     | - JSON recipes   |  | - FaceNet |
-| - ICC profiles   |     | - Multi-select   |     | - Dynamic UIs    |  | - Cosine  |
-| - Photoshop TIFF |     |   pill filters   |     | - Binary links   |  |   distance|
-+------------------+     +------------------+     +------------------+  +-----------+
-        |                          |                        |               |
-        +--------------------------+------------------------+               |
-                                   |                                        |
-                                   v                                        v
-                    +------------------------------+         +----------------------+
-                    | Relational SQL Database      |         | Vector Database      |
-                    | (SQLite via Prisma ORM)      |         | (Chroma DB)          |
-                    +------------------------------+         +----------------------+
++------------------------------------------------------------------------------------------------------+
+|                                            Picteus image                                             |
++------------------------------------------------------------------------------------------------------+
+        |                     |                          |                        |               |
+        | (extracted,         | (embedded,               |                        |               |
+        |  read-only)         |  extension-owned)        +---[ Enrichment triplet ]---------------+
+        v                     v                          v                        v               v
++------------------+  +------------------+     +------------------+     +------------------+  +-----------+
+| Built-in         |  | Application      |     | Categorical      |     | Structured       |  | Vector    |
+| metadata         |  | metadata         |     | tags             |     | features         |  | embeddings|
+| (ImageMetadata)  |  | (file block)     |     | (ImageTag)       |     | (ImageFeature)   |  | (ChromaDB)|
++------------------+  +------------------+     +------------------+     +------------------+  +-----------+
+| - EXIF           |  | - Extension ID   |     | - Flat keywords  |     | - Typed & named  |  | - CLIP    |
+| - IPTC           |  | - JSON recipes   |     | - Extension-bound|     | - Numbers & text |  | - SigLIP  |
+| - XMP            |  | - Free-form JSON |     | - Fast taxonomy  |     | - JSON recipes   |  | - FaceNet |
+| - ICC profiles   |  | - Portable with  |     | - Multi-select   |     | - Dynamic UIs    |  | - Cosine  |
+| - Photoshop TIFF |  |   the image file |     |   pill filters   |     | - Binary links   |  |   distance|
++------------------+  +------------------+     +------------------+     +------------------+  +-----------+
+        |                     |                          |                        |               |
+        |                     v                          |                        |               |
+        |             +------------------+               |                        |               |
+        |             | Supported image  |               |                        |               |
+        |             | file on disk     |               |                        |               |
+        |             +------------------+               |                        |               |
+        |                                                |                        |               |
+        +------------------------------------------------+------------------------+               |
+                                                         |                                        |
+                                                         v                                        v
+                                          +------------------------------+         +----------------------+
+                                          | Relational SQL database      |         | Vector database      |
+                                          | (SQLite via Prisma ORM)      |         | (Chroma DB)          |
+                                          +------------------------------+         +----------------------+
 ```
 
 ---
@@ -64,6 +75,31 @@ Built-in metadata represents the intrinsic properties extracted directly from th
 - **Nature and immutability**: unlike other facets that extensions can dynamically compute, replace, or overwrite,
   built-in metadata is **immutable**. It reflects the capture conditions and embedded attributes recorded by the camera,
   scanner, or authoring software.
+
+---
+
+## Application metadata
+
+Application metadata is structured, mutable, extension-owned data embedded directly within the image file itself rather
+than stored in a database. Because this metadata lives inside the image file, it travels with the asset whenever the
+file is copied, moved, archived, or shared — without requiring any database export, synchronization, or central catalog.
+This favors a decentralized mechanism: any Picteus instance knows how to read embedded application metadata directly
+from the image file, recovering generation provenance, workflow parameters, external resource identifiers, or any
+extension-specific JSON object independently of the database that originally indexed it.
+
+Application metadata differs from built-in metadata:
+
+| Aspect | Built-in metadata | Application metadata |
+|:---|:---|:---|
+| Origin | Extracted from the file's native metadata blocks | Written by a Picteus extension through the application API |
+| Ownership | Belongs to the source file or its authoring software | Owned by an extension identifier |
+| Mutability | Read-only in Picteus | Replaceable or removable by the owning extension |
+| Storage | Parsed and persisted in the SQL `ImageMetadata` record | Embedded directly in the image file — no database required |
+| Portability | May remain when the file is copied, depending on metadata preservation | Travels with the file independently of any database and is readable by any Picteus instance |
+
+Application metadata uses items with an `extensionId` and a `value` — either a generation recipe or a free-form JSON
+object. Picteus can read all items embedded in the file and can replace or remove the items owned by one extension.
+For supported formats, ownership rules, and API usage, see [Application metadata](application-metadata.md).
 
 ---
 
@@ -136,7 +172,7 @@ For details on embedding computation, Chroma DB collections, and similarity sear
 
 ## How facets work together
 
-Built-in metadata and the enrichment triplet are deliberately designed to complement rather than duplicate each other. They operate in harmony during search, exploration, and workflow execution:
+Built-in metadata, application metadata, and the enrichment triplet are designed to complement rather than duplicate each other. They operate together during search, exploration, and workflow execution:
 
 1. **Latent semantic discovery via embeddings**: the user searches with natural language text or an image reference,
    querying Chroma DB to locate conceptually similar items across millions of candidates;
@@ -145,8 +181,9 @@ Built-in metadata and the enrichment triplet are deliberately designed to comple
 3. **Parametric refinement via features**: the query builder applies relational and quantitative constraints to
    structured features — such as filtering for `steps >= 30`, `sampler = "DPM++ 2M Karras"`, or ensuring a caption
    contains `"rain"`;
-4. **Validation via built-in metadata**: the user inspects the immutable capture metadata — verifying camera model, lens
-   parameters, original capture date, or color profile;
+4. **Validation via built-in and application metadata**: the user or an extension inspects the immutable capture
+   metadata — camera model, lens parameters, capture date, or color profile — alongside portable extension-owned
+   application metadata embedded in the file;
 5. **Action execution via gated commands**: with the image selected, extension commands gated on assigned tags — such as
    sending the generation recipe to an external editing application — become available.
 
@@ -164,27 +201,29 @@ image and filtered-image synchronization targets the requested image or matching
 
 Extensions persist their results through the [tag write endpoints](webservicesapi/images.md#tags)
 (`setTags` or `ensureTags`), [feature write endpoints](webservicesapi/images.md#features)
-(`setFeatures` or `ensureFeatures`), and [embedding write endpoint](webservicesapi/images.md#embeddings)
-(`setEmbeddings`). See [extension synchronization](webservicesapi/extensions.md#extension-synchronization) and
+(`setFeatures` or `ensureFeatures`), and [embedding write endpoints](webservicesapi/images.md#embeddings)
+(`setEmbeddings` or `ensureEmbeddings`). See [extension synchronization](webservicesapi/extensions.md#extension-synchronization) and
 [single-image and filtered-image capability requests](webservicesapi/images.md#running-image-capabilities) for the
 services that initiate computation.
 
 ---
 
-## Storage architecture: relational SQL and vector database
+## Storage architecture
 
-Picteus separates its persistence layers according to data characteristics and querying requirements —
+Picteus separates its persistence layers according to data characteristics, portability, and querying requirements —
 see [Databases](databases.md) for details:
 
-| Facet                   | Database engine                    | Storage table / collection   | Primary index / query mechanism                                      |
-|:------------------------|:-----------------------------------|:-----------------------------|:---------------------------------------------------------------------|
-| **Built-in metadata**   | relational SQL — SQLite via Prisma | `ImageMetadata`              | Foreign key index on `imageId`                                       |
-| **Categorical tags**    | relational SQL — SQLite via Prisma | `ImageTag`                   | B-tree indexes on `value`, `extensionId`, `imageId`                  |
-| **Structured features** | relational SQL — SQLite via Prisma | `ImageFeature`               | B-tree indexes on `type`, `format`, `name`, `extensionId`, `imageId` |
-| **Vector embeddings**   | Vector database (Chroma DB)        | Extension-scoped collections | HNSW graphs using cosine distance metrics                            |
+| Facet | Storage engine | Storage table / collection | Primary index / query mechanism |
+|:---|:---|:---|:---|
+| **Built-in metadata** | Relational SQL — SQLite via Prisma | `ImageMetadata` | Foreign key index on `imageId` |
+| **Application metadata** | Supported image file | Extension-owned metadata item | `extensionId` groups items within the file |
+| **Categorical tags** | Relational SQL — SQLite via Prisma | `ImageTag` | B-tree indexes on `value`, `extensionId`, `imageId` |
+| **Structured features** | Relational SQL — SQLite via Prisma | `ImageFeature` | B-tree indexes on `type`, `format`, `name`, `extensionId`, `imageId` |
+| **Vector embeddings** | Vector database — Chroma DB | Extension-scoped collections | HNSW graphs using cosine distance metrics |
 
-Relational SQL entities maintain referential integrity through foreign key cascades: deleting an image immediately
-removes its built-in metadata, tags, features, and auxiliary attachments.
+Relational SQL entities maintain referential integrity through foreign key cascades: deleting an image record
+immediately removes its built-in metadata, tags, features, and auxiliary attachments — while embedded application
+metadata remains in the image file unless the physical file is also deleted.
 
 See [Databases](databases.md) for SQLite configuration, database migrations, and Chroma DB management.
 
@@ -192,8 +231,8 @@ See [Databases](databases.md) for SQLite configuration, database migrations, and
 
 ## Web services API access
 
-All image enrichment facets are exposed through the Picteus REST web services API. See
+Built-in metadata, application metadata, and image enrichment facets are exposed through the Picteus REST web services API. See
 the [Web services API](webservicesapi/index.md) overview for shared conventions and
-the [image endpoint reference](webservicesapi/images#endpoint-summary) for image metadata, enrichment, and
-multi-criteria search endpoints. The [Tags](tags.md), [Features](features.md), and [Embeddings](embedding.md) pages
-explain the domain concepts and behavior.
+the [image endpoint reference](webservicesapi/images.md#endpoint-summary) for image metadata, enrichment, and
+multi-criteria search endpoints. The [Application metadata](application-metadata.md), [Tags](tags.md),
+[Features](features.md), and [Embeddings](embedding.md) pages explain the domain concepts and behavior.
