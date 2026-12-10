@@ -18,6 +18,7 @@ import { detectImageMimeType } from "@picteus/shared-front-end";
 import {
   ApiKeyHostCommand,
   createIPCCommandReceiver,
+  FatalErrorHostCommand,
   HostCommand,
   HostCommandType,
   InstallChromeExtensionHostCommand,
@@ -217,6 +218,9 @@ export class CommandsManager
             break;
           case HostCommandType.Notification:
             callbackArguments = command as NotificationCommandHostCommand;
+            break;
+          case HostCommandType.FatalError:
+            callbackArguments = command as FatalErrorHostCommand;
             break;
           default:
             throw new Error(`The host command type '${commandType}' is not supported`);

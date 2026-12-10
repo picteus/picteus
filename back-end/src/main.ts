@@ -26,6 +26,7 @@ import {
   addFileTransport,
   CliOptions,
   computeParseCommandLineAndRun,
+  createIPCCommandSender,
   defaultCliOptions,
   defaultCommand,
   HostCommandType,
@@ -440,6 +441,36 @@ function setExceptionHandlers(): void
   });
 }
 
+async function sendFatalErrorToHost(error: unknown): Promise<void>
+{
+  if (process.send === undefined || process.connected === false)
+  {
+    return;
+  }
+  const message = error instanceof Error ? (error.message.length > 0 ? error.message : error.name) : String(error);
+  const stack = error instanceof Error ? error.stack : undefined;
+  const sendCommand = createIPCCommandSender(process, logger);
+  let timeout: NodeJS.Timeout | undefined;
+  try
+  {
+    await Promise.race([
+      sendCommand<void>({ type: HostCommandType.FatalError, message, stack }).catch(() => undefined),
+      new Promise<void>((resolve) =>
+      {
+        timeout = setTimeout(resolve, 1_000);
+        timeout.unref();
+      })
+    ]);
+  }
+  finally
+  {
+    if (timeout !== undefined)
+    {
+      clearTimeout(timeout);
+    }
+  }
+}
+
 async function run(): Promise<void>
 {
   // We lazy-load Caporal via createRequire because of the issue with "process.argv" (https://github.com/mattallty/Caporal.js/issues/199) and because @caporal/core's ESM entry point is broken in Node.js ESM
@@ -621,16 +652,7 @@ async function run(): Promise<void>
       catch (error)
       {
         logger.error("The server could not start properly", error);
-        const hostService: HostService = server.application.get(HostService);
-        if (hostService.canSend === true)
-        {
-          await hostService.send({
-            type: HostCommandType.ShowDialog,
-            nature: "error",
-            title: "The server could not start properly",
-            message: (error as Error).message
-          });
-        }
+        await sendFatalErrorToHost(error);
         return process.exit(1);
       }
 
@@ -652,8 +674,12 @@ async function run(): Promise<void>
         }
       }
     },
-    (code: number): void =>
+    async (code: number, error?: Error): Promise<void> =>
     {
+      if (error !== undefined)
+      {
+        await sendFatalErrorToHost(error);
+      }
       process.exit(code);
     });
 }
@@ -670,8 +696,9 @@ async function main(): Promise<void>
   await run();
 }
 
-main().catch(((error) =>
+main().catch(async (error) =>
 {
   console.error(error);
-  throw error;
-}));
+  await sendFatalErrorToHost(error);
+  process.exit(1);
+});

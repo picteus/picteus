@@ -53,7 +53,7 @@ export const defaultCommand = "run";
 export type Program = any;
 export type ActionParameters = any;
 
-export type parseCommandLineAndRunType = (logger: Logger, cliArguments: string[], name: string, version: string, isStrict: boolean, tuner: (program: Program) => Promise<void>, starter: (actionParameters: ActionParameters, cliOptions: CliOptions) => Promise<void>, exiter: (code: number) => void) => Promise<void>;
+export type parseCommandLineAndRunType = (logger: Logger, cliArguments: string[], name: string, version: string, isStrict: boolean, tuner: (program: Program) => Promise<void>, starter: (actionParameters: ActionParameters, cliOptions: CliOptions) => Promise<void>, exiter: (code: number, error?: Error) => void | Promise<void>) => Promise<void>;
 
 export async function computeParseCommandLineAndRun(): Promise<parseCommandLineAndRunType>
 {
@@ -69,7 +69,7 @@ export async function computeParseCommandLineAndRun(): Promise<parseCommandLineA
 
   // An interesting article regarding the comparison of different command line (CLI) parsers, including caporal, gluegun and oclif is available https://developer.vonage.com/en/blog/comparing-cli-building-libraries
   // noinspection UnnecessaryLocalVariableJS
-  const parseCommandLineAndRun = async (logger: Logger, cliArguments: string[], name: string, version: string, isStrict: boolean, tuner: (program: Program) => Promise<void>, starter: (actionParameters: ActionParameters, cliOptions: CliOptions) => Promise<void>, exiter: (code: number) => void): Promise<void> =>
+  const parseCommandLineAndRun = async (logger: Logger, cliArguments: string[], name: string, version: string, isStrict: boolean, tuner: (program: Program) => Promise<void>, starter: (actionParameters: ActionParameters, cliOptions: CliOptions) => Promise<void>, exiter: (code: number, error?: Error) => void | Promise<void>): Promise<void> =>
   {
     if (Math.random() > 1)
     {
@@ -150,21 +150,21 @@ export async function computeParseCommandLineAndRun(): Promise<parseCommandLineA
 
     await tuner(theProgram);
 
-    theProgram.run(cliArguments).then(() =>
+    theProgram.run(cliArguments).then(async () =>
     {
       // This is a work-around to exit when the "--help" option is used
       if (exit === true)
       {
-        exiter(0);
+        await exiter(0);
       }
     }).catch(async (error: Error) =>
     {
       const message: string = error.message;
-      logger.error("Could not start properly the process. Reason: '" + message + "");
+      logger.error("Could not start properly the process. Reason: '" + message + "'");
       // Unfortunately, the proposal https://github.com/mattallty/Caporal.js/issues/70 does not allow to print the help
       // const helpCommand: Command = (program.getCommands()).filter((command) => command.name === "help")[0];
       // await helpCommand.run({});
-      exiter(3);
+      await exiter(3, error);
     });
   };
 

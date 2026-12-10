@@ -11,6 +11,7 @@ import {
   ApiKeyHostCommand,
   createIPCCommandReceiver,
   createIPCCommandSender,
+  FatalErrorHostCommand,
   HostCommand,
   HostCommandType,
   InstallChromeExtensionHostCommand,
@@ -33,6 +34,7 @@ export {
   UninstallChromeExtensionHostCommand,
   PickFileResourceHostCommand,
   NotificationCommandHostCommand,
+  FatalErrorHostCommand,
   createIPCCommandSender,
   createIPCCommandReceiver
 };

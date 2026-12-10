@@ -22,6 +22,7 @@
   "!**/{bower.json,.npmignore}",
   "@nestjs/swagger/**/*",
   "!es-toolkit/**/*.js",
+  "es-toolkit/package.json",
   "!class-validator/node_modules/**/*",
   "!onnxruntime-web",
   "!onnxruntime-node/bin/napi-v3",

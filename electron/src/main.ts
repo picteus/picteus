@@ -34,6 +34,7 @@ import {
   computeParseCommandLineAndRun,
   defaultCliOptions,
   defaultCommand,
+  FatalErrorHostCommand,
   HostCommandType,
   InstallChromeExtensionHostCommand,
   ShowDialogHostCommand,
@@ -50,16 +51,60 @@ import { PersistentWindowManager } from "./persistentWindowManager";
 const environment: "development" | "production" = app.isPackaged === true ? "production" : "development";
 const applicationQuitting = "The application will quit";
 const referenceDirectoryPath = dirname(fileURLToPath(import.meta.url));
+const githubRepositoryUrl: string = (JSON.parse(fs.readFileSync(path.join(referenceDirectoryPath, "..", "package.json"), "utf8"))["homepage"] as string);
 const applicationDirectoryPath = app.getPath("userData");
 const logsDirectoryPath = app.getPath("logs");
 
+
+class BackendServerExitErrorDetails
+{
+
+  readonly exitCode: number | null;
+
+  readonly signal: NodeJS.Signals | null;
+
+  readonly message?: string;
+
+  readonly stack?: string;
+
+  readonly stderr?: string;
+
+  constructor(exitCode: number | null, signal: NodeJS.Signals | null, message?: string, stack?: string, stderr?: string)
+  {
+    this.exitCode = exitCode;
+    this.signal = signal;
+    this.message = BackendServerExitErrorDetails.normalizeText(message);
+    this.stack = BackendServerExitErrorDetails.normalizeText(stack);
+    this.stderr = BackendServerExitErrorDetails.normalizeText(stderr);
+  }
+
+  get exitDescription(): string
+  {
+    if (this.exitCode !== null)
+    {
+      return ` with code ${this.exitCode}`;
+    }
+    if (this.signal !== null)
+    {
+      return ` (signal '${this.signal}')`;
+    }
+    return "";
+  }
+
+  private static normalizeText(value: string | undefined): string | undefined
+  {
+    const trimmed = value?.trim();
+    return trimmed !== undefined && trimmed.length > 0 ? trimmed : undefined;
+  }
+
+}
 
 interface BackendServerApplicationCoordinator
 {
 
   isApplicationQuitting: () => boolean;
 
-  onError: (exitCode: (number | null)) => void;
+  onError: (details: BackendServerExitErrorDetails) => void | Promise<void>;
 
 }
 
@@ -169,26 +214,12 @@ class BackendServer
     }
     const backendProcess = fork(filePath, [ ...forkArguments ], {
       execArgv,
-      env: { ...process.env, ...environmentVariables }
+      env: { ...process.env, ...environmentVariables },
+      silent: true
     });
     this.backendProcess = backendProcess;
-    CommandsManager.instance.listenToProcess(backendProcess);
-    backendProcess.once("exit", (code: number | null) =>
-    {
-      const prefix = "The back-end process exited";
-      if (code === null || code === 0)
-      {
-        logger.info(prefix);
-      }
-      else
-      {
-        logger.error(`${prefix} with code ${code}`);
-      }
-      if (coordinator.isApplicationQuitting() === false)
-      {
-        coordinator.onError(code);
-      }
-    });
+    const getCapturedStderr = this.captureProcessOutput(backendProcess);
+    this.watchProcessTermination(backendProcess, getCapturedStderr, coordinator);
     // We wait for the underlying back-end server to be ready
     return new Promise<string>((resolve) =>
     {
@@ -219,6 +250,107 @@ class BackendServer
   get swaggerUiUrl(): string | undefined
   {
     return this._swaggerUiUrl;
+  }
+
+  private captureProcessOutput(backendProcess: ChildProcess): () => string
+  {
+    let capturedStderr = "";
+    if (backendProcess.stdout !== null)
+    {
+      backendProcess.stdout.on("data", (chunk: Buffer) =>
+      {
+        if (process.stdout.writable === true)
+        {
+          process.stdout.write(chunk);
+        }
+      });
+    }
+    if (backendProcess.stderr !== null)
+    {
+      const maxCapturedStderrLength = 16_384;
+      backendProcess.stderr.on("data", (chunk: Buffer) =>
+      {
+        if (process.stderr.writable === true)
+        {
+          process.stderr.write(chunk);
+        }
+        capturedStderr += chunk.toString("utf8");
+        if (capturedStderr.length > maxCapturedStderrLength)
+        {
+          capturedStderr = capturedStderr.slice(capturedStderr.length - maxCapturedStderrLength);
+        }
+      });
+    }
+    return (): string =>
+    {
+      // We strip ANSI escape sequences from the captured 'stderr' output
+      return capturedStderr.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "").trim();
+    };
+  }
+
+  private watchProcessTermination(backendProcess: ChildProcess, getCapturedStderr: () => string, coordinator: BackendServerApplicationCoordinator): void
+  {
+    let lastFatalError: FatalErrorHostCommand | undefined;
+    CommandsManager.instance.on(HostCommandType.FatalError, (command: FatalErrorHostCommand) =>
+    {
+      lastFatalError = command;
+    });
+    CommandsManager.instance.listenToProcess(backendProcess);
+
+    let hasHandledTermination = false;
+    const reportTermination = (code: number | null, signal: NodeJS.Signals | null, spawnError?: Error): void =>
+    {
+      if (hasHandledTermination === true)
+      {
+        return;
+      }
+      hasHandledTermination = true;
+      if (this.backendProcess === backendProcess)
+      {
+        this.backendProcess = undefined;
+      }
+      const details = new BackendServerExitErrorDetails(
+        code,
+        signal,
+        spawnError?.message ?? lastFatalError?.message,
+        spawnError?.stack ?? lastFatalError?.stack,
+        getCapturedStderr()
+      );
+      const prefix = "The back-end process exited";
+      if (spawnError !== undefined)
+      {
+        logger.error(`Failed to start the back-end process. Reason: '${spawnError.message}'`, spawnError);
+      }
+      else if ((code === null || code === 0) && signal === null)
+      {
+        logger.info(prefix);
+      }
+      else
+      {
+        const errorTrace = details.stack ?? details.stderr;
+        const message = `${prefix}${details.exitDescription}${details.message === undefined ? "" : `. Reason: '${details.message}'`}`;
+        if (errorTrace !== undefined)
+        {
+          logger.error(message, { stack: errorTrace });
+        }
+        else
+        {
+          logger.error(message);
+        }
+      }
+      if (coordinator.isApplicationQuitting() === false)
+      {
+        void coordinator.onError(details);
+      }
+    };
+    backendProcess.once("error", (error: Error) =>
+    {
+      reportTermination(null, null, error);
+    });
+    backendProcess.once("close", (code: number | null, signal: NodeJS.Signals | null) =>
+    {
+      reportTermination(code, signal);
+    });
   }
 
 }
@@ -535,16 +667,15 @@ export class ApplicationWrapper
         }
 
         {
-          const coordinator =
+          const coordinator: BackendServerApplicationCoordinator =
             {
               isApplicationQuitting: () =>
               {
                 return this.isApplicationQuitting;
               },
-              onError: (exitCode: number | null) =>
+              onError: (details: BackendServerExitErrorDetails) =>
               {
-                dialog.showErrorBox(applicationQuitting, `The back-end process stopped unexpectedly${exitCode === null ? "" : ` with code ${exitCode}`}`);
-                app.exit(1);
+                return this.onFatalError(details);
               }
             };
           const apiKey = await BackendServer.instance.start(backendDirectoryPath, path.join(backendDirectoryPath, "database.db"), apiServerPortNumber, useSsl, host, allowedOrigins, useThrottling, requiresApiKeys, unpackedExtensionsDirectoryPath, coordinator, execArg);
@@ -889,7 +1020,7 @@ export class ApplicationWrapper
               label: "GitHub Project",
               click: async () =>
               {
-                await shell.openExternal(JSON.parse(fs.readFileSync(path.join(referenceDirectoryPath, "..", "package.json"), "utf8"))["homepage"]);
+                await shell.openExternal(githubRepositoryUrl);
               }
             }
           ]
@@ -971,7 +1102,7 @@ export class ApplicationWrapper
                 label: "Release Notes",
                 click: async (): Promise<void> =>
                 {
-                  await shell.openExternal("https://github.com/picteus/picteus/releases");
+                  await shell.openExternal(`${githubRepositoryUrl}/releases`);
                 }
               }
             ));
@@ -1065,6 +1196,155 @@ export class ApplicationWrapper
       logger.info(`Launching the application for the very first time`);
     }
     fs.writeFileSync(versionFilePath, version);
+  }
+
+  private async onFatalError(details: BackendServerExitErrorDetails): Promise<void>
+  {
+    await this.flushLogger();
+    const applicationVersion = app.getVersion();
+    const operatingSystemSummary = this.computeOperatingSystemSummary();
+    const quitButtonIndex = 0;
+    const openLogsButtonIndex = 1;
+    const reportBugButtonIndex = 2;
+    const response = dialog.showMessageBoxSync({
+      type: "error",
+      title: applicationQuitting,
+      message: `The back-end process stopped unexpectedly${details.exitDescription}. ${applicationQuitting}.`,
+      detail: this.formatBackendExitErrorDetail(details, applicationVersion, operatingSystemSummary),
+      buttons: [ "Quit", "Open Logs Folder", "Report Bug on GitHub" ],
+      defaultId: quitButtonIndex,
+      cancelId: quitButtonIndex
+    });
+    try
+    {
+      if (response === openLogsButtonIndex)
+      {
+        await shell.openPath(logsDirectoryPath);
+      }
+      else if (response === reportBugButtonIndex)
+      {
+        await shell.openExternal(this.computeGitHubBugReportUrl(details, applicationVersion, operatingSystemSummary));
+      }
+    }
+    finally
+    {
+      app.exit(1);
+    }
+  }
+
+  private async flushLogger(timeoutInMilliseconds: number = 500): Promise<void>
+  {
+    // We flush the file logger before blocking on the modal and calling app.exit(1) so the back-end error trace is guaranteed to be written on disk
+    await new Promise<void>((resolve) =>
+    {
+      const timeout = setTimeout(resolve, timeoutInMilliseconds);
+      timeout.unref();
+      logger.once("finish", () =>
+      {
+        clearTimeout(timeout);
+        resolve();
+      });
+      logger.end();
+    });
+  }
+
+  private truncateDetailText(value: string, maxLength: number, fromEnd: boolean): string
+  {
+    if (value.length <= maxLength)
+    {
+      return value;
+    }
+    const ellipsis = "…";
+    if (fromEnd === true)
+    {
+      return `${ellipsis}\n${value.slice(value.length - maxLength).trimStart()}`;
+    }
+    return `${value.slice(0, maxLength).trimEnd()}\n${ellipsis}`;
+  }
+
+  private computeOperatingSystemSummary(): string
+  {
+    const platform = os.platform();
+    const osName = platform === "darwin" ? "macOS" : (platform === "win32" ? "Windows" : (platform === "linux" ? "Linux" : platform));
+    const osVersion = typeof process.getSystemVersion === "function" ? process.getSystemVersion() : os.release();
+    return `${osName} ${osVersion} (${os.arch()})`;
+  }
+
+  private computeGitHubOperatingSystemOption(): string
+  {
+    const platform = os.platform();
+    const arch = os.arch();
+    if (platform === "darwin" && arch === "arm64")
+    {
+      return "macOS — Apple silicon (M1/M2/M3/M4)";
+    }
+    if (platform === "darwin" && arch === "x64")
+    {
+      return "macOS — Intel x64";
+    }
+    if (platform === "win32" && arch === "x64")
+    {
+      const buildNumber = Number(os.release().split(".")[2]);
+      return Number.isNaN(buildNumber) === false && buildNumber >= 22_000 ? "Windows 11 x64" : "Windows 10 x64";
+    }
+    if (platform === "linux" && arch === "x64")
+    {
+      return "Linux x64";
+    }
+    return "Other — specify in additional context";
+  }
+
+  private formatBackendExitErrorDetail(details: BackendServerExitErrorDetails, applicationVersion: string, operatingSystemSummary: string): string
+  {
+    const maxDetailLength = 2_000;
+    const sections: string[] = [];
+    const { message, stack, stderr } = details;
+    if (stack !== undefined)
+    {
+      if (message !== undefined && stack.includes(message) === false)
+      {
+        sections.push(`Reason: ${message}`);
+      }
+      sections.push(this.truncateDetailText(stack, maxDetailLength, false));
+    }
+    else if (message !== undefined)
+    {
+      sections.push(`Reason: ${message}`);
+      if (stderr !== undefined && stderr.includes(message) === false)
+      {
+        sections.push(this.truncateDetailText(stderr, maxDetailLength, true));
+      }
+    }
+    else if (stderr !== undefined)
+    {
+      sections.push(this.truncateDetailText(stderr, maxDetailLength, true));
+    }
+    sections.push([
+      `Version: v${applicationVersion}`,
+      `OS: ${operatingSystemSummary}`
+    ].join("\n"));
+    sections.push("If you file a bug report on GitHub, please include the error details above and attach the log files from the logs directory (picteus-electron.log and picteus-back-end.log).");
+    return sections.join("\n\n");
+  }
+
+  private computeGitHubBugReportUrl(details: BackendServerExitErrorDetails, applicationVersion: string, operatingSystemSummary: string): string
+  {
+    const url = new URL(`${githubRepositoryUrl}/issues/new`);
+    url.searchParams.set("template", "bug_report.yml");
+    const { exitDescription, message, stack, stderr } = details;
+    const titleSuffix = message !== undefined ? `: ${message.split("\n")[0].slice(0, 80)}` : "";
+    url.searchParams.set("title", `[Bug]: Back-end process stopped unexpectedly${exitDescription}${titleSuffix}`);
+    url.searchParams.set("description", `The back-end process stopped unexpectedly${exitDescription}.${message !== undefined ? `\n\nReason: ${message}` : ""}`);
+    url.searchParams.set("component", "Back-end / NestJS server");
+    url.searchParams.set("version", applicationVersion);
+    url.searchParams.set("os", this.computeGitHubOperatingSystemOption());
+    const rawLogs = stack ?? stderr;
+    if (rawLogs !== undefined)
+    {
+      url.searchParams.set("logs", this.truncateDetailText(rawLogs, 2_500, stack === undefined));
+    }
+    url.searchParams.set("additional-context", `Application: ${app.getName()} v${applicationVersion}, OS: ${operatingSystemSummary} (kernel ${os.release()}), Node.js ${process.version}, Electron v${process.versions.electron}`);
+    return url.toString();
   }
 
   private registerShortcut(): void

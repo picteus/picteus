@@ -12,7 +12,8 @@ export enum HostCommandType
   UninstallChromeExtension = "uninstallChromeExtension",
   ShowDialog = "showDialog",
   PickFileResource = "pickFileResource",
-  Notification = "notification"
+  Notification = "notification",
+  FatalError = "fatalError"
 }
 
 interface NamedCommand<T extends HostCommandType>
@@ -61,13 +62,20 @@ export interface NotificationCommandHostCommand extends NamedCommand<HostCommand
   icon?: Buffer;
 }
 
+export interface FatalErrorHostCommand extends NamedCommand<HostCommandType.FatalError>
+{
+  message: string;
+  stack?: string;
+}
+
 export type HostCommand =
   ApiKeyHostCommand
   | InstallChromeExtensionHostCommand
   | UninstallChromeExtensionHostCommand
   | ShowDialogHostCommand
   | PickFileResourceHostCommand
-  | NotificationCommandHostCommand;
+  | NotificationCommandHostCommand
+  | FatalErrorHostCommand;
 
 
 type ResponseProvider = <Response>(command: HostCommand) => Promise<Response>;
@@ -154,12 +162,18 @@ export function createIPCCommandReceiver(targetProcess: ChildProcess, logger: Lo
     {
       const result = await responseProvider(command);
       logger.debug(`Sending a response following a command of type '${commandType}' with correlation id '${correlationId}`);
-      targetProcess.send({ correlationId, result });
+      if (targetProcess.connected === true)
+      {
+        targetProcess.send({ correlationId, result });
+      }
     }
     catch (error)
     {
       logger.debug(`Sending an error response following a command of type '${commandType}' with correlation id '${correlationId}`);
-      targetProcess.send({ correlationId, error: (error as Error).message });
+      if (targetProcess.connected === true)
+      {
+        targetProcess.send({ correlationId, error: (error as Error).message });
+      }
     }
   });
 }

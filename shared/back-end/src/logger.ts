@@ -30,7 +30,7 @@ export function addFileTransport(logger: Logger, options: FileLoggerOptions): vo
 
 export function createLogger(options?: FileLoggerOptions, callback?: (level: string, message: string) => void): Logger
 {
-  const loggerTransports: any[] = [new transports.Console()];
+  const loggerTransports: any[] = [ new transports.Console({ stderrLevels: [ "error" ] }) ];
 
   if (options !== undefined)
   {
