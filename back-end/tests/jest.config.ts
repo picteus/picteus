@@ -25,7 +25,7 @@ export default {
   moduleNameMapper: {
     ...moduleNameMapper,
     "^@nestjs/throttler$": "<rootDir>/tests/mocks/throttler.ts",
-    "^file-type$": "<rootDir>/node_modules/file-type/source/index.js",
+    "^file-type$": "<rootDir>/../node_modules/file-type/source/index.js",
     "\./enums\.js": "./enums",
     "\.internal/class\.js": "./internal/class",
     "\.internal/prismaNamespace\.js": "./internal/prismaNamespace"

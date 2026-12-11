@@ -92,6 +92,7 @@ const { BAD_REQUEST, OK } = HttpCodes;
 
 
 const backendDirectoryName = "back-end";
+const nodeModulesDirectoryName = "node_modules";
 
 function computePaths(): { directoryPath: string; rootDirectoryPath: string }
 {
@@ -112,13 +113,17 @@ function computePaths(): { directoryPath: string; rootDirectoryPath: string }
   logger.info(`\n+++++\nRunning the tests with ` + (nodePathEnvironmentVariableValue === undefined ? `no '${nodePathEnvironmentVariableName} environment variable set'` : `the '${nodePathEnvironmentVariableName}' environment variable set to '${nodePathEnvironmentVariableValue}'\n+++++`));
   {
     // We fix an issue with the "NODE_PATH" environment variable which is not taken into account when using the Node.js "--experimental-vm-modules" option
-    const backendBuildNodeModulesDirectoryPath = path.join(backendDirectoryPath, "node_modules");
+    const backendBuildNodeModulesDirectoryPath = path.join(backendDirectoryPath, nodeModulesDirectoryName);
     if (nodePathEnvironmentVariableValue !== undefined && fs.existsSync(backendBuildNodeModulesDirectoryPath) === false)
     {
       const tokens = nodePathEnvironmentVariableValue.split(path.delimiter);
-      const nodePath = path.resolve(tokens[tokens.length - 1]);
-      logger.warn(`Creating a symbolic link to fix the '${nodePathEnvironmentVariableName}' environment variable from '${nodePath}' to '${backendBuildNodeModulesDirectoryPath}'`);
-      fs.symlinkSync(nodePath, backendBuildNodeModulesDirectoryPath, process.platform === "win32" ? "junction" : "dir");
+      const existingToken = tokens.find((token) => fs.existsSync(path.resolve(token)) === true);
+      if (existingToken !== undefined)
+      {
+        const nodePath = path.resolve(existingToken);
+        logger.warn(`Creating a symbolic link to fix the '${nodePathEnvironmentVariableName}' environment variable from '${nodePath}' to '${backendBuildNodeModulesDirectoryPath}'`);
+        fs.symlinkSync(nodePath, backendBuildNodeModulesDirectoryPath, process.platform === "win32" ? "junction" : "dir");
+      }
     }
   }
   paths.workersDirectoryPath = path.join(backendDirectoryPath, "src", "workers");
@@ -149,11 +154,11 @@ export class ImageFeeder
 
   readonly jpegWithJpgExtensionImageFileName = "Apparition of the town of Delft.jpg";
 
-  readonly jpegUserCommentImageFileName =  "image-userComment-string.jpg";
+  readonly jpegUserCommentImageFileName = "image-userComment-string.jpg";
 
-  readonly jpegIptcImageFileName =  "image-IPTC.jpg";
+  readonly jpegIptcImageFileName = "image-IPTC.jpg";
 
-  readonly jpegIccImageFileName =  "image-ICC.jpg";
+  readonly jpegIccImageFileName = "image-ICC.jpg";
 
   readonly webpWithoutMetadataImageFileName = "Hallucination Partielle.webp";
 
@@ -451,7 +456,7 @@ export class ExtensionBasisBuilder
 
   computeStartedFileContent(): string
   {
-    const nodeModulesDirectoryPath = path.resolve(path.join(directoryPath, "..", "node_modules"));
+    const nodeModulesDirectoryPath = path.resolve(path.join(rootDirectoryPath, "node_modules"));
     // We fix the path on Windows so that we discard the backslashes
     const fixedNodeModulesDirectoryPath = nodeModulesDirectoryPath.replaceAll("\\", "/");
     return fs.readFileSync(ExtensionBasisBuilder.startedJsFilePath, { encoding: "utf8" }).replaceAll("${nodeModulesDirectoryPath}", fixedNodeModulesDirectoryPath);

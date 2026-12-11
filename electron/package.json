@@ -18,7 +18,7 @@
     "url": "https://github.com/edouardmercier"
   },
   "license": "GNU Affero General Public License",
-  "private": false,
+  "private": true,
   "engines": {
     "node": ">=22.17.1"
   },
@@ -56,7 +56,7 @@
     "clean": "cross-var shx rm -rf .env \"$npm_package_config_buildDirectoryPath\"",
     "updateVersion": "gulp updateVersion",
     "electron:sign.comment": "The explanation about the signature is available at https://apple.stackexchange.com/questions/3271/how-to-get-rid-of-firewall-accept-incoming-connections-dialog/150711#150711",
-    "electron:sign": "sudo codesign --force --deep --sign - node_modules/electron/dist/Electron.app",
+    "electron:sign": "sudo codesign --force --deep --sign - ../node_modules/electron/dist/Electron.app",
     "compile": "tsc && tsc-alias --resolve-full-paths && cross-var node -e \"const object = {}; object.type = 'module'; object.homepage = JSON.parse(fs.readFileSync('package.json', 'utf8'))['homepage']; fs.writeFileSync(path.join('$npm_package_config_buildDirectoryPath', 'electron', 'package.json'), JSON.stringify(object), { encoding: 'utf8'});\"",
     "obfuscate": "cross-var \"javascript-obfuscator \"$npm_package_config_buildDirectoryPath/electron/src\" --output \"$npm_package_config_buildDirectoryPath/electron/src\" --compact true --options-preset high-obfuscation --rename-globals true --self-defending false --disable-console-output false -- target node && shx rm -rf \"$npm_package_config_buildDirectoryPath/electron/src/**/*.map\"\"",
     "build": "cross-var \"npm run compile && npm run obfuscate && shx cp -rf assets \"$npm_package_config_buildDirectoryPath/electron\"\"",
@@ -139,11 +139,8 @@
     "electron-updater": "6.8.11",
     "semver": "7.8.6",
     "@resvg/resvg-js": "2.6.2",
-    "@picteus/shared-core": "file:../shared/core",
-    "@picteus/shared-back-end": "file:../shared/back-end",
-    "@picteus/shared-front-end": "file:../shared/front-end"
-  },
-  "overrides": {
-    "tar-stream": "3.1.9"
+    "@picteus/shared-core": "*",
+    "@picteus/shared-back-end": "*",
+    "@picteus/shared-front-end": "*"
   }
 }

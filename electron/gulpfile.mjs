@@ -65,7 +65,7 @@ function getPackageJson()
 export const updateVersion = async () =>
 {
   const applicationVersion = JSON.parse(fs.readFileSync(path.join(rootDirectoryPath, "..", packageJsonFileName), { encoding: "utf8" }))["config"]["applicationVersion"];
-  await runGulpRun(`npm version --allow-same-version --no-git-tag-version ${applicationVersion}`, { cwd: rootDirectoryPath, verbosity: 3 });
+  await runGulpRun(`npm version --allow-same-version --no-git-tag-version --workspaces-update=false ${applicationVersion}`, { cwd: rootDirectoryPath, verbosity: 3 });
   return Promise.resolve();
 };
 

@@ -10,7 +10,6 @@ import {promisify} from "node:util";
 
 import gulp from "gulp";
 import gulpRun from "gulp-run";
-import gulpReplace from "gulp-replace";
 import gulpDel from "del";
 import through from "through2";
 import tar from "tar-fs";
@@ -23,12 +22,12 @@ const buildBackendDirectoryPath = path.join(buildDirectoryPath, "back-end");
 const electronDirectoryPath = path.join(rootDirectoryPath, "electron");
 const backendDirectoryPath = path.join(rootDirectoryPath, "back-end");
 const backendSourceDirectoryPath = path.join(backendDirectoryPath, "src");
-const frontEndDirectoryPath = path.join(rootDirectoryPath, "front-end");
 const generatedDirectoryPath = path.join(rootDirectoryPath, "generated");
 const openApiGeneratedDirectoryPath = path.join(generatedDirectoryPath, "openapi");
-const temporaryDirectoryPath = path.join(rootDirectoryPath, "tmp");
-const packageJsonFileName = "package.json";
+const buildTargetDirectoryPath = path.join(buildDirectoryPath, "electron");
 const nodeModulesDirectoryName = "node_modules";
+const buildTargetNodeModulesDirectoryPath = path.join(buildTargetDirectoryPath, nodeModulesDirectoryName);
+const packageJsonFileName = "package.json";
 
 const cleanDirectory = (directoryPath) =>
 {
@@ -38,7 +37,6 @@ const cleanDirectory = (directoryPath) =>
   };
 };
 
-const buildTargetDirectoryPath = path.join(temporaryDirectoryPath, "build");
 const cleanNodeModules = () =>
 {
   return cleanDirectory(path.join(buildBackendDirectoryPath, nodeModulesDirectoryName))();
@@ -89,15 +87,64 @@ const runGulpRun = async (command, execOptions) =>
   });
 };
 
-const copyPackageJson = (sourceDirectoryPath, targetDirectoryPath) =>
+const workspacePackagePaths =
+  {
+    "@picteus/shared-core": path.join(rootDirectoryPath, "shared", "core"),
+    "@picteus/shared-back-end": path.join(rootDirectoryPath, "shared", "back-end"),
+    "@picteus/shared-front-end": path.join(rootDirectoryPath, "shared", "front-end")
+  };
+
+const toFileSpecifications = (absolutePath) =>
 {
-  // We use Gulp v4.0.2, because of the bug reported at https://github.com/gulpjs/glob-stream/issues/125 and worked-around at https://github.com/gulpjs/gulp/issues/2785
-  const absoluteDirectoryPath = path.resolve(sourceDirectoryPath, "..");
-  const fixedPath = process.platform !== "win32" ? absoluteDirectoryPath : absoluteDirectoryPath.replaceAll("\\", "\\\\");
-  return gulp
-    .src([ packageJsonFileName ], { cwd: sourceDirectoryPath })
-    .pipe(gulpReplace(/file:..\//g, `file:${fixedPath}/`))
-    .pipe(gulp.dest(targetDirectoryPath));
+  const normalized = process.platform === "win32" ? absolutePath.replaceAll("\\", "/") : absolutePath;
+  return `file:${normalized}`;
+};
+
+const copyPackageJson = async (sourceDirectoryPath, targetDirectoryPath) =>
+{
+  const sourcePackageJson = JSON.parse(
+    await fs.promises.readFile(path.join(sourceDirectoryPath, packageJsonFileName), "utf8")
+  );
+  const rootPackageJson = JSON.parse(
+    await fs.promises.readFile(path.join(rootDirectoryPath, packageJsonFileName), "utf8")
+  );
+
+  for (const section of [ "dependencies", "optionalDependencies" ])
+  {
+    const dependencies = sourcePackageJson[section];
+    if (dependencies === undefined)
+    {
+      continue;
+    }
+    for (const [ packageName, versionSpec ] of Object.entries(dependencies))
+    {
+      if (workspacePackagePaths[packageName] !== undefined)
+      {
+        dependencies[packageName] = toFileSpecifications(workspacePackagePaths[packageName]);
+      }
+      else if (typeof versionSpec === "string" && versionSpec.startsWith("file:") === true)
+      {
+        const resolvedPath = path.resolve(sourceDirectoryPath, versionSpec.slice("file:".length));
+        dependencies[packageName] = toFileSpecifications(resolvedPath);
+      }
+    }
+  }
+
+  if (rootPackageJson.overrides !== undefined)
+  {
+    sourcePackageJson.overrides =
+      {
+        ...rootPackageJson.overrides,
+        ...(sourcePackageJson.overrides ?? {})
+      };
+  }
+
+  await fs.promises.mkdir(targetDirectoryPath, { recursive: true });
+  await fs.promises.writeFile(
+    path.join(targetDirectoryPath, packageJsonFileName),
+    JSON.stringify(sourcePackageJson, undefined, 2) + "\n",
+    "utf8"
+  );
 };
 
 const copyBackendPackageJson = () =>
@@ -317,7 +364,7 @@ const cleanPackageJson = () =>
 
 // noinspection JSUnusedGlobalSymbols
 export const installNodeModulesForDockerfile = gulp.series(
-  cleanDirectory(buildTargetDirectoryPath),
+  cleanDirectory(buildTargetNodeModulesDirectoryPath),
   cleanNodeModules,
   stageBackendPackageJson,
   installBackend,
@@ -329,7 +376,7 @@ const [ existingChain, newChain, removeDuplicates ] = computePruneElectronDuplic
 const pruneElectronDuplicates = gulp.series(existingChain, newChain, removeDuplicates);
 // noinspection JSUnusedGlobalSymbols
 export const installNodeModulesForElectron = gulp.series(
-  cleanDirectory(buildTargetDirectoryPath),
+  cleanDirectory(buildTargetNodeModulesDirectoryPath),
   cleanNodeModules,
   stageBackendPackageJson,
   installBackend,
@@ -364,7 +411,7 @@ export const copyDatabase = gulp.series(() =>
 export const copyAssets = gulp.series(() =>
 {
   return gulp
-    .src([ "assets/**/*", "!**/node_modules/**/*", "!**/node_modules", "!**/package-lock.json" ], {
+    .src([ "assets/**/*", `!**/${nodeModulesDirectoryName}/**/*`, `!**/${nodeModulesDirectoryName}`, "!**/package-lock.json" ], {
       cwd: backendDirectoryPath,
       dot: true
     })
@@ -443,7 +490,7 @@ const generateOpenApiClient = (languageAndVariant) =>
   {
     const openApiToolsJsonObject =
       {
-        "$schema": "./node_modules/@openapitools/openapi-generator-cli/config.schema.json",
+        "$schema": `./${nodeModulesDirectoryName}/@openapitools/openapi-generator-cli/config.schema.json`,
         "spaces": 2,
         "generator-cli":
           {
@@ -569,22 +616,6 @@ export const packageTypeScriptOpenApiClient = () =>
 };
 
 // noinspection JSUnusedGlobalSymbols
-export const installTypeScriptOpenApiClient = () =>
-{
-  const directoryPath = computeOpenApiTargetDirectoryPath(
-    LanguageAndVariants.TypeScript
-  );
-  const packageFilePath = path.join(
-    directoryPath,
-    `${packageId}-${computeOpenApiVersion()}.tgz`
-  );
-  return runGulpRun(
-    `cd ${frontEndDirectoryPath} && npm install ${packageFilePath} --no-save`,
-    {}
-  );
-};
-
-// noinspection JSUnusedGlobalSymbols
 export const packageJavaScriptOpenApiClient = () =>
 {
   const directoryPath = computeOpenApiTargetDirectoryPath(
@@ -631,8 +662,11 @@ export const packagePythonOpenApiClient = () =>
 export const updateVersion = async () =>
 {
   const rootConfig = JSON.parse(fs.readFileSync(path.join(rootDirectoryPath, packageJsonFileName), { encoding: "utf8" }))["config"];
-  const backendVersion = rootConfig["backendVersion"];
-  await runGulpRun(`npm version --allow-same-version --no-git-tag-version ${backendVersion}`, { cwd: backendDirectoryPath, verbosity: 3 });
+  const backendVersion = rootConfig["backEndVersion"];
+  await runGulpRun(`npm version --allow-same-version --no-git-tag-version --workspaces-update=false ${backendVersion}`, {
+    cwd: backendDirectoryPath,
+    verbosity: 3
+  });
   {
     const filePath = path.join(backendSourceDirectoryPath, "constants.ts");
     const string = fs.readFileSync(filePath, { encoding: "utf8" });
@@ -646,6 +680,12 @@ export const updateVersion = async () =>
       return string.replace(new RegExp(String.raw`${token.key}: "(\d+\.\d+\.\d+)"`, "g"), `${token.key}: "${token.value}"`);
     }, string);
     fs.writeFileSync(filePath, newString);
+  }
+  {
+    const dockerfilePath = path.join(rootDirectoryPath, "Dockerfile");
+    const dockerfileContent = fs.readFileSync(dockerfilePath, { encoding: "utf8" });
+    const updatedDockerfileContent = dockerfileContent.replace(/LABEL version="\d+\.\d+\.\d+"/, `LABEL version="${backendVersion}"`);
+    fs.writeFileSync(dockerfilePath, updatedDockerfileContent);
   }
   return Promise.resolve();
 };

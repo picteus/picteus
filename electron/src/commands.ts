@@ -69,7 +69,7 @@ export class CommandsManager
     const options: Partial<ServerOptions> =
       {
         transports: [ "websocket" ],
-        httpCompression: true,
+        httpCompression: { threshold: 1_024 },
         // We augment the maximum buffer size to 16 MB., otherwise the socket closes unexpectedly when a message being sent exceeds that limit
         maxHttpBufferSize: 16 * 1_024 * 1_024
       };

@@ -18,7 +18,7 @@
     "url": "https://github.com/edouardmercier"
   },
   "license": "GNU Affero General Public License",
-  "private": false,
+  "private": true,
   "engines": {
     "node": ">=22.17.1"
   },
@@ -39,7 +39,7 @@
   },
   "type": "module",
   "scripts": {
-    ".env": "cross-var node -e \"fs.writeFileSync('.env', 'LOCAL_DATABASE_URL=file:' + path.resolve(process.cwd(), '$npm_package_config_storageDirectoryPath', '$npm_package_config_databaseFileName') + '\\n' + 'NO_DE_MODULES_DIRECTORY_PATH=' + path.resolve(process.cwd(), 'node_modules') + '\\n', { encoding: 'utf8'});\"",
+    ".env": "cross-var node -e \"fs.writeFileSync('.env', 'LOCAL_DATABASE_URL=file:' + path.resolve(process.cwd(), '$npm_package_config_storageDirectoryPath', '$npm_package_config_databaseFileName') + '\\n' + 'NO_DE_MODULES_DIRECTORY_PATH=' + path.resolve(process.cwd(), 'node_modules') + path.delimiter + path.resolve(process.cwd(), '..', 'node_modules') + '\\n', { encoding: 'utf8'});\"",
     "reset": "npm run clean && shx rm -rf node_modules",
     "clean": "shx rm -rf \"src/generated\"",
     "updateVersion": "gulp updateVersion",
@@ -88,7 +88,6 @@
     "openApi:javaScript:generateAndPackage": "npm run openApi:javaScript:generate && npm run openApi:javaScript:package",
     "openApi:python:generateAndPackage": "npm run openApi:python:generate && npm run openApi:python:package",
     "openApi:generateAndPackage": "npm run openApi:typeScript:generateAndPackage && npm run openApi:python:generateAndPackage",
-    "openApi:typeScript:install": "gulp installTypeScriptOpenApiClient",
     "wsClient:typescript:publish": "cd ../generated/openapi/typescript-fetch && npm publish --access=public",
     "wsClient:python:publish": "cd ../generated/openapi/python && pip install --upgrade twine packaging && twine upload -r pypi --verbose './dist/*'",
     "wsClient:publish": "npm run wsClient:typescript:publish && npm run wsClient:python:publish"
@@ -182,12 +181,7 @@
     "file-type-mime": "0.4.9",
     "semver": "7.8.6",
     "chance": "1.1.13",
-    "@picteus/shared-core": "file:../shared/core",
-    "@picteus/shared-back-end": "file:../shared/back-end"
-  },
-  "overrides": {
-    "better-sqlite3": "13.0.3",
-    "libphonenumber-js-saved": "npm:dry-uninstall",
-    "tar-stream": "3.1.9"
+    "@picteus/shared-core": "*",
+    "@picteus/shared-back-end": "*"
   }
 }

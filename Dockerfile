@@ -3,10 +3,10 @@ FROM node:22-slim
 
 LABEL org.opencontainers.image.authors="Édouard Mercier, KoppaSoft"
 LABEL description="An image of the Picteus API back-end server and its front-end web application UI."
-LABEL version="0.10.0"
+LABEL version="0.19.0"
 
 # Installs OpenSSL
-RUN apt-get update -y && apt-get install -y openssl ca-certificates && rm -rf /var/lib/apt/lists/* -rf /tmp/*
+RUN apt-get update -y && apt-get install -y openssl ca-certificates && rm -rf /var/lib/apt/lists/* /tmp/*
 # This is required for the Python runtime, which is not able to find the CA certificates otherwise
 ENV SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 
@@ -19,22 +19,32 @@ ENV backendDirectoryName=${backendDirectoryName}
 ENV frontendDirectoryName=${frontendDirectoryName}
 
 WORKDIR /app
-COPY shared ./shared
-WORKDIR /app/${backendDirectoryName}
-COPY ${backendDirectoryName}/package.json ${backendDirectoryName}/package-lock.json ${backendDirectoryName}/gulpfile.mjs ${backendDirectoryName}/tsconfig.json ${backendDirectoryName}/package-pruning.json ${backendDirectoryName}/database.db ./
-COPY ${backendDirectoryName}/assets ./assets
-COPY ${backendDirectoryName}/secrets ./secrets
-COPY ${backendDirectoryName}/prisma ./prisma
-COPY ${backendDirectoryName}/src ./src
+COPY package.json package-lock.json ./
+COPY shared/core ./shared/core
+COPY shared/back-end ./shared/back-end
+COPY shared/front-end/package.json ./shared/front-end/package.json
+COPY shared/specification-factory/package.json ./shared/specification-factory/package.json
+COPY front-end/package.json ./front-end/package.json
+COPY electron/package.json ./electron/package.json
+COPY extensions/package.json ./extensions/package.json
+COPY skills/package.json ./skills/package.json
+COPY ${backendDirectoryName}/package.json ${backendDirectoryName}/gulpfile.mjs ${backendDirectoryName}/tsconfig.json ${backendDirectoryName}/package-pruning.json ${backendDirectoryName}/database.db ./${backendDirectoryName}/
+COPY ${backendDirectoryName}/assets ./${backendDirectoryName}/assets
+COPY ${backendDirectoryName}/secrets ./${backendDirectoryName}/secrets
+COPY ${backendDirectoryName}/prisma ./${backendDirectoryName}/prisma
+COPY ${backendDirectoryName}/src ./${backendDirectoryName}/src
 
-# Installs the "back-end" dependencies
-RUN npm install --no-save --install-links \
+# Installs only the back-end workspace subset and builds the runtime bundle
+# Uses `--ignore-scripts` + selective `npm rebuild` because `npm ci` ignores `better-sqlite3@13`'s `"gypfile": false` and tries to run `node-gyp rebuild` (requiring Python).
+RUN npm ci --ignore-scripts --include-workspace-root -w @picteus/shared-core -w @picteus/shared-back-end -w @picteus/back-end \
+    && npm rebuild @prisma/engines prisma \
+    && npm run build -w @picteus/shared-core -w @picteus/shared-back-end \
+    # Installs the back-end runtime "node_modules" (must run before compile, which writes the minimal runtime package.json) \
+    && npm run installNodeModulesForDockerfile -w @picteus/back-end \
     # Generates and compiles the back-end files \
-    && npm run build:copy && npm run prisma:generate && npm run prisma:fix && npm run compile && cp src/generated/prisma-client/libquery_engine-linux-arm64-openssl-3.0.x.so.node ../${buildDirectoryName}/${backendDirectoryName}/src/generated/prisma-client/ && npm run obfuscate \
-    # Installs the back-end runtime "node_modules" \
-    && ./node_modules/.bin/gulp --gulpfile gulpfile.mjs installNodeModulesForDockerfile \
+    && npm run build:copy -w @picteus/back-end && npm run prisma:generate -w @picteus/back-end && npm run prisma:fix -w @picteus/back-end && npm run compile -w @picteus/back-end && npm run obfuscate -w @picteus/back-end \
     # Cleans up the unneeded files \
-    && cd .. && rm -rf shared ${backendDirectoryName} /root/.npm /root/.cache /tmp/*
+    && rm -rf node_modules package.json package-lock.json shared front-end electron extensions skills ${backendDirectoryName} tmp /root/.npm /root/.cache /tmp/*
 
 # Copies the prepared files
 WORKDIR /app/${buildDirectoryName}

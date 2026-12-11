@@ -103,20 +103,20 @@ For detailed component interaction diagrams and specifications, refer to the [ar
 
 ### Prerequisites
 
-- **Node.js**: v22.7.1+ with `npm` ;
+- **Node.js**: v22.17.1+ with `npm` ;
 - **Python**: v3.11+ for building Python extension modules ;
 - **Java**: v17+ required in `PATH` for generating OpenAPI client contracts ;
-- **Docker**: Required when assembling the server container image.
+- **Docker**: required when assembling the server container image.
 
 ### Build sequence
 
-Install root dependencies, link internal workspaces, and compile all artifacts:
+Install workspace dependencies from the repository root, prepare generated artifacts, and compile all components:
 
 ```bash
-# Install root package dependencies
+# Install dependencies and link all npm workspaces
 npm install
 
-# Resolve internal submodule dependencies across shared and back-end components
+# Build shared libraries, generate OpenAPI clients, and build extension SDKs
 npm run prerequisites
 
 # Build all components and extension bundles
@@ -126,7 +126,7 @@ npm run build
 Compiled output is assembled under the `build/` directory — symlinked to `electron/build/`. To clean build artifacts or reset working directories:
 
 ```bash
-# Deletes compiled binaries and bundles
+# Deletes compiled binaries and bundles across all workspaces
 npm run clean
 
 # Restores the repository to a clean git checkout

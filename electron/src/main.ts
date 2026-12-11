@@ -51,7 +51,8 @@ import { PersistentWindowManager } from "./persistentWindowManager";
 const environment: "development" | "production" = app.isPackaged === true ? "production" : "development";
 const applicationQuitting = "The application will quit";
 const referenceDirectoryPath = dirname(fileURLToPath(import.meta.url));
-const githubRepositoryUrl: string = (JSON.parse(fs.readFileSync(path.join(referenceDirectoryPath, "..", "package.json"), "utf8"))["homepage"] as string);
+const electronDirectoryPath = path.join(referenceDirectoryPath, "..");
+const githubRepositoryUrl: string = (JSON.parse(fs.readFileSync(path.join(electronDirectoryPath, "package.json"), "utf8"))["homepage"] as string);
 const applicationDirectoryPath = app.getPath("userData");
 const logsDirectoryPath = app.getPath("logs");
 
@@ -159,10 +160,16 @@ class BackendServer
     logger.info(`Starting the process back-end from the main file '${filePath}'${execArgv === undefined ? "" : (` with the --execArgv parameter set to '${execArgv}'`)}`);
 
     this._swaggerUiUrl = NetworkComputer.instance.computeUrl(host, portNumber, useSsl === undefined ? false : useSsl, "swaggerui");
+    const backendNodeModulesPaths = [];
+    if (environment === "production")
+    {
+      const nodeModules = "node_modules";
+      backendNodeModulesPaths.push(path.join(backendDirectoryPath, nodeModules), path.join(electronDirectoryPath, nodeModules));
+    }
     const environmentVariables: Record<string, string> =
       {
         NODE_ENV: environment,
-        NODE_PATH: path.join(backendSourceDirectoryPath, "node_modules"),
+        NODE_PATH: backendNodeModulesPaths.join(path.delimiter),
         // This prevents from experiencing the "Request Header Fields Too Large" error when the URL is too long, see https://www.electronjs.org/docs/latest/api/environment-variables
         NODE_OPTIONS: `--max-http-header-size=${4_096 * 32}`,
         REFERENCE_DATABASE_FILE_PATH: emptyDatabaseFilePath

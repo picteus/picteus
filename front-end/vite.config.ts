@@ -65,6 +65,9 @@ export default defineConfig(({ mode }) =>
       tsconfigPaths: true,
       alias: isProfiling === true ? [ { find: "react-dom/client", replacement: "react-dom/profiling" } ] : undefined
     },
+    optimizeDeps: {
+      include: [ "@picteus/ws-client" ]
+    },
     base: "",
     define: {
       "import.meta.env.PACKAGE_VERSION": JSON.stringify(version),
@@ -116,7 +119,7 @@ export default defineConfig(({ mode }) =>
               },
               {
                 name: "ws-client",
-                test: /[\\/]node_modules[\\/]@picteus[\\/]ws-client[\\/]/
+                test: /(?:[\\/]node_modules[\\/]@picteus[\\/]ws-client|[\\/]generated[\\/]openapi[\\/]typescript-fetch)[\\/]/
               },
               {
                 name: "vendor",

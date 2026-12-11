@@ -25,7 +25,7 @@
     "baseUrl": "./",
     "rootDir": ".",
     "outDir": "../build/back-end",
-    "typeRoots": ["./node_modules/@types"],
+    "typeRoots": ["./node_modules/@types", "../node_modules/@types"],
     "paths": {
       ".prisma/*": ["./src/generated/prisma-client/*"]
     }

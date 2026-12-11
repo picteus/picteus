@@ -50,15 +50,9 @@ jobs:
         with:
           distribution: 'zulu'
           java-version: '17'
-      - id: node-setup
-        name: Sets up Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v6
-        with:
-          node-version: ${{ matrix.node-version }}
-          cache: 'npm'
       - id: install
-        name: Installs the root dependencies
-        run: npm install
+        name: Installs the back-end workspace dependencies
+        run: npm run install:back-end:ci
       - id: prerequisites
         if: ${{ env.skip != 'true' }}
         name: Installs the prerequisites and back-end dependencies

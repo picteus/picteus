@@ -4,31 +4,31 @@ This document explains how to build and run the application from the source code
 
 ## Prerequisites
 
-- Node.js v22.7.1+ with npm (tested) or pnpm or yarn for building the application's components and the extensions.
-- Python v3.11+ for building the Python extensions.
-- The back-end module requires Java v17+, which should be accessible as a first Java runtime through the `PATH`, when generating the OpenAPI client code.
-- When building the container image, a Docker-like application should be up and running.
+- Node.js v22.17.1+ with npm — using npm workspaces — for installing dependencies and building the application's components and extensions ;
+- Python v3.11+ for building the Python extensions ;
+- Java v17+, accessible as the first Java runtime through the `PATH`, when generating the OpenAPI client code for the back-end module ;
+- a Docker-compatible runtime, when building the container image.
 
 ## Compiling and building
 
-The following commands will install dependencies and build the components. They should be run from the root `package.json` file.
+The repository uses npm workspaces — `shared/*`, `back-end`, `front-end`, `electron`, `extensions`, and `skills` — backed by a single root `package-lock.json`. The `docs`, `extensions/sdk/typescript`, and `extensions/instances/*` directories remain standalone packages. Run the following commands from the repository root:
 
-- Run the traditional `npm run install` script for resolving the hereby package dependencies.
-- Run the `npm run prerequisites` script for resolving all submodules' dependencies: do not run individually the `npm install` script on every module, because it will not properly install the "back-end" and "electron" components since the  `prerequisites` npm script resorts to the `--install-links` option, which installed the "shared/back-end" module dependencies.
-- Run the `npm run build` script for building all artifacts.
+- Run `npm install` — or `npm ci` for a clean reproducible install — to install dependencies and link all internal workspaces into the root `node_modules` directory ;
+- Run `npm run prerequisites` to create the `build` symlink, build the `shared/*` workspaces — including TypeSpec code generation —, generate and package the OpenAPI clients, and build the extension SDKs ;
+- Run `npm run build` to build all components and extension bundles.
 
 Most of the artifact files are located under the `build` directory, which is a symbolic link pointing to the `electron/build` directory.
 
 ## Cleaning
 
-The following commands enable cleaning up the project. They should be run from the root `package.json` file.
+The following commands enable cleaning up the project. They should be run from the root `package.json` file:
 
-- Run the `npm run clean` script for cleaning all artifacts coming from compilation and previous builds.
+- Run the `npm run clean` script for cleaning all artifacts coming from compilation and previous builds across all workspaces and the root directory ;
 - Run the `npm run reset` script for resetting the state of the project's files to their git initial state — in particular, this deletes the `node_modules` directories.
 
 ## Versions
 
-The versions of the various components are specified through the root `package.json` file via the `config.applicationVersion`, `config.apiVersion` and `config.sdkVersion` properties:
+The versions of the various components are specified through the root `package.json` file via the `config` properties:
 - `config.applicationVersion`: the version of the Electron application ;
 - `config.backEndVersion`: the version of the back-end application ;
 - `config.frontEndVersion`: the version of the front-end application ;
@@ -45,7 +45,7 @@ All the commands specified in that section should be run from the `back-end` sub
 
 #### Build
 
-- To build the back-end from scratch, run the following command from the root folder: `npm run back-end:prerequisites && npm run back-end:build`.
+- After running `npm install` and `npm run shared:build` from the root folder, run `npm run back-end:prerequisites && npm run back-end:build` from the root folder to generate the OpenAPI clients and build the back-end ;
 - To recompile it after having changed its code, run the `npm run build` script.
 
 #### Run
@@ -72,9 +72,9 @@ You may access to the SwaggerUI relative the OpenAPI specifications, captured th
 
 #### API web services client library publication
 
-To publish a new version of the API web services client library, run the `npm run wsClient:publish` script, after having built the libraries via the previous `openApi:generateAndPackage` script:
+To publish a new version of the API web services client libraries — [`@picteus/ws-client`](https://www.npmjs.com/package/@picteus/ws-client) on npm and [`picteus-ws-client`](https://pypi.org/project/picteus-ws-client/) on PyPI —, run the `npm run wsClient:publish` script after having built the libraries via the previous `openApi:generateAndPackage` script:
 - for publishing the Node.js package on npm, use the `npm login --scope=@koppasoft` command to log in first ;
-- for publishing the Python package on PyPi, declare an API token at https://pypi.org/manage/account/token/ beforehand.
+- for publishing the Python package on PyPI, declare an API token at https://pypi.org/manage/account/token/ beforehand.
 
 ### Extensions
 
@@ -91,9 +91,9 @@ When a new version should be applied to all extensions, run the `npm run increme
 
 ### SDKs publication
 
-To publish a new version of the SDKs, run the `npm run sdk:publish` script, after having built the SDKs via the `sdk:public:build` script:
+To publish a new version of the SDKs — [`@picteus/extension-sdk`](https://www.npmjs.com/package/@picteus/extension-sdk) on npm and [`picteus-extension-sdk`](https://pypi.org/project/picteus-extension-sdk) on PyPI —, run the `npm run sdk:publish` script after having built the SDKs via the `sdk:public:build` script:
 - for publishing the Node.js SDK package on npm, use the `npm login --scope=@koppasoft` command to log in first ;
-- for publishing the Python SDK package on PyPi, declare an API token at https://pypi.org/manage/account/token/ beforehand.
+- for publishing the Python SDK package on PyPI, declare an API token at https://pypi.org/manage/account/token/ beforehand.
 
 ### Front-end (web)
 
@@ -103,8 +103,9 @@ All the commands specified in that section should be run from the `front-end` su
 
 #### Build
 
-- To build the front-end component from scratch, run the following command from the root folder: `npm run front-end:prerequisites && npm run front-end:build`.
-- To recompile it after having changed its code, run the `npm run build` script.
+- After running `npm install` and `npm run prerequisites` from the root folder, run `npm run front-end:build` from the root folder — or `npm run build` from the `front-end` directory ;
+- To recompile it after having changed its code, run the `npm run build` script ;
+- To lint the front-end code, run `npm run lint` — from either the `front-end` directory or the root folder.
 
 #### Run
 
