@@ -10,7 +10,8 @@
     "experimentalDecorators": false,
     "noImplicitAny": false,
     "sourceMap": false,
-    "allowSyntheticDefaultImports": true
+    "allowSyntheticDefaultImports": true,
+    "typeRoots": ["./node_modules/@types"]
   },
   "include": ["./src"],
   "exclude": ["**/*.test.ts"]

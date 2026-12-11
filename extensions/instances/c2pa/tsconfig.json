@@ -10,7 +10,8 @@
     "experimentalDecorators": false,
     "noImplicitAny": true,
     "sourceMap": false,
-    "skipLibCheck": true
+    "skipLibCheck": true,
+    "typeRoots": ["./node_modules/@types"]
   },
   "include": ["./src"]
 }
