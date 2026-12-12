@@ -148,11 +148,11 @@ Refer to [container.md](../manual/container.md) for running the container.
 
 ## Packaging and distributing
 
+Refer to the [repository secrets](./ci-cd.md#repository-secrets) section of the CI / CD guide for the full definition and usage of the secrets and environment variables required during packaging, distribution, and deployment.
+
+On all OSes, the `PICTEUS_CHROME_EXTENSIONS_TOKEN` environment variable must be set so that the build can access the private GitHub repository containing the Chrome extensions.
+
 The Electron application:
 1. is packaged via the `npm run package` script: this invokes the previously mentioned Electron `package` npm script ;
-2. is distributed via the `npm run distribute` script — which also invokes the previous one —, which signs, zips and notarize the application distribution package on macOS, which should be executed with the following environment variables set, when run on macOS:
-  - `MACOS_APPLICATION_CERTIFICATE_BASE64_CONTENT`: the base64 encoded content of the application certificate. This content is obtained via the `base64 -i <certificate.p12>` command, where `<certificate.p12>` is the path of the "Developer ID Application" certificate file in P12 format ;
-  - `MACOS_APPLICATION_CERTIFICATE_PASSWORD`: the password of the previous certificate ;
-  - `MACOS_NOTARIZE_APPLICATION_PASSWORD`: the [Apple application-specific](https://discussions.apple.com/thread/254805086?sortBy=rank) password related to the `Picteus` entry, used to notarize the application package ;
-  - `PICTEUS_CHROME_EXTENSIONS_TOKEN`: the Personal Access Token (PAT) value for access the private GitHub repository containing the Chrome extensions ;
-3. is deployed via the `npm run deploy` script, which uploads the previously generated application distribution package: the `gcloud login` command should have been run beforehand, with GCP credentials having permissions over the destination GCS bucket, or with the `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE` environment variable set with the contents of a GCP account service key with writing permissions over the GCS bucket.
+2. is distributed via the `npm run distribute` script — which also invokes the previous one —, which signs, zips, and notarizes the application distribution package on macOS. When run on macOS, the `MACOS_APPLICATION_CERTIFICATE_BASE64_CONTENT`, `MACOS_APPLICATION_CERTIFICATE_PASSWORD`, and `MACOS_NOTARIZE_APPLICATION_PASSWORD` environment variables must be set — see [repository secrets](./ci-cd.md#repository-secrets) ;
+3. is deployed via the `npm run deploy` script, which uploads the previously generated application distribution package: the `gcloud login` command should have been run beforehand, with GCP credentials having permissions over the destination GCS bucket, or with the `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE` environment variable set with the contents of a GCP service account key with write permissions over the GCS bucket — matching `GCP_GCS_SERVICE_ACCOUNT_CREDENTIALS` in [repository secrets](./ci-cd.md#repository-secrets).

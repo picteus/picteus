@@ -65,6 +65,7 @@
     "presdk:build": "npm run .env",
     "sdk:build": "npm run sdk:typescript:build && npm run sdk:python:build",
     "sdk:public:build:dotenv": "cross-var \"shx rm -rf $TEMPORARY_DIRECTORY_PATH/publicsdk && mkdirp $TEMPORARY_DIRECTORY_PATH/publicsdk && shx cp -r $SDK_DIRECTORY_PATH $TEMPORARY_DIRECTORY_PATH/publicsdk/sdk && shx cp package.json $TEMPORARY_DIRECTORY_PATH/publicsdk && cd $TEMPORARY_DIRECTORY_PATH/publicsdk && npm install --no-save && npm run .env && gulp -f sdk/gulpfile.mjs tweakForPublicSdk --environmentFileName .env --npmScript sdk:build\"",
+    "presdk:public:build": "npm run .env",
     "sdk:public:build": "dotenv -- npm run sdk:public:build:dotenv",
     "sdk:typescript:publish:dotenv": "cd $TYPESCRIPT_SDK_DIRECTORY_PATH && npm publish --access=public",
     "sdk:typescript:publish": "dotenv -- npm run sdk:typescript:publish:dotenv",

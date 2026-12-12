@@ -88,7 +88,14 @@
     "deploy:electron:ci": "npm run deploy",
     "prerequisites:docker:ci": "npm run this:prerequisites && npm run shared:build && npm run back-end:prerequisites && npm run extensions:build && npm run front-end:build",
     "build:docker:ci": "npm run docker:build",
-    "deploy:docker:ci": "npm run docker:publish"
+    "deploy:docker:ci": "npm run docker:publish",
+    "install:ws-client:ci": "npm ci --include-workspace-root -w @picteus/back-end",
+    "build:ws-client:ci": "npm run openApi:generateAndPackage -w @picteus/back-end",
+    "publish:ws-client:ci": "npm run wsClient:publish -w @picteus/back-end",
+    "install:sdk:ci": "npm ci --include-workspace-root -w @picteus/specification-factory -w @picteus/back-end -w @picteus/extension",
+    "prerequisites:sdk:ci": "npm run specification-factory:build && npm run openApi:generateAndPackage -w @picteus/back-end",
+    "build:sdk:ci": "npm run sdk:public:build -w @picteus/extension",
+    "publish:sdk:ci": "npm --prefix tmp/publicsdk run sdk:publish"
   },
   "devDependencies": {
     "shx": "0.4.0",

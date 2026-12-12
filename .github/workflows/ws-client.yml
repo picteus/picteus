@@ -1,0 +1,45 @@
+name: OpenAPI Client Libraries CI
+run-name: Builds and publishes the OpenAPI client libraries
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-and-publish:
+    name: Build and Publish
+    runs-on: ubuntu-latest
+    steps:
+      - id: checkout
+        name: Checks out the project
+        uses: actions/checkout@v7
+      - id: node-setup
+        name: Sets up Node.js 22
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+          registry-url: 'https://registry.npmjs.org'
+      - id: python-setup
+        name: Sets up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - id: java-setup
+        name: Sets up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+      - id: install
+        name: Installs the back-end workspace dependencies
+        run: npm run install:ws-client:ci
+      - id: build
+        name: Generates and packages the OpenAPI client libraries
+        run: npm run build:ws-client:ci
+      - id: publish
+        name: Publishes the OpenAPI client libraries
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
+          TWINE_USERNAME: __token__
+          TWINE_PASSWORD: ${{ secrets.TWINE_PASSWORD }}
+        run: npm run publish:ws-client:ci
