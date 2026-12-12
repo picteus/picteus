@@ -139,7 +139,9 @@ function RepositoriesScreenContent(): ReactElement
     [ repositories, viewSettings, imageCounts ]
   );
 
-  const showFirstLaunchSlot = repositories.length > 0 && originCounts.user === 0;
+  const firstLaunchSlot = (isLoading === false && originCounts.user === 0) ? (
+    <FirstLaunchSlot onChooseFolder={() => void handleOnChooseFolder()}/>
+  ) : undefined;
 
   function nothing(): void
   {
@@ -237,28 +239,17 @@ function RepositoriesScreenContent(): ReactElement
         visibleCount={visibleRepositories.length}
         hasActiveFilters={hasSearchText}
         emptyIcon={IconFolderSearch}
-        emptyState={{
-          title: t("emptyRepositories.title"),
-          description: t("emptyRepositories.description"),
-          buttonText: t("emptyRepositories.buttonText"),
-          buttonAction: () => openAddOrUpdateRepositoryModal()
-        }}
+        emptyFallback={firstLaunchSlot}
         filteredEmptyState={{
           title: t("repositoryScreen.emptyFiltered.title"),
           description: t("repositoryScreen.emptyFiltered.description"),
           clearButtonText: t("button.clearSearch"),
           onClear: () => handleOnSearchTextChange("")
         }}
-        emptyScopeFallback={
-          showFirstLaunchSlot === true ? (
-            <FirstLaunchSlot onChooseFolder={() => void handleOnChooseFolder()}/>
-          ) : undefined
-        }
+        emptyScopeFallback={firstLaunchSlot}
       >
         <Stack gap="lg">
-          {showFirstLaunchSlot === true && (
-            <FirstLaunchSlot onChooseFolder={() => void handleOnChooseFolder()}/>
-          )}
+          {firstLaunchSlot}
           {viewSettings.viewMode === "cards" ? (
             <RepositoriesGrid
               repositories={visibleRepositories}

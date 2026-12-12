@@ -30,7 +30,8 @@ type CatalogScreenLayoutPropsType = {
   readonly visibleCount: number;
   readonly hasActiveFilters: boolean;
   readonly emptyIcon: ForwardRefExoticComponent<IconProps & RefAttributes<SVGSVGElement>>;
-  readonly emptyState: CatalogEmptyStateType;
+  readonly emptyState?: CatalogEmptyStateType;
+  readonly emptyFallback?: ReactElement;
   readonly filteredEmptyState: CatalogFilteredEmptyStateType;
   readonly emptyScopeFallback: ReactElement | undefined;
   readonly children: ReactNode;
@@ -45,6 +46,7 @@ export default function CatalogScreenLayout({
   hasActiveFilters,
   emptyIcon,
   emptyState,
+  emptyFallback,
   filteredEmptyState,
   emptyScopeFallback,
   children
@@ -54,15 +56,23 @@ export default function CatalogScreenLayout({
   {
     if (isLoading === false && totalCount === 0)
     {
-      return (
-        <EmptyResults
-          icon={emptyIcon}
-          title={emptyState.title}
-          description={emptyState.description}
-          buttonText={emptyState.buttonText}
-          buttonAction={emptyState.buttonAction}
-        />
-      );
+      if (emptyFallback !== undefined)
+      {
+        return emptyFallback;
+      }
+
+      if (emptyState !== undefined)
+      {
+        return (
+          <EmptyResults
+            icon={emptyIcon}
+            title={emptyState.title}
+            description={emptyState.description}
+            buttonText={emptyState.buttonText}
+            buttonAction={emptyState.buttonAction}
+          />
+        );
+      }
     }
 
     if (isLoading === false && visibleCount === 0)
