@@ -191,7 +191,11 @@ export class OpenAiClient
 
       for await (const modelInfo of await this.openai.models.list())
       {
-        if (this.isVisionCapableModel(modelInfo.id) && !seenModelIdentifiers.has(modelInfo.id))
+        if (
+          this.isVisionCapableModel(modelInfo.id) &&
+          !this.hasModelShutdownPassed(modelInfo.shutdown_date, Date.now()) &&
+          !seenModelIdentifiers.has(modelInfo.id)
+        )
         {
           seenModelIdentifiers.add(modelInfo.id);
           retrievedModels.push(
@@ -345,6 +349,17 @@ export class OpenAiClient
   {
     const baseModelId: string = this.normalizeBaseModelId(modelId);
     return !VISION_EXCLUDED_SUBSTRINGS.some((excluded) => baseModelId.includes(excluded)) && REASONING_VISION_PATTERNS.some((pattern) => pattern.test(baseModelId));
+  }
+
+  private hasModelShutdownPassed(shutdownDate: string | null | undefined, currentTimestamp: number): boolean
+  {
+    if (shutdownDate === undefined || shutdownDate === null)
+    {
+      return false;
+    }
+
+    const shutdownTimestamp: number = Date.parse(shutdownDate);
+    return Number.isFinite(shutdownTimestamp) && shutdownTimestamp <= currentTimestamp;
   }
 
   private async createVisionCompletion(
