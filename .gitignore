@@ -10,6 +10,9 @@ dist
 .agents
 .claude
 .junie
+.gemini
+.geminiignore
+AGENTS.md
 CLAUDE.md
 .env
 .venv

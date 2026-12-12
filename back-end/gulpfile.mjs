@@ -427,7 +427,7 @@ const gitUrl = "git@github.com:picteus/Picteus.git";
 const dottedPackageName = "com.koppasoft.picteus.client";
 const openApiFileName = "openapi.json";
 const openApiFilePath = path.join(backendDirectoryPath, openApiFileName);
-const openApiToolsFilePath = path.join(backendDirectoryPath, "openapitools.json");
+const openApiToolsFilePath = path.join(openApiGeneratedDirectoryPath, "openapitools.json");
 const LanguageAndVariants =
   {
     TypeScript: "typescript-fetch",
@@ -488,9 +488,10 @@ const generateOpenApiClient = (languageAndVariant) =>
   // The documentation about the "openapi-generator-cli" configuration file is available at https://github.com/OpenAPITools/openapi-generator-cli?tab=readme-ov-file#configuration
   if (fs.existsSync(openApiToolsFilePath) === false)
   {
+    const openApiToolsSchemaFilePath = path.relative(openApiGeneratedDirectoryPath, path.join(backendDirectoryPath, nodeModulesDirectoryName, "@openapitools", "openapi-generator-cli", "config.schema.json")).replaceAll("\\", "/");
     const openApiToolsJsonObject =
       {
-        "$schema": `./${nodeModulesDirectoryName}/@openapitools/openapi-generator-cli/config.schema.json`,
+        "$schema": openApiToolsSchemaFilePath,
         "spaces": 2,
         "generator-cli":
           {
