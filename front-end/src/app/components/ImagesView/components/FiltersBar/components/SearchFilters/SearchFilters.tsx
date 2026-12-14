@@ -6,9 +6,9 @@ import {
   ComboboxLikeRenderOptionInput,
   Flex,
   Group,
-  HoverCard,
   Input,
   Pill,
+  Popover,
   ScrollArea,
   Stack,
   Tabs,
@@ -58,6 +58,7 @@ export function SearchFilters({
   const containerRef = useRef<HTMLDivElement>(null);
   const { width } = useContainerDimensions(containerRef);
   const [ searchText, setSearchText ] = useState<string>();
+  const [ isOpened, setIsOpened ] = useState<boolean>(false);
   const { data: repositories = [] } = useRepositories();
   const { data: tags = [] } = useTags();
 
@@ -189,15 +190,16 @@ export function SearchFilters({
   };
 
   return (<div ref={containerRef}>
-    <HoverCard
+    <Popover
+      opened={isOpened}
+      onChange={setIsOpened}
       width={width}
       position="bottom-end"
       withArrow
       shadow="xl"
-      closeDelay={Common.HoverCloseDelayInMilliseconds}
     >
-      <HoverCard.Target>
-        <Box w="100%" miw={0}>
+      <Popover.Target>
+        <Box w="100%" miw={0} onClick={() => setIsOpened(true)}>
           <Input
             component="div"
             multiline
@@ -209,13 +211,29 @@ export function SearchFilters({
             rightSection={
               <Flex gap={4} wrap="nowrap" align="center">
                 {searchText || filters ? (
-                  <ActionIcon size="sm" variant="transparent" c="dimmed"
-                              onClick={onClearAll}>
+                  <ActionIcon
+                    size="sm"
+                    variant="transparent"
+                    c="dimmed"
+                    onClick={(event) =>
+                    {
+                      event.stopPropagation();
+                      onClearAll();
+                    }}
+                  >
                     <IconX stroke={1.5} size={Common.IconXSmallSize}/>
                   </ActionIcon>
                 ) : null}
                 <Tooltip label={t("filters.title")}>
-                  <ActionIcon size="md" variant="light">
+                  <ActionIcon
+                    size="md"
+                    variant="light"
+                    onClick={(event) =>
+                    {
+                      event.stopPropagation();
+                      setIsOpened(previous => !previous);
+                    }}
+                  >
                     <IconFilter stroke={1.5} size={Common.IconXSmallSize}/>
                   </ActionIcon>
                 </Tooltip>
@@ -234,8 +252,8 @@ export function SearchFilters({
             </Flex>
           </Input>
         </Box>
-      </HoverCard.Target>
-      <HoverCard.Dropdown p={0}>
+      </Popover.Target>
+      <Popover.Dropdown p={0}>
         <Tabs defaultValue="general">
           <Group justify="space-between" align="center" pr="sm">
             <Tabs.List flex={1}>
@@ -324,7 +342,7 @@ export function SearchFilters({
             </Tabs.Panel>
           </ScrollArea>
         </Tabs>
-      </HoverCard.Dropdown>
-    </HoverCard>
+      </Popover.Dropdown>
+    </Popover>
   </div>);
 }

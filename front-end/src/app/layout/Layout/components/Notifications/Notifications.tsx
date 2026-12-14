@@ -1,10 +1,10 @@
 import React, { ReactElement, useEffect, useRef, useState } from "react";
-import { ActionIcon, Divider, Flex, HoverCard, Indicator, Stack, Text } from "@mantine/core";
-import { randomId } from "@mantine/hooks";
+import { ActionIcon, Divider, Flex, Indicator, Popover, Stack, Text } from "@mantine/core";
 import { IconBell, IconBellZ } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { NotificationType } from "types";
+import { useEscapeKey } from "app/hooks";
 import { NotificationsChangeEventType, NotificationService } from "app/services";
 import { Common, EmptyResults, Notification } from "app/components";
 
@@ -68,9 +68,12 @@ function NotificationsDropdownContent({ notifications, onOpenNotification, onCle
 export default function Notifications(): ReactElement
 {
   const [ notifications, setNotifications ] = useState<NotificationType[]>([]);
-  const [ hoverCardKey, setHoverCardKey ] = useState<string>(randomId());
+  const [ isOpened, setIsOpened ] = useState<boolean>(false);
   const [ isAnimating, setIsAnimating ] = useState<boolean>(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
   const lastAnimationStartTimestampRef = useRef<number>(0);
+
+  useEscapeKey(dropdownRef, () => setIsOpened(false), isOpened);
 
   useEffect(() =>
   {
@@ -168,7 +171,7 @@ export default function Notifications(): ReactElement
 
   function handleOnOpenNotification(): void
   {
-    setHoverCardKey(randomId());
+    setIsOpened(false);
   }
 
   function handleOnClearAll(): void
@@ -176,18 +179,19 @@ export default function Notifications(): ReactElement
     void NotificationService.deleteAllNotifications();
   }
 
-  return (<HoverCard
-    key={hoverCardKey}
+  return (<Popover
+    opened={isOpened}
+    onChange={setIsOpened}
+    closeOnEscape={false}
     withinPortal={true}
     position="left"
     shadow="lg"
     withArrow
     arrowSize={Common.ArrowSize}
     offset={Common.RightSideBarOffset}
-    closeDelay={Common.HoverCloseDelayInMilliseconds}
     width={460}
   >
-    <HoverCard.Target>
+    <Popover.Target>
       <Indicator
         inline
         color="orange"
@@ -195,18 +199,19 @@ export default function Notifications(): ReactElement
         size={Common.IconXSmallSize}
         processing={isAnimating}
         disabled={notifications.length === 0}
+        onClick={() => setIsOpened(previous => !previous)}
       >
         <ActionIcon variant="outline" size="md" className={isAnimating === true ? style.ringAnimation : undefined}>
           <IconBell stroke={Common.IconStrokeSize}/>
         </ActionIcon>
       </Indicator>
-    </HoverCard.Target>
-    <HoverCard.Dropdown>
+    </Popover.Target>
+    <Popover.Dropdown ref={dropdownRef}>
       <NotificationsDropdownContent
         notifications={notifications}
         onOpenNotification={handleOnOpenNotification}
         onClearAll={handleOnClearAll}
       />
-    </HoverCard.Dropdown>
-  </HoverCard>);
+    </Popover.Dropdown>
+  </Popover>);
 }

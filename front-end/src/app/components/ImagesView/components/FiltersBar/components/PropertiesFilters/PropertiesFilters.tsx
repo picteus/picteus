@@ -151,12 +151,14 @@ export default function PropertiesFilters({ properties, onChange }: PropertiesFi
           <DatePickerInput
             placeholder={t("field.from")}
             clearable
+            popoverProps={{ withinPortal: false }}
             value={properties?.creationDate?.minimum ? new Date(properties.creationDate.minimum) : null}
             onChange={(value) => handleDateRange("creationDate", "minimum", value)}
           />
           <DatePickerInput
             placeholder={t("field.to")}
             clearable
+            popoverProps={{ withinPortal: false }}
             value={properties?.creationDate?.maximum ? new Date(properties.creationDate.maximum) : null}
             onChange={(value) => handleDateRange("creationDate", "maximum", value)}
           />
@@ -168,12 +170,14 @@ export default function PropertiesFilters({ properties, onChange }: PropertiesFi
           <DatePickerInput
             placeholder={t("field.from")}
             clearable
+            popoverProps={{ withinPortal: false }}
             value={properties?.modificationDate?.minimum ? new Date(properties.modificationDate.minimum) : null}
             onChange={(value) => handleDateRange("modificationDate", "minimum", value)}
           />
           <DatePickerInput
             placeholder={t("field.to")}
             clearable
+            popoverProps={{ withinPortal: false }}
             value={properties?.modificationDate?.maximum ? new Date(properties.modificationDate.maximum) : null}
             onChange={(value) => handleDateRange("modificationDate", "maximum", value)}
           />

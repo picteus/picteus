@@ -406,6 +406,7 @@ export default function FeaturesQueryBuilder({ searchFeatures, onChange }: Featu
           data={operatorData}
           value={searchFeatures?.operator || defaultLogicalOperator}
           onChange={handleOperatorChange}
+          comboboxProps={{ withinPortal: false }}
           w={100}
         />
         <Button size="xs" variant="light" leftSection={<IconPlus size={14}/>} onClick={handleAddCondition}>
@@ -458,13 +459,14 @@ export default function FeaturesQueryBuilder({ searchFeatures, onChange }: Featu
                 value={computeSearchFeatureConditionValue(condition)}
                 leftSection={computeFeatureIcon(condition.extensionId, condition.type)}
                 renderOption={renderFeatureNameSelectOption}
-                comboboxProps={{ width: 250, position: "bottom-start" }}
+                comboboxProps={{ width: 250, position: "bottom-start", withinPortal: false }}
                 onChange={handleOnChangeFeatureName}
               />
               <Select
                 data={comparisonData}
                 w={120}
                 value={condition.operator}
+                comboboxProps={{ withinPortal: false }}
                 onChange={handleOnChangeOperator}
               />
               <TextInput
