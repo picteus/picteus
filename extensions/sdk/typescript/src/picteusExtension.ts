@@ -28,20 +28,40 @@ import {
   Software,
   TagsPlaceholder
 } from "./index";
+import {
+  AcknowledgmentInstruction,
+  ApiCallErrorDetails,
+  ComputeImageCaption,
+  ComputeImageEligibleTags,
+  ComputeImageEmbedding,
+  ComputeImageEmbeddingsPayload,
+  ComputeImageFeaturesPayload,
+  ComputeImageTagsPayload,
+  ConnectionPayload,
+  ConnectionResult,
+  Entity,
+  EventCommand,
+  EventName,
+  ExtensionChannel,
+  ExtensionParameters,
+  ImagesCommandPayload,
+  InstructionReturnedErrorCause,
+  IntentCallbackResult,
+  LogInstruction,
+  LogLevel,
+  ProcessCommandPayload,
+  RuntimeEnvironment,
+  SetupReason,
+  SocketEvent,
+  TextComputeEmbeddingsPayload,
+  Versions,
+  VersionsWithUpgrade
+} from "./generated/sdkModels";
 
 
 export type Intent = FrontIntent | BackIntent;
 
 export type EventValue = Record<string, any>;
-
-export enum SetupReason
-{
-  Start = "start",
-  Settings = "settings"
-}
-
-export const InstructionReturnedErrorCause = { Cancel: 0, Error: 1 } as const;
-export type InstructionReturnedErrorCause = (typeof InstructionReturnedErrorCause)[keyof typeof InstructionReturnedErrorCause];
 
 export class InstructionReturnedError extends Error
 {
@@ -54,24 +74,6 @@ export class InstructionReturnedError extends Error
 }
 
 export type CommandParameters = Record<string, any>;
-
-export type ComputeImageCaption =
-  {
-    aiModel: AiModel;
-    question: string;
-  };
-
-export type ComputeImageEligibleTags =
-  {
-    aiModel: AiModel;
-    question: string;
-    tags: string[];
-  };
-
-export type ComputeImageEmbedding =
-  {
-    aiModel: AiModel;
-  };
 
 export class CommandError extends Error
 {
@@ -88,34 +90,6 @@ export class CommandError extends Error
 
 }
 
-export const EventName =
-  {
-    ProcessRunCommand: "process.runCommand",
-    ImageCreated: "image.created",
-    ImageUpdated: "image.updated",
-    ImageTagsUpdated: "image.tags.updated",
-    ImageFeaturesUpdated: "image.features.updated",
-    ImageEmbeddingsUpdated: "image.embeddings.updated",
-    ImageDeleted: "image.deleted",
-    ImageComputeFeatures: "image.computeFeatures",
-    ImageComputeEmbeddings: "image.computeEmbeddings",
-    ImageComputeTags: "image.computeTags",
-    ImageRunCommand: "image.runCommand",
-    TextComputeEmbeddings: "text.computeEmbeddings"
-  } as const;
-export type EventName = (typeof EventName)[keyof typeof EventName];
-
-export type Entity = {
-  type: "image" | "repository" | "collection";
-  id: string | number;
-};
-
-const extensionVersionsChannel = "extension.versions";
-const extensionReadyChannel = "extension.ready";
-const extensionSettingsChannel = "extension.settings";
-const extensionAssessChannel = "extension.assess";
-const extensionDeclareAiModelsChannel = "extension.declareAiModels";
-
 // noinspection JSUnusedGlobalSymbols
 export class Helper
 {
@@ -126,13 +100,6 @@ export class Helper
 
   static readonly TAGS_PLACEHOLDER: string = TagsPlaceholder.Tags;
 
-}
-
-export interface ApiCallErrorDetails
-{
-  status: number;
-  code: number;
-  message: string;
 }
 
 export class ApiCallError extends Error
@@ -189,24 +156,6 @@ export class Logger
   readonly warn: LeveledLogMethod = computeLeveledLogMethod(this, "warn");
 
   readonly error: LeveledLogMethod = computeLeveledLogMethod(this, "error");
-
-}
-
-class ExtensionParameters
-{
-
-  readonly apiKey?: string;
-
-  readonly extensionId: string;
-
-  readonly webServicesBaseUrl: string;
-
-  constructor(parameters: Record<string, any>)
-  {
-    this.apiKey = parameters.apiKey;
-    this.extensionId = parameters.extensionId;
-    this.webServicesBaseUrl = parameters.webServicesBaseUrl;
-  }
 
 }
 
@@ -288,8 +237,6 @@ class MessageSender
 
 }
 
-const instructionsEvent = "instructions";
-
 export class Communicator
 {
 
@@ -312,29 +259,25 @@ export class Communicator
     return this;
   }
 
-  sendLog(message: string, level: "debug" | "info" | "warn" | "error", entity?: Entity): void
+  sendLog(message: string, level: LogLevel, entity?: Entity): void
   {
     this.logger[level](message);
     const actualEntity = entity ?? this.entity;
-    const log = actualEntity === undefined ? { message, level } : { message, level, entity: actualEntity };
-    this.sendMessage(instructionsEvent, { log });
+    const log: LogInstruction = actualEntity === undefined ? { message, level } : { message, level, entity: actualEntity };
+    this.sendMessage(SocketEvent.Instructions, { log });
   }
 
   // noinspection JSUnusedGlobalSymbols
   sendNotification(value: Record<string, any>): void
   {
-    this.sendMessage(instructionsEvent, { notification: value });
+    this.sendMessage(SocketEvent.Instructions, { notification: value });
   }
 
   async launchIntent<T>(intent: Intent): Promise<T>
   {
     return await new Promise<T>((resolve, reject) =>
     {
-      this.sendMessage(instructionsEvent, { intent }, async ({ value, cancel, error }: {
-        value: any | undefined,
-        cancel: string | undefined,
-        error: string | undefined
-      }) =>
+      this.sendMessage(SocketEvent.Instructions, { intent }, async ({ value, cancel, error }: IntentCallbackResult) =>
       {
         this.logger.debug(`Received a result related to the intent '${stringifyWithStrippedBuffers(intent)}' for ${this.sender.toString()}`);
         if (cancel !== undefined)
@@ -361,7 +304,6 @@ export class Communicator
 }
 
 export type SettingsValue = Record<string, any>;
-export type Versions = { previous: string | undefined, current: string };
 
 export class PicteusExtension
 {
@@ -420,7 +362,7 @@ export class PicteusExtension
         process.exit(0);
       }
     });
-    this.parameters = new ExtensionParameters(this.getParameters());
+    this.parameters = this.getParameters();
     this.extensionId = this.parameters.extensionId;
     this.webServicesBaseUrl = this.parameters.webServicesBaseUrl;
     this.apiKey = this.parameters.apiKey;
@@ -511,43 +453,43 @@ export class PicteusExtension
     }
     else if (event === EventName.ImageComputeTags)
     {
-      const eligibleTags: ComputeImageEligibleTags[] | undefined = value["eligibleTags"];
-      if (eligibleTags !== undefined)
+      const payload = value as ComputeImageTagsPayload;
+      if (payload.eligibleTags !== undefined)
       {
-        return await this.onComputeImageEligibleTags(communicator, this.extractEventValueId(value), eligibleTags);
+        return await this.onComputeImageEligibleTags(communicator, this.extractEventValueId(value), payload.eligibleTags);
       }
       return await this.onComputeImageTags(communicator, this.extractEventValueId(value));
     }
     else if (event === EventName.ImageComputeFeatures)
     {
-      const captions: ComputeImageCaption[] | undefined = value["captions"];
-      if (captions !== undefined)
+      const payload = value as ComputeImageFeaturesPayload;
+      if (payload.captions !== undefined)
       {
-        return await this.onComputeImageCaptions(communicator, this.extractEventValueId(value), captions);
+        return await this.onComputeImageCaptions(communicator, this.extractEventValueId(value), payload.captions);
       }
       return await this.onComputeImageFeatures(communicator, this.extractEventValueId(value));
     }
     else if (event === EventName.ImageComputeEmbeddings)
     {
-      const embeddings: ComputeImageEmbedding[] = value["embeddings"] ?? [];
-      return await this.onComputeImageEmbeddings(communicator, this.extractEventValueId(value), embeddings);
+      const payload = value as ComputeImageEmbeddingsPayload;
+      return await this.onComputeImageEmbeddings(communicator, this.extractEventValueId(value), payload.embeddings ?? []);
     }
     else if (event === EventName.ImageRunCommand)
     {
-      const imageIds: string[] = value["imageIds"];
-      const parameters: CommandParameters = value["parameters"] ?? {};
-      return await this.onImagesCommand(communicator, this.extractEventCommandId(value), imageIds, parameters);
+      const payload = value as ImagesCommandPayload;
+      const parameters: CommandParameters = payload.parameters ?? {};
+      return await this.onImagesCommand(communicator, payload.commandId, payload.imageIds, parameters);
     }
     else if (event === EventName.ProcessRunCommand)
     {
-      const parameters: CommandParameters = value["parameters"] ?? {};
-      return await this.onProcessCommand(communicator, this.extractEventCommandId(value), parameters);
+      const payload = value as ProcessCommandPayload;
+      const parameters: CommandParameters = payload.parameters ?? {};
+      return await this.onProcessCommand(communicator, payload.commandId, parameters);
     }
     else if (event === EventName.TextComputeEmbeddings)
     {
-      const text: string = value["text"];
-      const aiModel: AiModel = value["aiModel"];
-      return await this.onComputeTextEmbeddings(communicator, text, aiModel);
+      const payload = value as TextComputeEmbeddingsPayload;
+      return await this.onComputeTextEmbeddings(communicator, payload.text, payload.aiModel);
     }
   }
 
@@ -655,9 +597,9 @@ export class PicteusExtension
     return (await new ExtensionApi(this.configuration).extensionGetSettings({ id: this.extensionId })).value;
   }
 
-  private getParameters(): Record<string, any>
+  private getParameters(): ExtensionParameters
   {
-    return JSON.parse(fs.readFileSync(path.join(PicteusExtension.getExtensionHomeDirectoryPath(), "parameters.json"), { encoding: "utf8" }));
+    return JSON.parse(fs.readFileSync(path.join(PicteusExtension.getExtensionHomeDirectoryPath(), "parameters.json"), { encoding: "utf8" })) as ExtensionParameters;
   }
 
   private connectSocket(): void
@@ -677,11 +619,13 @@ export class PicteusExtension
     this.socket.on("connect", async (): Promise<void> =>
     {
       this.logger.info(`The ${this.toString()} socket is connected`);
-      globalSender.sendMessage("connection", {
-        isOpen: true,
-        sdkVersion: PicteusExtension.getSdkVersion(),
-        environment: "node"
-      }, async (result: { maximumPayloadSizeInBytes: number }) =>
+      const connectionPayload: ConnectionPayload =
+        {
+          isOpen: true,
+          sdkVersion: PicteusExtension.getSdkVersion(),
+          environment: RuntimeEnvironment.Node
+        };
+      globalSender.sendMessage(SocketEvent.Connection, connectionPayload, async (result: ConnectionResult) =>
       {
         const maximumPayloadSizeInBytes = result.maximumPayloadSizeInBytes;
         this.logger.debug(`The ${this.toString()} socket has a maximum payload size of ${maximumPayloadSizeInBytes} bytes`);
@@ -696,12 +640,7 @@ export class PicteusExtension
     {
       this.logger.info(`The ${this.toString()} socket is disconnected`);
     });
-    this.socket.on("events", async (command: {
-        channel: string,
-        contextId: string,
-        milliseconds: number,
-        value: EventValue
-      }, onResult: (result: any) => void): Promise<void> =>
+    this.socket.on(SocketEvent.Events, async (command: EventCommand, onResult: (result: any) => void): Promise<void> =>
       {
         const { channel, contextId, milliseconds, value } = command;
         this.logger.info(`The ${this.toString()} received at ${dateToString(new Date(milliseconds))} the command '${JSON.stringify(command)}' on channel '${channel}' attached to the context with id '${contextId}'`);
@@ -712,13 +651,13 @@ export class PicteusExtension
         sender.maximumPayloadSizeInBytes = globalSender.maximumPayloadSizeInBytes;
         const entity: Entity | undefined = this.computeEventEntity(channel, value);
         const communicator: Communicator = new Communicator(this.logger, sender, entity);
-        const requiresResult = channel !== extensionSettingsChannel && channel !== extensionAssessChannel && channel !== extensionDeclareAiModelsChannel;
+        const requiresResult = channel !== ExtensionChannel.Settings && channel !== ExtensionChannel.Assess && channel !== ExtensionChannel.DeclareAiModels;
         let result: any;
         let success = false;
         let eventName: EventName | undefined;
         try
         {
-          if (channel === extensionSettingsChannel)
+          if (channel === ExtensionChannel.Settings)
           {
             try
             {
@@ -731,7 +670,7 @@ export class PicteusExtension
               throw error;
             }
           }
-          else if (channel === extensionAssessChannel)
+          else if (channel === ExtensionChannel.Assess)
           {
             try
             {
@@ -744,7 +683,7 @@ export class PicteusExtension
               throw error;
             }
           }
-          else if (channel === extensionDeclareAiModelsChannel)
+          else if (channel === ExtensionChannel.DeclareAiModels)
           {
             try
             {
@@ -757,10 +696,9 @@ export class PicteusExtension
               throw error;
             }
           }
-          else if (channel === extensionVersionsChannel)
+          else if (channel === ExtensionChannel.Versions)
           {
-            type VersionsWithUpgrade = Versions & { upgrade: boolean };
-            const { upgrade, ...versions } = value as VersionsWithUpgrade;
+            const { upgrade, ...versions } = value as unknown as VersionsWithUpgrade;
             if (upgrade === true)
             {
               await this.onUpgrade(communicator, versions);
@@ -771,7 +709,7 @@ export class PicteusExtension
               result = true;
             }
           }
-          else if (channel === extensionReadyChannel)
+          else if (channel === ExtensionChannel.Ready)
           {
             try
             {
@@ -806,7 +744,8 @@ export class PicteusExtension
         }
         finally
         {
-          sender.sendMessage(instructionsEvent, { acknowledgment: { success } });
+          const acknowledgment: AcknowledgmentInstruction = { success };
+          sender.sendMessage(SocketEvent.Instructions, { acknowledgment });
         }
         if (requiresResult === true && onResult !== undefined)
         {
@@ -925,11 +864,6 @@ export class PicteusExtension
   private extractEventValueId(value: EventValue): string
   {
     return value["id"];
-  }
-
-  private extractEventCommandId(value: EventValue): string
-  {
-    return value["commandId"];
   }
 
 }

@@ -1,4 +1,8 @@
 import { GrammarSpec, ViewKitModel, ViewKitProperty } from "./typespecModel.js";
+import { convertToSnakeCase } from "../common.js";
+
+
+export { convertToSnakeCase };
 
 
 export const DISCRIMINATOR_PROPERTY = "type";
@@ -35,11 +39,6 @@ export function uncapitalizeText(value: string): string
     return value;
   }
   return value.charAt(0).toLowerCase() + value.slice(1);
-}
-
-export function convertToSnakeCase(value: string): string
-{
-  return value.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toLowerCase();
 }
 
 export function computeBaseModelProperties(model: ViewKitModel, spec: GrammarSpec): Map<string, ViewKitProperty>

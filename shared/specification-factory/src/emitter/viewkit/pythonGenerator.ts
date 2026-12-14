@@ -6,7 +6,7 @@ import {
   partitionProperties
 } from "./codegenModel.js";
 import { GrammarSpec, ViewKitModel, ViewKitProperty, ViewKitType } from "./typespecModel.js";
-import { createGeneratedFileHeader, DocumentationType, getDocumentationText } from "../common.js";
+import { createGeneratedFileHeader } from "../common.js";
 
 
 /**
@@ -66,32 +66,6 @@ function computeNoinspectionLines(indent: string = ""): string[]
     `${indent}# noinspection PyShadowingBuiltins`,
     `${indent}# noinspection shadowing-builtins`
   ];
-}
-
-function writePythonDocumentation(documentation: DocumentationType, writer: CodeWriter): void
-{
-  const text = getDocumentationText(documentation);
-  if (text)
-  {
-    writer.writePythonDoc(text);
-  }
-}
-
-function writePythonInlineDocumentation(
-  documentation: DocumentationType,
-  writer: CodeWriter
-): void
-{
-  for (const text of [ documentation.summary, documentation.doc ])
-  {
-    if (text)
-    {
-      for (const line of text.trim().split("\n"))
-      {
-        writer.writeLine(`# ${line.trim()}`);
-      }
-    }
-  }
 }
 
 function resolvePythonType(type: ViewKitType): string
@@ -226,7 +200,7 @@ function generatePythonModelFactory(model: ViewKitModel, writer: CodeWriter): vo
     }
     writer.pythonBlock(`def ${functionName}(${parameters.join(", ")}) -> ${model.name}:${noqa}`, () =>
     {
-      writePythonDocumentation(model, writer);
+      writer.writePythonDocumentation(model);
       writer.writeLine(`return ${model.name}(${callArguments.join(", ")})`);
     });
     writer.blankLine();
@@ -467,10 +441,10 @@ export function generatePythonCode(spec: GrammarSpec): string
   {
     writer.pythonBlock(`class ${viewKitEnum.name}(str, Enum):`, () =>
     {
-      writePythonDocumentation(viewKitEnum, writer);
+      writer.writePythonDocumentation(viewKitEnum);
       for (const member of viewKitEnum.members)
       {
-        writePythonInlineDocumentation(member, writer);
+        writer.writePythonInlineDocumentation(member);
         writer.writeLine(`${convertToSnakeCase(member.name)} = "${member.value}"`);
       }
     });
@@ -487,12 +461,11 @@ export function generatePythonCode(spec: GrammarSpec): string
     writer.writeLine("@runtime_checkable");
     writer.pythonBlock(`class ${root.name}Protocol(Protocol):`, () =>
     {
-      writePythonDocumentation(
+      writer.writePythonDocumentation(
         {
           summary: root.summary ?? `Structural interface protocol for ${root.name}.`,
           doc: root.doc
-        },
-        writer
+        }
       );
       writer.writeLine("@property");
       const rootDiscriminatorName = convertToSnakeCase(root.discriminatorProperty);
@@ -532,12 +505,11 @@ export function generatePythonCode(spec: GrammarSpec): string
       writer.writeLine("@runtime_checkable");
       writer.pythonBlock(`class ${derived.name}Protocol(${root.name}Protocol, Protocol):`, () =>
       {
-        writePythonDocumentation(
+        writer.writePythonDocumentation(
           {
             summary: derived.summary ?? `Protocol contract for ${derived.name}.`,
             doc: derived.doc
-          },
-          writer
+          }
         );
         for (const property of derived.properties)
         {
@@ -565,12 +537,11 @@ export function generatePythonCode(spec: GrammarSpec): string
     writer.writeLine("@dataclass");
     writer.pythonBlock(`class ${root.name}Base(ViewKitBase):`, () =>
     {
-      writePythonDocumentation(
+      writer.writePythonDocumentation(
         {
           summary: root.summary ?? `Base dataclass for all ${root.name} models.`,
           doc: root.doc
-        },
-        writer
+        }
       );
       writer.writeLine("pass");
     });
@@ -602,7 +573,7 @@ export function generatePythonCode(spec: GrammarSpec): string
     writer.writeLine("@dataclass");
     writer.pythonBlock(`class ${model.name}(${baseClassName}):`, () =>
     {
-      writePythonDocumentation(model, writer);
+      writer.writePythonDocumentation(model);
 
       const declaredProperties = model.properties.filter((property) => !baseProperties.has(property.name));
       const { requiredProperties, optionalProperties } = partitionProperties(declaredProperties);
@@ -616,7 +587,7 @@ export function generatePythonCode(spec: GrammarSpec): string
       {
         const pythonName = convertToSnakeCase(property.name);
         const pythonType = resolvePythonType(property.type);
-        writePythonInlineDocumentation(property, writer);
+        writer.writePythonInlineDocumentation(property);
         if (PROTECTED_PYTHON_NAMES.has(pythonName))
         {
           writer.writeLines(computeNoinspectionLines());
@@ -637,7 +608,7 @@ export function generatePythonCode(spec: GrammarSpec): string
         const pythonName = convertToSnakeCase(property.name);
         const baseType = resolvePythonType(property.type);
         const pythonType = property.optional ? `Optional[${baseType}]` : baseType;
-        writePythonInlineDocumentation(property, writer);
+        writer.writePythonInlineDocumentation(property);
 
         if (PROTECTED_PYTHON_NAMES.has(pythonName))
         {
@@ -686,7 +657,7 @@ export function generatePythonCode(spec: GrammarSpec): string
       writer.writeLine("@dataclass");
       writer.pythonBlock(`class ${model.name}(${baseClassName}):`, () =>
       {
-        writePythonDocumentation(model, writer);
+        writer.writePythonDocumentation(model);
 
         const { requiredProperties, optionalProperties } = partitionProperties(model.properties);
 
@@ -694,7 +665,7 @@ export function generatePythonCode(spec: GrammarSpec): string
         {
           const pythonName = convertToSnakeCase(property.name);
           const pythonType = resolvePythonType(property.type);
-          writePythonInlineDocumentation(property, writer);
+          writer.writePythonInlineDocumentation(property);
           if (PROTECTED_PYTHON_NAMES.has(pythonName))
           {
             writer.writeLines(computeNoinspectionLines());
@@ -711,7 +682,7 @@ export function generatePythonCode(spec: GrammarSpec): string
           const pythonName = convertToSnakeCase(property.name);
           const baseType = resolvePythonType(property.type);
           const pythonType = property.optional ? `Optional[${baseType}]` : baseType;
-          writePythonInlineDocumentation(property, writer);
+          writer.writePythonInlineDocumentation(property);
 
           if (PROTECTED_PYTHON_NAMES.has(pythonName))
           {
@@ -763,7 +734,7 @@ export function generatePythonCode(spec: GrammarSpec): string
     writer.writeLine("@dataclass");
     writer.pythonBlock(`class ${root.name}(${baseClassName}):`, () =>
     {
-      writePythonDocumentation(root, writer);
+      writer.writePythonDocumentation(root);
 
       const declaredProperties = root.properties.filter((property) => !baseProperties.has(property.name));
       const declaredHasSchemaVersion = declaredProperties.some((property) => property.name === "schemaVersion");
@@ -777,7 +748,7 @@ export function generatePythonCode(spec: GrammarSpec): string
       {
         const pythonName = convertToSnakeCase(property.name);
         const baseType = resolvePythonType(property.type);
-        writePythonInlineDocumentation(property, writer);
+        writer.writePythonInlineDocumentation(property);
         if (PROTECTED_PYTHON_NAMES.has(pythonName))
         {
           writer.writeLines(computeNoinspectionLines());
@@ -802,7 +773,7 @@ export function generatePythonCode(spec: GrammarSpec): string
       {
         const pythonName = convertToSnakeCase(property.name);
         const baseType = resolvePythonType(property.type);
-        writePythonInlineDocumentation(property, writer);
+        writer.writePythonInlineDocumentation(property);
         if (PROTECTED_PYTHON_NAMES.has(pythonName))
         {
           writer.writeLines(computeNoinspectionLines());
@@ -821,7 +792,7 @@ export function generatePythonCode(spec: GrammarSpec): string
       {
         const pythonName = convertToSnakeCase(property.name);
         const baseType = resolvePythonType(property.type);
-        writePythonInlineDocumentation(property, writer);
+        writer.writePythonInlineDocumentation(property);
         if (PROTECTED_PYTHON_NAMES.has(pythonName))
         {
           writer.writeLines(computeNoinspectionLines());

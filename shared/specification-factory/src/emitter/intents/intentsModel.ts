@@ -14,7 +14,14 @@ import {
   Program,
   Type
 } from "@typespec/compiler";
-import { DocumentationType, PICTEUS_NAMESPACE } from "../common.js";
+import {
+  classifyScalarType,
+  DocumentationType,
+  EnumMemberSpec,
+  extractDocumentation,
+  extractEnumMembers,
+  resolvePicteusNamespace
+} from "../common.js";
 import { getIntentAudience, IntentAudience, isIntent } from "./decorators.js";
 
 
@@ -54,11 +61,7 @@ export interface IntentModel extends DocumentationType
   readonly properties: IntentProperty[];
 }
 
-export interface IntentEnumMember extends DocumentationType
-{
-  readonly name: string;
-  readonly value: string;
-}
+export type IntentEnumMember = EnumMemberSpec;
 
 export interface IntentEnum extends DocumentationType
 {
@@ -83,62 +86,34 @@ export interface IntentSpec
   readonly unions: IntentUnion[];
 }
 
-function collectNamespaces(namespace: Namespace): Namespace[]
-{
-  const namespaces = [ namespace ];
-  for (const childNamespace of namespace.namespaces.values())
-  {
-    namespaces.push(...collectNamespaces(childNamespace));
-  }
-  return namespaces;
-}
-
-function resolveIntentNamespace(program: Program): Namespace
-{
-  const globalNamespace = program.getGlobalNamespaceType();
-  const namespace = collectNamespaces(globalNamespace).find(
-    (candidate) =>
-    {
-      return candidate.name === "Intents" && candidate.namespace?.name === PICTEUS_NAMESPACE;
-    }
-  );
-
-  if (!namespace)
-  {
-    throw new Error("Could not locate the Picteus.Intents TypeSpec namespace.");
-  }
-
-  return namespace;
-}
-
 function resolveIntentType(type: Type): IntentType
 {
   switch (type.kind)
   {
     case "Scalar":
     {
-      const scalarName = type.name.toLowerCase();
-      if (scalarName === "bytes")
+      const scalarKind = classifyScalarType(type.name);
+      if (scalarKind === "bytes")
       {
         return { kind: "bytes", name: "bytes" };
       }
-      if (scalarName === "string")
+      if (scalarKind === "string")
       {
         return { kind: "string", name: "string" };
       }
-      if (scalarName === "boolean")
+      if (scalarKind === "boolean")
       {
         return { kind: "boolean", name: "boolean" };
       }
-      if (scalarName === "record")
+      if (scalarKind === "record")
       {
         return { kind: "record", name: "Record" };
       }
-      if ([ "int8", "int16", "int32", "int64", "integer", "safeint" ].includes(scalarName))
+      if (scalarKind === "int")
       {
         return { kind: "number", name: "int" };
       }
-      if ([ "float", "float32", "float64", "numeric", "decimal", "decimal128" ].includes(scalarName))
+      if (scalarKind === "float")
       {
         return { kind: "number", name: "float" };
       }
@@ -206,8 +181,7 @@ function getModelProperties(program: Program, model: Model): IntentProperty[]
       type: IntentType;
     } = {
       name: propertyName,
-      summary: getSummary(program, property),
-      doc: getDoc(program, property),
+      ...extractDocumentation(program, property),
       optional: property.optional,
       type: resolveIntentType(property.type)
     };
@@ -260,7 +234,7 @@ function getModelProperties(program: Program, model: Model): IntentProperty[]
 
 export function extractTypeSpecIntents(program: Program): IntentSpec
 {
-  const namespace = resolveIntentNamespace(program);
+  const namespace = resolvePicteusNamespace(program, "Intents");
   const models: IntentModel[] = [];
   const enums: IntentEnum[] = [];
   const unions: IntentUnion[] = [];
@@ -270,8 +244,7 @@ export function extractTypeSpecIntents(program: Program): IntentSpec
     models.push(
       {
         name: modelName,
-        summary: getSummary(program, model),
-        doc: getDoc(program, model),
+        ...extractDocumentation(program, model),
         baseModelName: model.baseModel?.name,
         audience: getIntentAudience(program, model),
         isIntent: isIntent(program, model),
@@ -282,19 +255,11 @@ export function extractTypeSpecIntents(program: Program): IntentSpec
 
   for (const [ enumName, enumType ] of namespace.enums)
   {
-    const members: IntentEnumMember[] = [];
-    for (const [ memberName, member ] of enumType.members)
-    {
-      members.push(
-        {
-          name: memberName,
-          value: typeof member.value === "string" ? member.value : memberName,
-          summary: getSummary(program, member),
-          doc: getDoc(program, member)
-        }
-      );
-    }
-    enums.push({ name: enumName, summary: getSummary(program, enumType), doc: getDoc(program, enumType), members });
+    enums.push({
+      name: enumName,
+      ...extractDocumentation(program, enumType),
+      members: extractEnumMembers(program, enumType)
+    });
   }
 
   for (const [ unionName, unionType ] of namespace.unions)
@@ -310,8 +275,7 @@ export function extractTypeSpecIntents(program: Program): IntentSpec
     }
     unions.push({
       name: unionName,
-      summary: getSummary(program, unionType),
-      doc: getDoc(program, unionType),
+      ...extractDocumentation(program, unionType),
       variants
     });
   }

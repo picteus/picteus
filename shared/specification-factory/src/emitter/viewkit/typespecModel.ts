@@ -9,7 +9,15 @@ import {
   Scalar,
   Type
 } from "@typespec/compiler";
-import { DocumentationType, PICTEUS_NAMESPACE } from "../common.js";
+import {
+  classifyScalarType,
+  collectNamespaces,
+  DocumentationType,
+  EnumMemberSpec,
+  extractDocumentation,
+  extractEnumMembers,
+  PICTEUS_NAMESPACE
+} from "../common.js";
 
 import {
   DslAliasName,
@@ -31,12 +39,7 @@ import {
 } from "./decorators.js";
 
 
-export interface ViewKitEnumMember extends DocumentationType
-{
-
-  readonly name: string;
-  readonly value: string;
-}
+export type ViewKitEnumMember = EnumMemberSpec;
 
 export interface ViewKitEnum extends DocumentationType
 {
@@ -131,20 +134,16 @@ function resolveViewKitType(program: Program, type: Type): ViewKitType
     case "Scalar":
     {
       const scalar = type as Scalar;
-      const name = scalar.name;
-      if (name === "string")
-      {
-        return { kind: "string", name: "string" };
-      }
-      if (name === "int32" || name === "int64" || name === "safeint" || name === "integer")
+      const scalarKind = classifyScalarType(scalar.name);
+      if (scalarKind === "int")
       {
         return { kind: "number", name: "int" };
       }
-      if (name === "float32" || name === "float64" || name === "numeric" || name === "decimal" || name === "float" || name === "decimal128")
+      if (scalarKind === "float")
       {
         return { kind: "number", name: "float" };
       }
-      if (name === "boolean")
+      if (scalarKind === "boolean")
       {
         return { kind: "boolean", name: "boolean" };
       }
@@ -213,20 +212,6 @@ function getAllModelProperties(model: Model): Map<string, ModelProperty>
   return properties;
 }
 
-function collectNamespaces(namespace: Namespace): Namespace[]
-{
-  const result: Namespace[] = [];
-  if (namespace.name !== "")
-  {
-    result.push(namespace);
-  }
-  for (const childNamespace of namespace.namespaces.values())
-  {
-    result.push(...collectNamespaces(childNamespace));
-  }
-  return result;
-}
-
 function isBuiltinNamespace(namespace: Namespace): boolean
 {
   let current: Namespace | undefined = namespace;
@@ -274,24 +259,11 @@ export function extractTypeSpecViewKitModel(program: Program): GrammarSpec
   {
     for (const [ enumName, enumType ] of viewKitNamespace.enums)
     {
-      const members: ViewKitEnumMember[] = [];
-      for (const [ memberName, member ] of enumType.members)
-      {
-        members.push(
-          {
-            name: memberName,
-            value: typeof member.value === "string" ? member.value : memberName,
-            summary: getSummary(program, member),
-            doc: getDoc(program, member)
-          }
-        );
-      }
       enums.push(
         {
           name: enumName,
-          summary: getSummary(program, enumType),
-          doc: getDoc(program, enumType),
-          members
+          ...extractDocumentation(program, enumType),
+          members: extractEnumMembers(program, enumType)
         }
       );
     }
@@ -358,8 +330,7 @@ export function extractTypeSpecViewKitModel(program: Program): GrammarSpec
         properties.push(
           {
             name: propertyName,
-            summary: getSummary(program, property),
-            doc: getDoc(program, property),
+            ...extractDocumentation(program, property),
             optional: property.optional,
             type: propertyType,
             defaultValue,
@@ -380,8 +351,7 @@ export function extractTypeSpecViewKitModel(program: Program): GrammarSpec
       models.push(
         {
           name: modelName,
-          summary: getSummary(program, modelType),
-          doc: getDoc(program, modelType),
+          ...extractDocumentation(program, modelType),
           baseModelName: modelType.baseModel?.name,
           isDiscriminated,
           discriminatorValue,
@@ -410,8 +380,7 @@ export function extractTypeSpecViewKitModel(program: Program): GrammarSpec
         polymorphicRoots.push(
           {
             name: modelName,
-            summary: getSummary(program, modelType),
-            doc: getDoc(program, modelType),
+            ...extractDocumentation(program, modelType),
             discriminatorProperty: discriminator.propertyName,
             derivedModels: derived
           }

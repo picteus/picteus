@@ -1,6 +1,6 @@
 # Picteus Specification Factory
 
-This package contains the formal [TypeSpec](https://typespec.io/) meta-models and cross-platform code generation pipeline for creating **TypeScript**, **Python**, and **React** APIs representing Picteus specifications (such as **Picteus ViewKit** and **Extension Intents**).
+This package contains the formal [TypeSpec](https://typespec.io/) meta-models and cross-platform code generation pipeline for creating **TypeScript**, **Python**, and **React** APIs representing Picteus specifications — **Picteus ViewKit**, **Extension Intents**, and **Extension SDK** models.
 
 The ViewKit grammar models were initially extracted from the visual specimen sheet in Figma.
 
@@ -45,8 +45,7 @@ graph TD
 ## 2. Directory structure
 
 TypeSpec specifications and emitter implementations are grouped by feature within `src/`. Shared emitter code remains
-directly under `src/emitter/`. Generated ViewKit resources are grouped under `dist/viewkit/`, while Intents resources
-remain under `dist/intents/`:
+directly under `src/emitter/`. Generated resources are grouped under `dist/viewkit/`, `dist/intents/`, and `dist/sdk/`:
 
 ```
 dist/
@@ -56,11 +55,14 @@ dist/
 │   ├── react/ViewKit.tsx
 │   ├── schema/viewkit.json
 │   └── typescript/viewKit.ts
-└── intents/
-    ├── markdown/intents.md
-    ├── python/
-    ├── schema/intents.json
-    └── typescript/
+├── intents/
+│   ├── markdown/intents.md
+│   ├── python/
+│   ├── schema/intents.json
+│   └── typescript/
+└── sdk/
+    ├── python/sdk_models.py
+    └── typescript/sdkModels.ts
 
 src/
 ├── viewkit/
@@ -75,14 +77,22 @@ src/
 │   └── structures.tsp
 ├── intents/
 │   └── index.tsp
+├── sdk/
+│   └── index.tsp
 └── emitter/
     ├── codeWriter.ts
     ├── common.ts
     ├── index.ts
+    ├── markdownGenerator.ts
     ├── intents/
     │   ├── decorators.ts
     │   ├── intentsGenerator.ts
-    │   └── intentsModel.ts
+    │   ├── intentsModel.ts
+    │   └── zodGenerator.ts
+    ├── sdk/
+    │   ├── decorators.ts
+    │   ├── sdkGenerator.ts
+    │   └── sdkModel.ts
     └── viewkit/
         ├── codegenModel.ts
         ├── decorators.ts
@@ -98,13 +108,23 @@ src/
 `@backEndIntent` mark intent models for their respective generated unions. The factory emits separate front-end and
 back-end TypeScript and Python files, including each union's supporting model definitions.
 
-Run `npm run build:viewkit` or `npm run build:intents` to build and deploy each specification independently.
-`npm run build` builds both. The shared core receives the front-end intents; the back-end receives only the back-end
+Run `npm run build:viewkit`, `npm run build:intents`, or `npm run build:sdk` to build and deploy each specification independently.
+`npm run build` builds all three. The shared core receives the front-end intents; the back-end receives only the back-end
 intents; and both extension SDKs receive both files. The front-end imports `FrontIntent` from the shared core and
 receives no generated intent file. The intents build also emits a bundled JSON Schema for the TypeSpec models to
 `dist/intents/schema/intents.json` and publishes it to
-`docs/static/jsonschema/intents.schema.json`. Both builds generate structural Markdown references directly from
+`docs/static/jsonschema/intents.schema.json`. Both ViewKit and Intents builds generate structural Markdown references directly from
 their TypeSpec models and deploy them to the extension reference docs. These generated pages complement the manually
 maintained usage guides. The `ServeBundleIntent` name is used consistently in both SDKs.
+
+## Extension SDK contract
+
+`src/sdk/index.tsp` defines the shared extension SDK data structures, enums, and Socket.IO wire-protocol envelopes in the
+`Picteus.Sdk` namespace:
+- `@openApiSource(tsImportPath, pyImportModule)` declares the OpenAPI client import paths once on the namespace, and `@openApiModel` marks externally generated OpenAPI stub models — such as `AiModel` ;
+- `@pythonKind("typedDict" | "dataclass")` selects the Python representation emitted for each model ;
+- `@internalOnly` excludes internal wire-protocol enums and envelopes from Python's `__all__` and public barrel exports.
+
+Run `npm run build:sdk` to compile and deploy `sdkModels.ts` to `extensions/sdk/typescript/src/generated/` and `sdk_models.py` to `extensions/sdk/python/picteus_extension_sdk/generated/`.
 
 ---

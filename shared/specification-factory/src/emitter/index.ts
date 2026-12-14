@@ -7,6 +7,8 @@ import { generateReactCode } from "./viewkit/reactGenerator.js";
 import { extractTypeSpecIntents } from "./intents/intentsModel.js";
 import { generateIntentPythonCode, generateIntentTypeScriptCode } from "./intents/intentsGenerator.js";
 import { generateZodIntentsTypeScriptCode } from "./intents/zodGenerator.js";
+import { extractTypeSpecSdk } from "./sdk/sdkModel.js";
+import { generateSdkPythonCode, generateSdkTypeScriptCode } from "./sdk/sdkGenerator.js";
 import { generateIntentsMarkdown, generateViewKitMarkdown } from "./markdownGenerator.js";
 import { PICTEUS_NAMESPACE } from "./common.js";
 
@@ -49,6 +51,18 @@ export {
   getIntentAudience,
   IntentAudience
 } from "./intents/decorators.js";
+export {
+  $openApiSource,
+  $openApiModel,
+  $pythonKind,
+  $internalOnly,
+  getOpenApiSource,
+  isOpenApiModel,
+  getPythonKind,
+  isInternal,
+  OpenApiSourceMetadata,
+  PythonModelKind
+} from "./sdk/decorators.js";
 
 export interface EmitterOptions
 {
@@ -85,6 +99,7 @@ export async function $onEmit(context: EmitContext<EmitterOptions>): Promise<voi
   const picteusNamespace = program.getGlobalNamespaceType().namespaces.get(PICTEUS_NAMESPACE);
   const shouldGenerateViewKit = picteusNamespace?.namespaces.has("ViewKit") ?? false;
   const shouldGenerateIntents = picteusNamespace?.namespaces.has("Intents") ?? false;
+  const shouldGenerateSdk = picteusNamespace?.namespaces.has("Sdk") ?? false;
   const targets = context.options.targets ?? [ "typescript", "python", "react" ];
   const outputDir = context.emitterOutputDir;
 
@@ -159,8 +174,27 @@ export async function $onEmit(context: EmitContext<EmitterOptions>): Promise<voi
     }
   }
 
-  if (!shouldGenerateViewKit && !shouldGenerateIntents)
+  if (shouldGenerateSdk)
   {
-    throw new Error("The TypeSpec program must contain the Picteus.ViewKit or Picteus.Intents namespace.");
+    const sdkSpec = extractTypeSpecSdk(program);
+
+    if (targets.includes("typescript"))
+    {
+      const sdkTypeScriptCode = generateSdkTypeScriptCode(sdkSpec);
+      const sdkTypeScriptPath = resolvePath(outputDir, "sdk", "typescript", "sdkModels.ts");
+      await emitFile(program, { path: sdkTypeScriptPath, content: sdkTypeScriptCode });
+    }
+
+    if (targets.includes("python"))
+    {
+      const sdkPythonCode = generateSdkPythonCode(sdkSpec);
+      const sdkPythonPath = resolvePath(outputDir, "sdk", "python", "sdk_models.py");
+      await emitFile(program, { path: sdkPythonPath, content: sdkPythonCode });
+    }
+  }
+
+  if (!shouldGenerateViewKit && !shouldGenerateIntents && !shouldGenerateSdk)
+  {
+    throw new Error("The TypeSpec program must contain the Picteus.ViewKit, Picteus.Intents, or Picteus.Sdk namespace.");
   }
 }

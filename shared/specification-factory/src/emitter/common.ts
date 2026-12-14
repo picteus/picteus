@@ -1,10 +1,25 @@
+import { Enum, getDoc, getSummary, Namespace, Program, Type } from "@typespec/compiler";
+
+
 export const PICTEUS_NAMESPACE = "Picteus";
 
 export interface DocumentationType
 {
+
   readonly summary?: string;
   readonly doc?: string;
+
 }
+
+export interface EnumMemberSpec extends DocumentationType
+{
+
+  readonly name: string;
+  readonly value: string;
+
+}
+
+export type ScalarKind = "bytes" | "string" | "boolean" | "record" | "int" | "float";
 
 export function getDocumentationText(documentation: DocumentationType): string | undefined
 {
@@ -24,4 +39,134 @@ export function createGeneratedFileHeader(commentPrefix: "//" | "#"): string[]
     `${commentPrefix} ${GENERATED_FILE_HEADER_TEXT}`,
     `${commentPrefix} ${GENERATED_FILE_HEADER_SEPARATOR}`
   ];
+}
+
+export function collectNamespaces(namespace: Namespace): Namespace[]
+{
+  const namespaces: Namespace[] = [];
+  if (namespace.name !== "")
+  {
+    namespaces.push(namespace);
+  }
+  for (const childNamespace of namespace.namespaces.values())
+  {
+    namespaces.push(...collectNamespaces(childNamespace));
+  }
+  return namespaces;
+}
+
+export function resolvePicteusNamespace(program: Program, childNamespaceName: string): Namespace
+{
+  const globalNamespace = program.getGlobalNamespaceType();
+  const namespace = collectNamespaces(globalNamespace).find(
+    candidate => candidate.name === childNamespaceName && candidate.namespace?.name === PICTEUS_NAMESPACE
+  );
+
+  if (namespace === undefined)
+  {
+    throw new Error(`Could not locate the ${PICTEUS_NAMESPACE}.${childNamespaceName} TypeSpec namespace.`);
+  }
+
+  return namespace;
+}
+
+export function convertToSnakeCase(value: string): string
+{
+  return value
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z]+)([A-Z][a-z])/g, "$1_$2")
+    .toLowerCase();
+}
+
+export function convertToUpperSnakeCase(value: string): string
+{
+  return convertToSnakeCase(value).toUpperCase();
+}
+
+export function extractDocumentation(program: Program, target: Type): DocumentationType
+{
+  return {
+    summary: getSummary(program, target),
+    doc: getDoc(program, target)
+  };
+}
+
+export function extractEnumMembers(program: Program, enumType: Enum): EnumMemberSpec[]
+{
+  const members: EnumMemberSpec[] = [];
+  for (const [ memberName, member ] of enumType.members)
+  {
+    members.push({
+      name: memberName,
+      value: typeof member.value === "string" ? member.value : memberName,
+      ...extractDocumentation(program, member)
+    });
+  }
+  return members;
+}
+
+export interface NamedModelWithBase<TProperty extends { readonly name: string } = { readonly name: string }>
+{
+
+  readonly name: string;
+  readonly baseModelName?: string;
+  readonly properties: readonly TProperty[];
+
+}
+
+export function collectInheritedPropertyNames<TModel extends NamedModelWithBase>(
+  model: TModel,
+  modelMap: ReadonlyMap<string, TModel>
+): Set<string>
+{
+  const inheritedNames = new Set<string>();
+  let ancestor = model.baseModelName !== undefined ? modelMap.get(model.baseModelName) : undefined;
+  while (ancestor !== undefined)
+  {
+    for (const property of ancestor.properties)
+    {
+      inheritedNames.add(property.name);
+    }
+    ancestor = ancestor.baseModelName !== undefined ? modelMap.get(ancestor.baseModelName) : undefined;
+  }
+  return inheritedNames;
+}
+
+export function getOwnModelProperties<TModel extends NamedModelWithBase>(
+  model: TModel,
+  modelMap: ReadonlyMap<string, TModel>
+): TModel["properties"][number][]
+{
+  const inheritedNames = collectInheritedPropertyNames(model, modelMap);
+  return model.properties.filter(property => inheritedNames.has(property.name) === false);
+}
+
+export function classifyScalarType(scalarName: string): ScalarKind | undefined
+{
+  const normalized = scalarName.toLowerCase();
+  if (normalized === "bytes")
+  {
+    return "bytes";
+  }
+  if (normalized === "string")
+  {
+    return "string";
+  }
+  if (normalized === "boolean")
+  {
+    return "boolean";
+  }
+  if (normalized === "record")
+  {
+    return "record";
+  }
+  if ([ "int8", "int16", "int32", "int64", "integer", "safeint" ].includes(normalized) === true)
+  {
+    return "int";
+  }
+  if ([ "float", "float32", "float64", "numeric", "decimal", "decimal128" ].includes(normalized) === true)
+  {
+    return "float";
+  }
+  return undefined;
 }

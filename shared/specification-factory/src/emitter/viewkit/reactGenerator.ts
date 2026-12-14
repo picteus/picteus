@@ -367,7 +367,7 @@ function computeCustomRendererSlotName(model: ViewKitModel): string
 {
   if (model.discriminatorValue)
   {
-    return uncapitalizeText(model.discriminatorValue.replace(/-([a-z0-9])/g, (matchedSubstring: string, letter: string) => letter.toUpperCase()));
+    return uncapitalizeText(model.discriminatorValue.replace(/-([a-z0-9])/g, (_matchedSubstring: string, letter: string) => letter.toUpperCase()));
   }
 
   let baseName = model.name;

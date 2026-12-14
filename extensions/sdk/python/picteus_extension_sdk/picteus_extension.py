@@ -6,10 +6,9 @@ import os
 import signal
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict, is_dataclass, dataclass
-from enum import StrEnum
+from dataclasses import asdict, is_dataclass
 from logging import getLogger, basicConfig
-from typing import Dict, Any, Literal, TypeVar, Callable, Optional, Never, List, TypedDict, Union
+from typing import Dict, Any, TypeVar, Callable, Optional, Never, List, Union
 
 import aiohttp
 import socketio
@@ -18,6 +17,27 @@ from socketio import SimpleClient
 
 import picteus_ws_client
 from picteus_extension_sdk import get_version, ToastIntent, IntentToastType, FrontIntent, BackIntent, IntentToast
+from picteus_extension_sdk.generated.sdk_models import (
+    AcknowledgmentInstruction,
+    ComputeImageCaption,
+    ComputeImageEligibleTags,
+    ComputeImageEmbedding,
+    ConnectionPayload,
+    ConnectionResult,
+    Entity,
+    EventCommand,
+    EventName,
+    ExtensionChannel,
+    ExtensionParameters,
+    InstructionReturnedErrorCause,
+    IntentCallbackResult,
+    LogInstruction,
+    LogLevel,
+    RuntimeEnvironment,
+    SetupReason,
+    SocketEvent,
+    Versions
+)
 from picteus_ws_client import (
     Manifest,
     GenerationRecipeVersion,
@@ -39,19 +59,7 @@ basicConfig(
 
 T = TypeVar("T")
 
-LogLevel = Literal["debug", "info", "warn", "error"]
-
 EventValue = Dict[str, Any]
-
-
-class SetupReason(StrEnum):
-    START = "start"
-    SETTINGS = "settings"
-
-
-class InstructionReturnedErrorCause(StrEnum):
-    CANCEL = "cancel"
-    ERROR = "error"
 
 
 class InstructionReturnedError(Exception):
@@ -70,50 +78,6 @@ class CommandError(Exception):
         super().__init__(str(error) if isinstance(error, Exception) else error)
 
 
-class EventName(StrEnum):
-    PROCESS_RUN_COMMAND = "process.runCommand"
-    IMAGE_CREATED = "image.created"
-    IMAGE_UPDATED = "image.updated"
-    IMAGE_TAGS_UPDATED = "image.tags.updated"
-    IMAGE_FEATURES_UPDATED = "image.features.updated"
-    IMAGE_EMBEDDINGS_UPDATED = "image.embeddings.updated"
-    IMAGE_DELETED = "image.deleted"
-    IMAGE_COMPUTE_FEATURES = "image.computeFeatures"
-    IMAGE_COMPUTE_EMBEDDINGS = "image.computeEmbeddings"
-    IMAGE_COMPUTE_TAGS = "image.computeTags"
-    IMAGE_RUN_COMMAND = "image.runCommand"
-    TEXT_COMPUTE_EMBEDDINGS = "text.computeEmbeddings"
-
-
-class Entity(TypedDict):
-    type: Literal["image", "repository", "collection"]
-    id: str | int
-
-
-class ComputeImageEmbedding(TypedDict):
-    aiModel: AiModel
-
-
-class ComputeImageCaption(TypedDict):
-    aiModel: AiModel
-    question: str
-
-
-class ComputeImageEligibleTags(TypedDict):
-    aiModel: AiModel
-    question: str
-    tags: List[str]
-
-
-extension_versions_channel: str = "extension.versions"
-extension_ready_channel: str = "extension.ready"
-extension_settings_channel: str = "extension.settings"
-extension_assess_channel: str = "extension.assess"
-extension_declare_ai_models_channel: str = "extension.declareAiModels"
-
-instructions_event: str = "instructions"
-
-
 class Helper:
     SOFTWARE: str = Software.PICTEUS
     GENERATION_RECIPE_SCHEMA_VERSION: int = GenerationRecipeVersion.NUMBER_2
@@ -122,9 +86,9 @@ class Helper:
 
 class _ExtensionParameters:
 
-    def __init__(self, parameters: Dict[str, Any]):
+    def __init__(self, parameters: ExtensionParameters):
         super().__init__()
-        self._parameters: Dict[str, Any] = parameters
+        self._parameters: ExtensionParameters = parameters
         self.extension_id: str = parameters.get("extensionId", "")
         self.web_services_base_url: str = parameters.get("webServicesBaseUrl", "")
         self.api_key: str = parameters.get("apiKey", "")
@@ -174,16 +138,16 @@ class _MessageSender:
         else:
             raise RuntimeError(f"Unhandled log level '{level}'")
         self.logger.log(log_level, message)
-        log_value: Dict[str, Any] = {"message": message, "level": level}
+        log_value: LogInstruction = {"message": message, "level": level}
         if entity is not None:
             log_value["entity"] = entity
-        await self.send_message(instructions_event, {"log": log_value})
+        await self.send_message(SocketEvent.INSTRUCTIONS, {"log": log_value})
 
     async def send_notification(self, value: Dict[str, Any]) -> None:
-        await self.send_message(instructions_event, {"notification": value})
+        await self.send_message(SocketEvent.INSTRUCTIONS, {"notification": value})
 
     async def launch_intent(self, intent: Intent, future: Optional[asyncio.Future]) -> None:
-        def callback(the_value: Dict[str, Any]) -> T:
+        def callback(the_value: IntentCallbackResult) -> T:
             self.logger.debug(
                 f"Received a result related to the intent '{_scrub_bytes(intent)}' for {self.to_string()}")
             if future is not None:
@@ -217,10 +181,11 @@ class _MessageSender:
         intent_dictionary: Dict[str, Any] = intent.__dict__
         intent_dictionary = remove_none(intent_dictionary)
         body: Dict[str, Any] = {"intent": intent_dictionary}
-        await self.send_message(instructions_event, body, callback)
+        await self.send_message(SocketEvent.INSTRUCTIONS, body, callback)
 
     async def send_acknowledgment(self, success: bool) -> None:
-        await self.send_message(instructions_event, {"acknowledgment": {"success": success}})
+        acknowledgment: AcknowledgmentInstruction = {"success": success}
+        await self.send_message(SocketEvent.INSTRUCTIONS, {"acknowledgment": acknowledgment})
 
     async def send_message(self, event: str, body: Dict[str, Any],
                            callback: Optional[Callable[[Dict[str, Any]], T]] = None) -> None:
@@ -291,12 +256,6 @@ class Communicator:
 
 
 SettingsValue = Dict[str, Any]
-
-
-@dataclass
-class Versions:
-    current: str
-    previous: Optional[str] = None
 
 
 class PicteusExtension:
@@ -564,7 +523,7 @@ class PicteusExtension:
         return picteus_ws_client.ExtensionApi(self.api_client).extension_get_settings(id=self.extension_id).value
 
     # noinspection PyMethodMayBeStatic
-    def _get_parameters(self) -> Dict[str, str]:
+    def _get_parameters(self) -> ExtensionParameters:
         with open(os.path.join(PicteusExtension.get_extension_home_directory_path(), "parameters.json"), "r") as file:
             parameters = json.load(file)
             return parameters
@@ -583,18 +542,18 @@ class PicteusExtension:
         async def connect() -> None:
             self.logger.info(f"The {self.to_string()} socket is connected")
 
-            async def handle_response(result: Dict[str, Any]) -> None:
+            async def handle_response(result: ConnectionResult) -> None:
                 maximum_payload_size_in_bytes: int = result.get("maximumPayloadSizeInBytes", -1)
                 self.logger.debug(
                     f"The {self.to_string()} socket has a maximum payload size of {maximum_payload_size_in_bytes} bytes")
                 global_sender.maximum_payload_size_in_bytes = maximum_payload_size_in_bytes
 
-            await global_sender.send_message("connection",
-                                             {
-                                                 "isOpen": True,
-                                                 "sdkVersion": PicteusExtension.get_sdk_version(),
-                                                 "environment": "python"
-                                             }, handle_response)
+            connection_payload: ConnectionPayload = {
+                "isOpen": True,
+                "sdkVersion": PicteusExtension.get_sdk_version(),
+                "environment": RuntimeEnvironment.PYTHON
+            }
+            await global_sender.send_message(SocketEvent.CONNECTION, dict(connection_payload), handle_response)
 
         @sio.event
         def connect_error(_data) -> None:
@@ -604,9 +563,9 @@ class PicteusExtension:
         def disconnect() -> None:
             self.logger.info(f"The {self.to_string()} socket is disconnected")
 
-        @sio.on("events")
-        async def on_message(event: Dict[str, Any]) -> Any | None:
-            command: Dict[str, Any] = event
+        @sio.on(SocketEvent.EVENTS)
+        async def on_message(event: EventCommand) -> Any | None:
+            command: EventCommand = event
             channel: str = command["channel"]
             milliseconds: int = command["milliseconds"]
             context_id: str = command["contextId"]
@@ -623,36 +582,36 @@ class PicteusExtension:
 
             async def handle_event() -> Any | None:
                 requires_result: bool = (
-                        channel != extension_settings_channel
-                        and channel != extension_assess_channel
-                        and channel != extension_declare_ai_models_channel
+                        channel != ExtensionChannel.SETTINGS
+                        and channel != ExtensionChannel.ASSESS
+                        and channel != ExtensionChannel.DECLARE_AI_MODELS
                 )
                 result: Any | None = None
                 success: bool = False
                 event_name: EventName | None = None
                 try:
-                    if channel == extension_settings_channel:
+                    if channel == ExtensionChannel.SETTINGS:
                         try:
                             await self.on_setup(communicator, value["value"], SetupReason.SETTINGS)
                             result = None
                         except Exception as setup_exception:
                             await self._report_callback_error("Settings management failure", setup_exception)
                             raise
-                    elif channel == extension_assess_channel:
+                    elif channel == ExtensionChannel.ASSESS:
                         try:
                             await self.on_assess(communicator, value["value"])
                             result = None
                         except Exception as assess_exception:
                             await self._report_callback_error("Assessment failure", assess_exception)
                             raise
-                    elif channel == extension_declare_ai_models_channel:
+                    elif channel == ExtensionChannel.DECLARE_AI_MODELS:
                         try:
                             await self.on_declare_ai_models(communicator, value["value"])
                             result = None
                         except Exception as declare_exception:
                             await self._report_callback_error("AI models declaration failure", declare_exception)
                             raise
-                    elif channel == extension_versions_channel:
+                    elif channel == ExtensionChannel.VERSIONS:
                         previous: Optional[str] = value.get("previous", None)
                         current: str = value["current"]
                         upgrade: bool = value["upgrade"]
@@ -661,7 +620,7 @@ class PicteusExtension:
                             result = True
                         else:
                             result = True
-                    elif channel == extension_ready_channel:
+                    elif channel == ExtensionChannel.READY:
                         try:
                             await self.on_setup(communicator, value["value"], SetupReason.START)
                             result = True

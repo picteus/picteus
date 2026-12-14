@@ -1,6 +1,6 @@
 import { IntentAudience } from "./decorators.js";
 import { INTENT_TOKEN, IntentEnum, IntentModel, IntentSpec, IntentType, IntentUnion } from "./intentsModel.js";
-import { createGeneratedFileHeader, DocumentationType, getDocumentationText } from "../common.js";
+import { collectInheritedPropertyNames, convertToUpperSnakeCase, createGeneratedFileHeader } from "../common.js";
 import { CodeWriter } from "../codeWriter.js";
 
 
@@ -177,29 +177,6 @@ function resolveTypeScriptType(type: IntentType, intentModelNames: ReadonlySet<s
   }
 }
 
-function writePythonDocumentation(documentation: DocumentationType, writer: CodeWriter): void
-{
-  const text = getDocumentationText(documentation);
-  if (text)
-  {
-    writer.writePythonDoc(text);
-  }
-}
-
-function writePythonInlineDocumentation(documentation: DocumentationType, writer: CodeWriter): void
-{
-  for (const text of [ documentation.summary, documentation.doc ])
-  {
-    if (text)
-    {
-      for (const line of text.trim().split("\n"))
-      {
-        writer.writeLine(`# ${line.trim()}`);
-      }
-    }
-  }
-}
-
 function writeTypeScriptEnum(intentEnum: IntentEnum, writer: CodeWriter, isExported: boolean = true): void
 {
   const exportPrefix = isExported ? "export " : "";
@@ -366,11 +343,6 @@ export function generateIntentTypeScriptCode(spec: IntentSpec, audience: IntentA
   return `${writer.toString().trimEnd()}\n`;
 }
 
-function convertToSnakeCase(value: string): string
-{
-  return value.replace(/([a-z0-9])([A-Z])/g, "$1_$2").toUpperCase();
-}
-
 function resolvePythonType(type: IntentType, intentModelNames: ReadonlySet<string>): string
 {
   switch (type.kind)
@@ -404,7 +376,7 @@ function writePythonEnum(intentEnum: IntentEnum, writer: CodeWriter): void
   writer.writeLine(`class ${enumName}(str, Enum):`);
   writer.indent(() =>
   {
-    writePythonDocumentation(intentEnum, writer);
+    writer.writePythonDocumentation(intentEnum);
     if (intentEnum.members.length === 0)
     {
       writer.writeLine("pass");
@@ -412,8 +384,8 @@ function writePythonEnum(intentEnum: IntentEnum, writer: CodeWriter): void
     }
     for (const member of intentEnum.members)
     {
-      writePythonInlineDocumentation(member, writer);
-      writer.writeLine(`${convertToSnakeCase(member.name)} = ${JSON.stringify(member.value)}`);
+      writer.writePythonInlineDocumentation(member);
+      writer.writeLine(`${convertToUpperSnakeCase(member.name)} = ${JSON.stringify(member.value)}`);
     }
   });
   writer.blankLine();
@@ -428,14 +400,13 @@ function analyzePythonModelLayout(
 {
   const baseModel = model.baseModelName ? modelMap.get(model.baseModelName) : undefined;
   const requiredProperties = model.properties.filter((property) => !property.optional && property.type.kind !== "literal");
-  const inheritedPropertyNames = new Set<string>();
+  const inheritedPropertyNames = collectInheritedPropertyNames(model, modelMap);
   let ancestor = baseModel;
   let hasOptionalInheritedProperty = false;
   while (ancestor)
   {
     for (const property of ancestor.properties)
     {
-      inheritedPropertyNames.add(property.name);
       hasOptionalInheritedProperty = hasOptionalInheritedProperty || property.optional;
     }
     ancestor = ancestor.baseModelName ? modelMap.get(ancestor.baseModelName) : undefined;
@@ -486,7 +457,7 @@ function writePythonModel(
   writer.writeLine(`class ${modelName}${extendsClause}:`);
   writer.indent(() =>
   {
-    writePythonDocumentation(model, writer);
+    writer.writePythonDocumentation(model);
     if (ownProperties.length === 0)
     {
       writer.writeLine("pass");
@@ -497,7 +468,7 @@ function writePythonModel(
       const pythonType = resolvePythonType(property.type, intentModelNames);
       const optionalType = property.optional ? `Optional[${pythonType}]` : pythonType;
       const literalValue = property.type.kind === "literal" ? property.type.literalValue : undefined;
-      writePythonInlineDocumentation(property, writer);
+      writer.writePythonInlineDocumentation(property);
       if (literalValue !== undefined)
       {
         writer.writeLine(`${property.name}: ${optionalType} = field(default=${JSON.stringify(literalValue)}, init=False)`);
@@ -528,7 +499,7 @@ function writePythonUnion(
 {
   const unionName = getPythonInternalName(intentUnion.name, false);
   const unionTypes = intentUnion.variants.map((variant) => resolvePythonType(variant, intentModelNames));
-  writePythonInlineDocumentation(intentUnion, writer);
+  writer.writePythonInlineDocumentation(intentUnion);
   writer.writeLine(`${unionName} = Union[${unionTypes.join(", ")}]`);
   writer.blankLine();
   writer.writeLine(`${getPublicIntentName(intentUnion)} = ${unionName}`);

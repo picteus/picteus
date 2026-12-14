@@ -1,4 +1,4 @@
-import { DocumentationType } from "./common.js";
+import { DocumentationType, getDocumentationText } from "./common.js";
 
 
 export interface TsDocParam
@@ -275,6 +275,31 @@ export class CodeWriter
       this.writeLine(line.trim());
     }
     this.writeLine(`"""`);
+    return this;
+  }
+
+  writePythonDocumentation(documentation: DocumentationType): this
+  {
+    const text = getDocumentationText(documentation);
+    if (text !== undefined)
+    {
+      this.writePythonDoc(text);
+    }
+    return this;
+  }
+
+  writePythonInlineDocumentation(documentation: DocumentationType): this
+  {
+    for (const text of [ documentation.summary, documentation.doc ])
+    {
+      if (text !== undefined)
+      {
+        for (const line of text.trim().split("\n"))
+        {
+          this.writeLine(`# ${line.trim()}`);
+        }
+      }
+    }
     return this;
   }
 
