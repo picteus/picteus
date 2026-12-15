@@ -24,13 +24,12 @@ class C2paExtension extends PicteusExtension
 
   private async readMetadata(communicator: Communicator, imageIds: string[]): Promise<void>
   {
+    const imagesHelper = this.getApiHelper().images;
     for (const imageId of imageIds)
     {
-      const image: Image = await this.getImageApi().imageGet({ id: imageId });
-      const blob: Blob = await this.getImageApi().imageDownload({
-        id: imageId, stripMetadata: false
-      });
-      const buffer: Buffer = Buffer.from(await blob.arrayBuffer());
+      const image: Image = await imagesHelper.get(imageId);
+      const imageBytes: Uint8Array = await imagesHelper.downloadBytes(imageId, { stripMetadata: false });
+      const buffer: Buffer = Buffer.from(imageBytes);
       const c2pa: C2pa = createC2pa();
       const result: ResolvedManifestStore = await c2pa.read({
         buffer,
@@ -92,11 +91,7 @@ class C2paExtension extends PicteusExtension
         }
         communicator.sendLog("The image has some CP2A metadata", "info");
       }
-      await this.getImageApi().imageSetFeatures({
-        id: imageId,
-        extensionId: this.parameters.extensionId,
-        imageFeature: imageFeatures
-      });
+      await imagesHelper.setFeatures(imageId, imageFeatures);
     }
   }
 

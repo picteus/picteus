@@ -3,7 +3,7 @@ import "../../dist/emitter/sdk/decorators.js";
 using TypeSpec.Reflection;
 
 @summary("Extension SDK shared data structures, enums, and Socket.IO wire-protocol envelopes.")
-@doc("Defines the shared types used by the TypeScript and Python Picteus extension SDKs.")
+@doc("Defines the shared types used by the TypeScript and Python extension SDKs.")
 @openApiSource("../picteus-ws-client", "picteus_ws_client")
 namespace Picteus.Sdk;
 
@@ -21,6 +21,15 @@ extern dec internalOnly(target: Model | Enum | Union);
 
 @openApiModel
 model AiModel {}
+
+@openApiModel
+model ImageFormat {}
+
+@openApiModel
+model ImageResizeRender {}
+
+@openApiModel
+model Repository {}
 
 @summary("Reason why the extension setup callback was invoked.")
 enum SetupReason {
@@ -50,6 +59,12 @@ enum EventName {
   TextComputeEmbeddings: "text.computeEmbeddings",
 }
 
+@summary("Well-known keyed diagnostic identifiers shared across extensions.")
+enum ExtensionDiagnosticKey {
+  @summary("Diagnostic key used when declaring AI models fails.")
+  AiModels: "aiModels",
+}
+
 @summary("Log severity levels accepted by Communicator log helpers.")
 union LogLevel {
   "debug",
@@ -65,7 +80,7 @@ union EntityType {
   "collection",
 }
 
-@summary("Reference to a Picteus entity associated with a log or event.")
+@summary("Reference to an entity associated with a log or event.")
 @pythonKind("typedDict")
 model Entity {
   @summary("Category of the referenced entity.")
@@ -128,6 +143,77 @@ model ApiCallErrorDetails {
   message: string;
 }
 
+@summary("Options for downloading an image.")
+@pythonKind("typedDict")
+model DownloadImageOptions {
+  @summary("Optional target image format for conversion.")
+  format?: ImageFormat;
+
+  @summary("Optional target width in pixels.")
+  width?: int32;
+
+  @summary("Optional target height in pixels.")
+  height?: int32;
+
+  @summary("Optional maximum edge length in pixels applied to both width and height.")
+  edge?: int32;
+
+  @summary("Optional resize rendering mode when resizing.")
+  resizeRender?: ImageResizeRender;
+
+  @summary("Whether to strip metadata from the downloaded image.")
+  stripMetadata?: boolean;
+}
+
+@summary("Base64-encoded image payload.")
+@pythonKind("dataclass")
+model DownloadedImageBase64 {
+  @summary("Base64-encoded image bytes.")
+  base64: string;
+
+  @summary("Resolved MIME type of the downloaded image.")
+  mimeType: string;
+}
+
+@summary("Caption feature entry.")
+@pythonKind("typedDict")
+model CaptionFeatureInput {
+  @summary("Technical identifier of the AI model that produced the caption.")
+  modelTechnicalId: string;
+
+  @summary("Caption text produced by the AI model.")
+  value: string;
+}
+
+@summary("Options for ensuring the extension's attached repository.")
+@pythonKind("typedDict")
+model EnsureExtensionRepositoryOptions {
+  @summary("Optional repository display name, defaulting to the extension manifest name.")
+  name?: string;
+
+  @summary("Optional repository comment, defaulting to a generated description from the name.")
+  comment?: string;
+
+  @summary("Whether to bypass the cached repository instance and query the back-end again.")
+  shouldForceRefresh?: boolean;
+}
+
+@summary("Resolved repository and relative path information for an existing source image.")
+@pythonKind("dataclass")
+model SourceImageLocation {
+  @summary("Repository owning the source image.")
+  repository: Repository;
+
+  @summary("Identifier of the repository owning the source image.")
+  repositoryId: string;
+
+  @summary("Directory path of the source image relative to its repository root, if nested.")
+  relativeDirectoryPath?: string;
+
+  @summary("Base file name of the source image without its extension.")
+  nameWithoutExtension: string;
+}
+
 @internalOnly
 @summary("Internal lifecycle Socket.IO channels exchanged with the back-end.")
 enum ExtensionChannel {
@@ -160,7 +246,7 @@ model ExtensionParameters {
   @summary("Unique identifier of the running extension.")
   extensionId: string;
 
-  @summary("Base URL of the Picteus back-end web services.")
+  @summary("Base URL of the back-end web services.")
   webServicesBaseUrl: string;
 
   @summary("Optional API key used to authenticate against the back-end.")
@@ -174,7 +260,7 @@ model ConnectionPayload {
   @summary("Whether the extension connection is open.")
   isOpen: boolean;
 
-  @summary("Version of the Picteus extension SDK.")
+  @summary("Version of the extension SDK.")
   sdkVersion: string;
 
   @summary("Runtime environment of the extension process.")

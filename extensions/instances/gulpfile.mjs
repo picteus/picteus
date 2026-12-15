@@ -12,7 +12,7 @@ const rootDirectoryPath = path.join(import.meta.dirname, ".");
 
 const extensionSdk = "extension-sdk";
 const nodeSdkScope = "picteus";
-const excludedPackagedExtensionIds = ["example-python", "example-typescript", "c2pa", "flux", "magnific"];
+const excludedPackagedExtensionIds = [ "example-python", "example-typescript", "c2pa", "flux" ];
 const picteusClientPackageName = `@${nodeSdkScope}/ws-client`;
 const packageJsonFileName = "package.json";
 const manifestFileName = "manifest.json";
@@ -134,12 +134,12 @@ async function build(directoryName, targetDirectoryPath, forceReinstall)
   {
     const filename = `${directoryName}-${manifest.version}.zip`;
     console.debug(`Using a plain zip process to package the extension into the file '${path.join(targetDirectoryPath, filename)}'`);
-    const excludedPatterns = [".venv", "node_modules", "node_modules/**/*", "package-lock.json", "tsconfig.json", "*.ts"];
+    const excludedPatterns = [ ".venv", "node_modules", "node_modules/**/*", "package-lock.json", "tsconfig.json", "*.ts" ];
     const excludedFiles = excludedPatterns.map((pattern) =>
     {
       return `!${directoryName}/${pattern}`;
     });
-    return gulp.src([`${directoryName}/**/*`, ...excludedFiles]).pipe(zip(filename)).pipe(gulp.dest(targetDirectoryPath));
+    return gulp.src([ `${directoryName}/**/*`, ...excludedFiles ]).pipe(zip(filename)).pipe(gulp.dest(targetDirectoryPath));
   }
 }
 
@@ -289,7 +289,7 @@ export const incrementVersion = gulp.series(async () =>
       await inspectExtensionRuntimes(directoryName, (manifest, manifestFilePath, environment, filePath) =>
       {
         const manifestVersion = manifest["version"];
-        const [, major, minor, patch] = manifestVersion.match(/^(\d+)\.(\d+)\.(\d+)$/);
+        const [ , major, minor, patch ] = manifestVersion.match(/^(\d+)\.(\d+)\.(\d+)$/);
         const newVersion = versionComponent === "M" ? (`${parseInt(major) + 1}.${minor}.${patch}`) : (versionComponent === "m" ? (`${major}.${parseInt(minor) + 1}.${patch}`) : (`${major}.${minor}.${parseInt(patch) + 1}`));
         console.info(`Updating the extension with id '${manifest.id}' with file '${manifestFilePath}' from version '${manifestVersion}' to version '${newVersion}'`);
         manifest.version = newVersion;

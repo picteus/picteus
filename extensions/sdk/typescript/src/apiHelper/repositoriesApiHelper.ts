@@ -1,0 +1,197 @@
+import path from "node:path";
+
+import {
+  type ApplicationMetadata,
+  type GenerationRecipe,
+  type Image,
+  type ImageFeature,
+  type Repository,
+  RepositoryApi
+} from "../picteus-ws-client";
+import { type EnsureExtensionRepositoryOptions, type SourceImageLocation } from "../generated/sdkModels";
+import { type UiContainer } from "../generated/viewKit";
+import { ImagesApiHelper } from "./imagesApiHelper";
+
+
+export interface StoreImageOptions
+{
+
+  readonly repositoryId: string;
+
+  readonly bytes: Buffer | Uint8Array | Blob;
+
+  readonly inceptionDate?: number;
+
+  readonly nameWithoutExtension?: string;
+
+  readonly relativeDirectoryPath?: string;
+
+  readonly parentId?: string;
+
+  readonly sourceUrl?: string;
+
+  readonly recipe?: GenerationRecipe;
+
+  readonly applicationMetadataValue?: GenerationRecipe | Record<string, unknown>;
+
+  readonly tags?: string[];
+
+  readonly withSelfTag?: boolean;
+
+  readonly uiContainer?: UiContainer;
+
+  readonly extraFeatures?: ImageFeature[];
+
+}
+
+export class RepositoriesApiHelper
+{
+
+  private readonly extensionId: string;
+
+  private readonly defaultRepositoryNameProvider: () => string;
+
+  private readonly repositoryApi: RepositoryApi;
+
+  private readonly imagesHelper: ImagesApiHelper;
+
+  private cachedExtensionRepository?: Repository;
+
+  constructor(
+    extensionId: string,
+    defaultRepositoryNameProvider: () => string,
+    repositoryApi: RepositoryApi,
+    imagesHelper: ImagesApiHelper
+  )
+  {
+    this.extensionId = extensionId;
+    this.defaultRepositoryNameProvider = defaultRepositoryNameProvider;
+    this.repositoryApi = repositoryApi;
+    this.imagesHelper = imagesHelper;
+  }
+
+  async get(repositoryId: string): Promise<Repository>
+  {
+    return await this.repositoryApi.repositoryGet({ id: repositoryId });
+  }
+
+  async ensureExtensionRepository(options?: EnsureExtensionRepositoryOptions): Promise<Repository>
+  {
+    if (this.cachedExtensionRepository !== undefined && options?.shouldForceRefresh !== true)
+    {
+      return this.cachedExtensionRepository;
+    }
+    const name = options?.name ?? this.defaultRepositoryNameProvider();
+    const comment = options?.comment ?? `The ${name} repository`;
+    const repository = await this.repositoryApi.repositoryEnsure({
+      extensionId: this.extensionId,
+      name,
+      comment
+    });
+    this.cachedExtensionRepository = repository;
+    return repository;
+  }
+
+  async resolveSourceImageLocation(imageIdOrImage: string | Image): Promise<SourceImageLocation>
+  {
+    const image = typeof imageIdOrImage === "string"
+      ? await this.imagesHelper.get(imageIdOrImage)
+      : imageIdOrImage;
+    const repository = await this.get(image.repositoryId);
+    const relativeDirectoryPath = this.extractRelativeDirectoryPath(image.url, repository.url);
+    const nameWithoutExtension = path.posix.parse(image.name).name;
+    return {
+      repository,
+      repositoryId: repository.id,
+      relativeDirectoryPath,
+      nameWithoutExtension
+    };
+  }
+
+  async storeImage(options: StoreImageOptions): Promise<Image>
+  {
+    const blob = this.toBlob(options.bytes);
+    const applicationMetadataPayload = options.applicationMetadataValue ?? options.recipe;
+    let applicationMetadataJson: string | undefined = undefined;
+    if (applicationMetadataPayload !== undefined)
+    {
+      const applicationMetadata: ApplicationMetadata =
+        {
+          items: [
+            {
+              extensionId: this.extensionId,
+              value: applicationMetadataPayload
+            }
+          ]
+        };
+      applicationMetadataJson = JSON.stringify(applicationMetadata);
+    }
+
+    const storedImage = await this.repositoryApi.repositoryStoreImage({
+      id: options.repositoryId,
+      body: blob,
+      inceptionDate: options.inceptionDate,
+      sourceUrl: options.sourceUrl,
+      parentId: options.parentId,
+      applicationMetadata: applicationMetadataJson,
+      relativeDirectoryPath: options.relativeDirectoryPath,
+      nameWithoutExtension: options.nameWithoutExtension
+    });
+
+    const tagsToWrite: string[] = [];
+    if (options.withSelfTag === true)
+    {
+      tagsToWrite.push(this.extensionId);
+    }
+    if (options.tags !== undefined && options.tags.length > 0)
+    {
+      tagsToWrite.push(...options.tags);
+    }
+    if (tagsToWrite.length > 0)
+    {
+      await this.imagesHelper.ensureTags(storedImage.id, tagsToWrite);
+    }
+
+    if (options.recipe !== undefined)
+    {
+      await this.imagesHelper.ensureRecipe(storedImage.id, options.recipe, {
+        uiContainer: options.uiContainer,
+        extraFeatures: options.extraFeatures
+      });
+    }
+    else if (options.extraFeatures !== undefined && options.extraFeatures.length > 0)
+    {
+      await this.imagesHelper.ensureFeatures(storedImage.id, options.extraFeatures);
+    }
+
+    return storedImage;
+  }
+
+  private toBlob(bytes: Buffer | Uint8Array | Blob): Blob
+  {
+    if (bytes instanceof Blob)
+    {
+      return bytes;
+    }
+    return new Blob([ Uint8Array.from(bytes) ]);
+  }
+
+  private extractRelativeDirectoryPath(imageUrl: string, repositoryUrl: string): string | undefined
+  {
+    const normalizedImageUrl = imageUrl.replaceAll("\\", "/");
+    const normalizedRepositoryUrl = repositoryUrl.replaceAll("\\", "/").replace(/\/+$/, "");
+    const prefix = `${normalizedRepositoryUrl}/`;
+    if (normalizedImageUrl.startsWith(prefix) === false)
+    {
+      return undefined;
+    }
+    const relativeFilePath = normalizedImageUrl.substring(prefix.length);
+    const directoryPath = path.posix.dirname(relativeFilePath);
+    if (directoryPath === "." || directoryPath.length === 0)
+    {
+      return undefined;
+    }
+    return directoryPath;
+  }
+
+}

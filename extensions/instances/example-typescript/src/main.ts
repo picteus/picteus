@@ -57,7 +57,7 @@ class TypeScriptExtension extends PicteusExtension
     else
     {
       communicator.sendLog(`The extension with id '${this.extensionId}' was notified that the settings have been set`, "debug");
-      await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId });
+      await this.getApiHelper().extension.deleteDiagnostics();
     }
     await this.onAssess(communicator, settings);
   }
@@ -66,15 +66,10 @@ class TypeScriptExtension extends PicteusExtension
   {
     communicator.sendLog(`Assessing the ${this.toString()} with settings: ${JSON.stringify(settings)}`, "debug");
     const manifest = PicteusExtension.getManifest();
-    await this.getExtensionApi().extensionSetReport({
-      id: this.extensionId,
-      report: {
-        information: {
-          content: `The **${manifest.name}** extension (v${manifest.version}) is up and running.`
-        },
-        diagnostics: []
-      }
-    });
+    await this.getApiHelper().extension.setReport(
+      [],
+      `The **${manifest.name}** extension (v${manifest.version}) is up and running.`
+    );
   }
 
   protected async onImageCreated(communicator: Communicator, imageId: string): Promise<void>
@@ -124,10 +119,11 @@ class TypeScriptExtension extends PicteusExtension
   protected async onImagesCommand(communicator: Communicator, commandId: string, imageIds: string[], parameters: CommandParameters): Promise<void>
   {
     communicator.sendLog(`Received an image command with id '${commandId}' for the image with ids '${imageIds}'`, "debug");
+    const apiHelper = this.getApiHelper();
     const newImages: IntentImage[] = [];
     for (const imageId of imageIds)
     {
-      const image = await this.getImageApi().imageGet({ id: imageId });
+      const image = await apiHelper.images.get(imageId);
       if (commandId === "logDimensions")
       {
         communicator.sendLog(`The image with URL '${image.url}' has dimensions ${image.dimensions.width}x${image.dimensions.height}`, "info", {
@@ -157,18 +153,17 @@ class TypeScriptExtension extends PicteusExtension
           return;
         }
         communicator.sendLog(`Converting the image with URL '${image.url}'`, "debug", { type: "image", id: image.id });
-        const blob: Blob = await this.getImageApi().imageDownload({
-          id: imageId,
+        const imageBytes: Uint8Array = await apiHelper.images.downloadBytes(imageId, {
           format,
           width,
           height,
           resizeRender,
           stripMetadata
         });
-        const newImage = await this.getRepositoryApi().repositoryStoreImage({
-          id: image.repositoryId,
+        const newImage = await apiHelper.repositories.storeImage({
+          repositoryId: image.repositoryId,
           parentId: image.id,
-          body: blob
+          bytes: imageBytes
         });
         newImages.push({ imageId: newImage.id });
       }
@@ -255,34 +250,26 @@ class TypeScriptExtension extends PicteusExtension
   private async computeImageTags(imageId: string): Promise<void>
   {
     this.logger.debug(`Setting the tags for the image`);
-    await this.getImageApi().imageSetTags({
-      extensionId: this.extensionId,
-      id: imageId,
-      requestBody: [ this.extensionId ]
-    });
+    await this.getApiHelper().images.setSelfTag(imageId, true);
   }
 
   private async computeImageFeatures(imageId: string): Promise<void>
   {
     this.logger.debug(`Setting the features for the image`);
-    await this.getImageApi().imageSetFeatures({
-      extensionId: this.extensionId,
-      id: imageId,
-      imageFeature: [
-        {
-          type: ImageFeatureType.Other,
-          format: ImageFeatureFormat.String,
-          name: "example-string",
-          value: "This is a string"
-        },
-        {
-          type: ImageFeatureType.Other,
-          format: ImageFeatureFormat.Ui,
-          name: "example-ui",
-          value: UiContainer.builder().addString("This is a string").toString()
-        }
-      ]
-    });
+    await this.getApiHelper().images.setFeatures(imageId, [
+      {
+        type: ImageFeatureType.Other,
+        format: ImageFeatureFormat.String,
+        name: "example-string",
+        value: "This is a string"
+      },
+      {
+        type: ImageFeatureType.Other,
+        format: ImageFeatureFormat.Ui,
+        name: "example-ui",
+        value: UiContainer.builder().addString("This is a string").toString()
+      }
+    ]);
   }
 
   private async handleForm(communicator: Communicator, parameters: Record<string, any>): Promise<void>
@@ -816,26 +803,17 @@ class TypeScriptExtension extends PicteusExtension
     const status = parameters["status"] as Record<string, unknown> | undefined;
     if (status["content"] !== undefined)
     {
-      await this.getExtensionApi().extensionSetReport({
-        id: this.extensionId,
-        report: {
-          information: { content: status["content"] as string },
-          diagnostics: []
-        }
-      });
+      await this.getApiHelper().extension.setReport([], status["content"] as string);
     }
     else
     {
-      await this.getExtensionApi().extensionAddDiagnostics({
-        id: this.extensionId,
-        keyedDiagnostic: [ {
-          key: (status["key"] as string | undefined) ?? "status-command",
-          severity: status["severity"] as DiagnosticSeverity,
-          concern: status["concern"] as DiagnosticConcern,
-          title: status["title"] as string,
-          explanation: status["explanation"] as string,
-          action: status["action"] as string
-        } ]
+      await this.getApiHelper().extension.addDiagnostic({
+        key: (status["key"] as string | undefined) ?? "status-command",
+        severity: status["severity"] as DiagnosticSeverity,
+        concern: status["concern"] as DiagnosticConcern,
+        title: status["title"] as string,
+        explanation: status["explanation"] as string,
+        action: status["action"] as string
       });
     }
   }

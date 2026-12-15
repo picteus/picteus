@@ -7,9 +7,7 @@ import {
   AiModelModality,
   Communicator,
   type ComputeImageCaption,
-  ImageFeatureFormat,
-  ImageFeatureType,
-  ImageResizeRender,
+  ImageFormat,
   PicteusExtension,
   type SettingsValue
 } from "@picteus/extension-sdk";
@@ -29,40 +27,33 @@ class FeaturesTransformersExtension extends PicteusExtension
 
   protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
   {
-    await this.getExtensionApi().extensionSetAiModels({
-      id: this.extensionId,
-      aiModel: [
-        {
-          technicalId: FeaturesTransformersExtension.modelTechnicalId,
-          name: "ViT-GPT2",
-          comment: "Image captioning via ViT-GPT2 transformer model",
-          modalities: [ AiModelModality.ImageCaptions ]
-        }
-      ]
-    });
+    await this.getApiHelper().extension.setAiModels([
+      {
+        technicalId: FeaturesTransformersExtension.modelTechnicalId,
+        name: "ViT-GPT2",
+        comment: "Image captioning via ViT-GPT2 transformer model",
+        modalities: [ AiModelModality.ImageCaptions ]
+      }
+    ]);
   }
 
-  protected async onComputeImageCaptions(communicator: Communicator, imageId: string, captions: ComputeImageCaption[]): Promise<void>
+  protected async onComputeImageCaptions(communicator: Communicator, imageId: string, _captions: ComputeImageCaption[]): Promise<void>
   {
     await this.computeFeatures(communicator, imageId);
   }
 
-  private async computeFeatures(communicator: Communicator, imageId: any): Promise<void>
+  private async computeFeatures(communicator: Communicator, imageId: string): Promise<void>
   {
     const filePath = await this.getImageBuffer(communicator, imageId);
     try
     {
       const caption = await this.computeCaption(communicator, filePath);
-      await this.getImageApi().imageSetFeatures({
-        id: imageId,
-        extensionId: this.extensionId,
-        imageFeature: [ {
-          type: ImageFeatureType.Caption,
-          format: ImageFeatureFormat.String,
-          name: "vit-gpt2-image-captioning",
+      await this.getApiHelper().images.setCaptions(imageId, [
+        {
+          modelTechnicalId: FeaturesTransformersExtension.modelTechnicalId,
           value: caption
-        } ]
-      });
+        }
+      ]);
     }
     finally
     {
@@ -73,15 +64,11 @@ class FeaturesTransformersExtension extends PicteusExtension
   async getImageBuffer(communicator: Communicator, imageId: string): Promise<string>
   {
     communicator.sendLog(`Downloading the bitmap for the image`, "info");
-    const blob: Blob = await this.getImageApi().imageDownload({
-      id: imageId,
-      format: "PNG",
-      width: 1_024,
-      height: 1_024,
-      resizeRender: ImageResizeRender.Outbox,
-      stripMetadata: true
+    const imageBytes: Uint8Array = await this.getApiHelper().images.downloadBytes(imageId, {
+      format: ImageFormat.Png,
+      edge: 1_024
     });
-    const buffer = Buffer.from(await blob.arrayBuffer());
+    const buffer = Buffer.from(imageBytes);
     const filePath = path.join(".", `${imageId}.png`);
     fs.writeFileSync(filePath, buffer);
     return filePath;

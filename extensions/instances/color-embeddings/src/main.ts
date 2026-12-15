@@ -8,7 +8,6 @@ import {
   ImageFeatureFormat,
   ImageFeatureType,
   ImageFormat,
-  ImageResizeRender,
   PicteusExtension,
   type SettingsValue,
   SetupReason,
@@ -41,17 +40,14 @@ class ColorEmbeddingsExtension extends PicteusExtension
 
   protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
   {
-    await this.getExtensionApi().extensionSetAiModels({
-      id: this.extensionId,
-      aiModel: [
-        {
-          technicalId: ColorEmbeddingsExtension.colorTechnicalId,
-          name: "Color",
-          comment: "Color embedding based on dominant RGB palette",
-          modalities: [ AiModelModality.ImageEmbeddings ]
-        }
-      ]
-    });
+    await this.getApiHelper().extension.setAiModels([
+      {
+        technicalId: ColorEmbeddingsExtension.colorTechnicalId,
+        name: "Color",
+        comment: "Color embedding based on dominant RGB palette",
+        modalities: [ AiModelModality.ImageEmbeddings ]
+      }
+    ]);
   }
 
   protected async onImageCreated(communicator: Communicator, imageId: string): Promise<void>
@@ -91,11 +87,9 @@ class ColorEmbeddingsExtension extends PicteusExtension
   private async storeEmbeddings(imageId: string, colors: RGBColor[]): Promise<void>
   {
     const embeddingValues = generateColorEmbedding(colors, this.colorCount);
-    await this.getImageApi().imageEnsureEmbeddings({
-      id: imageId,
-      extensionId: this.extensionId,
-      imageEmbedding: [ { id: ColorEmbeddingsExtension.colorTechnicalId, values: embeddingValues } ]
-    });
+    await this.getApiHelper().images.ensureEmbeddings(imageId, [
+      { id: ColorEmbeddingsExtension.colorTechnicalId, values: embeddingValues }
+    ]);
   }
 
   private async storeFeatures(imageId: string, colors: RGBColor[]): Promise<void>
@@ -116,26 +110,16 @@ class ColorEmbeddingsExtension extends PicteusExtension
         value: this.computeFeatureUiContainer(colors).toString()
       };
 
-    await this.getImageApi().imageSetFeatures(
-      {
-        id: imageId,
-        extensionId: this.extensionId,
-        imageFeature: [ ...dominantColorFeatures, uiFeature ]
-      }
-    );
+    await this.getApiHelper().images.setFeatures(imageId, [ ...dominantColorFeatures, uiFeature ]);
   }
 
   private async extractColors(imageId: string): Promise<RGBColor[]>
   {
-    const imageBlob = await this.getImageApi().imageDownload({
-      id: imageId,
+    const imageBytes = await this.getApiHelper().images.downloadBytes(imageId, {
       format: ImageFormat.Png,
-      width: 512,
-      height: 512,
-      resizeRender: ImageResizeRender.Outbox,
-      stripMetadata: true
+      edge: 512
     });
-    const imageBuffer = Buffer.from(await imageBlob.arrayBuffer());
+    const imageBuffer = Buffer.from(imageBytes);
     return await createColorExtractor(this.colorLibrary).extractColors(imageBuffer, this.colorCount);
   }
 

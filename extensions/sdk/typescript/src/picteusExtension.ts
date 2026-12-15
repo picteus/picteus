@@ -28,6 +28,7 @@ import {
   Software,
   TagsPlaceholder
 } from "./index";
+import { ApiHelper } from "./apiHelper";
 import {
   AcknowledgmentInstruction,
   ApiCallErrorDetails,
@@ -345,6 +346,8 @@ export class PicteusExtension
 
   private socket?: Socket;
 
+  private apiHelper?: ApiHelper;
+
   constructor()
   {
     this.logger.info(`Instantiating the ${this.toString()} through the process with id '${process.pid}' relying on the SDK version '${PicteusExtension.getSdkVersion()}'`);
@@ -589,6 +592,22 @@ export class PicteusExtension
   protected getImageAttachmentApi(): ImageAttachmentApi
   {
     return new ImageAttachmentApi(this.configuration);
+  }
+
+  // noinspection JSUnusedGlobalSymbols
+  protected getApiHelper(): ApiHelper
+  {
+    if (this.apiHelper === undefined)
+    {
+      this.apiHelper = new ApiHelper(
+        this.extensionId,
+        () => PicteusExtension.getManifest().name,
+        this.getImageApi(),
+        this.getRepositoryApi(),
+        this.getExtensionApi()
+      );
+    }
+    return this.apiHelper;
   }
 
   // noinspection JSUnusedGlobalSymbols

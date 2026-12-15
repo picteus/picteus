@@ -221,17 +221,8 @@ class McpServerExtension extends PicteusExtension
 
   private async publishReport(runningPortNumber: number | undefined, diagnostics: Diagnostic[]): Promise<void>
   {
-    const report =
-      {
-        information: runningPortNumber !== undefined ? this.buildRunningInformation(runningPortNumber) : undefined,
-        diagnostics
-      };
-    await this.getExtensionApi().extensionSetReport(
-      {
-        id: this.extensionId,
-        report
-      }
-    );
+    const information: Information | undefined = runningPortNumber !== undefined ? this.buildRunningInformation(runningPortNumber) : undefined;
+    await this.getApiHelper().extension.setReport(diagnostics, information);
   }
 
   private validateConfiguration(settings: SettingsValue): Diagnostic | undefined

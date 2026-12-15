@@ -1,15 +1,13 @@
 import {
   AiModelModality,
+  type CaptionFeatureInput,
   Communicator,
   type ComputeImageCaption,
   type ComputeImageEligibleTags,
   type Diagnostic,
   DiagnosticConcern,
   DiagnosticSeverity,
-  ImageFeatureFormat,
-  ImageFeatureType,
   ImageFormat,
-  ImageResizeRender,
   type Information,
   PicteusExtension,
   type SettingsValue,
@@ -53,56 +51,42 @@ class OllamaExtension extends PicteusExtension
       }
       else
       {
-        await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId });
+        await this.getApiHelper().extension.deleteDiagnostics();
       }
     }
   }
 
   protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
   {
-    if (this.ollamaClient === undefined)
+    const client: OllamaClient | undefined = this.ollamaClient;
+    if (client === undefined)
     {
       return;
     }
 
-    const health = await this.ollamaClient.checkHealth();
+    const health = await client.checkHealth();
     if (health.isReady === false)
     {
-      await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId });
+      await this.getApiHelper().extension.deleteDiagnostics();
       return;
     }
 
-    try
-    {
-      const details = await this.ollamaClient.getAvailableModelDetails();
-      await this.getExtensionApi().extensionSetAiModels(
-        {
-          id: this.extensionId,
-          aiModel: details.map((detail) => ({
-            technicalId: detail.id,
-            name: detail.name,
-            comment: detail.comment,
-            modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
-          }))
-        }
-      );
-      await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId, key: "aiModels" });
-    }
-    catch (error: unknown)
-    {
-      await this.getExtensionApi().extensionAddDiagnostics({
-        id: this.extensionId,
-        keyedDiagnostic: [
-          {
-            key: "aiModels",
-            severity: DiagnosticSeverity.Error,
-            concern: DiagnosticConcern.Connectivity,
-            title: "AI models declaration failure",
-            explanation: `Failed to retrieve available models from the Ollama server at '${this.ollamaClient.baseUrl}'. Reason: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      });
-    }
+    await this.getApiHelper().extension.declareAiModels(
+      async () =>
+      {
+        const details = await client.getAvailableModelDetails();
+        return details.map((detail) => ({
+          technicalId: detail.id,
+          name: detail.name,
+          comment: detail.comment,
+          modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
+        }));
+      },
+      {
+        formatErrorExplanation: (error: unknown) =>
+          `Failed to retrieve available models from the Ollama server at '${client.baseUrl}'. Reason: ${error instanceof Error ? error.message : String(error)}`
+      }
+    );
   }
 
   protected async onAssess(_communicator: Communicator, value: SettingsValue): Promise<void>
@@ -148,16 +132,7 @@ class OllamaExtension extends PicteusExtension
       }
     }
 
-    await this.getExtensionApi().extensionSetReport(
-      {
-        id: this.extensionId,
-        report:
-          {
-            information,
-            diagnostics
-          }
-      }
-    );
+    await this.getApiHelper().extension.setReport(diagnostics, information);
   }
 
   protected async onComputeImageEligibleTags(communicator: Communicator, imageId: string, eligibleTags: ComputeImageEligibleTags[]): Promise<void>
@@ -167,7 +142,10 @@ class OllamaExtension extends PicteusExtension
       return;
     }
 
-    const imagePngBytes = await this.downloadImageAsPng(imageId);
+    const imagePngBytes = await this.getApiHelper().images.downloadBytes(
+      imageId,
+      { format: ImageFormat.Png, edge: 1_024 }
+    );
     const collectedTags: string[] = [];
     let hasComputedSuccessfully = false;
 
@@ -195,14 +173,7 @@ class OllamaExtension extends PicteusExtension
 
     if (hasComputedSuccessfully === true)
     {
-      const uniqueTags = Array.from(new Set<string>(collectedTags));
-      await this.getImageApi().imageSetTags(
-        {
-          id: imageId,
-          extensionId: this.extensionId,
-          requestBody: uniqueTags
-        }
-      );
+      await this.getApiHelper().images.setTags(imageId, collectedTags);
     }
   }
 
@@ -213,8 +184,11 @@ class OllamaExtension extends PicteusExtension
       return;
     }
 
-    const imagePngBytes = await this.downloadImageAsPng(imageId);
-    const generatedFeatures: Array<{ name: string; value: string }> = [];
+    const imagePngBytes = await this.getApiHelper().images.downloadBytes(
+      imageId,
+      { format: ImageFormat.Png, edge: 1_024 }
+    );
+    const generatedCaptions: CaptionFeatureInput[] = [];
 
     for (const caption of captions)
     {
@@ -232,7 +206,7 @@ class OllamaExtension extends PicteusExtension
           }
         );
         communicator.sendLog(`The generated caption took ${result.durationInMilliseconds} ms and returned the response '${result.content}'`, "debug");
-        generatedFeatures.push({ name: model, value: result.content });
+        generatedCaptions.push({ modelTechnicalId: model, value: result.content });
       }
       else
       {
@@ -240,21 +214,7 @@ class OllamaExtension extends PicteusExtension
       }
     }
 
-    await this.getImageApi().imageEnsureFeatures({
-        id: imageId,
-        extensionId: this.extensionId,
-        imageFeature: generatedFeatures.map((feature) =>
-          {
-            return {
-              type: ImageFeatureType.Caption,
-              format: ImageFeatureFormat.String,
-              name: feature.name,
-              value: feature.value
-            };
-          }
-        )
-      }
-    );
+    await this.getApiHelper().images.ensureCaptions(imageId, generatedCaptions);
   }
 
   private async verifyOllamaServer(communicator: Communicator | undefined, isStartup: boolean): Promise<boolean>
@@ -313,21 +273,6 @@ class OllamaExtension extends PicteusExtension
     }
 
     return models.filter((model) => this.pulledModels.has(model) === true).length === models.length;
-  }
-
-  private async downloadImageAsPng(imageId: string): Promise<Uint8Array>
-  {
-    const blob: Blob = await this.getImageApi().imageDownload(
-      {
-        id: imageId,
-        format: ImageFormat.Png,
-        width: 1_024,
-        height: 1_024,
-        resizeRender: ImageResizeRender.Outbox,
-        stripMetadata: true
-      }
-    );
-    return new Uint8Array(await blob.arrayBuffer());
   }
 
 }

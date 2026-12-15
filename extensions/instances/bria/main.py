@@ -7,9 +7,8 @@ from PIL import Image
 from PIL.ImageFile import ImageFile
 from picteus_extension_sdk import PicteusExtension, Communicator, SettingsValue, SetupReason, IntentImage, \
     ImagesIntent, IntentImages, Helper, CommandParameters, IntentImagesContent
-from picteus_ws_client import Repository, Image as PicteusImage, ImageFeature, ImageFeatureType, ImageFeatureFormat, \
-    ImageFormat, ApplicationMetadata, ApplicationMetadataItem, ApplicationMetadataItemValue, GenerationRecipe, \
-    InstructionsPrompt, PromptKind, GenerationRecipePrompt, ImageFeatureValue
+from picteus_ws_client import Image as PicteusImage, ImageFormat, GenerationRecipe, \
+    InstructionsPrompt, PromptKind, GenerationRecipePrompt
 
 os.environ["HF_HOME"] = PicteusExtension.get_cache_directory_path()
 
@@ -41,13 +40,16 @@ class BriaExtension(PicteusExtension):
                                                                                description="These are the images without background."))))
 
     async def _handle_image(self, communicator: Communicator, image_id: str) -> PicteusImage | None:
-        image: PicteusImage = self.get_image_api().image_get(id=image_id)
+        api_helper = self.get_api_helper()
+        image: PicteusImage = await api_helper.images.get(image_id)
         communicator.send_log(f"Removing the background of the image with URL '{image.url}'", "info")
 
-        repository: Repository = self.get_repository_api().repository_get(id=image.repository_id)
-        relative_directory_path: str = os.path.split(image.url[len(repository.url) + 1:])[0]
-
-        image_bytes: bytearray = self.get_image_api().image_download(image_id, ImageFormat.PNG, None, None, None, True)
+        source_location = await api_helper.repositories.resolve_source_image_location(image)
+        image_bytes: bytes = await api_helper.images.download_bytes(
+            image_id,
+            format=ImageFormat.PNG,
+            strip_metadata=True
+        )
         image_file: ImageFile = Image.open(io.BytesIO(image_bytes))
         new_image: ImageFile = await self.run_in_executor(lambda: self._remove_image_background(image_file))
         scaled_image_bytes_array = io.BytesIO()
@@ -59,23 +61,14 @@ class BriaExtension(PicteusExtension):
                                                     aspectRatio=image.dimensions.width / image.dimensions.height,
                                                     prompt=GenerationRecipePrompt(
                                                         InstructionsPrompt(kind=PromptKind.INSTRUCTIONS, value={})))
-        stored_image: PicteusImage = self.get_repository_api().repository_store_image(id=repository.id,
-                                                                                      body=new_image_bytes,
-                                                                                      relative_directory_path=relative_directory_path,
-                                                                                      application_metadata=ApplicationMetadata(
-                                                                                          items=
-                                                                                          [ApplicationMetadataItem(
-                                                                                              extensionId=self.extension_id,
-                                                                                              value=ApplicationMetadataItemValue(
-                                                                                                  recipe))]).to_json(),
-                                                                                      parent_id=image.id)
-
-        self.get_image_api().image_set_tags(id=stored_image.id, extension_id=self.extension_id,
-                                            request_body=[self.extension_id])
-
-        self.get_image_api().image_set_features(id=stored_image.id, extension_id=self.extension_id, image_feature=[
-            ImageFeature(type=ImageFeatureType.RECIPE, format=ImageFeatureFormat.JSON,
-                         value=ImageFeatureValue(recipe.to_json()))])
+        stored_image: PicteusImage = await api_helper.repositories.store_image(
+            repository_id=source_location.repositoryId,
+            bytes_data=new_image_bytes,
+            relative_directory_path=source_location.relativeDirectoryPath,
+            parent_id=image.id,
+            recipe=recipe,
+            with_self_tag=True
+        )
         return stored_image
 
     def _remove_image_background(self, pil_image: ImageFile) -> ImageFile:

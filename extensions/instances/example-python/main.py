@@ -18,8 +18,8 @@ from picteus_extension_sdk import PicteusExtension, InstructionReturnedError, Co
     IntentProcessCommand, ToastIntent, IntentToast, Versions, CommandParameters, OpenBrowserIntent, IntentOpenBrowser, \
     UiContainerBuilder, IntentImagesContent, SetupReason
 from picteus_ws_client import DiagnosticConcern, DiagnosticSeverity, Image, ImageResizeRender, \
-    ImageFormat, ImageFeature, ImageFeatureType, ImageFeatureFormat, ImageFeatureValue, Information, KeyedDiagnostic, \
-    Report, SearchRange, SearchFilter, SearchSorting, SearchSortingProperty, SearchParameters
+    ImageFormat, ImageFeature, ImageFeatureType, ImageFeatureFormat, ImageFeatureValue, KeyedDiagnostic, \
+    SearchRange, SearchFilter, SearchSorting, SearchSortingProperty, SearchParameters
 
 
 # noinspection method-may-be-static
@@ -44,20 +44,15 @@ class PythonExtension(PicteusExtension):
         else:
             communicator.send_log(
                 f"The extension with id '{self.extension_id}' was notified that the settings have been set", "debug")
-            self.get_extension_api().extension_delete_diagnostics(id=self.extension_id)
+            await self.get_api_helper().extension.delete_diagnostics()
         await self.on_assess(communicator, settings)
 
     async def on_assess(self, communicator: Communicator, settings: SettingsValue) -> None:
         communicator.send_log(f"Assessing the {self.to_string()} with settings: {settings}", "debug")
         manifest = PicteusExtension.get_manifest()
-        self.get_extension_api().extension_set_report(
-            id=self.extension_id,
-            report=Report(
-                information=Information(
-                    content=f"The **{manifest.name}** extension (v{manifest.version}) is up and running."
-                ),
-                diagnostics=[]
-            )
+        await self.get_api_helper().extension.set_report(
+            [],
+            f"The **{manifest.name}** extension (v{manifest.version}) is up and running."
         )
 
     async def on_image_created(self, communicator: Communicator, image_id: str) -> None:
@@ -93,9 +88,10 @@ class PythonExtension(PicteusExtension):
         communicator.send_log(
             f"Received an image command with id '{command_id}' for the image with ids '{json.dumps(image_ids)}'",
             "debug")
+        api_helper = self.get_api_helper()
         new_images: List[IntentImage] = []
         for image_id in image_ids:
-            image: Image = self.get_image_api().image_get(id=image_id)
+            image: Image = await api_helper.images.get(image_id)
             if command_id == "logDimensions":
                 communicator.send_log(
                     f"The image with URL '{image.url}' has dimensions {image.dimensions.width}x{image.dimensions.height}",
@@ -118,13 +114,19 @@ class PythonExtension(PicteusExtension):
 
                 communicator.send_log(f"Converting the image with URL '{image.url}'", "debug",
                                       {"type": "image", "id": image_id})
-                image_bytes: bytearray = self.get_image_api().image_download(id=image_id, format=image_format,
-                                                                             width=width, height=height,
-                                                                             resize_render=resize_render,
-                                                                             strip_metadata=strip_metadata)
-                new_image: Image = self.get_repository_api().repository_store_image(id=image.repository_id,
-                                                                                    body=bytes(image_bytes),
-                                                                                    parent_id=image.id)
+                image_bytes: bytes = await api_helper.images.download_bytes(
+                    image_id,
+                    format=image_format,
+                    width=width,
+                    height=height,
+                    resize_render=resize_render,
+                    strip_metadata=strip_metadata
+                )
+                new_image: Image = await api_helper.repositories.store_image(
+                    repository_id=image.repository_id,
+                    bytes_data=image_bytes,
+                    parent_id=image.id
+                )
                 new_images.append(IntentImage(imageId=new_image.id))
 
         if command_id == "convert":
@@ -174,26 +176,24 @@ class PythonExtension(PicteusExtension):
 
     async def _compute_image_tags(self, communicator: Communicator, image_id: str) -> None:
         communicator.send_log(f"Setting the tags for the image", "debug")
-        self.get_image_api().image_set_tags(id=image_id, extension_id=self.extension_id,
-                                            request_body=[self.extension_id])
+        await self.get_api_helper().images.set_self_tag(image_id, True)
 
     async def _compute_image_features(self, communicator: Communicator, image_id: str) -> None:
         communicator.send_log(f"Setting the features for the image", "debug")
-        self.get_image_api().image_set_features(id=image_id, extension_id=self.extension_id,
-                                                image_feature=[
-                                                    ImageFeature(type=ImageFeatureType.OTHER,
-                                                                 format=ImageFeatureFormat.STRING,
-                                                                 name="example-string",
-                                                                 value=ImageFeatureValue(
-                                                                     "This is a string")),
-                                                    ImageFeature(type=ImageFeatureType.OTHER,
-                                                                 format=ImageFeatureFormat.UI,
-                                                                 name="example-ui",
-                                                                 value=ImageFeatureValue(
-                                                                     UiContainerBuilder().add_string(
-                                                                         "This is a string").to_string()))
-
-                                                ])
+        await self.get_api_helper().images.set_features(
+            image_id,
+            [
+                ImageFeature(type=ImageFeatureType.OTHER,
+                             format=ImageFeatureFormat.STRING,
+                             name="example-string",
+                             value=ImageFeatureValue("This is a string")),
+                ImageFeature(type=ImageFeatureType.OTHER,
+                             format=ImageFeatureFormat.UI,
+                             name="example-ui",
+                             value=ImageFeatureValue(
+                                 UiContainerBuilder().add_string("This is a string").to_string()))
+            ]
+        )
 
     async def _handle_form(self, communicator: Communicator, parameters: dict[str, Any]) -> None:
         role_themes: Dict[str, Dict[str, Any]] = {
@@ -583,13 +583,7 @@ class PythonExtension(PicteusExtension):
     async def _handle_status(self, parameters: CommandParameters) -> None:
         status: Dict[str, Any] = parameters["status"]
         if "content" in status and status["content"] is not None:
-            self.get_extension_api().extension_set_report(
-                id=self.extension_id,
-                report=Report(
-                    information=Information(content=status["content"]),
-                    diagnostics=[]
-                )
-            )
+            await self.get_api_helper().extension.set_report([], status["content"])
         else:
             diagnostic = KeyedDiagnostic(
                 key=status.get("key") or "status-command",
@@ -599,10 +593,7 @@ class PythonExtension(PicteusExtension):
                 explanation=status["explanation"],
                 action=status["action"]
             )
-            self.get_extension_api().extension_add_diagnostics(
-                id=self.extension_id,
-                keyed_diagnostic=[diagnostic]
-            )
+            await self.get_api_helper().extension.add_diagnostic(diagnostic)
 
 
 asyncio.run(PythonExtension().run())

@@ -7,8 +7,8 @@ from PIL import Image
 from PIL.ImageFile import ImageFile
 from picteus_extension_sdk import PicteusExtension, Communicator, Versions, \
     CommandParameters, ComputeImageEmbedding, SettingsValue, SetupReason
-from picteus_ws_client import ImageFormat, ImageEmbedding, ImageResizeRender, SearchParameters, \
-    AiModelModality, Report, Information, Diagnostic, DiagnosticSeverity, DiagnosticConcern, AiModel
+from picteus_ws_client import ImageFormat, ImageEmbedding, SearchParameters, \
+    AiModelModality, Information, Diagnostic, DiagnosticSeverity, DiagnosticConcern, AiModel
 
 from embeddings_engine import EmbeddingsEngine
 
@@ -77,38 +77,30 @@ class Embeddings(PicteusExtension):
                 )
             )
 
-        await self.run_in_executor(
-            lambda: self.get_extension_api().extension_set_report(
-                id=self.extension_id,
-                report=Report(information=information, diagnostics=diagnostics)
-            )
-        )
+        await self.get_api_helper().extension.set_report(diagnostics, information)
 
     async def on_declare_ai_models(self, communicator: Communicator, value: SettingsValue) -> None:
-        await self.run_in_executor(
-            lambda: self.get_extension_api().extension_set_ai_models(
-                id=self.extension_id,
-                ai_model=[
-                    AiModel(
-                        technical_id=EmbeddingsEngine.CLIP_TECHNICAL_ID,
-                        name="CLIP",
-                        comment="Computes image and text embeddings with ViT-B/32",
-                        modalities=[AiModelModality.IMAGE_DOT_EMBEDDINGS, AiModelModality.TEXT_DOT_EMBEDDINGS]
-                    ),
-                    AiModel(
-                        technical_id=EmbeddingsEngine.DINO_TECHNICAL_ID,
-                        name="DINO v2",
-                        comment="Computes image embeddings with DINO v2",
-                        modalities=[AiModelModality.IMAGE_DOT_EMBEDDINGS]
-                    ),
-                    AiModel(
-                        technical_id=EmbeddingsEngine.SIGLIP2_TECHNICAL_ID,
-                        name="SigLIP 2",
-                        comment="Computes multilingual image and text embeddings with SigLIP 2 (ViT-B/16, 256px)",
-                        modalities=[AiModelModality.IMAGE_DOT_EMBEDDINGS, AiModelModality.TEXT_DOT_EMBEDDINGS]
-                    )
-                ]
-            )
+        await self.get_api_helper().extension.set_ai_models(
+            [
+                AiModel(
+                    technical_id=EmbeddingsEngine.CLIP_TECHNICAL_ID,
+                    name="CLIP",
+                    comment="Computes image and text embeddings with ViT-B/32",
+                    modalities=[AiModelModality.IMAGE_DOT_EMBEDDINGS, AiModelModality.TEXT_DOT_EMBEDDINGS]
+                ),
+                AiModel(
+                    technical_id=EmbeddingsEngine.DINO_TECHNICAL_ID,
+                    name="DINO v2",
+                    comment="Computes image embeddings with DINO v2",
+                    modalities=[AiModelModality.IMAGE_DOT_EMBEDDINGS]
+                ),
+                AiModel(
+                    technical_id=EmbeddingsEngine.SIGLIP2_TECHNICAL_ID,
+                    name="SigLIP 2",
+                    comment="Computes multilingual image and text embeddings with SigLIP 2 (ViT-B/16, 256px)",
+                    modalities=[AiModelModality.IMAGE_DOT_EMBEDDINGS, AiModelModality.TEXT_DOT_EMBEDDINGS]
+                )
+            ]
         )
 
     async def on_compute_image_embeddings(self, communicator: Communicator, image_id: str,
@@ -199,10 +191,11 @@ class Embeddings(PicteusExtension):
     async def _compute_image_embeddings(self, communicator: Communicator, image_id: str, clip_enabled: bool,
                                         dino_enabled: bool, siglip2_enabled: bool = False) -> None:
         async with self._get_semaphore():
-            image: bytearray = await self.run_in_executor(
-                lambda: self.get_image_api().image_download(id=image_id, format=ImageFormat.PNG, width=256,
-                                                            height=256, resize_render=ImageResizeRender.OUTBOX,
-                                                            strip_metadata=True))
+            image: bytes = await self.get_api_helper().images.download_bytes(
+                image_id,
+                format=ImageFormat.PNG,
+                edge=256
+            )
             pil_image: ImageFile = Image.open(io.BytesIO(image))
             try:
                 did_load_models = await self.run_in_executor(
@@ -239,10 +232,7 @@ class Embeddings(PicteusExtension):
             finally:
                 pil_image.close()
 
-            if len(new_embeddings) > 0:
-                await self.run_in_executor(
-                    lambda: self.get_image_api().image_ensure_embeddings(id=image_id, extension_id=self.extension_id,
-                                                                         image_embedding=new_embeddings))
+            await self.get_api_helper().images.ensure_embeddings(image_id, new_embeddings)
 
     def _get_semaphore(self) -> asyncio.Semaphore:
         if self.semaphore is None:

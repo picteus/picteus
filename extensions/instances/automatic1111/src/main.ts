@@ -2,8 +2,6 @@ import {
   Communicator,
   type GenerationRecipe,
   Helper,
-  ImageFeatureFormat,
-  ImageFeatureType,
   type ImageMetadata,
   PicteusExtension,
   PromptKind
@@ -23,38 +21,34 @@ class Automatic1111Extension extends PicteusExtension
 
   protected async onImageCreated(_communicator: Communicator, imageId: string): Promise<void>
   {
-    const metadata = await this.getImageApi().imageGetMetadata({ id: imageId });
+    const metadata = await this.getApiHelper().images.getMetadata(imageId);
     await this.computeTags(imageId, metadata);
     await this.computeFeatures(imageId, metadata);
   }
 
   protected async onImageUpdated(_communicator: Communicator, imageId: string): Promise<void>
   {
-    const metadata = await this.getImageApi().imageGetMetadata({ id: imageId });
+    const metadata = await this.getApiHelper().images.getMetadata(imageId);
     await this.computeTags(imageId, metadata);
     await this.computeFeatures(imageId, metadata);
   }
 
   protected async onComputeImageTags(_communicator: Communicator, imageId: string): Promise<void>
   {
-    const metadata = await this.getImageApi().imageGetMetadata({ id: imageId });
+    const metadata = await this.getApiHelper().images.getMetadata(imageId);
     await this.computeTags(imageId, metadata);
   }
 
   protected async onComputeImageFeatures(_communicator: Communicator, imageId: string): Promise<void>
   {
-    const metadata = await this.getImageApi().imageGetMetadata({ id: imageId });
+    const metadata = await this.getApiHelper().images.getMetadata(imageId);
     await this.computeFeatures(imageId, metadata);
   }
 
   private async computeTags(imageId: string, metadata: ImageMetadata): Promise<void>
   {
     const userComment = this.computeUserComment(metadata);
-    await this.getImageApi().imageSetTags({
-      id: imageId,
-      extensionId: this.extensionId,
-      requestBody: userComment !== undefined ? [ this.extensionId ] : []
-    });
+    await this.getApiHelper().images.setSelfTag(imageId, userComment !== undefined);
   }
 
   private async computeFeatures(imageId: string, metadata: ImageMetadata): Promise<void>
@@ -70,22 +64,7 @@ class Automatic1111Extension extends PicteusExtension
           ...userComment.computeRecipeAttributes(),
           prompt: { kind: PromptKind.Instructions, value: userComment }
         };
-      await this.getImageApi().imageSetFeatures({
-        id: imageId,
-        extensionId: this.extensionId,
-        imageFeature: [
-          {
-            type: ImageFeatureType.Recipe,
-            format: ImageFeatureFormat.Json,
-            value: JSON.stringify(recipe)
-          },
-          {
-            type: ImageFeatureType.Recipe,
-            format: ImageFeatureFormat.Ui,
-            value: userComment.toUiContainer().toString()
-          }
-        ]
-      });
+      await this.getApiHelper().images.setRecipe(imageId, recipe, { uiContainer: userComment.toUiContainer() });
     }
   }
 

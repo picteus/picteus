@@ -1,7 +1,6 @@
 import Replicate, { type ApiError, type Model, type Prediction } from "replicate";
 
 import {
-  type ApplicationMetadata,
   type CommandParameters,
   Communicator,
   type Diagnostic,
@@ -13,6 +12,7 @@ import {
   type ImageFeature,
   ImageFeatureFormat,
   ImageFeatureType,
+  ImageFormat,
   type Information,
   IntentDialogType,
   PicteusExtension,
@@ -48,7 +48,7 @@ class ReplicateExtension extends PicteusExtension
 
     if (reason === SetupReason.Start)
     {
-      await this.ensureRepository(communicator);
+      this.repository = await this.getApiHelper().repositories.ensureExtensionRepository();
     }
   }
 
@@ -113,16 +113,7 @@ class ReplicateExtension extends PicteusExtension
       }
     }
 
-    await this.getExtensionApi().extensionSetReport(
-      {
-        id: this.extensionId,
-        report:
-          {
-            information,
-            diagnostics
-          }
-      }
-    );
+    await this.getApiHelper().extension.setReport(diagnostics, information);
   }
 
   protected async onImagesCommand(communicator: Communicator, commandId: string, imageIds: string[], parameters: CommandParameters): Promise<void>
@@ -222,14 +213,13 @@ class ReplicateExtension extends PicteusExtension
     const input = intentResult;
     if (imageId !== undefined)
     {
-      const blob = await this.getImageApi().imageDownload({
-        id: imageId,
-        format: "PNG",
+      const imageBytes = await this.getApiHelper().images.downloadBytes(imageId, {
+        format: ImageFormat.Png,
         stripMetadata: true,
-        width: 1024,
-        height: 1024
+        width: 1_024,
+        height: 1_024
       });
-      input[inputImageParameterName] = Buffer.from(await blob.arrayBuffer());
+      input[inputImageParameterName] = Buffer.from(imageBytes);
     }
     const prediction = await this.runReplicateModel(communicator, replicate, model, input);
     await this.storeImage(communicator, prediction, imageId === undefined ? undefined : [ imageId ]);
@@ -271,39 +261,8 @@ class ReplicateExtension extends PicteusExtension
     {
       recipe.inputAssets = imageIds;
     }
-    const applicationMetadata: ApplicationMetadata = { items: [ { extensionId: this.extensionId, value: recipe } ] };
-    let image: Image;
-    try
-    {
-      image = await this.getRepositoryApi().repositoryStoreImage({
-        id: this.repository!.id,
-        nameWithoutExtension: prediction.id,
-        parentId: imageIds?.length === 1 ? imageIds[0] : undefined,
-        applicationMetadata: JSON.stringify(applicationMetadata),
-        body: blob
-      });
-    }
-    catch (error)
-    {
-      // This happens because the application MIME type is not PNG nor JPEG
-      image = await this.getRepositoryApi().repositoryStoreImage({
-        id: this.repository!.id,
-        parentId: imageIds?.length === 1 ? imageIds[0] : undefined,
-        body: blob
-      });
-    }
-    await this.getImageApi().imageSetTags({
-      id: image.id,
-      extensionId: this.extensionId,
-      requestBody: [ this.extensionId ]
-    });
-    const features: ImageFeature[] =
+    const identityFeatures: ImageFeature[] =
       [
-        {
-          type: ImageFeatureType.Recipe,
-          format: ImageFeatureFormat.Json,
-          value: JSON.stringify(recipe)
-        },
         {
           type: ImageFeatureType.Identity,
           format: ImageFeatureFormat.String,
@@ -317,11 +276,31 @@ class ReplicateExtension extends PicteusExtension
           value: recipe.url
         }
       ];
-    await this.getImageApi().imageSetFeatures({
-      id: image.id,
-      extensionId: this.extensionId,
-      imageFeature: features
-    });
+    const parentId: string | undefined = imageIds?.length === 1 ? imageIds[0] : undefined;
+    let image: Image;
+    try
+    {
+      image = await this.getApiHelper().repositories.storeImage({
+        repositoryId: this.repository!.id,
+        bytes: blob,
+        nameWithoutExtension: prediction.id,
+        parentId,
+        recipe,
+        withSelfTag: true,
+        extraFeatures: identityFeatures
+      });
+    }
+    catch (_error)
+    {
+      // This happens when the image format does not support embedded application metadata
+      image = await this.getApiHelper().repositories.storeImage({
+        repositoryId: this.repository!.id,
+        bytes: blob,
+        parentId,
+        withSelfTag: true
+      });
+      await this.getApiHelper().images.setRecipe(image.id, recipe, { extraFeatures: identityFeatures });
+    }
     await communicator.launchIntent({
       images:
         {
@@ -555,17 +534,6 @@ class ReplicateExtension extends PicteusExtension
   private computeReplicate()
   {
     return new Replicate({ auth: this.apiToken, useFileOutput: true });
-  }
-
-  private async ensureRepository(communicator?: Communicator): Promise<void>
-  {
-    const name = PicteusExtension.getManifest().name;
-    this.repository = await this.getRepositoryApi().repositoryEnsure({
-      extensionId: this.extensionId,
-      name,
-      comment: `The ${name} repository`
-    });
-    communicator?.sendLog(`The repository '${name}' is available`, "info");
   }
 
 }

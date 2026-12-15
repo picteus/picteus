@@ -1,17 +1,14 @@
-import { Blob, Buffer } from "node:buffer";
-
 import {
   AiModelModality,
+  type CaptionFeatureInput,
   Communicator,
   type ComputeImageCaption,
   type ComputeImageEligibleTags,
   type Diagnostic,
   DiagnosticConcern,
   DiagnosticSeverity,
-  ImageFeatureFormat,
-  ImageFeatureType,
+  ExtensionDiagnosticKey,
   ImageFormat,
-  ImageResizeRender,
   type Information,
   PicteusExtension,
   type SettingsValue,
@@ -46,50 +43,40 @@ class MistralExtension extends PicteusExtension
       }
       else
       {
-        await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId, key: "aiModels" });
+        await this.getApiHelper().extension.deleteDiagnostics(ExtensionDiagnosticKey.AiModels);
       }
     }
   }
 
   protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
   {
-    if (this.mistralClient === undefined)
+    const client: MistralClient | undefined = this.mistralClient;
+    if (client === undefined)
     {
       return;
     }
 
-    try
-    {
-      const modelDetails = await this.mistralClient.getAvailableModelDetails();
-      await this.getExtensionApi().extensionSetAiModels(
-        {
-          id: this.extensionId,
-          aiModel: modelDetails.map((detail) =>
-            ({
-              technicalId: detail.id,
-              name: detail.name,
-              comment: detail.comment,
-              modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
-            }))
-        }
-      );
-      await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId, key: "aiModels" });
-    }
-    catch (error: unknown)
-    {
-      await this.getExtensionApi().extensionAddDiagnostics({
-        id: this.extensionId,
-        keyedDiagnostic: [
-          {
-            key: "aiModels",
-            severity: DiagnosticSeverity.Error,
-            concern: error instanceof MistralError && error.isApiKeyInvalid === true ? DiagnosticConcern.Authentication : DiagnosticConcern.Connectivity,
-            title: "AI models declaration failure",
-            explanation: `Failed to retrieve available models from the Mistral API. Reason: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      });
-    }
+    await this.getApiHelper().extension.declareAiModels(
+      async () =>
+      {
+        const modelDetails = await client.getAvailableModelDetails();
+        return modelDetails.map((detail) =>
+          ({
+            technicalId: detail.id,
+            name: detail.name,
+            comment: detail.comment,
+            modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
+          }));
+      },
+      {
+        classifyConcern: (error: unknown) =>
+          error instanceof MistralError && error.isApiKeyInvalid === true
+            ? DiagnosticConcern.Authentication
+            : DiagnosticConcern.Connectivity,
+        formatErrorExplanation: (error: unknown) =>
+          `Failed to retrieve available models from the Mistral API. Reason: ${error instanceof Error ? error.message : String(error)}`
+      }
+    );
   }
 
   protected async onAssess(_communicator: Communicator, value: SettingsValue): Promise<void>
@@ -157,16 +144,7 @@ class MistralExtension extends PicteusExtension
       }
     }
 
-    await this.getExtensionApi().extensionSetReport(
-      {
-        id: this.extensionId,
-        report:
-          {
-            information,
-            diagnostics
-          }
-      }
-    );
+    await this.getApiHelper().extension.setReport(diagnostics, information);
   }
 
   protected async onComputeImageEligibleTags(communicator: Communicator, imageId: string, eligibleTags: ComputeImageEligibleTags[]): Promise<void>
@@ -176,7 +154,10 @@ class MistralExtension extends PicteusExtension
       return;
     }
 
-    const imageBase64: string = await this.downloadImageAsBase64Jpeg(imageId);
+    const { base64: imageBase64 } = await this.getApiHelper().images.downloadBase64(
+      imageId,
+      { format: ImageFormat.Jpeg, edge: 1_024 }
+    );
     const collectedTags: string[] = [];
     let hasComputedSuccessfully: boolean = false;
 
@@ -209,13 +190,7 @@ class MistralExtension extends PicteusExtension
 
     if (hasComputedSuccessfully === true)
     {
-      await this.getImageApi().imageSetTags(
-        {
-          id: imageId,
-          extensionId: this.extensionId,
-          requestBody: Array.from(new Set(collectedTags))
-        }
-      );
+      await this.getApiHelper().images.setTags(imageId, collectedTags);
     }
   }
 
@@ -226,8 +201,11 @@ class MistralExtension extends PicteusExtension
       return;
     }
 
-    const imageBase64: string = await this.downloadImageAsBase64Jpeg(imageId);
-    const generatedFeatures: Array<{ name: string; value: string }> = [];
+    const { base64: imageBase64 } = await this.getApiHelper().images.downloadBase64(
+      imageId,
+      { format: ImageFormat.Jpeg, edge: 1_024 }
+    );
+    const generatedCaptions: CaptionFeatureInput[] = [];
 
     for (const caption of captions)
     {
@@ -250,9 +228,9 @@ class MistralExtension extends PicteusExtension
 
         if (result.content.length > 0)
         {
-          generatedFeatures.push(
+          generatedCaptions.push(
             {
-              name: model,
+              modelTechnicalId: model,
               value: result.content
             }
           );
@@ -264,40 +242,7 @@ class MistralExtension extends PicteusExtension
       }
     }
 
-    await this.getImageApi().imageSetFeatures(
-      {
-        id: imageId,
-        extensionId: this.extensionId,
-        imageFeature: generatedFeatures.map((feature) =>
-          {
-            return {
-              type: ImageFeatureType.Caption,
-              format: ImageFeatureFormat.String,
-              name: feature.name,
-              value: feature.value
-            };
-          }
-        )
-      }
-    );
-  }
-
-  private async downloadImageAsBase64Jpeg(imageId: string): Promise<string>
-  {
-    const edge: number = 1_024;
-    const blob: Blob = await this.getImageApi().imageDownload(
-      {
-        id: imageId,
-        format: ImageFormat.Jpeg,
-        width: edge,
-        height: edge,
-        resizeRender: ImageResizeRender.Outbox,
-        stripMetadata: true
-      }
-    );
-    const arrayBuffer: ArrayBuffer = await blob.arrayBuffer();
-    const buffer: Buffer = Buffer.from(arrayBuffer);
-    return buffer.toString("base64");
+    await this.getApiHelper().images.setCaptions(imageId, generatedCaptions);
   }
 
 }

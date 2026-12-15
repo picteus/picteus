@@ -17,6 +17,7 @@ from socketio import SimpleClient
 
 import picteus_ws_client
 from picteus_extension_sdk import get_version, ToastIntent, IntentToastType, FrontIntent, BackIntent, IntentToast
+from picteus_extension_sdk.api_helper import ApiHelper
 from picteus_extension_sdk.generated.sdk_models import (
     AcknowledgmentInstruction,
     ComputeImageCaption,
@@ -296,6 +297,7 @@ class PicteusExtension:
         self.web_services_base_url: str = self.parameters.web_services_base_url
         self.api_key: Optional[str] = self.parameters.api_key
         self.api_client: picteus_ws_client.ApiClient = self._get_api_web_services_client()
+        self._api_helper: Optional[ApiHelper] = None
         self.sio: Optional[socketio.AsyncClient] = None
         self.session: Optional[aiohttp.ClientSession] = None
         self.socket: Optional[SimpleClient] = None
@@ -518,6 +520,18 @@ class PicteusExtension:
 
     def get_image_attachment_api(self) -> picteus_ws_client.ImageAttachmentApi:
         return picteus_ws_client.ImageAttachmentApi(self.api_client)
+
+    def get_api_helper(self) -> ApiHelper:
+        if self._api_helper is None:
+            self._api_helper = ApiHelper(
+                self.extension_id,
+                lambda: PicteusExtension.get_manifest().name,
+                self.get_image_api(),
+                self.get_repository_api(),
+                self.get_extension_api(),
+                self.run_in_executor
+            )
+        return self._api_helper
 
     def get_settings(self) -> SettingsValue:
         return picteus_ws_client.ExtensionApi(self.api_client).extension_get_settings(id=self.extension_id).value

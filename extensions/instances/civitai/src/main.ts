@@ -4,7 +4,6 @@ import { fileURLToPath } from "node:url";
 
 import {
   ApiCallError,
-  type ApplicationMetadata,
   type CommandParameters,
   Communicator,
   Image,
@@ -37,7 +36,7 @@ class CivitaiExtension extends PicteusExtension
   {
     if (reason === SetupReason.Start)
     {
-      await this.ensureRepository(communicator);
+      this.repository = await this.getApiHelper().repositories.ensureExtensionRepository();
     }
   }
 
@@ -135,27 +134,19 @@ class CivitaiExtension extends PicteusExtension
         const data: CitivaiImageData = retriever.computeData(civitaiImage);
         const response = await fetch(data.recipe.url);
         const arrayBuffer = await response.arrayBuffer();
-        const blob = new Blob([ arrayBuffer ], {});
         try
         {
           communicator.sendLog(`Handling the Civitai image with id '${identifier}' and URL '${data.recipe.url}'`, "debug");
           const { prompts, recipe } = data;
-          const applicationMetadata: ApplicationMetadata =
-            {
-              items:
-                [
-                  {
-                    extensionId: this.extensionId,
-                    value: recipe
-                  }
-                ]
-            };
-          const image = await this.getRepositoryApi().repositoryStoreImage({
-            id: this.repository!.id,
+          const image = await this.getApiHelper().repositories.storeImage({
+            repositoryId: this.repository!.id,
+            bytes: new Uint8Array(arrayBuffer),
             nameWithoutExtension: identifier,
             sourceUrl: data.recipe.url,
-            applicationMetadata: JSON.stringify(applicationMetadata),
-            body: blob
+            recipe,
+            withSelfTag: true,
+            uiContainer: data.uiContainer,
+            extraFeatures: this.computeExtraFeatures(data)
           });
           newImages.push({
             imageId: image.id,
@@ -164,16 +155,6 @@ class CivitaiExtension extends PicteusExtension
                 title: `Image with id '${image.id}'`,
                 description: prompts.positive === undefined ? "" : `With prompt '${prompts.positive}`
               }
-          });
-          await this.getImageApi().imageSetTags({
-            id: image.id,
-            extensionId: this.extensionId,
-            requestBody: [ this.extensionId ]
-          });
-          await this.getImageApi().imageSetFeatures({
-            id: image.id,
-            extensionId: this.extensionId,
-            imageFeature: this.computeFeatures(data)
           });
         }
         catch (error)
@@ -205,9 +186,10 @@ class CivitaiExtension extends PicteusExtension
   private async reindexFromFileMetadata(communicator: Communicator, imageIds: string[]): Promise<void>
   {
     const retriever = new CivitaiAnalyzer();
+    const imagesHelper = this.getApiHelper().images;
     for (const imageId of imageIds)
     {
-      const features = await this.getImageApi().imageGetFeatures({ extensionId: this.extensionId, id: imageId });
+      const features = await imagesHelper.getFeatures(imageId);
       const metadata = features.find(feature => feature.type === ImageFeatureType.Metadata);
       if (metadata)
       {
@@ -215,10 +197,9 @@ class CivitaiExtension extends PicteusExtension
         const civitaiImage: CivitaiImage = JSON.parse(metadata.value as string);
         communicator.sendLog(`Reindexing the Civitai image with id '${civitaiImage.id}'`, "info");
         const data = retriever.computeData(civitaiImage);
-        await this.getImageApi().imageSetFeatures({
-          id: imageId,
-          extensionId: this.extensionId,
-          imageFeature: this.computeFeatures(data)
+        await imagesHelper.setRecipe(imageId, data.recipe, {
+          uiContainer: data.uiContainer,
+          extraFeatures: this.computeExtraFeatures(data)
         });
       }
     }
@@ -228,11 +209,12 @@ class CivitaiExtension extends PicteusExtension
   {
     const retriever = new CivitaiAnalyzer();
     const client = new CivitaiClient();
+    const imagesHelper = this.getApiHelper().images;
     for (const imageId of imageIds)
     {
-      const imageMetadata = await this.getImageApi().imageGetMetadata({ id: imageId });
-      const targetPrinterMetadataRaw = JSON.parse(imageMetadata.all)["TargetPrinter"];
-      if (targetPrinterMetadataRaw !== undefined)
+      const metadataJson = await imagesHelper.getMetadataJson(imageId);
+      const targetPrinterMetadataRaw = metadataJson?.["TargetPrinter"];
+      if (typeof targetPrinterMetadataRaw === "string")
       {
         const targetPrinterMetadata = JSON.parse(targetPrinterMetadataRaw);
         const picteusMetadataItems = targetPrinterMetadata["picteus"];
@@ -252,10 +234,11 @@ class CivitaiExtension extends PicteusExtension
   {
     const retriever = new CivitaiAnalyzer();
     const client = new CivitaiClient();
+    const imagesHelper = this.getApiHelper().images;
     for (const imageId of imageIds)
     {
-      const features = await this.getImageApi().imageGetFeatures({ extensionId: this.extensionId, id: imageId });
-      const identityFeature = features.find(feature => feature.type === ImageFeatureType.Identity && feature.name === CivitaiExtension.IDENTITY_FEATURE_NAME && feature.type === ImageFeatureType.Identity);
+      const features = await imagesHelper.getFeatures(imageId);
+      const identityFeature = features.find(feature => feature.type === ImageFeatureType.Identity && feature.name === CivitaiExtension.IDENTITY_FEATURE_NAME);
       if (identityFeature !== undefined)
       {
         const civitaiIdentity = Number.parseInt(identityFeature.value as string);
@@ -272,63 +255,34 @@ class CivitaiExtension extends PicteusExtension
       communicator.forEntity({ type: "image", id: imageId });
       communicator.sendLog(`Reindexing the image with id '${civitaiIdentity}'`, "info");
       const data: CitivaiImageData = retriever.computeData(civitaiImage);
-      await this.getImageApi().imageEnsureFeatures({
-        id: imageId,
-        extensionId: this.extensionId,
-        imageFeature: this.computeFeatures(data)
+      await this.getApiHelper().images.ensureRecipe(imageId, data.recipe, {
+        uiContainer: data.uiContainer,
+        extraFeatures: this.computeExtraFeatures(data)
       });
     }
   }
 
-  private computeFeatures(data: CitivaiImageData): ImageFeature[]
+  private computeExtraFeatures(data: CitivaiImageData): ImageFeature[]
   {
-    const features: ImageFeature[] =
-      [
-        {
-          type: ImageFeatureType.Identity,
-          format: ImageFeatureFormat.String,
-          name: CivitaiExtension.IDENTITY_FEATURE_NAME,
-          value: data.recipe.id
-        },
-        {
-          type: ImageFeatureType.Identity,
-          format: ImageFeatureFormat.String,
-          name: "url",
-          value: data.recipe.url
-        },
-        {
-          type: ImageFeatureType.Recipe,
-          format: ImageFeatureFormat.Json,
-          value: JSON.stringify(data.recipe)
-        },
-        {
-          type: ImageFeatureType.Metadata,
-          format: ImageFeatureFormat.Json,
-          value: JSON.stringify(data.image)
-        }
-      ];
-    if (data.uiContainer)
-    {
-      features.push({
-        type: ImageFeatureType.Recipe,
-        format: ImageFeatureFormat.Ui,
-        value: data.uiContainer.toString()
-      });
-    }
-    return features;
-  }
-
-  private async ensureRepository(communicator?: Communicator): Promise<void>
-  {
-    const name = PicteusExtension.getManifest().name;
-    this.repository = await this.getRepositoryApi().repositoryEnsure(
+    return [
       {
-        extensionId: this.extensionId,
-        name: name,
-        comment: `The ${name} repository`
+        type: ImageFeatureType.Identity,
+        format: ImageFeatureFormat.String,
+        name: CivitaiExtension.IDENTITY_FEATURE_NAME,
+        value: data.recipe.id
+      },
+      {
+        type: ImageFeatureType.Identity,
+        format: ImageFeatureFormat.String,
+        name: "url",
+        value: data.recipe.url
+      },
+      {
+        type: ImageFeatureType.Metadata,
+        format: ImageFeatureFormat.Json,
+        value: JSON.stringify(data.image)
       }
-    );
-    communicator?.sendLog(`The repository '${name}' is available`, "info");
+    ];
   }
 
   private async searchImages(extensionId: string | undefined, name: string, identities: string[]): Promise<Array<Image>>
@@ -387,11 +341,7 @@ class CivitaiExtension extends PicteusExtension
 
       if (isAvailable === true)
       {
-        await this.getImageApi().imageEnsureTags({
-          id: image.id,
-          extensionId: this.extensionId,
-          requestBody: [ this.extensionId ]
-        });
+        await this.getApiHelper().images.ensureTags(image.id, [ this.extensionId ]);
         await this.reindexCivitaiImage(communicator, client, retriever, civitaiImageId, image.id);
         continue;
       }
@@ -524,7 +474,7 @@ class CivitaiExtension extends PicteusExtension
   {
     try
     {
-      await this.getImageApi().imageDownload({ id: image.id });
+      await this.getApiHelper().images.downloadBlob(image.id);
       return true;
     }
     catch

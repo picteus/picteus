@@ -51,10 +51,11 @@ class ImageCommonsExtension extends PicteusExtension
 
   private async convertImages(communicator: Communicator, imageIds: string[], parameters: Record<string, any>): Promise<void>
   {
+    const imagesHelper = this.getApiHelper().images;
     const newImages: IntentImage[] = [];
     for (const imageId of imageIds)
     {
-      const image = await this.getImageApi().imageGet({ id: imageId });
+      const image = await imagesHelper.get(imageId);
       const rawFormat: string = parameters["format"];
       const format: ImageFormat = rawFormat.toUpperCase() as ImageFormat;
       const stripMetadata: boolean = parameters["stripMetadata"];
@@ -75,8 +76,7 @@ class ImageCommonsExtension extends PicteusExtension
         return;
       }
       communicator.sendLog(`Converting the image URL '${image.url}'`, "debug", { type: "image", id: imageId });
-      const blob: Blob = await this.getImageApi().imageDownload({
-        id: imageId,
+      const blob: Blob = await imagesHelper.downloadBlob(imageId, {
         format,
         width,
         height,
@@ -112,12 +112,10 @@ class ImageCommonsExtension extends PicteusExtension
 
   private async rateAndCommentImages(imageIds: string[], communicator: Communicator): Promise<void>
   {
+    const imagesHelper = this.getApiHelper().images;
     for (const imageId of imageIds)
     {
-      const existingFeatures = await this.getImageApi().imageGetFeatures({
-        id: imageId,
-        extensionId: this.extensionId
-      });
+      const existingFeatures = await imagesHelper.getFeatures(imageId);
       const ratingName = "Rating";
       const commentName = "Comment";
       const previousRating = existingFeatures.find((feature) => feature.name === ratingName && feature.format === ImageFeatureFormat.Integer && feature.type === ImageFeatureType.Annotation);
@@ -202,11 +200,7 @@ class ImageCommonsExtension extends PicteusExtension
           }
         );
       }
-      await this.getImageApi().imageSetFeatures({
-        id: imageId,
-        extensionId: this.extensionId,
-        imageFeature: features
-      });
+      await imagesHelper.setFeatures(imageId, features);
     }
   }
 

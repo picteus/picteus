@@ -4,9 +4,8 @@ import * as path from "node:path";
 import AdmZip from "adm-zip";
 
 import {
-  type AiModel,
   AiModelModality,
-  type ApplicationMetadata,
+  type CaptionFeatureInput,
   type CommandParameters,
   Communicator,
   type ComputeImageCaption,
@@ -14,13 +13,12 @@ import {
   type Diagnostic,
   DiagnosticConcern,
   DiagnosticSeverity,
+  ExtensionDiagnosticKey,
   type GenerationRecipe,
   GenerationRecipeFromJSON,
   Helper,
-  ImageFeatureFormat,
   ImageFeatureType,
   ImageFormat,
-  ImageResizeRender,
   type Information,
   IntentToastType,
   PicteusExtension,
@@ -55,7 +53,7 @@ class GeminiExtension extends PicteusExtension
 
     if (reason === SetupReason.Start)
     {
-      await this.ensureRepository(communicator);
+      this.repository = await this.getApiHelper().repositories.ensureExtensionRepository();
       try
       {
         await this.installChromeExtension();
@@ -74,54 +72,40 @@ class GeminiExtension extends PicteusExtension
       }
       else
       {
-        await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId, key: "aiModels" });
+        await this.getApiHelper().extension.deleteDiagnostics(ExtensionDiagnosticKey.AiModels);
       }
     }
   }
 
   protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
   {
-    if (this.geminiClient === undefined)
+    const client: GeminiClient | undefined = this.geminiClient;
+    if (client === undefined)
     {
       return;
     }
 
-    try
-    {
-      const modelDetails = await this.geminiClient.getAvailableModelDetails();
-      const retrievedModels: AiModel[] = modelDetails.map((detail) =>
-        {
-          return {
+    await this.getApiHelper().extension.declareAiModels(
+      async () =>
+      {
+        const modelDetails = await client.getAvailableModelDetails();
+        return modelDetails.map((detail) =>
+          ({
             technicalId: detail.id,
             name: detail.name,
             comment: detail.comment,
             modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
-          };
-        }
-      );
-      await this.getExtensionApi().extensionSetAiModels(
-        {
-          id: this.extensionId,
-          aiModel: retrievedModels
-        }
-      );
-      await this.getExtensionApi().extensionDeleteDiagnostics({ id: this.extensionId, key: "aiModels" });
-    }
-    catch (error: unknown)
-    {
-      await this.getExtensionApi().extensionAddDiagnostics({
-        id: this.extensionId,
-        keyedDiagnostic: [
-          {
-            key: "aiModels",
-            severity: DiagnosticSeverity.Error,
-            concern: error instanceof GeminiError && error.isApiKeyInvalid === true ? DiagnosticConcern.Authentication : DiagnosticConcern.Connectivity,
-            title: "AI models declaration failure",
-            explanation: `Failed to retrieve available models from the Gemini API. Reason: ${error instanceof Error ? error.message : String(error)}`
-          }
-        ]
-      });
-    }
+          }));
+      },
+      {
+        classifyConcern: (error: unknown) =>
+          error instanceof GeminiError && error.isApiKeyInvalid === true
+            ? DiagnosticConcern.Authentication
+            : DiagnosticConcern.Connectivity,
+        formatErrorExplanation: (error: unknown) =>
+          `Failed to retrieve available models from the Gemini API. Reason: ${error instanceof Error ? error.message : String(error)}`
+      }
+    );
   }
 
   protected async onAssess(_communicator: Communicator, value: SettingsValue): Promise<void>
@@ -193,16 +177,7 @@ class GeminiExtension extends PicteusExtension
       }
     }
 
-    await this.getExtensionApi().extensionSetReport(
-      {
-        id: this.extensionId,
-        report:
-          {
-            information,
-            diagnostics
-          }
-      }
-    );
+    await this.getApiHelper().extension.setReport(diagnostics, information);
   }
 
   protected async onImageCreated(_communicator: Communicator, imageId: string): Promise<void>
@@ -228,7 +203,10 @@ class GeminiExtension extends PicteusExtension
       return;
     }
 
-    const imageBase64: string = await this.downloadImageAsBase64Jpeg(imageId);
+    const { base64: imageBase64 } = await this.getApiHelper().images.downloadBase64(
+      imageId,
+      { format: ImageFormat.Jpeg, edge: 1_024 }
+    );
     const collectedTags: string[] = [];
     let hasComputedSuccessfully: boolean = false;
 
@@ -268,14 +246,7 @@ class GeminiExtension extends PicteusExtension
 
     if (hasComputedSuccessfully === true)
     {
-      const uniqueTags: string[] = Array.from(new Set(collectedTags));
-      await this.getImageApi().imageSetTags(
-        {
-          id: imageId,
-          extensionId: this.extensionId,
-          requestBody: uniqueTags
-        }
-      );
+      await this.getApiHelper().images.setTags(imageId, collectedTags);
       communicator.sendLog(`Updated tags for image '${imageId}'`, "info");
     }
   }
@@ -288,8 +259,11 @@ class GeminiExtension extends PicteusExtension
       return;
     }
 
-    const imageBase64: string = await this.downloadImageAsBase64Jpeg(imageId);
-    const generatedFeatures: Array<{ name: string; value: string }> = [];
+    const { base64: imageBase64 } = await this.getApiHelper().images.downloadBase64(
+      imageId,
+      { format: ImageFormat.Jpeg, edge: 1_024 }
+    );
+    const generatedCaptions: CaptionFeatureInput[] = [];
 
     for (const caption of captions)
     {
@@ -312,9 +286,9 @@ class GeminiExtension extends PicteusExtension
 
         if (result.content.length > 0)
         {
-          generatedFeatures.push(
+          generatedCaptions.push(
             {
-              name: model,
+              modelTechnicalId: model,
               value: result.content
             }
           );
@@ -330,26 +304,10 @@ class GeminiExtension extends PicteusExtension
       }
     }
 
-    if (generatedFeatures.length > 0)
+    if (generatedCaptions.length > 0)
     {
-      await this.getImageApi().imageEnsureFeatures(
-        {
-          id: imageId,
-          extensionId: this.extensionId,
-          imageFeature: generatedFeatures.map(
-            (feature) =>
-            {
-              return {
-                type: ImageFeatureType.Caption,
-                format: ImageFeatureFormat.String,
-                name: feature.name,
-                value: feature.value
-              };
-            }
-          )
-        }
-      );
-      communicator.sendLog(`Updated ${generatedFeatures.length} caption feature(s) for image '${imageId}'`, "info");
+      await this.getApiHelper().images.ensureCaptions(imageId, generatedCaptions);
+      communicator.sendLog(`Updated ${generatedCaptions.length} caption feature(s) for image '${imageId}'`, "info");
     }
   }
 
@@ -375,24 +333,10 @@ class GeminiExtension extends PicteusExtension
 
   private async computeTags(imageId: string): Promise<void>
   {
-    const metadata = await this.getImageApi().imageGetMetadata(
-      {
-        id: imageId
-      }
-    );
-    let hasMatchingSoftwareMetadata: boolean = false;
-    if (metadata.all !== undefined)
-    {
-      const json = JSON.parse(metadata.all);
-      hasMatchingSoftwareMetadata = json["Software"] === "Picasa" || json["Credit"] === "Made with Google AI";
-    }
-    await this.getImageApi().imageSetTags(
-      {
-        id: imageId,
-        extensionId: this.extensionId,
-        requestBody: hasMatchingSoftwareMetadata === false ? [] : [ this.extensionId ]
-      }
-    );
+    const metadataJson = await this.getApiHelper().images.getMetadataJson(imageId);
+    const hasMatchingSoftwareMetadata: boolean =
+      metadataJson !== undefined && (metadataJson["Software"] === "Picasa" || metadataJson["Credit"] === "Made with Google AI");
+    await this.getApiHelper().images.setSelfTag(imageId, hasMatchingSoftwareMetadata);
   }
 
   private async generateImage(communicator: Communicator, parameters: CommandParameters, imageIds?: string[]): Promise<void>
@@ -420,21 +364,14 @@ class GeminiExtension extends PicteusExtension
     {
       for (const imageId of imageIds)
       {
-        const edge = 1_024;
-        const blob = await this.getImageApi().imageDownload(
-          {
-            id: imageId,
-            format: ImageFormat.Png,
-            stripMetadata: true,
-            width: edge,
-            height: edge
-          }
+        const downloaded = await this.getApiHelper().images.downloadBase64(
+          imageId,
+          { format: ImageFormat.Png, width: 1_024, height: 1_024, stripMetadata: true }
         );
-        const buffer = Buffer.from(await blob.arrayBuffer());
         referenceImages.push(
           {
-            data: buffer.toString("base64"),
-            mimeType: "image/png"
+            data: downloaded.base64,
+            mimeType: downloaded.mimeType
           }
         );
       }
@@ -464,7 +401,6 @@ class GeminiExtension extends PicteusExtension
     for (const generatedImage of result.images)
     {
       const buffer = Buffer.from(generatedImage.data, "base64");
-      const blob = new Blob([ buffer ], {});
       const aspectRatioTokens = aspectRatio.split(":");
       const numericAspectRatio = Number.parseFloat(aspectRatioTokens[0]) / Number.parseFloat(aspectRatioTokens[1]);
       const recipe: GenerationRecipe =
@@ -485,45 +421,14 @@ class GeminiExtension extends PicteusExtension
         recipe.inputAssets = imageIds;
       }
 
-      const applicationMetadata: ApplicationMetadata =
+      const image = await this.getApiHelper().repositories.storeImage(
         {
-          items: [
-            {
-              extensionId: this.extensionId,
-              value: recipe
-            }
-          ]
-        };
-
-      const image = await this.getRepositoryApi().repositoryStoreImage(
-        {
-          id: this.repository!.id,
+          repositoryId: this.repository!.id,
+          bytes: buffer,
           nameWithoutExtension: generatedImage.displayName,
           parentId: imageIds?.length === 1 ? imageIds[0] : undefined,
-          applicationMetadata: JSON.stringify(applicationMetadata),
-          body: blob
-        }
-      );
-
-      await this.getImageApi().imageEnsureTags(
-        {
-          id: image.id,
-          extensionId: this.extensionId,
-          requestBody: [ this.extensionId ]
-        }
-      );
-
-      await this.getImageApi().imageEnsureFeatures(
-        {
-          id: image.id,
-          extensionId: this.extensionId,
-          imageFeature: [
-            {
-              type: ImageFeatureType.Recipe,
-              format: ImageFeatureFormat.Json,
-              value: JSON.stringify(recipe)
-            }
-          ]
+          recipe,
+          withSelfTag: true
         }
       );
 
@@ -556,11 +461,12 @@ class GeminiExtension extends PicteusExtension
 
   private async reindexFromApplicationMetadata(communicator: Communicator, imageIds: string[]): Promise<void>
   {
+    const imagesHelper = this.getApiHelper().images;
     for (const imageId of imageIds)
     {
-      const imageMetadata = await this.getImageApi().imageGetMetadata({ id: imageId });
-      const targetPrinterMetadataRaw = JSON.parse(imageMetadata.all)["TargetPrinter"];
-      if (targetPrinterMetadataRaw !== undefined)
+      const metadataJson = await imagesHelper.getMetadataJson(imageId);
+      const targetPrinterMetadataRaw = metadataJson?.["TargetPrinter"];
+      if (typeof targetPrinterMetadataRaw === "string")
       {
         const targetPrinterMetadata = JSON.parse(targetPrinterMetadataRaw);
         const picteusMetadataItems = targetPrinterMetadata["picteus"];
@@ -574,39 +480,18 @@ class GeminiExtension extends PicteusExtension
           {
             if (picteusMetadatum.extensionId === this.extensionId)
             {
-              const tags = await this.getImageApi().imageGetTags({ extensionId: this.extensionId, id: imageId });
+              const tags = await imagesHelper.getTags(imageId);
               if (tags.filter(tag => tag === this.extensionId).length === 0)
               {
-                const features = await this.getImageApi().imageGetFeatures({
-                  extensionId: this.extensionId,
-                  id: imageId
-                });
+                const features = await imagesHelper.getFeatures(imageId);
                 const recipe = features.find(feature => feature.type === ImageFeatureType.Recipe);
                 if (recipe === undefined)
                 {
                   communicator.forEntity({ type: "image", id: imageId });
                   communicator.sendLog(`Reverting the recipe`, "debug");
                   const metadataRecipe = GenerationRecipeFromJSON(picteusMetadatum.value);
-                  await this.getImageApi().imageEnsureFeatures(
-                    {
-                      id: imageId,
-                      extensionId: this.extensionId,
-                      imageFeature: [
-                        {
-                          type: ImageFeatureType.Recipe,
-                          format: ImageFeatureFormat.Json,
-                          value: JSON.stringify(metadataRecipe)
-                        }
-                      ]
-                    }
-                  );
-                  await this.getImageApi().imageEnsureTags(
-                    {
-                      id: imageId,
-                      extensionId: this.extensionId,
-                      requestBody: [ this.extensionId ]
-                    }
-                  );
+                  await imagesHelper.ensureRecipe(imageId, metadataRecipe);
+                  await imagesHelper.ensureTags(imageId, [ this.extensionId ]);
                 }
               }
             }
@@ -662,37 +547,6 @@ class GeminiExtension extends PicteusExtension
         break;
       }
     }
-  }
-
-  private async downloadImageAsBase64Jpeg(imageId: string): Promise<string>
-  {
-    const edge: number = 1_024;
-    const blob = await this.getImageApi().imageDownload(
-      {
-        id: imageId,
-        format: ImageFormat.Jpeg,
-        width: edge,
-        height: edge,
-        resizeRender: ImageResizeRender.Outbox,
-        stripMetadata: true
-      }
-    );
-    const arrayBuffer: ArrayBuffer = await blob.arrayBuffer();
-    const buffer = Buffer.from(arrayBuffer);
-    return buffer.toString("base64");
-  }
-
-  private async ensureRepository(communicator?: Communicator): Promise<void>
-  {
-    const name = PicteusExtension.getManifest().name;
-    this.repository = await this.getRepositoryApi().repositoryEnsure(
-      {
-        extensionId: this.extensionId,
-        name: name,
-        comment: `The ${name} repository`
-      }
-    );
-    communicator?.sendLog(`The repository '${name}' is available`, "info");
   }
 
 }

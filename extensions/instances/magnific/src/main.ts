@@ -4,7 +4,6 @@ import fs from "node:fs";
 import AdmZip from "adm-zip";
 
 import {
-  type ApplicationMetadata,
   type CommandParameters,
   Communicator,
   GenerationRecipe,
@@ -179,7 +178,7 @@ class MagnificExtension extends PicteusExtension
     this.magnificApiKey = value["apiKey"];
     if (reason === SetupReason.Start)
     {
-      await this.ensureRepository(communicator);
+      this.repository = await this.getApiHelper().repositories.ensureExtensionRepository();
       try
       {
         await this.installChromeExtension();
@@ -236,11 +235,7 @@ class MagnificExtension extends PicteusExtension
     {
       return;
     }
-    await this.getImageApi().imageSetTags({
-      id: imageId,
-      extensionId: this.extensionId,
-      requestBody: recipe.prompt.kind !== PromptKind.Instructions ? [] : [ this.extensionId ]
-    });
+    await this.getApiHelper().images.setSelfTag(imageId, recipe.prompt.kind === PromptKind.Instructions);
   }
 
   private async computeFeatures(imageId: string, recipe: GenerationRecipe | undefined): Promise<void>
@@ -256,22 +251,18 @@ class MagnificExtension extends PicteusExtension
     const prompt: InstructionsPrompt = recipe.prompt as InstructionsPrompt;
     const instructions: Record<string, unknown> = prompt.value;
     const recipeUi = computeMagnificRecipeUi(instructions);
-    await this.getImageApi().imageEnsureFeatures({
-      id: imageId,
-      extensionId: this.extensionId,
-      imageFeature: [
-        {
-          type: ImageFeatureType.Recipe,
-          format: ImageFeatureFormat.Ui,
-          value: recipeUi.toString()
-        }
-      ]
-    });
+    await this.getApiHelper().images.ensureFeatures(imageId, [
+      {
+        type: ImageFeatureType.Recipe,
+        format: ImageFeatureFormat.Ui,
+        value: recipeUi.toString()
+      }
+    ]);
   }
 
   private async extractApplicationMetadataRecipe(imageId: string): Promise<GenerationRecipe | undefined>
   {
-    const applicationMetadata = await this.getImageApi().imageGetApplicationMetadata({ id: imageId });
+    const applicationMetadata = await this.getApiHelper().images.getApplicationMetadata(imageId);
     const magnificApplicationMetadataItem = applicationMetadata.items.find(item => item.extensionId === this.extensionId);
     if (magnificApplicationMetadataItem === undefined)
     {
@@ -331,41 +322,11 @@ class MagnificExtension extends PicteusExtension
                   kind: PromptKind.Instructions,
                   value: generationParameters
                 }
-
             };
-          const applicationMetadata: ApplicationMetadata =
-            {
-              items: [
-                {
-                  extensionId: this.extensionId,
-                  value: recipe
-                }
-              ]
-            };
-          const image = await this.getRepositoryApi().repositoryStoreImage({
-            id: this.repository!.id,
-            nameWithoutExtension: `${taskId}${index === undefined ? "" : `-${index}`}`,
-            parentId: imageId,
-            applicationMetadata: JSON.stringify(applicationMetadata),
-            sourceUrl: url,
-            body: blob
-          });
-          await this.getImageApi().imageSetTags({
-            id: image.id,
-            extensionId: this.extensionId,
-            requestBody: [ this.extensionId ]
-          });
-          const imageFeature: Array<ImageFeature> =
-            [
-              {
-                type: ImageFeatureType.Recipe,
-                format: ImageFeatureFormat.Json,
-                value: JSON.stringify(recipe)
-              }
-            ];
+          const extraFeatures: Array<ImageFeature> = [];
           if (generationParameters.prompt !== undefined && generationParameters.prompt.length > 0)
           {
-            imageFeature.push(
+            extraFeatures.push(
               {
                 type: ImageFeatureType.Description,
                 format: ImageFeatureFormat.String,
@@ -374,10 +335,15 @@ class MagnificExtension extends PicteusExtension
               }
             );
           }
-          await this.getImageApi().imageSetFeatures({
-            id: image.id,
-            extensionId: this.extensionId,
-            imageFeature
+          await this.getApiHelper().repositories.storeImage({
+            repositoryId: this.repository!.id,
+            bytes: blob,
+            nameWithoutExtension: `${taskId}${index === undefined ? "" : `-${index}`}`,
+            parentId: imageId,
+            sourceUrl: url,
+            recipe,
+            withSelfTag: true,
+            extraFeatures
           });
         };
 
@@ -392,8 +358,8 @@ class MagnificExtension extends PicteusExtension
     for (const imageId of imageIds)
     {
       // We retrieve the original image
-      const blob = await this.getImageApi().imageDownload({ id: imageId, stripMetadata: true });
-      const buffer = Buffer.from(await blob.arrayBuffer());
+      const imageBytes = await this.getApiHelper().images.downloadBytes(imageId, { stripMetadata: true });
+      const buffer = Buffer.from(imageBytes);
       const generationParameters: MagnificGenerationParameters = invoker.computeGenerationParameters(parameters);
       const extractGeneratedUrls = (response: GetStyleTransferTaskStatus200Response): string[] | null | undefined =>
       {
@@ -477,17 +443,6 @@ class MagnificExtension extends PicteusExtension
         break;
       }
     }
-  }
-
-  private async ensureRepository(communicator: Communicator): Promise<void>
-  {
-    const name = PicteusExtension.getManifest().name;
-    this.repository = await this.getRepositoryApi().repositoryEnsure({
-      extensionId: this.extensionId,
-      name,
-      comment: `The ${name} repository`
-    });
-    communicator.sendLog(`The repository '${name}' is available`, "info");
   }
 
 }

@@ -6,8 +6,6 @@ import {
   Communicator,
   type GenerationRecipe,
   Helper,
-  ImageFeatureFormat,
-  ImageFeatureType,
   type ImageMetadata,
   PicteusExtension,
   PromptKind,
@@ -24,7 +22,7 @@ class MidjourneyExtension extends PicteusExtension
   {
     if (reason === SetupReason.Start)
     {
-      await this.ensureRepository(communicator);
+      await this.getApiHelper().repositories.ensureExtensionRepository();
       try
       {
         await this.installChromeExtension();
@@ -48,17 +46,17 @@ class MidjourneyExtension extends PicteusExtension
 
   protected async onComputeImageTags(_communicator: Communicator, imageId: string): Promise<void>
   {
-    await this.computeTags(imageId, await this.getImageApi().imageGetMetadata({ id: imageId }));
+    await this.computeTags(imageId, await this.getApiHelper().images.getMetadata(imageId));
   }
 
   protected async onComputeImageFeatures(_communicator: Communicator, imageId: string): Promise<void>
   {
-    await this.computeFeatures(imageId, await this.getImageApi().imageGetMetadata({ id: imageId }));
+    await this.computeFeatures(imageId, await this.getApiHelper().images.getMetadata(imageId));
   }
 
   protected async computeTagsAndFeatures(imageId: string): Promise<void>
   {
-    const metadata = await this.getImageApi().imageGetMetadata({ id: imageId });
+    const metadata = await this.getApiHelper().images.getMetadata(imageId);
     await this.computeTags(imageId, metadata);
     await this.computeFeatures(imageId, metadata);
   }
@@ -68,11 +66,7 @@ class MidjourneyExtension extends PicteusExtension
     const instructions: MidjourneyInstructions | undefined = this.computeInstructions(metadata);
     if (instructions !== undefined)
     {
-      await this.getImageApi().imageSetTags({
-        id: imageId,
-        extensionId: this.extensionId,
-        requestBody: instructions === undefined ? [] : [ this.extensionId ]
-      });
+      await this.getApiHelper().images.setSelfTag(imageId, true);
     }
   }
 
@@ -93,22 +87,7 @@ class MidjourneyExtension extends PicteusExtension
           aspectRatio: instructions.aspectRatio,
           prompt: { kind: PromptKind.Instructions, value: instructions }
         };
-      await this.getImageApi().imageEnsureFeatures({
-        id: imageId,
-        extensionId: this.extensionId,
-        imageFeature: [
-          {
-            type: ImageFeatureType.Recipe,
-            format: ImageFeatureFormat.Json,
-            value: JSON.stringify(recipe)
-          },
-          {
-            type: ImageFeatureType.Recipe,
-            format: ImageFeatureFormat.Ui,
-            value: instructions.toUiContainer().toString()
-          }
-        ]
-      });
+      await this.getApiHelper().images.ensureRecipe(imageId, recipe, { uiContainer: instructions.toUiContainer() });
     }
   }
 
@@ -163,17 +142,6 @@ class MidjourneyExtension extends PicteusExtension
         break;
       }
     }
-  }
-
-  private async ensureRepository(communicator?: Communicator): Promise<void>
-  {
-    const name = PicteusExtension.getManifest().name;
-    await this.getRepositoryApi().repositoryEnsure({
-      extensionId: this.extensionId,
-      name,
-      comment: `The ${name} repository`
-    });
-    communicator.sendLog(`The repository '${name}' is available`, "info");
   }
 
 }

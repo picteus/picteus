@@ -134,6 +134,7 @@ The base class implements `onEvent` / `on_event`, which automatically dispatches
 
 The base class provides several static and instance helper methods to simplify common operations:
 
+- `this.getApiHelper()` / `self.get_api_helper()`: returns the lazily instantiated extension-scoped [`ApiHelper`](./api.md#high-level-apihelper-facade) exposing `images`, `repositories`, and `extension` sub-helpers for common back-end REST operations ;
 - `PicteusExtension.getManifest()` / `PicteusExtension.get_manifest()`: reads and parses the current `manifest.json` ;
 - `PicteusExtension.getSdkVersion()` / `PicteusExtension.get_sdk_version()`: returns the SDK version string ;
 - `PicteusExtension.getExtensionHomeDirectoryPath()` / `PicteusExtension.get_extension_home_directory_path()`: returns the extension's working root path ;

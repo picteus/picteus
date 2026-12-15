@@ -133,41 +133,32 @@ class ComfyUiExtension extends PicteusExtension
     const diagnostics: Diagnostic[] = connectionDiagnostic === undefined ? [] : [ connectionDiagnostic ];
 
     await this.clearExecutionDiagnostic(communicator, ComfyUiExtension.connectionDiagnosticKey);
-    await this.getExtensionApi().extensionSetReport(
-      {
-        id: this.extensionId,
-        report:
-          {
-            information,
-            diagnostics
-          }
-      }
-    );
+    await this.getApiHelper().extension.setReport(diagnostics, information);
   }
 
   protected async onImageCreated(_communicator: Communicator, imageId: string): Promise<void>
   {
-    const metadata = await this.getImageApi().imageGetMetadata({ id: imageId });
+    const metadata = await this.getApiHelper().images.getMetadata(imageId);
     await this.computeTags(imageId, metadata);
     await this.computeFeatures(imageId, metadata);
   }
 
   protected async onImageUpdated(_communicator: Communicator, imageId: string): Promise<void>
   {
-    const metadata = await this.getImageApi().imageGetMetadata({ id: imageId });
+    const metadata = await this.getApiHelper().images.getMetadata(imageId);
     await this.computeTags(imageId, metadata);
     await this.computeFeatures(imageId, metadata);
   }
 
   protected async onComputeImageTags(_communicator: Communicator, imageId: string): Promise<void>
   {
-    const metadata = await this.getImageApi().imageGetMetadata({ id: imageId });
+    const metadata = await this.getApiHelper().images.getMetadata(imageId);
     await this.computeTags(imageId, metadata);
   }
 
   protected async onComputeImageFeatures(_communicator: Communicator, imageId: string): Promise<void>
   {
-    const metadata = await this.getImageApi().imageGetMetadata({ id: imageId });
+    const metadata = await this.getApiHelper().images.getMetadata(imageId);
     await this.computeFeatures(imageId, metadata);
   }
 
@@ -198,11 +189,7 @@ class ComfyUiExtension extends PicteusExtension
       }
     }
 
-    await this.getImageApi().imageSetTags({
-      id: imageId,
-      extensionId: this.extensionId,
-      requestBody: Array.from(tags)
-    });
+    await this.getApiHelper().images.setTags(imageId, Array.from(tags));
   }
 
   private async computeFeatures(imageId: string, metadata: ImageMetadata): Promise<void>
@@ -212,7 +199,6 @@ class ComfyUiExtension extends PicteusExtension
     {
       const id = promptAndWorkflow.workflow?.["id"];
       const analyzer = new ComfyUIAnalyzer(promptAndWorkflow.workflow, promptAndWorkflow.prompt, this.analyzerSettings);
-      const features: Array<ImageFeature> = [];
       const recipe: GenerationRecipe =
         {
           schemaVersion: Helper.GENERATION_RECIPE_SCHEMA_VERSION,
@@ -222,22 +208,10 @@ class ComfyUiExtension extends PicteusExtension
           aspectRatio: analyzer.getAspectRatio(),
           prompt: { kind: PromptKind.Instructions, value: promptAndWorkflow }
         };
-      features.push(
-        {
-          type: ImageFeatureType.Recipe,
-          format: ImageFeatureFormat.Json,
-          value: JSON.stringify(recipe)
-        }
-      );
-
-      const extractedFeatures = analyzer.computeFeatures();
-      for (const feature of extractedFeatures)
-      {
-        features.push(feature);
-      }
+      const extraFeatures: Array<ImageFeature> = [ ...analyzer.computeFeatures() ];
       if (id !== undefined)
       {
-        features.push({
+        extraFeatures.push({
             type: ImageFeatureType.Identity,
             format: ImageFeatureFormat.String,
             name: "id",
@@ -246,11 +220,7 @@ class ComfyUiExtension extends PicteusExtension
         );
       }
 
-      await this.getImageApi().imageSetFeatures({
-        id: imageId,
-        extensionId: this.extensionId,
-        imageFeature: features
-      });
+      await this.getApiHelper().images.setRecipe(imageId, recipe, { extraFeatures });
     }
   }
 
@@ -261,7 +231,7 @@ class ComfyUiExtension extends PicteusExtension
     if (directoryPaths.length > 0)
     {
       const filePaths: string[] = [];
-      const metadata = await this.getImageApi().imageGetMetadata({ id: imageId });
+      const metadata = await this.getApiHelper().images.getMetadata(imageId);
       const promptAndWorkflow: ComfyUiPromptAndWorkflow | undefined = this.computePromptAndWorkflow(metadata);
       if (promptAndWorkflow)
       {
@@ -330,7 +300,7 @@ class ComfyUiExtension extends PicteusExtension
         throw new CommandError("Cannot open the ComfyUI workflow, because the application is not connected to the ComfyUI server");
       }
     }
-    const image = await this.getImageApi().imageGet({ id: imageId });
+    const image = await this.getApiHelper().images.get(imageId);
     const metadata = image.metadata;
     const promptAndWorkflow: ComfyUiPromptAndWorkflow | undefined = this.computePromptAndWorkflow(metadata);
     if (promptAndWorkflow === undefined)
@@ -517,12 +487,7 @@ class ComfyUiExtension extends PicteusExtension
   {
     try
     {
-      await this.getExtensionApi().extensionAddDiagnostics(
-        {
-          id: this.extensionId,
-          keyedDiagnostic: [ { ...diagnostic, key } ]
-        }
-      );
+      await this.getApiHelper().extension.addDiagnostic({ ...diagnostic, key });
     }
     catch (error: unknown)
     {
@@ -534,12 +499,7 @@ class ComfyUiExtension extends PicteusExtension
   {
     try
     {
-      await this.getExtensionApi().extensionDeleteDiagnostics(
-        {
-          id: this.extensionId,
-          key
-        }
-      );
+      await this.getApiHelper().extension.deleteDiagnostics(key);
     }
     catch (error: unknown)
     {
