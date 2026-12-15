@@ -36,7 +36,7 @@
     "MANUAL.md"
   ],
   "scripts": {
-    "chrome-extension:prerequisites": "git submodule add --force https://github.com/picteus/picteus-chrome-extensions.git picteus-chrome-extensions",
+    "chrome-extension:prerequisites": "git -C picteus-chrome-extensions pull --ff-only || git clone --depth 1 https://github.com/picteus/picteus-chrome-extensions.git picteus-chrome-extensions",
     "chrome-extension:build": "npm --prefix picteus-chrome-extensions install && cross-var npm --prefix picteus-chrome-extensions run magnific:package -- $npm_config_local_prefix/dist",
     "openapi": "openapi-generator-cli generate --skip-validate-spec --strict-spec false --log-to-stderr -i openapi.yaml -g typescript-fetch -o ./src/generated --global-property apiDocs=false,modelDocs=false --additional-properties=supportsES6=true,prefixParameterInterfaces=true",
     "compile": "tsc && tsc-alias --resolve-full-paths",

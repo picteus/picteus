@@ -38,7 +38,7 @@
     "MANUAL.md"
   ],
   "scripts": {
-    "chrome-extension:prerequisites": "git submodule add --force https://github.com/picteus/picteus-chrome-extensions.git picteus-chrome-extensions",
+    "chrome-extension:prerequisites": "git -C picteus-chrome-extensions pull --ff-only || git clone --depth 1 https://github.com/picteus/picteus-chrome-extensions.git picteus-chrome-extensions",
     "chrome-extension:build": "npm --prefix picteus-chrome-extensions install && cross-var npm --prefix picteus-chrome-extensions run gemini:package -- $npm_config_local_prefix/dist",
     "self:build": "tsc",
     "build": "npm run chrome-extension:prerequisites && npm run chrome-extension:build && npm run self:build"
