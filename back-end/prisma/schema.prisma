@@ -36,16 +36,51 @@ model ExtensionSettings {
 }
 
 model AiModel {
-  id           Int      @id @default(autoincrement())
-  extensionId  String
-  technicalId  String
-  name         String
-  comment      String?
-  modalities   Json     @default("[]")
-  creationDate DateTime @default(now())
+  id             Int      @id @default(autoincrement())
+  extensionId    String
+  technicalId    String
+  name           String
+  comment        String?
+  modalities     Json     @default("[]")
+  specifications Json?
+  creationDate   DateTime @default(now())
 
   @@unique([extensionId, technicalId])
   @@index([extensionId])
+}
+
+model GenerationJob {
+  id                 String    @id @default(uuid())
+  extensionId        String
+  aiModelTechnicalId String
+  aiModelName        String
+  modality           String
+  executionMode      String
+  status             String
+  progress           Json?
+  prompt             String?
+  outputFormat       String?
+  outputCount        Int       @default(1)
+  inputSlots         Json      @default("[]")
+  targetRepositoryId String?
+  parameters         Json?
+  providerJobId      String?
+  providerState      Json?
+  nextPollDate       DateTime?
+  pollAttempts       Int       @default(0)
+  outputAssets       Json      @default("[]")
+  usage              Json?
+  error              Json?
+  creationDate       DateTime  @default(now())
+  updateDate         DateTime  @updatedAt
+  startDate          DateTime?
+  completionDate     DateTime?
+
+  @@index([status])
+  @@index([extensionId])
+  @@index([creationDate])
+  @@index([updateDate])
+  @@index([status, nextPollDate])
 }
 
 model Repository {

@@ -149,7 +149,7 @@ export class ExtensionGenerator
               "required": [ "parameter" ]
             }
         };
-      fs.writeFileSync(path.join(moduleDirectoryPath, ExtensionRegistry.manifestFileName), stringify({ $schema: "https://picteus.github.io/picteus/jsonschema/manifest-v6.schema.json", ...manifest }), "utf8");
+      fs.writeFileSync(path.join(moduleDirectoryPath, ExtensionRegistry.manifestFileName), stringify({ $schema: "https://picteus.github.io/picteus/jsonschema/manifest-v7.schema.json", ...manifest }), "utf8");
     }
   }
 

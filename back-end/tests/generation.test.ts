@@ -1,0 +1,1103 @@
+import { randomUUID } from "node:crypto";
+
+import { ForbiddenException } from "@nestjs/common";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "@jest/globals";
+import waitForExpect from "wait-for-expect";
+import HttpCodes from "http-codes";
+
+import { paths } from "../src/paths";
+import { ServiceError } from "../src/app.exceptions";
+import { ApiScope, PolicyContext } from "../src/app.guards";
+import { DiscriminatedUnionValidationPipe } from "../src/controllers/app.pipes";
+import {
+  AiModel,
+  AiModelGenerationInputSlot,
+  AiModelGenerationPromptSpecification,
+  AiModelImageGenerationOutputSpecification,
+  AiModelImageGenerationSpecification,
+  AiModelModality,
+  AiModelSpecifications,
+  AssetKind,
+  CreateGenerationJob,
+  ExtensionState,
+  GenerationAssetReference,
+  GenerationErrorCode,
+  GenerationExecutionMode,
+  GenerationInputSlotRole,
+  GenerationJob,
+  GenerationJobCompletedReport,
+  GenerationJobError,
+  GenerationJobFailedReport,
+  GenerationJobInputSlot,
+  GenerationJobProgress,
+  GenerationJobProgressReport,
+  GenerationJobReport,
+  GenerationJobReportKind,
+  GenerationJobStatus,
+  GenerationJobSubmit,
+  GenerationJobUsage,
+  ImageFormat,
+  ManifestEvent,
+  ManifestImageGenerationCapability,
+  RepositoryMode
+} from "../src/dtos/app.dtos";
+import { ManifestThrottlingPolicy } from "../src/dtos/extension.dtos";
+import { GenerationService } from "../src/services/app.service";
+import {
+  EventEntity,
+  ExtensionEventAction,
+  GenerationEventAction,
+  ImageEventAction,
+  NotifierService
+} from "../src/services/notifierService";
+import { Base, Core, ExtensionBuilder } from "./base";
+
+
+const { BAD_REQUEST, CONFLICT, NOT_FOUND } = HttpCodes;
+
+const generateChannel = NotifierService.buildEvent(EventEntity.Image, ImageEventAction.Generate);
+const generatePollChannel = NotifierService.buildEvent(EventEntity.Image, ImageEventAction.GeneratePoll);
+const generateCancelChannel = NotifierService.buildEvent(EventEntity.Image, ImageEventAction.GenerateCancel);
+const sourceSlotId = "source";
+
+async function installGenerationExtension(
+  base: Base,
+  extensionId: string,
+  hasGenerationCapability: boolean,
+  throttlingPolicies?: ManifestThrottlingPolicy[]
+): Promise<{ extensionId: string; apiKey: string }>
+{
+  const builder = new ExtensionBuilder(base, false, undefined, extensionId, extensionId);
+  const manifest = builder.computeWithInstructionsManifest(
+    [
+      {
+        events: hasGenerationCapability === true ? [ ManifestEvent.ProcessStarted, ManifestEvent.ImageGenerate ] : [ ManifestEvent.ProcessStarted ],
+        capabilities: hasGenerationCapability === true ? [ new ManifestImageGenerationCapability() ] : undefined,
+        throttlingPolicies,
+        execution: ExtensionBuilder.dummyExecution
+      }
+    ]
+  );
+  await base.installManifestExtension(manifest);
+  return { extensionId, apiKey: base.readExtensionParameters(extensionId).apiKey };
+}
+
+function createExtensionPolicyContext(extensionId: string): PolicyContext
+{
+  return Base.createExtensionPolicyContext(extensionId, [ ApiScope.GenerationReport ]);
+}
+
+function createSynchronousImageModel(
+  technicalId: string,
+  overrides?: Partial<AiModelImageGenerationSpecification>
+): AiModel
+{
+  const specification = new AiModelImageGenerationSpecification(
+    overrides?.executionMode ?? GenerationExecutionMode.Synchronous,
+    overrides?.supportsCancel,
+    overrides !== undefined && "prompt" in overrides ? overrides.prompt : new AiModelGenerationPromptSpecification(true, 200),
+    overrides?.inputSlots,
+    overrides !== undefined && "output" in overrides ? overrides.output : new AiModelImageGenerationOutputSpecification([ ImageFormat.PNG, ImageFormat.WEBP ], 4),
+    overrides?.parameters
+  );
+  return new AiModel(
+    technicalId,
+    "Synchronous Image Model",
+    "A synchronous test generation model",
+    [ AiModelModality.ImageGeneration ],
+    new AiModelSpecifications(specification)
+  );
+}
+
+function createAsynchronousImageModel(
+  technicalId: string,
+  supportsCancel: boolean
+): AiModel
+{
+  const specification = new AiModelImageGenerationSpecification(
+    GenerationExecutionMode.Asynchronous,
+    supportsCancel,
+    new AiModelGenerationPromptSpecification(true, 500),
+    undefined,
+    new AiModelImageGenerationOutputSpecification([ ImageFormat.PNG ], 2),
+    {
+      type: "object",
+      properties:
+        {
+          aspectRatio:
+            {
+              type: "string",
+              enum: [ "1:1", "16:9" ],
+              default: "1:1",
+              ui: { widget: "aspectRatio", role: "aspectRatio" }
+            },
+          seed:
+            {
+              type: "integer",
+              minimum: 0,
+              ui: { widget: "seed", role: "seed" }
+            }
+        }
+    }
+  );
+  return new AiModel(
+    technicalId,
+    "Asynchronous Image Model",
+    undefined,
+    [ AiModelModality.ImageGeneration ],
+    new AiModelSpecifications(specification)
+  );
+}
+
+async function createImageJob(base: Base, extensionId: string, aiModelTechnicalId: string, prompt: string): Promise<GenerationJob>
+{
+  return await base.getGenerationController().create(
+    new CreateGenerationJob(extensionId, aiModelTechnicalId, AiModelModality.ImageGeneration, prompt, ImageFormat.PNG, 1)
+  );
+}
+
+async function expectJobStatus(base: Base, jobId: string, expectedStatus: GenerationJobStatus): Promise<GenerationJob>
+{
+  const persistedJob = await base.getGenerationController().get(jobId);
+  expect(persistedJob.status).toEqual(expectedStatus);
+  return persistedJob;
+}
+
+async function waitForJobStatus(base: Base, jobId: string, expectedStatus: GenerationJobStatus): Promise<GenerationJob>
+{
+  let persistedJob: GenerationJob | undefined;
+  await waitForExpect(async () =>
+  {
+    persistedJob = await expectJobStatus(base, jobId, expectedStatus);
+  });
+  return persistedJob!;
+}
+
+async function createRunningImageJob(base: Base, extensionId: string, aiModelTechnicalId: string, prompt: string): Promise<GenerationJob>
+{
+  const job = await createImageJob(base, extensionId, aiModelTechnicalId, prompt);
+  return await waitForJobStatus(base, job.id, GenerationJobStatus.Running);
+}
+
+async function reportJobCompleted(
+  base: Base,
+  policyContext: PolicyContext,
+  jobId: string,
+  imageId: string,
+  usage?: GenerationJobUsage
+): Promise<void>
+{
+  await base.getGenerationController().report(
+    policyContext,
+    jobId,
+    new GenerationJobCompletedReport([ new GenerationAssetReference(AssetKind.Image, imageId) ], usage)
+  );
+}
+
+async function expectToRejectWithHttpStatus(operation: () => Promise<unknown>, expectedHttpStatus: number): Promise<void>
+{
+  let thrownError: unknown;
+  try
+  {
+    await operation();
+  }
+  catch (error: unknown)
+  {
+    thrownError = error;
+  }
+  expect(thrownError).toBeInstanceOf(ServiceError);
+  expect((thrownError as ServiceError).httpStatus).toEqual(expectedHttpStatus);
+}
+
+
+describe("Generation bare", () =>
+{
+
+  test("DiscriminatedUnionValidationPipe", () =>
+  {
+    const validationPipe = new DiscriminatedUnionValidationPipe<GenerationJobReport>(
+      "kind",
+      {
+        [GenerationJobReportKind.Progress]: GenerationJobProgressReport,
+        [GenerationJobReportKind.Completed]: GenerationJobCompletedReport,
+        [GenerationJobReportKind.Failed]: GenerationJobFailedReport
+      },
+      "generation job report"
+    );
+
+    const validProgress = validationPipe.transform(
+      {
+        kind: GenerationJobReportKind.Progress,
+        progress: { percentage: 50, message: "Halfway" }
+      },
+      { type: "body" }
+    );
+    expect(validProgress).toBeInstanceOf(GenerationJobProgressReport);
+
+    const invalidReports: unknown[] =
+      [
+        null,
+        {},
+        { kind: "unknown" },
+        {
+          kind: GenerationJobReportKind.Progress,
+          progress: { percentage: 150 }
+        },
+        {
+          kind: GenerationJobReportKind.Completed,
+          outputAssets: []
+        },
+        {
+          kind: GenerationJobReportKind.Failed
+        }
+      ];
+    for (const invalidReport of invalidReports)
+    {
+      let thrownError: unknown;
+      try
+      {
+        validationPipe.transform(invalidReport, { type: "body" });
+      }
+      catch (error: unknown)
+      {
+        thrownError = error;
+      }
+      expect(thrownError).toBeInstanceOf(ServiceError);
+      expect((thrownError as ServiceError).httpStatus).toEqual(BAD_REQUEST);
+    }
+  });
+
+});
+
+describe("Generation with module", () =>
+{
+
+  const base = new Base(false);
+
+  beforeAll(async () =>
+  {
+    await Base.beforeAll();
+  });
+
+  beforeEach(async () =>
+  {
+    await base.beforeEach(async () =>
+    {
+      paths.unpackedExtensionsDirectoryPath = base.prepareEmptyDirectory("unpackedExtensions");
+    });
+  }, Core.beforeAfterTimeoutInMilliseconds);
+
+  afterEach(async () =>
+  {
+    await base.afterEach();
+  }, Core.beforeAfterTimeoutInMilliseconds);
+
+  afterAll(async () =>
+  {
+    await Base.afterAll();
+  });
+
+  test("AI model specifications validation, hydration, and change detection", async () =>
+  {
+    const { extensionId: generationExtensionId } = await installGenerationExtension(base, "generation-specifications", true);
+    const { extensionId: plainExtensionId } = await installGenerationExtension(base, "plain-extension", false);
+    const extensionController = base.getExtensionController();
+
+    const oversizedParameters: Record<string, unknown> =
+      {
+        type: "object",
+        properties:
+          {
+            huge:
+              {
+                type: "string",
+                description: "x".repeat(70 * 1_024)
+              }
+          }
+      };
+    const invalidInputSlotCases: AiModelGenerationInputSlot[][] =
+      [
+        [ new AiModelGenerationInputSlot("invalid slot!", "Invalid", GenerationInputSlotRole.Source, 1, 1, [ AssetKind.Image ]) ],
+        [
+          new AiModelGenerationInputSlot(sourceSlotId, "Source A", GenerationInputSlotRole.Source, 1, 1, [ AssetKind.Image ]),
+          new AiModelGenerationInputSlot(sourceSlotId, "Source B", GenerationInputSlotRole.Source, 1, 1, [ AssetKind.Image ])
+        ],
+        [ new AiModelGenerationInputSlot(sourceSlotId, "Negative minimum", GenerationInputSlotRole.Source, -1, 1, [ AssetKind.Image ]) ],
+        [ new AiModelGenerationInputSlot(sourceSlotId, "Zero maximum", GenerationInputSlotRole.Source, 0, 0, [ AssetKind.Image ]) ],
+        [ new AiModelGenerationInputSlot(sourceSlotId, "Minimum exceeds maximum", GenerationInputSlotRole.Source, 3, 2, [ AssetKind.Image ]) ]
+      ];
+    const invalidParameterSchemas: Record<string, unknown>[] =
+      [
+        { type: "array", items: { type: "string" } },
+        {
+          type: "object",
+          properties:
+            {
+              field: { type: "string", ui: { role: "unsupportedRole" } }
+            }
+        },
+        {
+          type: "object",
+          properties:
+            {
+              aspect: { type: "integer", ui: { widget: "aspectRatio" } }
+            }
+        },
+        {
+          type: "object",
+          properties:
+            {
+              seed: { type: "string", ui: { widget: "seed" } }
+            }
+        }
+      ];
+
+    // We verify all invalid AI model declarations are rejected with ServiceError
+    const invalidDeclarations: (() => Promise<unknown>)[] =
+      [
+        // A non-generation extension cannot declare a generation modality
+        () => extensionController.setAiModels(Base.allPolicyContext, plainExtensionId, [ createSynchronousImageModel("synchronous-model") ]),
+        // A generation modality requires specifications.imageGeneration
+        () => extensionController.setAiModels(
+          Base.allPolicyContext,
+          generationExtensionId,
+          [ new AiModel("missing-specification", "Missing Specification", undefined, [ AiModelModality.ImageGeneration ]) ]
+        ),
+        // A non-generation modality forbids specifications.imageGeneration
+        () => extensionController.setAiModels(
+          Base.allPolicyContext,
+          generationExtensionId,
+          [
+            new AiModel(
+              "caption-with-specification",
+              "Caption Model",
+              undefined,
+              [ AiModelModality.ImageCaptions ],
+              new AiModelSpecifications(new AiModelImageGenerationSpecification(GenerationExecutionMode.Synchronous))
+            )
+          ]
+        ),
+        // Specifications exceeding 64 KB are rejected
+        () => extensionController.setAiModels(
+          Base.allPolicyContext,
+          generationExtensionId,
+          [ createSynchronousImageModel("oversized", { parameters: oversizedParameters }) ]
+        ),
+        // Invalid prompt.maximumLength and output.maximumCount are rejected
+        () => extensionController.setAiModels(
+          Base.allPolicyContext,
+          generationExtensionId,
+          [ createSynchronousImageModel("bad-prompt-length", { prompt: new AiModelGenerationPromptSpecification(true, 0) }) ]
+        ),
+        () => extensionController.setAiModels(
+          Base.allPolicyContext,
+          generationExtensionId,
+          [ createSynchronousImageModel("bad-output-count", { output: new AiModelImageGenerationOutputSpecification([ ImageFormat.PNG ], 0) }) ]
+        ),
+        // Invalid inputSlots (bad id, duplicates, invalid counts) are rejected
+        ...invalidInputSlotCases.map(invalidSlots => () => extensionController.setAiModels(
+          Base.allPolicyContext,
+          generationExtensionId,
+          [ createSynchronousImageModel("bad-slots", { inputSlots: invalidSlots }) ]
+        )),
+        // Invalid parameters JSON Schema (non-object root, unsupported ui.role, mismatched ui.widget type) are rejected
+        ...invalidParameterSchemas.map(invalidSchema => () => extensionController.setAiModels(
+          Base.allPolicyContext,
+          generationExtensionId,
+          [ createSynchronousImageModel("bad-schema", { parameters: invalidSchema }) ]
+        ))
+      ];
+    await base.expectAllToReject(invalidDeclarations, ServiceError);
+
+    // We verify valid specifications with ui.role, ui.widget, and inputSlots are stored and hydrated
+    const validParameters: Record<string, unknown> =
+      {
+        type: "object",
+        properties:
+          {
+            negativePrompt:
+              {
+                type: "string",
+                title: "Negative prompt",
+                ui: { widget: "textarea", role: "prompt" }
+              },
+            aspectRatio:
+              {
+                type: "string",
+                enum: [ "1:1", "4:3", "16:9" ],
+                default: "4:3",
+                ui: { widget: "aspectRatio", role: "aspectRatio" }
+              },
+            seed:
+              {
+                type: "integer",
+                minimum: 0,
+                ui: { widget: "seed", role: "seed" }
+              },
+            quality:
+              {
+                type: "string",
+                enum: [ "standard", "high" ],
+                default: "standard",
+                ui: { role: "quality" }
+              }
+          }
+      };
+    const editModelTechnicalId = "edit-version-1";
+    const validInputSlots: AiModelGenerationInputSlot[] =
+      [
+        new AiModelGenerationInputSlot(sourceSlotId, "Source image", GenerationInputSlotRole.Source, 1, 2, [ AssetKind.Image ], "Base image to edit")
+      ];
+    const createEditModel = (parameters: Record<string, unknown>): AiModel => new AiModel(
+      editModelTechnicalId,
+      "Edit Version 1",
+      "Image editing model",
+      [ AiModelModality.ImageEditing ],
+      new AiModelSpecifications(
+        new AiModelImageGenerationSpecification(
+          GenerationExecutionMode.Synchronous,
+          true,
+          new AiModelGenerationPromptSpecification(false, 300),
+          validInputSlots,
+          new AiModelImageGenerationOutputSpecification([ ImageFormat.PNG ], 2),
+          parameters
+        )
+      )
+    );
+    const aiModelsListener = base.registerEventListener(EventEntity.Extension, ExtensionEventAction.AiModels);
+
+    const storedModels = await extensionController.setAiModels(Base.allPolicyContext, generationExtensionId, [ createEditModel(validParameters) ]);
+    expect(storedModels).toHaveLength(1);
+    expect(storedModels[0].specifications?.imageGeneration?.executionMode).toEqual(GenerationExecutionMode.Synchronous);
+    expect(storedModels[0].specifications?.imageGeneration?.supportsCancel).toEqual(true);
+    expect(storedModels[0].specifications?.imageGeneration?.inputSlots).toHaveLength(1);
+    expect(storedModels[0].specifications?.imageGeneration?.inputSlots?.[0].id).toEqual(sourceSlotId);
+    base.expectEvent(aiModelsListener, EventEntity.Extension, ExtensionEventAction.AiModels, { id: generationExtensionId });
+
+    const listedModels = await extensionController.listAiModels();
+    const listedModel = listedModels.find(model => model.extensionId === generationExtensionId && model.technicalId === editModelTechnicalId);
+    expect(listedModel).toBeDefined();
+    expect(listedModel?.specifications?.imageGeneration?.parameters).toEqual(validParameters);
+
+    // Re-declaring the same model with reordered object keys inside specifications does not trigger a change event
+    const reorderedParameters: Record<string, unknown> =
+      {
+        properties:
+          {
+            quality:
+              {
+                ui: { role: "quality" },
+                default: "standard",
+                enum: [ "standard", "high" ],
+                type: "string"
+              },
+            seed:
+              {
+                ui: { role: "seed", widget: "seed" },
+                minimum: 0,
+                type: "integer"
+              },
+            aspectRatio:
+              {
+                ui: { role: "aspectRatio", widget: "aspectRatio" },
+                default: "4:3",
+                enum: [ "1:1", "4:3", "16:9" ],
+                type: "string"
+              },
+            negativePrompt:
+              {
+                ui: { role: "prompt", widget: "textarea" },
+                title: "Negative prompt",
+                type: "string"
+              }
+          },
+        type: "object"
+      };
+    await extensionController.setAiModels(Base.allPolicyContext, generationExtensionId, [ createEditModel(reorderedParameters) ]);
+    base.expectEvent(aiModelsListener, EventEntity.Extension, ExtensionEventAction.AiModels, { id: generationExtensionId });
+  });
+
+  test("Job creation validation and parameter defaults", async () =>
+  {
+    const { extensionId } = await installGenerationExtension(base, "generation-validation", true);
+    const { extensionId: plainExtensionId } = await installGenerationExtension(base, "plain-validation", false);
+    const {
+      repository,
+      image
+    } = await base.prepareRepositoryWithImage(base.imageFeeder.pngImageFileName, "source-repository", RepositoryMode.Watching);
+    const extensionController = base.getExtensionController();
+    const generationController = base.getGenerationController();
+
+    const requiredPromptModelId = "required-prompt-model";
+    const upscaleModelId = "upscale-model";
+    const defaultQuality = "high";
+    const validPrompt = "sunset";
+    const greetingPrompt = "hello";
+
+    await extensionController.setAiModels(
+      Base.allPolicyContext,
+      extensionId,
+      [
+        new AiModel(
+          requiredPromptModelId,
+          "Required Prompt",
+          undefined,
+          [ AiModelModality.ImageGeneration ],
+          new AiModelSpecifications(
+            new AiModelImageGenerationSpecification(
+              GenerationExecutionMode.Synchronous,
+              false,
+              new AiModelGenerationPromptSpecification(true, 20),
+              undefined,
+              new AiModelImageGenerationOutputSpecification([ ImageFormat.PNG ], 2),
+              {
+                type: "object",
+                properties:
+                  {
+                    quality: { type: "string", enum: [ "standard", defaultQuality ], default: defaultQuality },
+                    steps: { type: "integer", minimum: 1, maximum: 50, default: 20 }
+                  }
+              }
+            )
+          )
+        ),
+        new AiModel(
+          upscaleModelId,
+          "Upscale Model",
+          undefined,
+          [ AiModelModality.ImageUpscaling ],
+          new AiModelSpecifications(
+            new AiModelImageGenerationSpecification(
+              GenerationExecutionMode.Synchronous,
+              false,
+              undefined,
+              [ new AiModelGenerationInputSlot(sourceSlotId, "Source", GenerationInputSlotRole.Source, 1, 1, [ AssetKind.Image ]) ],
+              new AiModelImageGenerationOutputSpecification([ ImageFormat.PNG ], 1)
+            )
+          )
+        )
+      ]
+    );
+
+    const createUpscaleRequest = (inputSlots?: GenerationJobInputSlot[], prompt?: string): CreateGenerationJob =>
+      new CreateGenerationJob(extensionId, upscaleModelId, AiModelModality.ImageUpscaling, prompt, undefined, 1, inputSlots);
+    const sourceImageSlot = new GenerationJobInputSlot(sourceSlotId, [ new GenerationAssetReference(AssetKind.Image, image.id) ]);
+
+    const invalidJobRequests: CreateGenerationJob[] =
+      [
+        // Rejects non-generation modality, non-generation extension, undeclared model, wrong modality
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageCaptions, greetingPrompt),
+        new CreateGenerationJob(plainExtensionId, requiredPromptModelId, AiModelModality.ImageGeneration, greetingPrompt),
+        new CreateGenerationJob(extensionId, "unknown-model", AiModelModality.ImageGeneration, greetingPrompt),
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageEditing, greetingPrompt),
+        // Rejects missing, empty, too-long, or forbidden prompts
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, undefined),
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, ""),
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, "This prompt is definitely longer than 20 characters"),
+        createUpscaleRequest([ sourceImageSlot ], "Forbidden prompt"),
+        // Rejects unsupported output format, excess output count, and unknown targetRepositoryId
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.JPEG),
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.PNG, 3),
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.PNG, 1, undefined, randomUUID()),
+        // Rejects missing required slot, unknown slot, duplicate slot, too many assets, and unknown image id
+        createUpscaleRequest(),
+        createUpscaleRequest([ new GenerationJobInputSlot("unknownSlot", [ new GenerationAssetReference(AssetKind.Image, image.id) ]) ]),
+        createUpscaleRequest([ sourceImageSlot, sourceImageSlot ]),
+        createUpscaleRequest([ new GenerationJobInputSlot(sourceSlotId, [ new GenerationAssetReference(AssetKind.Image, image.id), new GenerationAssetReference(AssetKind.Image, image.id) ]) ]),
+        createUpscaleRequest([ new GenerationJobInputSlot(sourceSlotId, [ new GenerationAssetReference(AssetKind.Image, randomUUID()) ]) ]),
+        // Rejects invalid enum values and unknown extra properties
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.PNG, 1, undefined, repository.id, { quality: "ultra" }),
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.PNG, 1, undefined, repository.id, { unexpectedField: true })
+      ];
+    await base.expectAllToReject(invalidJobRequests.map(createJob => () => generationController.create(createJob)), ServiceError);
+
+    // Valid creation applies AJV defaults and stays queued while the extension is disconnected
+    const createdJob = await generationController.create(
+      new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.PNG, 1, undefined, repository.id, { steps: 30 })
+    );
+    expect(createdJob.status).toEqual(GenerationJobStatus.Queued);
+    expect(createdJob.executionMode).toEqual(GenerationExecutionMode.Synchronous);
+    expect(createdJob.parameters).toEqual({ quality: defaultQuality, steps: 30 });
+    expect(typeof createdJob.updateDate).toEqual("number");
+    expect(createdJob.updateDate).toBeGreaterThanOrEqual(createdJob.creationDate);
+
+    // A paused extension rejects new generation jobs
+    await extensionController.changeState(extensionId, ExtensionState.Paused);
+    await expect(generationController.create(new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt))).rejects.toThrow(ServiceError);
+  });
+
+  test("Cross-extension ownership enforcement", async () =>
+  {
+    const { extensionId: ownerExtensionId } = await installGenerationExtension(base, "generation-owner", true);
+    const { extensionId: otherExtensionId } = await installGenerationExtension(base, "generation-other", true);
+    const extensionController = base.getExtensionController();
+    const generationController = base.getGenerationController();
+
+    const ownedModelId = "asynchronous-owned-model";
+    await extensionController.setAiModels(Base.allPolicyContext, ownerExtensionId, [ createAsynchronousImageModel(ownedModelId, true) ]);
+    const job = await createImageJob(base, ownerExtensionId, ownedModelId, "Owned job");
+
+    // Another extension cannot call submit or report on ownerExtensionId's job
+    const otherPolicyContext = createExtensionPolicyContext(otherExtensionId);
+    await base.expectAllToReject(
+      [
+        () => generationController.submit(otherPolicyContext, job.id, new GenerationJobSubmit("hijack")),
+        () => generationController.report(otherPolicyContext, job.id, new GenerationJobProgressReport(new GenerationJobProgress(50)))
+      ],
+      ForbiddenException
+    );
+  });
+
+});
+
+describe("Generation with application", () =>
+{
+
+  const base = new Base(true);
+
+  beforeAll(async () =>
+  {
+    await Base.beforeAll();
+    paths.requiresApiKey = true;
+  });
+
+  beforeEach(async () =>
+  {
+    GenerationService.setTimings({ pollTickIntervalMilliseconds: 50, cancellationGraceTimeoutMilliseconds: 250 });
+    await base.beforeEach(async () =>
+    {
+      paths.unpackedExtensionsDirectoryPath = base.prepareEmptyDirectory("unpackedExtensions");
+    });
+  }, Core.beforeAfterTimeoutInMilliseconds);
+
+  afterEach(async () =>
+  {
+    GenerationService.resetTimings();
+    await base.afterEach();
+  }, Core.beforeAfterTimeoutInMilliseconds);
+
+  afterAll(async () =>
+  {
+    await Base.afterAll();
+  });
+
+  test("Synchronous execution, reporting, outputAssets filtering, retry, and delete", async () =>
+  {
+    const { extensionId, apiKey } = await installGenerationExtension(base, "generation-synchronous", true);
+    const { image: outputImage } = await base.prepareRepositoryWithImage(base.imageFeeder.pngImageFileName, "output-repository", RepositoryMode.Watching);
+    const extensionController = base.getExtensionController();
+    const generationController = base.getGenerationController();
+    const policyContext = createExtensionPolicyContext(extensionId);
+
+    const synchronousModelId = "synchronous-model-1";
+    const firstPrompt = "A mountain landscape";
+    const secondPrompt = "A stormy sea";
+    const progressMessage = "Denoising step 9/20";
+    const usageCurrency = "USD";
+    const rateLimitMessage = "Provider rate limit reached";
+
+    await extensionController.setAiModels(Base.allPolicyContext, extensionId, [ createSynchronousImageModel(synchronousModelId) ]);
+
+    const connection = await base.connectExtensionSocket(extensionId, apiKey);
+    const updatedListener = base.registerEventListener(EventEntity.Generation, GenerationEventAction.Updated);
+    const deletedListener = base.registerEventListener(EventEntity.Generation, GenerationEventAction.Deleted);
+
+    const createdJob = await createImageJob(base, extensionId, synchronousModelId, firstPrompt);
+
+    // We wait for dispatch over Socket.IO with mode: "execute"
+    await waitForExpect(() =>
+    {
+      const generateEvents = connection.getChannelEvents(generateChannel);
+      expect(generateEvents).toHaveLength(1);
+      const eventValue = generateEvents[0].value as { mode: string; request: { jobId: string; prompt?: string } };
+      expect(eventValue.mode).toEqual("execute");
+      expect(eventValue.request.jobId).toEqual(createdJob.id);
+      expect(eventValue.request.prompt).toEqual(firstPrompt);
+    });
+
+    const runningJob = await expectJobStatus(base, createdJob.id, GenerationJobStatus.Running);
+    expect(runningJob.startDate).toBeDefined();
+
+    // A synchronous job rejects submit
+    await expect(generationController.submit(policyContext, createdJob.id, new GenerationJobSubmit("provider-1"))).rejects.toThrow(ServiceError);
+
+    // We report intermediate progress
+    await generationController.report(
+      policyContext,
+      createdJob.id,
+      new GenerationJobProgressReport(new GenerationJobProgress(45, progressMessage))
+    );
+    const progressingJob = await generationController.get(createdJob.id);
+    expect(progressingJob.progress).toEqual({ percentage: 45, message: progressMessage });
+
+    // Completing with a non-existent image id is rejected
+    await expect(reportJobCompleted(base, policyContext, createdJob.id, randomUUID())).rejects.toThrow(ServiceError);
+
+    // We complete the job with the stored output image and usage metadata
+    const usage = new GenerationJobUsage(2_350, 0.04, usageCurrency, undefined, 120, 480);
+    await reportJobCompleted(base, policyContext, createdJob.id, outputImage.id, usage);
+
+    const completedJob = await expectJobStatus(base, createdJob.id, GenerationJobStatus.Completed);
+    expect(completedJob.outputAssets).toHaveLength(1);
+    expect(completedJob.outputAssets[0]).toEqual({ kind: AssetKind.Image, id: outputImage.id });
+    expect(completedJob.usage).toEqual(
+      {
+        durationMilliseconds: 2_350,
+        cost: 0.04,
+        currency: usageCurrency,
+        inputTokens: 120,
+        outputTokens: 480
+      }
+    );
+    expect(completedJob.completionDate).toBeDefined();
+
+    // We verify the generation updated event was emitted with outputAssets
+    expect(updatedListener).toHaveBeenCalledWith(
+      NotifierService.buildEvent(EventEntity.Generation, GenerationEventAction.Updated),
+      expect.objectContaining(
+        {
+          id: createdJob.id,
+          status: GenerationJobStatus.Completed,
+          outputAssets: [ expect.objectContaining({ kind: AssetKind.Image, id: outputImage.id }) ]
+        }
+      )
+    );
+
+    // We filter using "outputAssetId" and "outputAssetKind"
+    const filteredByAsset = await generationController.list(undefined, undefined, undefined, undefined, outputImage.id, AssetKind.Image);
+    expect(filteredByAsset.totalCount).toEqual(1);
+    expect(filteredByAsset.items[0].id).toEqual(createdJob.id);
+
+    const filteredByUnknownAsset = await generationController.list(undefined, undefined, undefined, undefined, randomUUID(), AssetKind.Image);
+    expect(filteredByUnknownAsset.totalCount).toEqual(0);
+    expect(filteredByUnknownAsset.items).toEqual([]);
+
+    // Verifies that a completed job cannot be retried
+    await expectToRejectWithHttpStatus(() => generationController.retry(createdJob.id), CONFLICT);
+
+    // We create a second job and fail it to exercise retry and delete
+    const secondJob = await createRunningImageJob(base, extensionId, synchronousModelId, secondPrompt);
+
+    // Verifies that an active running job cannot be deleted
+    await expectToRejectWithHttpStatus(() => generationController.delete(secondJob.id), CONFLICT);
+
+    // We report failure
+    await generationController.report(
+      policyContext,
+      secondJob.id,
+      new GenerationJobFailedReport(new GenerationJobError(GenerationErrorCode.Quota, rateLimitMessage))
+    );
+    const failedJob = await expectJobStatus(base, secondJob.id, GenerationJobStatus.Failed);
+    expect(failedJob.error).toEqual({ code: GenerationErrorCode.Quota, message: rateLimitMessage });
+
+    // Retrying creates a fresh job with identical parameters
+    const retriedJob = await generationController.retry(secondJob.id);
+    expect(retriedJob.id).not.toEqual(secondJob.id);
+    expect(retriedJob.prompt).toEqual(secondPrompt);
+    await waitForJobStatus(base, retriedJob.id, GenerationJobStatus.Running);
+    await reportJobCompleted(base, policyContext, retriedJob.id, outputImage.id);
+
+    // We check pagination across all 3 jobs
+    const page1 = await generationController.list(undefined, extensionId, undefined, undefined, undefined, undefined, 0, 2);
+    expect(page1.totalCount).toEqual(3);
+    expect(page1.items).toHaveLength(2);
+    const page2 = await generationController.list(undefined, extensionId, undefined, undefined, undefined, undefined, 2, 2);
+    expect(page2.totalCount).toEqual(3);
+    expect(page2.items).toHaveLength(1);
+
+    // Deleting a completed job does not delete the stored output image
+    await generationController.delete(createdJob.id);
+    base.expectEvent(deletedListener, EventEntity.Generation, GenerationEventAction.Deleted, expect.objectContaining({ id: createdJob.id }));
+    await expectToRejectWithHttpStatus(() => generationController.get(createdJob.id), NOT_FOUND);
+    const stillExistingImage = await base.getImageController().get(outputImage.id);
+    expect(stillExistingImage.id).toEqual(outputImage.id);
+
+    await connection.disconnect();
+  });
+
+  test("Asynchronous submission, implicit polling, progress, completion, and timeout", async () =>
+  {
+    const { extensionId, apiKey } = await installGenerationExtension(base, "generation-asynchronous", true);
+    const { image: outputImage } = await base.prepareRepositoryWithImage(base.imageFeeder.pngImageFileName, "asynchronous-output-repository", RepositoryMode.Watching);
+    const extensionController = base.getExtensionController();
+    const generationController = base.getGenerationController();
+    const policyContext = createExtensionPolicyContext(extensionId);
+
+    const asynchronousModelId = "asynchronous-model-1";
+    const providerJobId = "remote-job-42";
+    const providerEndpoint = "https://provider.test/jobs/42";
+    const submittedMessage = "Submitted";
+    const renderingMessage = "Rendering";
+
+    await extensionController.setAiModels(Base.allPolicyContext, extensionId, [ createAsynchronousImageModel(asynchronousModelId, true) ]);
+
+    const connection = await base.connectExtensionSocket(extensionId, apiKey);
+    const job = await createImageJob(base, extensionId, asynchronousModelId, "A futuristic skyline");
+
+    // We verify dispatch over Socket.IO with mode: "submit"
+    await waitForExpect(() =>
+    {
+      const generateEvents = connection.getChannelEvents(generateChannel);
+      expect(generateEvents).toHaveLength(1);
+      const eventValue = generateEvents[0].value as { mode: string; request: { jobId: string } };
+      expect(eventValue.mode).toEqual("submit");
+      expect(eventValue.request.jobId).toEqual(job.id);
+    });
+
+    // Submitting hands the job off to polling
+    await generationController.submit(
+      policyContext,
+      job.id,
+      new GenerationJobSubmit(providerJobId, { endpoint: providerEndpoint }, 60, new GenerationJobProgress(10, submittedMessage))
+    );
+    const pollingJob = await expectJobStatus(base, job.id, GenerationJobStatus.Polling);
+    expect(pollingJob.providerJobId).toEqual(providerJobId);
+    expect(pollingJob.progress).toEqual({ percentage: 10, message: submittedMessage });
+
+    // An idempotent retry with an identical providerJobId succeeds while a different providerJobId conflicts
+    await generationController.submit(policyContext, job.id, new GenerationJobSubmit(providerJobId));
+    await expectToRejectWithHttpStatus(() => generationController.submit(policyContext, job.id, new GenerationJobSubmit("remote-job-99")), CONFLICT);
+
+    // The back-end poller dispatches the implicit image.generate.poll event without requiring manifest declaration
+    await waitForExpect(() =>
+    {
+      const pollEvents = connection.getChannelEvents(generatePollChannel);
+      expect(pollEvents.length).toBeGreaterThanOrEqual(1);
+      const pollEventValue = pollEvents[0].value as {
+        providerJobId: string;
+        providerState: Record<string, unknown>;
+        request: { jobId: string };
+      };
+      expect(pollEventValue.providerJobId).toEqual(providerJobId);
+      expect(pollEventValue.providerState).toEqual({ endpoint: providerEndpoint });
+      expect(pollEventValue.request.jobId).toEqual(job.id);
+    });
+
+    // The extension reports intermediate progress with updated providerState and a short pollIntervalMilliseconds
+    await generationController.report(
+      policyContext,
+      job.id,
+      new GenerationJobProgressReport(new GenerationJobProgress(70, renderingMessage), { step: 2 }, 60)
+    );
+    const updatedPollingJob = await generationController.get(job.id);
+    expect(updatedPollingJob.progress).toEqual({ percentage: 70, message: renderingMessage });
+    const persistedPollingJob = await base.getRegularDatabaseProvider().generationJob.findUnique({ where: { id: job.id } });
+    expect(persistedPollingJob?.pollAttempts).toEqual(1);
+    expect(persistedPollingJob?.providerState).toEqual({ step: 2 });
+
+    // We wait for the second poll and complete the job
+    await waitForExpect(() =>
+    {
+      const pollEvents = connection.getChannelEvents(generatePollChannel);
+      expect(pollEvents.length).toBeGreaterThanOrEqual(2);
+      const pollEventValue = pollEvents[1].value as { providerState: Record<string, unknown> };
+      expect(pollEventValue.providerState).toEqual({ step: 2 });
+    });
+    await reportJobCompleted(base, policyContext, job.id, outputImage.id);
+    await expectJobStatus(base, job.id, GenerationJobStatus.Completed);
+
+    // Polling timeout fails a stale polling job with GenerationErrorCode.Timeout
+    GenerationService.setTimings({ maximumPollingDurationMilliseconds: 80 });
+    const timeoutJob = await createRunningImageJob(base, extensionId, asynchronousModelId, "A slow cloud job");
+    // We use a poll interval greater than maximumPollingDurationMilliseconds so the first due poll deterministically hits the timeout branch
+    await generationController.submit(policyContext, timeoutJob.id, new GenerationJobSubmit("remote-timeout-1", undefined, 120));
+
+    const timedOutJob = await waitForJobStatus(base, timeoutJob.id, GenerationJobStatus.Failed);
+    expect(timedOutJob.error?.code).toEqual(GenerationErrorCode.Timeout);
+
+    await connection.disconnect();
+  });
+
+  test("Cancellation flows, grace timeout, and submit-cancellation race", async () =>
+  {
+    const { extensionId, apiKey } = await installGenerationExtension(base, "generation-cancellation", true);
+    const extensionController = base.getExtensionController();
+    const generationController = base.getGenerationController();
+    const policyContext = createExtensionPolicyContext(extensionId);
+
+    const nonCancellableModelId = "non-cancellable-model";
+    const cancellableAsynchronousModelId = "cancellable-asynchronous-model";
+    const cancelProviderJobId = "cancel-provider-1";
+    const lateProviderJobId = "late-provider-identifier";
+
+    await extensionController.setAiModels(
+      Base.allPolicyContext,
+      extensionId,
+      [
+        createSynchronousImageModel(nonCancellableModelId, { supportsCancel: false }),
+        createAsynchronousImageModel(cancellableAsynchronousModelId, true)
+      ]
+    );
+
+    // 1. A queued job cancels immediately when the extension is disconnected
+    const queuedJob = await createImageJob(base, extensionId, cancellableAsynchronousModelId, "Queued cancel test");
+    const cancelledQueued = await generationController.cancel(queuedJob.id);
+    expect(cancelledQueued.status).toEqual(GenerationJobStatus.Cancelled);
+    expect(cancelledQueued.error?.code).toEqual(GenerationErrorCode.Cancelled);
+    await expectToRejectWithHttpStatus(() => generationController.cancel(queuedJob.id), CONFLICT);
+
+    const connection = await base.connectExtensionSocket(extensionId, apiKey);
+
+    // 2. A running job with supportsCancel=false cancels immediately without emitting image.generate.cancel
+    const nonCancellableJob = await createRunningImageJob(base, extensionId, nonCancellableModelId, "Immediate cancel");
+    const cancelledImmediate = await generationController.cancel(nonCancellableJob.id);
+    expect(cancelledImmediate.status).toEqual(GenerationJobStatus.Cancelled);
+    expect(connection.getChannelEvents(generateCancelChannel)).toHaveLength(0);
+
+    // 3. A running job with supportsCancel=true transitions to cancelling, emits image.generate.cancel, and confirms via report
+    const confirmedCancelJob = await createRunningImageJob(base, extensionId, cancellableAsynchronousModelId, "Graceful cancel");
+    await generationController.submit(policyContext, confirmedCancelJob.id, new GenerationJobSubmit(cancelProviderJobId, undefined, 10_000));
+    const cancellingJob = await generationController.cancel(confirmedCancelJob.id);
+    expect(cancellingJob.status).toEqual(GenerationJobStatus.Cancelling);
+
+    await waitForExpect(() =>
+    {
+      const cancelEvents = connection.getChannelEvents(generateCancelChannel);
+      expect(cancelEvents).toHaveLength(1);
+      const cancelEventValue = cancelEvents[0].value as { jobId: string; providerJobId?: string };
+      expect(cancelEventValue.jobId).toEqual(confirmedCancelJob.id);
+      expect(cancelEventValue.providerJobId).toEqual(cancelProviderJobId);
+    });
+
+    await generationController.report(
+      policyContext,
+      confirmedCancelJob.id,
+      new GenerationJobFailedReport(new GenerationJobError(GenerationErrorCode.Cancelled, "Provider confirmed cancellation"))
+    );
+    await expectJobStatus(base, confirmedCancelJob.id, GenerationJobStatus.Cancelled);
+
+    // 4. A cancelling job that never reports back is forced to cancel after the grace timeout
+    const graceTimeoutJob = await createRunningImageJob(base, extensionId, cancellableAsynchronousModelId, "Grace timeout cancel");
+    await generationController.cancel(graceTimeoutJob.id);
+    await expectJobStatus(base, graceTimeoutJob.id, GenerationJobStatus.Cancelling);
+    await waitForJobStatus(base, graceTimeoutJob.id, GenerationJobStatus.Cancelled);
+
+    // 5. Submit-cancellation race persists providerJobId and re-emits cancel when cancel arrives before submit
+    GenerationService.setTimings({ cancellationGraceTimeoutMilliseconds: 5_000 });
+    const raceJob = await createRunningImageJob(base, extensionId, cancellableAsynchronousModelId, "Submit race cancel");
+    const cancelCountBeforeRace = connection.getChannelEvents(generateCancelChannel).length;
+    await generationController.cancel(raceJob.id);
+    await waitForExpect(() =>
+    {
+      expect(connection.getChannelEvents(generateCancelChannel)).toHaveLength(cancelCountBeforeRace + 1);
+    });
+    await generationController.submit(policyContext, raceJob.id, new GenerationJobSubmit(lateProviderJobId, { token: "abc" }));
+    await waitForExpect(() =>
+    {
+      const cancelEvents = connection.getChannelEvents(generateCancelChannel);
+      expect(cancelEvents).toHaveLength(cancelCountBeforeRace + 2);
+      const secondCancelEventValue = cancelEvents[cancelEvents.length - 1].value as {
+        jobId: string;
+        providerJobId?: string;
+      };
+      expect(secondCancelEventValue.jobId).toEqual(raceJob.id);
+      expect(secondCancelEventValue.providerJobId).toEqual(lateProviderJobId);
+    });
+
+    await connection.disconnect();
+  });
+
+  test("Concurrency throttling, extension disconnect/reconnect, uninstall, and restart recovery", async () =>
+  {
+    const { extensionId, apiKey } = await installGenerationExtension(
+      base,
+      "generation-lifecycle",
+      true,
+      [
+        {
+          events: [ ManifestEvent.ImageGenerate ],
+          maximumCount: 1,
+          durationInMilliseconds: 50
+        }
+      ]
+    );
+    const { image: outputImage } = await base.prepareRepositoryWithImage(base.imageFeeder.pngImageFileName, "lifecycle-repository", RepositoryMode.Watching);
+    const extensionController = base.getExtensionController();
+    const generationController = base.getGenerationController();
+    const policyContext = createExtensionPolicyContext(extensionId);
+
+    const throttledSynchronousModelId = "synchronous-throttled-model";
+    const asynchronousLifecycleModelId = "asynchronous-lifecycle-model";
+
+    await extensionController.setAiModels(
+      Base.allPolicyContext,
+      extensionId,
+      [
+        createSynchronousImageModel(throttledSynchronousModelId),
+        createAsynchronousImageModel(asynchronousLifecycleModelId, true)
+      ]
+    );
+
+    let connection = await base.connectExtensionSocket(extensionId, apiKey);
+
+    // 1. Throttling keeps the second job queued with maximumCount=1 until the first job completes
+    const firstJob = await createRunningImageJob(base, extensionId, throttledSynchronousModelId, "Job 1");
+    const secondJob = await createImageJob(base, extensionId, throttledSynchronousModelId, "Job 2");
+    await base.wait(120);
+    await expectJobStatus(base, secondJob.id, GenerationJobStatus.Queued);
+
+    // Completing job 1 releases the concurrency slot and dispatches job 2
+    await reportJobCompleted(base, policyContext, firstJob.id, outputImage.id);
+    await waitForJobStatus(base, secondJob.id, GenerationJobStatus.Running);
+
+    // 2. Disconnecting fails running jobs while preserving polling and queued jobs, and reconnecting resumes both
+    const pollingJob = await createImageJob(base, extensionId, asynchronousLifecycleModelId, "Polling job");
+    // We complete job 2 so pollingJob can run and submit
+    await reportJobCompleted(base, policyContext, secondJob.id, outputImage.id);
+    await waitForJobStatus(base, pollingJob.id, GenerationJobStatus.Running);
+    await generationController.submit(policyContext, pollingJob.id, new GenerationJobSubmit("poll-survives-disconnect", undefined, 10_000));
+
+    // We create a running job and a queued job, then disconnect
+    const runningOnDisconnect = await createRunningImageJob(base, extensionId, throttledSynchronousModelId, "Running on disconnect");
+    const queuedOnDisconnect = await createImageJob(base, extensionId, throttledSynchronousModelId, "Queued on disconnect");
+
+    await connection.disconnect();
+
+    const failedAfterDisconnect = await waitForJobStatus(base, runningOnDisconnect.id, GenerationJobStatus.Failed);
+    expect(failedAfterDisconnect.error?.code).toEqual(GenerationErrorCode.ExtensionDisconnected);
+    await expectJobStatus(base, pollingJob.id, GenerationJobStatus.Polling);
+    await expectJobStatus(base, queuedOnDisconnect.id, GenerationJobStatus.Queued);
+
+    // Reconnecting resumes the queued job and triggers a prompt poll for pollingJob
+    connection = await base.connectExtensionSocket(extensionId, apiKey);
+    await waitForExpect(async () =>
+    {
+      await expectJobStatus(base, queuedOnDisconnect.id, GenerationJobStatus.Running);
+      expect(connection.getChannelEvents(generatePollChannel).length).toBeGreaterThanOrEqual(1);
+    });
+
+    // 3. Startup recovery marks stale running as failed, stale cancelling as canceled, and preserves queued and polling jobs
+    GenerationService.setTimings({ cancellationGraceTimeoutMilliseconds: 30_000 });
+    const cancellingBeforeRestart = await createImageJob(base, extensionId, asynchronousLifecycleModelId, "Cancelling before restart");
+    await reportJobCompleted(base, policyContext, queuedOnDisconnect.id, outputImage.id);
+    await waitForJobStatus(base, cancellingBeforeRestart.id, GenerationJobStatus.Running);
+    await generationController.cancel(cancellingBeforeRestart.id);
+    await expectJobStatus(base, cancellingBeforeRestart.id, GenerationJobStatus.Cancelling);
+
+    // We disconnect before setting up stale running state directly in SQLite so restart recovery (not disconnect) transitions it
+    await connection.disconnect();
+    const database = base.getRegularDatabaseProvider();
+    const staleRunningJob = await createImageJob(base, extensionId, throttledSynchronousModelId, "Stale running");
+    const queuedBeforeRestart = await createImageJob(base, extensionId, throttledSynchronousModelId, "Queued before restart");
+    await database.generationJob.update(
+      {
+        where: { id: staleRunningJob.id },
+        data: { status: GenerationJobStatus.Running }
+      }
+    );
+
+    await base.restart();
+
+    const recoveredStaleRunningJob = await expectJobStatus(base, staleRunningJob.id, GenerationJobStatus.Failed);
+    expect(recoveredStaleRunningJob.error?.code).toEqual(GenerationErrorCode.ExtensionDisconnected);
+    await expectJobStatus(base, cancellingBeforeRestart.id, GenerationJobStatus.Cancelled);
+    await expectJobStatus(base, pollingJob.id, GenerationJobStatus.Polling);
+    await expectJobStatus(base, queuedBeforeRestart.id, GenerationJobStatus.Queued);
+
+    // 4. Uninstalling deterministically fails all active jobs for that extension before returning
+    await base.getExtensionController().uninstall(extensionId);
+    await expectJobStatus(base, pollingJob.id, GenerationJobStatus.Failed);
+    await expectJobStatus(base, queuedBeforeRestart.id, GenerationJobStatus.Failed);
+  });
+
+});

@@ -1,6 +1,13 @@
 import { IntentAudience } from "./decorators.js";
 import { INTENT_TOKEN, IntentEnum, IntentModel, IntentSpec, IntentType, IntentUnion } from "./intentsModel.js";
-import { collectInheritedPropertyNames, convertToUpperSnakeCase, createGeneratedFileHeader } from "../common.js";
+import {
+  collectInheritedPropertyNames,
+  convertToUpperSnakeCase,
+  createGeneratedFileHeader,
+  formatTypeScriptArrayType,
+  writePythonEnumMembers,
+  writeTypeScriptEnumMembers
+} from "../common.js";
 import { CodeWriter } from "../codeWriter.js";
 
 
@@ -166,7 +173,7 @@ function resolveTypeScriptType(type: IntentType, intentModelNames: ReadonlySet<s
         kind: "string",
         name: "string"
       }, intentModelNames);
-      return type.elementType?.kind === "union" ? `(${elementType})[]` : `${elementType}[]`;
+      return formatTypeScriptArrayType(elementType, type.elementType?.kind === "union");
     }
     case "record":
       return "Record<string, unknown>";
@@ -185,13 +192,11 @@ function writeTypeScriptEnum(intentEnum: IntentEnum, writer: CodeWriter, isExpor
   writer.writeLine("{");
   writer.indent(() =>
   {
-    for (let index = 0; index < intentEnum.members.length; index++)
-    {
-      const member = intentEnum.members[index];
-      const comma = index < intentEnum.members.length - 1 ? "," : "";
-      writer.writeTsDoc({ documentation: member });
-      writer.writeLine(`${member.name.charAt(0).toUpperCase()}${member.name.slice(1)} = ${JSON.stringify(member.value)}${comma}`);
-    }
+    writeTypeScriptEnumMembers(
+      intentEnum.members,
+      writer,
+      memberName => `${memberName.charAt(0).toUpperCase()}${memberName.slice(1)}`
+    );
   });
   writer.writeLine("}");
   writer.blankLine();
@@ -377,16 +382,7 @@ function writePythonEnum(intentEnum: IntentEnum, writer: CodeWriter): void
   writer.indent(() =>
   {
     writer.writePythonDocumentation(intentEnum);
-    if (intentEnum.members.length === 0)
-    {
-      writer.writeLine("pass");
-      return;
-    }
-    for (const member of intentEnum.members)
-    {
-      writer.writePythonInlineDocumentation(member);
-      writer.writeLine(`${convertToUpperSnakeCase(member.name)} = ${JSON.stringify(member.value)}`);
-    }
+    writePythonEnumMembers(intentEnum.members, writer, convertToUpperSnakeCase);
   });
   writer.blankLine();
   writer.writeLine(`${getPublicIntentName(intentEnum)} = ${enumName}`);

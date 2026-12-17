@@ -3,10 +3,13 @@ import { ClassConstructor, instanceToPlain } from "class-transformer";
 import { Prisma } from ".prisma/client";
 
 import { logger } from "../logger";
-import { plainToInstanceViaJSON } from "../utils";
+import { canonicalizeJson, plainToInstanceViaJSON } from "../utils";
 import {
   AiModel,
+  AiModelGenerationInputSlot,
+  AiModelImageGenerationSpecification,
   AiModelModality,
+  AiModelSpecifications,
   CaptionInstruction,
   ConstantsRegistry,
   EligibleTagsInstruction,
@@ -14,18 +17,33 @@ import {
   ExtensionAiModel,
   FieldLengths,
   ImageTag,
+  type Json,
   Manifest,
   ManifestCapability,
   ManifestCapabilityId
 } from "../dtos/app.dtos";
 import { BasisInstruction } from "../dtos/extension.dtos";
+import { shortTechnicalIdPattern } from "../dtos/common.dtos";
 import { ExtendedManifest, ExtensionRegistry } from "./extensionRegistry";
 import { ExtensionConnectionRegistry } from "./extensionConnectionRegistry";
 import { ExtensionSettingsService } from "./extensionSettingsService";
 import { EventEntity, ExtensionEventAction, NotifierService } from "./notifierService";
 import { RegularDatabaseService } from "./regularDatabaseService";
+import { validateParametersJsonSchema } from "./utils/ajvWrapper";
 import { parametersChecker, StringNature } from "./utils/parametersChecker";
 
+
+export const GENERATION_MODALITIES: ReadonlySet<AiModelModality> = new Set<AiModelModality>([
+  AiModelModality.ImageGeneration,
+  AiModelModality.ImageEditing,
+  AiModelModality.ImageInpainting,
+  AiModelModality.ImageOutpainting,
+  AiModelModality.ImageUpscaling,
+  AiModelModality.ImageBackgroundRemoval
+]);
+
+const MAXIMUM_SPECIFICATIONS_SIZE_IN_BYTES = 64 * 1_024;
+const shortTechnicalIdRegExp = new RegExp(shortTechnicalIdPattern);
 
 type WithAiModel = { aiModel: AiModel };
 
@@ -52,7 +70,8 @@ export class ExtensionAiModelService
   async setAiModels(id: string, models: AiModel[]): Promise<ExtensionAiModel[]>
   {
     logger.info(`Setting the AI models of the extension with id '${id}'`);
-    this.extensionRegistry.checkExists(id);
+    const manifest: ExtendedManifest = await this.extensionRegistry.getOrThrow(id);
+    const hasImageGenerationCapability = Manifest.hasAiModelCapabilities(manifest, ManifestCapabilityId.ImageGeneration);
     const technicalIds = models.map((model: AiModel) => model.technicalId);
     const technicalIdsSet = new Set<string>(technicalIds);
     if (technicalIdsSet.size !== technicalIds.length)
@@ -60,62 +79,24 @@ export class ExtensionAiModelService
       parametersChecker.throwBadParameterError("The models contain duplicate technical identifiers");
     }
 
-    for (let index = 0; index < models.length; index++)
-    {
-      const model = models[index];
-      parametersChecker.checkString(`[${index}].technicalId`, model.technicalId, FieldLengths.l128, StringNature.TechnicalRelaxed);
-      parametersChecker.checkString(`[${index}].name`, model.name, FieldLengths.l128, StringNature.Name);
-      parametersChecker.checkString(`[${index}].comment`, model.comment, FieldLengths.l1k, StringNature.Free, true);
-      if (model.modalities.length === 0)
-      {
-        parametersChecker.throwBadParameter(`[${index}].modalities`, model.modalities, "it must be a non-empty array");
-      }
-    }
-
-    function haveAiModelsChanged(existingModels: ExtensionAiModel[], incomingModels: AiModel[]): boolean
-    {
-      if (existingModels.length !== incomingModels.length)
-      {
-        return true;
-      }
-      const existingByTechnicalId = new Map(existingModels.map(model => [ model.technicalId, model ]));
-      for (const incoming of incomingModels)
-      {
-        const existing = existingByTechnicalId.get(incoming.technicalId);
-        if (existing === undefined)
-        {
-          return true;
-        }
-        if (existing.name !== incoming.name || existing.comment !== incoming.comment)
-        {
-          return true;
-        }
-        if (existing.modalities.length !== incoming.modalities.length)
-        {
-          return true;
-        }
-        const existingModalities = [ ...existing.modalities ].sort();
-        const incomingModalities = [ ...incoming.modalities ].sort();
-        for (let index = 0; index < existingModalities.length; index++)
-        {
-          if (existingModalities[index] !== incomingModalities[index])
-          {
-            return true;
-          }
-        }
-      }
-      return false;
-    }
+    const normalizedModels: AiModel[] = models.map((model: AiModel, index: number) => this.validateAndNormalizeModel(index, model, hasImageGenerationCapability));
 
     const existingModels = await this.findAiModels(id);
-    const hasModelsChanged = haveAiModelsChanged(existingModels, models);
+    const hasModelsChanged = this.haveAiModelsChanged(existingModels, normalizedModels);
     if (hasModelsChanged === true)
     {
       const operations: Prisma.PrismaPromise<Prisma.BatchPayload>[] = [ this.regularDatabaseService.aiModel.deleteMany({ where: { extensionId: id } }) ];
-      if (models.length > 0)
+      if (normalizedModels.length > 0)
       {
         operations.push(this.regularDatabaseService.aiModel.createMany({
-          data: models.map((model: AiModel) => ({ extensionId: id, ...model }))
+          data: normalizedModels.map((model: AiModel) => ({
+            extensionId: id,
+            technicalId: model.technicalId,
+            name: model.name,
+            comment: model.comment,
+            modalities: model.modalities,
+            specifications: model.specifications === undefined ? undefined : instanceToPlain(model.specifications, { exposeUnsetFields: false })
+          }))
         }));
       }
       // We overwrite the previous models atomically
@@ -123,7 +104,7 @@ export class ExtensionAiModelService
     }
 
     // We delete the instruction items which do not have a matching "technicalId" with the latest AI models or whose model no longer supports that modality
-    const perTechnicalIdModelsMap = new Map(models.map(model => [ model.technicalId, model ]));
+    const perTechnicalIdModelsMap = new Map(normalizedModels.map(model => [ model.technicalId, model ]));
     let hasInstructionsChanged = false;
     for (const instructionClass of [ CaptionInstruction, EligibleTagsInstruction, EmbeddingInstruction ])
     {
@@ -164,7 +145,8 @@ export class ExtensionAiModelService
     });
     return entities.map((entity) =>
     {
-      return new ExtensionAiModel(entity.extensionId, entity.technicalId, entity.name, entity.comment === null ? undefined : entity.comment, entity.modalities as unknown as AiModelModality[], entity.creationDate.getTime());
+      const specifications = entity.specifications === null ? undefined : plainToInstanceViaJSON(AiModelSpecifications, entity.specifications as unknown as Json);
+      return new ExtensionAiModel(entity.extensionId, entity.technicalId, entity.name, entity.comment === null ? undefined : entity.comment, entity.modalities as unknown as AiModelModality[], entity.creationDate.getTime(), specifications);
     });
   }
 
@@ -408,6 +390,133 @@ export class ExtensionAiModelService
       }
     }
     return checkedInstructions.sort((instruction1, instruction2) => instruction1.aiModelTechnicalId.localeCompare(instruction2.aiModelTechnicalId));
+  }
+
+  private validateAndNormalizeModel(index: number, model: AiModel, hasImageGenerationCapability: boolean): AiModel
+  {
+    const modelPath = `[${index}]`;
+    parametersChecker.checkString(`${modelPath}.technicalId`, model.technicalId, FieldLengths.l128, StringNature.TechnicalRelaxed);
+    parametersChecker.checkString(`${modelPath}.name`, model.name, FieldLengths.l128, StringNature.Name);
+    parametersChecker.checkString(`${modelPath}.comment`, model.comment, FieldLengths.l1k, StringNature.Free, true);
+    if (model.modalities.length === 0)
+    {
+      parametersChecker.throwBadParameter(`${modelPath}.modalities`, model.modalities, "it must be a non-empty array");
+    }
+
+    const hasGenerationModality = model.modalities.some(modality => GENERATION_MODALITIES.has(modality) === true);
+    // We normalize an empty specifications object to undefined
+    const normalizedSpecifications = model.specifications !== undefined && model.specifications.imageGeneration !== undefined ? model.specifications : undefined;
+
+    if (hasGenerationModality === true)
+    {
+      if (hasImageGenerationCapability === false)
+      {
+        parametersChecker.throwBadParameter(`${modelPath}.modalities`, model.modalities, `the extension manifest does not declare the '${ManifestCapabilityId.ImageGeneration}' capability`);
+      }
+      if (normalizedSpecifications?.imageGeneration === undefined)
+      {
+        parametersChecker.throwBadParameter(`${modelPath}.specifications.imageGeneration`, undefined, "it is required when a generation modality is declared");
+      }
+    }
+    else if (normalizedSpecifications?.imageGeneration !== undefined)
+    {
+      parametersChecker.throwBadParameter(`${modelPath}.specifications.imageGeneration`, undefined, "it is only allowed when a generation modality is declared");
+    }
+
+    if (normalizedSpecifications?.imageGeneration !== undefined)
+    {
+      const serializedSizeInBytes = Buffer.byteLength(JSON.stringify(normalizedSpecifications), "utf8");
+      if (serializedSizeInBytes > MAXIMUM_SPECIFICATIONS_SIZE_IN_BYTES)
+      {
+        parametersChecker.throwBadParameter(`${modelPath}.specifications`, undefined, `its serialized size (${serializedSizeInBytes} bytes) exceeds the ${MAXIMUM_SPECIFICATIONS_SIZE_IN_BYTES}-byte limit`);
+      }
+      this.validateImageGenerationSpecification(`${modelPath}.specifications.imageGeneration`, normalizedSpecifications.imageGeneration);
+    }
+
+    return new AiModel(model.technicalId, model.name, model.comment, model.modalities, normalizedSpecifications);
+  }
+
+  private validateImageGenerationSpecification(specificationPath: string, specification: AiModelImageGenerationSpecification): void
+  {
+    if (specification.prompt?.maximumLength !== undefined && specification.prompt.maximumLength < 1)
+    {
+      parametersChecker.throwBadParameter(`${specificationPath}.prompt.maximumLength`, specification.prompt.maximumLength, "it must be at least 1");
+    }
+    if (specification.output?.maximumCount !== undefined && specification.output.maximumCount < 1)
+    {
+      parametersChecker.throwBadParameter(`${specificationPath}.output.maximumCount`, specification.output.maximumCount, "it must be at least 1");
+    }
+    if (specification.inputSlots !== undefined)
+    {
+      this.validateInputSlots(`${specificationPath}.inputSlots`, specification.inputSlots);
+    }
+    if (specification.parameters !== undefined)
+    {
+      validateParametersJsonSchema(specification.parameters, `${specificationPath}.parameters`);
+    }
+  }
+
+  private validateInputSlots(slotsPath: string, inputSlots: AiModelGenerationInputSlot[]): void
+  {
+    const seenSlotIds = new Set<string>();
+    for (let slotIndex = 0; slotIndex < inputSlots.length; slotIndex++)
+    {
+      const inputSlot = inputSlots[slotIndex];
+      const slotPath = `${slotsPath}[${slotIndex}]`;
+      if (shortTechnicalIdRegExp.test(inputSlot.id) === false)
+      {
+        parametersChecker.throwBadParameter(`${slotPath}.id`, inputSlot.id, "it does not match the short technical identifier pattern");
+      }
+      if (seenSlotIds.has(inputSlot.id) === true)
+      {
+        parametersChecker.throwBadParameter(`${slotPath}.id`, inputSlot.id, "duplicate slot identifier within the same model");
+      }
+      seenSlotIds.add(inputSlot.id);
+      if (inputSlot.minimumCount < 0)
+      {
+        parametersChecker.throwBadParameter(`${slotPath}.minimumCount`, inputSlot.minimumCount, "it must be greater than or equal to 0");
+      }
+      if (inputSlot.maximumCount < 1)
+      {
+        parametersChecker.throwBadParameter(`${slotPath}.maximumCount`, inputSlot.maximumCount, "it must be at least 1");
+      }
+      if (inputSlot.minimumCount > inputSlot.maximumCount)
+      {
+        parametersChecker.throwBadParameter(`${slotPath}.minimumCount`, inputSlot.minimumCount, `it cannot exceed maximumCount (${inputSlot.maximumCount})`);
+      }
+    }
+  }
+
+  private haveAiModelsChanged(existingModels: ExtensionAiModel[], incomingModels: AiModel[]): boolean
+  {
+    if (existingModels.length !== incomingModels.length)
+    {
+      return true;
+    }
+    const existingByTechnicalId = new Map(existingModels.map(model => [ model.technicalId, model ]));
+    for (const incoming of incomingModels)
+    {
+      const existing = existingByTechnicalId.get(incoming.technicalId);
+      if (existing === undefined || existing.name !== incoming.name || existing.comment !== incoming.comment)
+      {
+        return true;
+      }
+      if (existing.modalities.length !== incoming.modalities.length)
+      {
+        return true;
+      }
+      const existingModalities = [ ...existing.modalities ].sort();
+      const incomingModalities = [ ...incoming.modalities ].sort();
+      if (existingModalities.some((modality, index) => modality !== incomingModalities[index]) === true)
+      {
+        return true;
+      }
+      if (canonicalizeJson(existing.specifications) !== canonicalizeJson(incoming.specifications))
+      {
+        return true;
+      }
+    }
+    return false;
   }
 
 }

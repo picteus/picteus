@@ -78,7 +78,7 @@
     "preinstances:build": "npm run .env",
     "instances:build": "dotenv -- npm run instances:build:dotenv --",
     "build": "npm run sdk:build && npm run instances:build",
-    "schema:manifest": "gulp -f sdk/gulpfile.mjs generateSchema --inputFilePath ../../back-end/openapi.json --outputFilePath ../../docs/static/jsonschema/manifest-v6.schema.json --entity Manifest --schemaId https://picteus.github.io/picteus/jsonschema/manifest-v6.schema.json",
+    "schema:manifest": "gulp -f sdk/gulpfile.mjs generateSchema --inputFilePath ../../back-end/openapi.json --outputFilePath ../../docs/static/jsonschema/manifest-v7.schema.json --entity Manifest --schemaId https://picteus.github.io/picteus/jsonschema/manifest-v7.schema.json",
     "schema:recipe": "gulp -f sdk/gulpfile.mjs generateSchema --inputFilePath ../../back-end/openapi.json --outputFilePath ../../docs/static/jsonschema/recipe-v2.schema.json --entity GenerationRecipe --schemaId https://picteus.github.io/picteus/jsonschema/recipe-v2.schema.json",
     "schemas": "npm run schema:manifest && npm run schema:recipe"
   },

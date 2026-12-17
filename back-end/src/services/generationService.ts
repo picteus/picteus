@@ -1,0 +1,1332 @@
+import Timers from "node:timers";
+
+import { ForbiddenException, Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
+import { ClassConstructor, ClassTransformOptions, instanceToPlain } from "class-transformer";
+import { GenerationJob as PersistedGenerationJob, Prisma } from ".prisma/client";
+import HttpCodes from "http-codes";
+
+import { logger } from "../logger";
+import { deepCopy, plainToInstanceViaJSON } from "../utils";
+import { ServiceError } from "../app.exceptions";
+import {
+  AiModel,
+  AiModelImageGenerationSpecification,
+  AiModelModality,
+  AssetKind,
+  CreateGenerationJob,
+  ExtensionAiModel,
+  GenerationAssetReference,
+  GenerationErrorCode,
+  GenerationExecutionMode,
+  GenerationJob,
+  GenerationJobCompletedReport,
+  GenerationJobError,
+  GenerationJobFailedReport,
+  GenerationJobInputSlot,
+  GenerationJobProgress,
+  GenerationJobProgressReport,
+  type GenerationJobReport,
+  GenerationJobReportKind,
+  GenerationJobSearchResult,
+  GenerationJobStatus,
+  GenerationJobSubmit,
+  GenerationJobUsage,
+  ImageFormat,
+  type Json,
+  Manifest,
+  ManifestCapabilityId,
+  ManifestEvent
+} from "../dtos/app.dtos";
+import { ExtensionConnectionRegistry } from "./extensionConnectionRegistry";
+import { ExtensionAiModelService, GENERATION_MODALITIES } from "./extensionAiModelService";
+import { ExtensionRegistry } from "./extensionRegistry";
+import { ExtensionTaskExecutor } from "./extensionTaskExecutor";
+import {
+  ActionState,
+  EventEntity,
+  ExtensionEventAction,
+  GenerationEventAction,
+  ImageEventAction,
+  NotifierService,
+  OffListener
+} from "./notifierService";
+import { RegularDatabaseService } from "./regularDatabaseService";
+import {
+  addJsonSchemaAdditionalProperties,
+  computeAjv,
+  stripAndExtractParametersUiProperties,
+  validateSchema
+} from "./utils/ajvWrapper";
+import { ErrorCodes, parametersChecker } from "./utils/parametersChecker";
+
+
+const { CONFLICT, NOT_FOUND } = HttpCodes;
+
+export interface GenerationServiceTimings
+{
+
+  readonly pollTickIntervalMilliseconds: number;
+
+  readonly cancellationGraceTimeoutMilliseconds: number;
+
+  readonly maximumPollingDurationMilliseconds: number;
+
+}
+
+export interface ListGenerationJobsOptions
+{
+
+  readonly status?: GenerationJobStatus;
+
+  readonly extensionId?: string;
+
+  readonly aiModelTechnicalId?: string;
+
+  readonly modality?: AiModelModality;
+
+  readonly outputAssetId?: string;
+
+  readonly outputAssetKind?: AssetKind;
+
+  readonly skip?: number;
+
+  readonly take?: number;
+
+}
+
+interface ImageGenerationDispatchRequest
+{
+
+  readonly jobId: string;
+
+  readonly aiModel: AiModel;
+
+  readonly modality: AiModelModality;
+
+  readonly prompt?: string;
+
+  readonly outputFormat?: ImageFormat;
+
+  readonly outputCount: number;
+
+  readonly inputSlots: GenerationJobInputSlot[];
+
+  readonly targetRepositoryId?: string;
+
+  readonly parameters: Json;
+
+}
+
+@Injectable()
+export class GenerationService implements OnModuleInit, OnModuleDestroy
+{
+
+  private static readonly terminalJobStatuses: ReadonlySet<GenerationJobStatus> = new Set<GenerationJobStatus>([
+    GenerationJobStatus.Completed,
+    GenerationJobStatus.Failed,
+    GenerationJobStatus.Cancelled
+  ]);
+
+  private static readonly finalizableJobStatuses: ReadonlySet<GenerationJobStatus> = new Set<GenerationJobStatus>([
+    GenerationJobStatus.Running,
+    GenerationJobStatus.Polling,
+    GenerationJobStatus.Cancelling
+  ]);
+
+  private static readonly toPlainOptions: ClassTransformOptions = { exposeUnsetFields: false };
+
+  private static readonly maximumProviderStateSizeInBytes = 16 * 1_024;
+
+  private static readonly defaultPollIntervalMilliseconds = 2_000;
+
+  private static readonly maximumDefaultPollIntervalMilliseconds = 10_000;
+
+  private static readonly pollInFlightSafetyWindowMilliseconds = 30_000;
+
+  private static readonly maximumJobsPerPollTick = 25;
+
+  private static readonly defaultListTake = 50;
+
+  private static readonly maximumListTake = 200;
+
+  private static readonly defaultTimings: GenerationServiceTimings =
+    {
+      pollTickIntervalMilliseconds: 1_500,
+      cancellationGraceTimeoutMilliseconds: 15_000,
+      maximumPollingDurationMilliseconds: 30 * 60 * 1_000
+    };
+
+  private static timings: GenerationServiceTimings = { ...GenerationService.defaultTimings };
+
+  static setTimings(timings: Partial<GenerationServiceTimings>): void
+  {
+    GenerationService.timings = { ...GenerationService.timings, ...timings };
+  }
+
+  static resetTimings(): void
+  {
+    GenerationService.timings = { ...GenerationService.defaultTimings };
+  }
+
+  private readonly queuedJobIds: Set<string> = new Set<string>();
+
+  private readonly activeSlotResolvers: Map<string, () => void> = new Map<string, () => void>();
+
+  private readonly inFlightPollJobIds: Set<string> = new Set<string>();
+
+  private readonly cancellationGraceTimers: Map<string, NodeJS.Timeout> = new Map<string, NodeJS.Timeout>();
+
+  private readonly offListeners: OffListener[] = [];
+
+  private readonly pendingLifecyclePromises: Set<Promise<void>> = new Set<Promise<void>>();
+
+  private pollerTimer?: NodeJS.Timeout;
+
+  private activePollPromise?: Promise<void>;
+
+  constructor(private readonly regularDatabaseService: RegularDatabaseService, private readonly extensionRegistry: ExtensionRegistry, private readonly extensionConnectionRegistry: ExtensionConnectionRegistry, private readonly extensionAiModelService: ExtensionAiModelService, private readonly extensionTaskExecutor: ExtensionTaskExecutor, private readonly notifierService: NotifierService)
+  {
+    logger.debug("Instantiating a GenerationService");
+  }
+
+  async onModuleInit(): Promise<void>
+  {
+    await this.recoverJobsOnStartup();
+    this.registerLifecycleListeners();
+    this.pollerTimer = Timers.setInterval(() =>
+    {
+      void this.pollDueJobs();
+    }, GenerationService.timings.pollTickIntervalMilliseconds);
+    logger.debug("The initializing of a GenerationService is over");
+  }
+
+  async onModuleDestroy(): Promise<void>
+  {
+    logger.debug("Destroying a GenerationService");
+    if (this.pollerTimer !== undefined)
+    {
+      Timers.clearInterval(this.pollerTimer);
+      this.pollerTimer = undefined;
+    }
+    while (this.offListeners.length > 0)
+    {
+      const offListener = this.offListeners.pop();
+      offListener?.off();
+    }
+    for (const timer of this.cancellationGraceTimers.values())
+    {
+      Timers.clearTimeout(timer);
+    }
+    this.cancellationGraceTimers.clear();
+    for (const releaseSlot of this.activeSlotResolvers.values())
+    {
+      releaseSlot();
+    }
+    this.activeSlotResolvers.clear();
+    this.queuedJobIds.clear();
+    this.inFlightPollJobIds.clear();
+    if (this.activePollPromise !== undefined)
+    {
+      await this.activePollPromise;
+    }
+    if (this.pendingLifecyclePromises.size > 0)
+    {
+      await Promise.allSettled(this.pendingLifecyclePromises);
+      this.pendingLifecyclePromises.clear();
+    }
+    logger.debug("Destroyed a GenerationService");
+  }
+
+  async create(createJob: CreateGenerationJob): Promise<GenerationJob>
+  {
+    logger.info(`Creating a generation job for extension '${createJob.extensionId}' and AI model '${createJob.aiModelTechnicalId}' with modality '${createJob.modality}'`);
+    if (GENERATION_MODALITIES.has(createJob.modality) === false)
+    {
+      parametersChecker.throwBadParameter("modality", createJob.modality, "it is not a generation modality");
+    }
+
+    const manifest = await this.extensionRegistry.getOrThrow(createJob.extensionId);
+    this.extensionRegistry.checkNotPaused(createJob.extensionId);
+    if (Manifest.hasAiModelCapabilities(manifest, ManifestCapabilityId.ImageGeneration) === false)
+    {
+      parametersChecker.throwBadParameter("extensionId", createJob.extensionId, `the extension does not declare the '${ManifestCapabilityId.ImageGeneration}' capability`);
+    }
+
+    const extensionAiModel = await this.findDeclaredAiModelOrThrow(createJob.extensionId, createJob.aiModelTechnicalId);
+    if (extensionAiModel.modalities.includes(createJob.modality) === false)
+    {
+      parametersChecker.throwBadParameter("modality", createJob.modality, `the AI model '${createJob.aiModelTechnicalId}' does not declare that modality`);
+    }
+    const specification = extensionAiModel.specifications?.imageGeneration;
+    if (specification === undefined)
+    {
+      parametersChecker.throwBadParameter("aiModelTechnicalId", createJob.aiModelTechnicalId, "the AI model does not declare an imageGeneration specification");
+    }
+
+    this.validatePrompt(createJob.prompt, specification);
+    this.validateOutputFormat(createJob.outputFormat, specification);
+    const outputCount = createJob.outputCount ?? 1;
+    const maximumOutputCount = specification.output?.maximumCount ?? 1;
+    parametersChecker.checkNumber("outputCount", outputCount, 1, maximumOutputCount);
+
+    if (createJob.targetRepositoryId !== undefined)
+    {
+      const repository = await this.regularDatabaseService.repositories.findUnique({
+        where: { id: createJob.targetRepositoryId },
+        select: { id: true }
+      });
+      if (repository === null)
+      {
+        parametersChecker.throwBadParameter("targetRepositoryId", createJob.targetRepositoryId, "no repository exists with that identifier");
+      }
+    }
+
+    const inputSlots = createJob.inputSlots ?? [];
+    await this.validateInputSlots(inputSlots, specification);
+    const validatedParameters = this.validateParameters(createJob.parameters, specification);
+
+    const persistedJob = await this.regularDatabaseService.generationJob.create({
+      data: {
+        extensionId: createJob.extensionId,
+        aiModelTechnicalId: extensionAiModel.technicalId,
+        aiModelName: extensionAiModel.name,
+        modality: createJob.modality,
+        executionMode: specification.executionMode,
+        status: GenerationJobStatus.Queued,
+        prompt: createJob.prompt,
+        outputFormat: createJob.outputFormat,
+        outputCount,
+        inputSlots: instanceToPlain(inputSlots, GenerationService.toPlainOptions),
+        targetRepositoryId: createJob.targetRepositoryId,
+        parameters: validatedParameters,
+        outputAssets: []
+      }
+    });
+
+    const job = this.toDto(persistedJob);
+    this.emitJobEvent(GenerationEventAction.Created, persistedJob);
+
+    if (this.extensionConnectionRegistry.isConnected(job.extensionId) === true)
+    {
+      void this.scheduleQueuedJob(job.id, job.extensionId);
+    }
+
+    return job;
+  }
+
+  async list(options: ListGenerationJobsOptions = {}): Promise<GenerationJobSearchResult>
+  {
+    const skip = options.skip ?? 0;
+    const take = options.take ?? GenerationService.defaultListTake;
+    parametersChecker.checkNumber("skip", skip, 0);
+    parametersChecker.checkNumber("take", take, 1, GenerationService.maximumListTake);
+    parametersChecker.checkEnum("status", options.status, GenerationJobStatus, true);
+    parametersChecker.checkEnum("modality", options.modality, AiModelModality, true);
+    parametersChecker.checkEnum("outputAssetKind", options.outputAssetKind, AssetKind, true);
+
+    const where: Prisma.GenerationJobWhereInput = {};
+    if (options.status !== undefined)
+    {
+      where.status = options.status;
+    }
+    if (options.extensionId !== undefined)
+    {
+      where.extensionId = options.extensionId;
+    }
+    if (options.aiModelTechnicalId !== undefined)
+    {
+      where.aiModelTechnicalId = options.aiModelTechnicalId;
+    }
+    if (options.modality !== undefined)
+    {
+      where.modality = options.modality;
+    }
+
+    if (options.outputAssetId !== undefined || options.outputAssetKind !== undefined)
+    {
+      const matchingJobIds = await this.findJobIdsMatchingOutputAsset(options.outputAssetId, options.outputAssetKind);
+      if (matchingJobIds.length === 0)
+      {
+        return new GenerationJobSearchResult([], 0);
+      }
+      where.id = { in: matchingJobIds };
+    }
+
+    const [ totalCount, jobs ] = await Promise.all([
+      this.regularDatabaseService.generationJob.count({ where }),
+      this.regularDatabaseService.generationJob.findMany({
+        where,
+        orderBy: { creationDate: "desc" },
+        skip,
+        take
+      })
+    ]);
+
+    return new GenerationJobSearchResult(jobs.map(job => this.toDto(job)), totalCount);
+  }
+
+  async get(id: string): Promise<GenerationJob>
+  {
+    const job = await this.findJobOrThrow(id);
+    return this.toDto(job);
+  }
+
+  async cancel(id: string): Promise<GenerationJob>
+  {
+    const job = await this.findJobOrThrow(id);
+    const currentStatus = job.status as GenerationJobStatus;
+    if (GenerationService.terminalJobStatuses.has(currentStatus) === true)
+    {
+      this.throwConflict(`Cannot cancel generation job '${id}' because it is already in terminal state '${currentStatus}'`);
+    }
+    if (currentStatus === GenerationJobStatus.Cancelling)
+    {
+      return this.toDto(job);
+    }
+
+    if (currentStatus === GenerationJobStatus.Queued || this.extensionConnectionRegistry.isConnected(job.extensionId) === false || await this.doesModelSupportCancel(job.extensionId, job.aiModelTechnicalId) === false)
+    {
+      const updatedJob = await this.transitionJobToTerminalError(
+        id,
+        GenerationJobStatus.Cancelled,
+        new GenerationJobError(GenerationErrorCode.Cancelled, "Cancelled by user")
+      );
+      return this.toDto(updatedJob);
+    }
+
+    const updatedJob = await this.regularDatabaseService.generationJob.update({
+      where: { id },
+      data: {
+        status: GenerationJobStatus.Cancelling,
+        nextPollDate: null
+      }
+    });
+    this.emitJobEvent(GenerationEventAction.Updated, updatedJob);
+    this.emitCancelChannel(updatedJob);
+    this.startCancellationGraceTimer(id);
+
+    return this.toDto(updatedJob);
+  }
+
+  async retry(id: string): Promise<GenerationJob>
+  {
+    const persistedJob = await this.findJobOrThrow(id);
+    const currentStatus = persistedJob.status as GenerationJobStatus;
+    if (currentStatus !== GenerationJobStatus.Failed && currentStatus !== GenerationJobStatus.Cancelled)
+    {
+      this.throwConflict(`Cannot retry generation job '${id}' because its status is '${currentStatus}'`);
+    }
+
+    const job = this.toDto(persistedJob);
+    const createJob = new CreateGenerationJob(
+      job.extensionId,
+      job.aiModelTechnicalId,
+      job.modality,
+      job.prompt,
+      job.outputFormat,
+      job.outputCount,
+      job.inputSlots.length > 0 ? job.inputSlots : undefined,
+      job.targetRepositoryId,
+      job.parameters
+    );
+    return await this.create(createJob);
+  }
+
+  async delete(id: string): Promise<void>
+  {
+    const job = await this.findJobOrThrow(id);
+    const currentStatus = job.status as GenerationJobStatus;
+    if (GenerationService.terminalJobStatuses.has(currentStatus) === false)
+    {
+      this.throwConflict(`Cannot delete generation job '${id}' while its status is '${currentStatus}'`);
+    }
+
+    await this.regularDatabaseService.generationJob.delete({ where: { id } });
+    this.emitJobEvent(GenerationEventAction.Deleted, job);
+  }
+
+  async submit(id: string, callerExtensionId: string | undefined, submit: GenerationJobSubmit): Promise<void>
+  {
+    const job = await this.findJobOrThrow(id);
+    this.checkJobOwnership(callerExtensionId, job.extensionId);
+    if (job.executionMode !== GenerationExecutionMode.Asynchronous)
+    {
+      parametersChecker.throwBadParameter("id", id, `submit is only valid for '${GenerationExecutionMode.Asynchronous}' generation jobs`);
+    }
+    this.checkProviderStateSize(submit.providerState);
+
+    const currentStatus = job.status as GenerationJobStatus;
+    if (currentStatus === GenerationJobStatus.Polling)
+    {
+      if (job.providerJobId === submit.providerJobId)
+      {
+        // We treat an identical providerJobId resubmission as idempotent
+        return;
+      }
+      this.throwConflict(`Generation job '${id}' is already polling with a different providerJobId`);
+    }
+    if (currentStatus === GenerationJobStatus.Cancelling)
+    {
+      const updatedJob = await this.regularDatabaseService.generationJob.update({
+        where: { id },
+        data: {
+          providerJobId: submit.providerJobId,
+          providerState: submit.providerState
+        }
+      });
+      this.releaseSlot(id);
+      if (await this.doesModelSupportCancel(job.extensionId, job.aiModelTechnicalId) === true && this.extensionConnectionRegistry.isConnected(job.extensionId) === true)
+      {
+        this.emitCancelChannel(updatedJob);
+      }
+      return;
+    }
+    if (currentStatus !== GenerationJobStatus.Running)
+    {
+      this.throwConflict(`Cannot submit generation job '${id}' from status '${currentStatus}'`);
+    }
+
+    const pollIntervalMilliseconds = submit.pollIntervalMilliseconds ?? GenerationService.defaultPollIntervalMilliseconds;
+    const updatedJob = await this.regularDatabaseService.generationJob.update({
+      where: { id },
+      data: {
+        status: GenerationJobStatus.Polling,
+        providerJobId: submit.providerJobId,
+        providerState: submit.providerState,
+        progress: submit.progress === undefined ? undefined : instanceToPlain(submit.progress, GenerationService.toPlainOptions),
+        pollAttempts: 0,
+        nextPollDate: new Date(Date.now() + pollIntervalMilliseconds)
+      }
+    });
+    this.releaseSlot(id);
+    this.emitJobEvent(GenerationEventAction.Updated, updatedJob);
+  }
+
+  async report(id: string, callerExtensionId: string | undefined, report: GenerationJobReport): Promise<void>
+  {
+    const job = await this.findJobOrThrow(id);
+    this.checkJobOwnership(callerExtensionId, job.extensionId);
+
+    switch (report.kind)
+    {
+      case GenerationJobReportKind.Progress:
+        await this.handleProgressReport(job, report);
+        break;
+      case GenerationJobReportKind.Completed:
+        await this.handleCompletedReport(job, report);
+        break;
+      case GenerationJobReportKind.Failed:
+        await this.handleFailedReport(job, report);
+        break;
+    }
+  }
+
+  private async handleProgressReport(job: PersistedGenerationJob, report: GenerationJobProgressReport): Promise<void>
+  {
+    const currentStatus = job.status as GenerationJobStatus;
+    if (currentStatus === GenerationJobStatus.Cancelling)
+    {
+      this.inFlightPollJobIds.delete(job.id);
+      return;
+    }
+    if (currentStatus !== GenerationJobStatus.Running && currentStatus !== GenerationJobStatus.Polling)
+    {
+      this.throwConflict(`Cannot report progress for generation job '${job.id}' in status '${currentStatus}'`);
+    }
+    this.checkProviderStateSize(report.providerState);
+
+    this.inFlightPollJobIds.delete(job.id);
+    const updateData: Prisma.GenerationJobUpdateInput = {};
+    if (report.progress !== undefined)
+    {
+      updateData.progress = instanceToPlain(report.progress, GenerationService.toPlainOptions);
+    }
+    if (report.providerState !== undefined)
+    {
+      updateData.providerState = report.providerState;
+    }
+    if (currentStatus === GenerationJobStatus.Polling)
+    {
+      const nextAttempts = job.pollAttempts + 1;
+      const delayMilliseconds = this.computeNextPollIntervalMilliseconds(nextAttempts, report.pollIntervalMilliseconds);
+      updateData.pollAttempts = nextAttempts;
+      updateData.nextPollDate = new Date(Date.now() + delayMilliseconds);
+    }
+
+    const updatedJob = await this.regularDatabaseService.generationJob.update({
+      where: { id: job.id },
+      data: updateData
+    });
+    this.emitJobEvent(GenerationEventAction.Updated, updatedJob);
+  }
+
+  private async handleCompletedReport(job: PersistedGenerationJob, report: GenerationJobCompletedReport): Promise<void>
+  {
+    this.assertCanFinalize(job, "complete");
+
+    await this.verifyAssetReferencesExist(report.outputAssets, "outputAssets");
+    this.cleanupJobRuntimeState(job.id);
+
+    const updatedJob = await this.regularDatabaseService.generationJob.update({
+      where: { id: job.id },
+      data: {
+        status: GenerationJobStatus.Completed,
+        outputAssets: instanceToPlain(report.outputAssets, GenerationService.toPlainOptions),
+        usage: report.usage === undefined ? undefined : instanceToPlain(report.usage, GenerationService.toPlainOptions),
+        nextPollDate: null,
+        completionDate: new Date()
+      }
+    });
+    this.emitJobEvent(GenerationEventAction.Updated, updatedJob, report.outputAssets);
+  }
+
+  private async handleFailedReport(job: PersistedGenerationJob, report: GenerationJobFailedReport): Promise<void>
+  {
+    this.assertCanFinalize(job, "fail");
+
+    const terminalStatus = report.error.code === GenerationErrorCode.Cancelled
+      ? GenerationJobStatus.Cancelled
+      : GenerationJobStatus.Failed;
+    await this.transitionJobToTerminalError(job.id, terminalStatus, report.error);
+  }
+
+  private assertCanFinalize(job: PersistedGenerationJob, verb: string): void
+  {
+    const currentStatus = job.status as GenerationJobStatus;
+    if (GenerationService.finalizableJobStatuses.has(currentStatus) === false)
+    {
+      this.throwConflict(`Cannot ${verb} generation job '${job.id}' from status '${currentStatus}'`);
+    }
+  }
+
+  private async recoverJobsOnStartup(): Promise<void>
+  {
+    const now = new Date();
+    await this.recoverStaleJobs(
+      GenerationJobStatus.Running,
+      GenerationJobStatus.Failed,
+      new GenerationJobError(GenerationErrorCode.ExtensionDisconnected, "The back-end restarted while the generation job was running"),
+      now
+    );
+    await this.recoverStaleJobs(
+      GenerationJobStatus.Cancelling,
+      GenerationJobStatus.Cancelled,
+      new GenerationJobError(GenerationErrorCode.Cancelled, "Cancelled before back-end restart"),
+      now
+    );
+  }
+
+  private async recoverStaleJobs(
+    fromStatus: GenerationJobStatus,
+    toStatus: GenerationJobStatus.Failed | GenerationJobStatus.Cancelled,
+    error: GenerationJobError,
+    completionDate: Date
+  ): Promise<void>
+  {
+    const { count } = await this.regularDatabaseService.generationJob.updateMany({
+      where: { status: fromStatus },
+      data: {
+        status: toStatus,
+        error: instanceToPlain(error, GenerationService.toPlainOptions),
+        nextPollDate: null,
+        completionDate
+      }
+    });
+    if (count > 0)
+    {
+      logger.warn(`Marked ${count} stale ${fromStatus} generation job(s) as ${toStatus} on startup`);
+    }
+  }
+
+  private registerLifecycleListeners(): void
+  {
+    this.registerExtensionLifecycleListener(ExtensionEventAction.Connection, ActionState.Started, (extensionId: string) => this.onExtensionConnected(extensionId));
+    this.registerExtensionLifecycleListener(ExtensionEventAction.Connection, ActionState.Stopped, (extensionId: string) => this.onExtensionDisconnected(extensionId));
+    this.registerExtensionLifecycleListener(ExtensionEventAction.State, ActionState.Stopped, (extensionId: string) => this.onExtensionDisconnected(extensionId));
+  }
+
+  private registerExtensionLifecycleListener(
+    action: ExtensionEventAction,
+    state: ActionState | undefined,
+    handler: (extensionId: string) => Promise<void>
+  ): void
+  {
+    this.offListeners.push(
+      this.notifierService.on(EventEntity.Extension, action, state, async (_event: string, value: object) =>
+      {
+        if (this.pollerTimer === undefined)
+        {
+          return;
+        }
+        const { id } = value as { id: string };
+        const lifecyclePromise = (async () =>
+        {
+          try
+          {
+            await handler(id);
+          }
+          catch (error: unknown)
+          {
+            if (this.pollerTimer !== undefined)
+            {
+              logger.warn(`Failed to handle extension lifecycle event '${action}' for extension '${id}'. Reason: '${error instanceof Error ? error.message : String(error)}'`);
+            }
+          }
+        })();
+        this.pendingLifecyclePromises.add(lifecyclePromise);
+        try
+        {
+          await lifecyclePromise;
+        }
+        finally
+        {
+          this.pendingLifecyclePromises.delete(lifecyclePromise);
+        }
+      })
+    );
+  }
+
+  private async onExtensionConnected(extensionId: string): Promise<void>
+  {
+    const queuedJobs = await this.regularDatabaseService.generationJob.findMany({
+      where: { extensionId, status: GenerationJobStatus.Queued },
+      orderBy: { creationDate: "asc" },
+      select: { id: true }
+    });
+    for (const job of queuedJobs)
+    {
+      void this.scheduleQueuedJob(job.id, extensionId);
+    }
+
+    // We reset nextPollDate on any polling jobs for this extension so polling resumes promptly after reconnect
+    const pollingJobs = await this.regularDatabaseService.generationJob.findMany({
+      where: { extensionId, status: GenerationJobStatus.Polling, providerJobId: { not: null } },
+      select: { id: true }
+    });
+    if (pollingJobs.length > 0)
+    {
+      for (const job of pollingJobs)
+      {
+        this.inFlightPollJobIds.delete(job.id);
+      }
+      await this.regularDatabaseService.generationJob.updateMany({
+        where: { id: { in: pollingJobs.map(job => job.id) } },
+        data: { nextPollDate: new Date() }
+      });
+      void this.pollDueJobs();
+    }
+  }
+
+  private async onExtensionDisconnected(extensionId: string): Promise<void>
+  {
+    const affectedJobs = await this.regularDatabaseService.generationJob.findMany({
+      where: {
+        extensionId,
+        status: { in: [ GenerationJobStatus.Running, GenerationJobStatus.Polling ] }
+      },
+      select: { id: true, status: true }
+    });
+    const now = new Date();
+    const disconnectError = new GenerationJobError(GenerationErrorCode.ExtensionDisconnected, `The extension '${extensionId}' disconnected while the generation job was running`);
+    for (const job of affectedJobs)
+    {
+      if (job.status === GenerationJobStatus.Running)
+      {
+        await this.transitionJobToTerminalError(job.id, GenerationJobStatus.Failed, disconnectError, now);
+      }
+      else
+      {
+        // We clear in-flight poll guards for disconnected extensions so polling can resume cleanly upon reconnect
+        this.inFlightPollJobIds.delete(job.id);
+      }
+    }
+  }
+
+  async onExtensionUninstalled(extensionId: string): Promise<void>
+  {
+    const activeJobs = await this.regularDatabaseService.generationJob.findMany({
+      where: {
+        extensionId,
+        status: { notIn: [ ...GenerationService.terminalJobStatuses ] }
+      },
+      select: { id: true }
+    });
+    const now = new Date();
+    const uninstallError = new GenerationJobError(GenerationErrorCode.ExtensionDisconnected, `The extension '${extensionId}' was uninstalled`);
+    for (const job of activeJobs)
+    {
+      await this.transitionJobToTerminalError(job.id, GenerationJobStatus.Failed, uninstallError, now);
+    }
+  }
+
+  private async scheduleQueuedJob(jobId: string, extensionId: string): Promise<void>
+  {
+    if (this.pollerTimer === undefined || this.queuedJobIds.has(jobId) === true)
+    {
+      return;
+    }
+    this.queuedJobIds.add(jobId);
+
+    const dispatchCallback = async (signal: AbortSignal): Promise<void> =>
+    {
+      this.queuedJobIds.delete(jobId);
+      if (signal.aborted === true)
+      {
+        return;
+      }
+
+      const job = await this.regularDatabaseService.generationJob.findUnique({ where: { id: jobId } });
+      if (job === null || job.status !== GenerationJobStatus.Queued)
+      {
+        return;
+      }
+      if (this.extensionConnectionRegistry.isConnected(extensionId) === false)
+      {
+        return;
+      }
+
+      const aiModel = await this.findDeclaredAiModel(extensionId, job.aiModelTechnicalId);
+      if (aiModel === undefined)
+      {
+        await this.failJobForMissingAiModel(job);
+        return;
+      }
+
+      const runningJob = await this.regularDatabaseService.generationJob.update({
+        where: { id: jobId },
+        data: {
+          status: GenerationJobStatus.Running,
+          startDate: new Date()
+        }
+      });
+      this.emitJobEvent(GenerationEventAction.Updated, runningJob);
+
+      const mode = runningJob.executionMode === GenerationExecutionMode.Asynchronous ? "submit" : "execute";
+      const request = this.buildDispatchRequest(runningJob, aiModel);
+
+      // We hold the ExtensionTaskExecutor concurrency slot until the job leaves the running state
+      await new Promise<void>((resolve) =>
+      {
+        const onAbort = () =>
+        {
+          this.activeSlotResolvers.delete(jobId);
+          resolve();
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+        this.activeSlotResolvers.set(jobId, () =>
+        {
+          signal.removeEventListener("abort", onAbort);
+          this.activeSlotResolvers.delete(jobId);
+          resolve();
+        });
+        this.notifierService.emit(EventEntity.Image, ImageEventAction.Generate, undefined, {
+          mode,
+          request
+        }, extensionId);
+      });
+    };
+
+    try
+    {
+      await this.extensionTaskExecutor.run(extensionId, ManifestEvent.ImageGenerate, dispatchCallback);
+    }
+    catch (error: unknown)
+    {
+      this.queuedJobIds.delete(jobId);
+      if (this.pollerTimer !== undefined)
+      {
+        logger.warn(`Could not schedule generation job '${jobId}' for extension '${extensionId}'. Reason: '${error instanceof Error ? error.message : String(error)}'`);
+      }
+    }
+  }
+
+  private async pollDueJobs(): Promise<void>
+  {
+    if (this.pollerTimer === undefined || this.activePollPromise !== undefined)
+    {
+      return;
+    }
+    const pollPromise = this.runPollDueJobs();
+    this.activePollPromise = pollPromise;
+    try
+    {
+      await pollPromise;
+    }
+    finally
+    {
+      if (this.activePollPromise === pollPromise)
+      {
+        this.activePollPromise = undefined;
+      }
+    }
+  }
+
+  private async runPollDueJobs(): Promise<void>
+  {
+    const now = new Date();
+    let dueJobs: PersistedGenerationJob[];
+    try
+    {
+      dueJobs = await this.regularDatabaseService.generationJob.findMany({
+        where: {
+          status: GenerationJobStatus.Polling,
+          nextPollDate: { lte: now }
+        },
+        orderBy: { nextPollDate: "asc" },
+        take: GenerationService.maximumJobsPerPollTick
+      });
+    }
+    catch (error: unknown)
+    {
+      if (this.pollerTimer !== undefined)
+      {
+        logger.error(`Could not query due polling generation jobs. Reason: '${error instanceof Error ? error.message : String(error)}'`);
+      }
+      return;
+    }
+
+    for (const job of dueJobs)
+    {
+      if (this.pollerTimer === undefined)
+      {
+        return;
+      }
+      const referenceStartTime = (job.startDate ?? job.creationDate).getTime();
+      if (now.getTime() - referenceStartTime > GenerationService.timings.maximumPollingDurationMilliseconds)
+      {
+        await this.transitionJobToTerminalError(
+          job.id,
+          GenerationJobStatus.Failed,
+          new GenerationJobError(GenerationErrorCode.Timeout, "The asynchronous generation job exceeded the maximum polling duration"),
+          now
+        );
+        continue;
+      }
+
+      if (this.inFlightPollJobIds.has(job.id) === true)
+      {
+        continue;
+      }
+      if (job.providerJobId === null || this.extensionConnectionRegistry.isConnected(job.extensionId) === false)
+      {
+        continue;
+      }
+
+      const aiModel = await this.findDeclaredAiModel(job.extensionId, job.aiModelTechnicalId);
+      if (aiModel === undefined)
+      {
+        await this.failJobForMissingAiModel(job, now);
+        continue;
+      }
+
+      // We push nextPollDate forward by a safety window before marking in-flight so a failed DB update never leaks the guard
+      await this.regularDatabaseService.generationJob.update({
+        where: { id: job.id },
+        data: {
+          nextPollDate: new Date(now.getTime() + GenerationService.pollInFlightSafetyWindowMilliseconds)
+        }
+      });
+      this.inFlightPollJobIds.add(job.id);
+
+      const request = this.buildDispatchRequest(job, aiModel);
+      this.notifierService.emit(EventEntity.Image, ImageEventAction.GeneratePoll, undefined, {
+        providerJobId: job.providerJobId,
+        providerState: job.providerState === null ? undefined : (job.providerState as Json),
+        request
+      }, job.extensionId);
+    }
+  }
+
+  private async failJobForMissingAiModel(job: PersistedGenerationJob, completionDate: Date = new Date()): Promise<void>
+  {
+    await this.transitionJobToTerminalError(
+      job.id,
+      GenerationJobStatus.Failed,
+      new GenerationJobError(GenerationErrorCode.InvalidParameters, `The AI model '${job.aiModelTechnicalId}' is no longer declared by extension '${job.extensionId}'`),
+      completionDate
+    );
+  }
+
+  private async transitionJobToTerminalError(
+    jobId: string,
+    status: GenerationJobStatus.Failed | GenerationJobStatus.Cancelled,
+    error: GenerationJobError,
+    completionDate: Date = new Date()
+  ): Promise<PersistedGenerationJob>
+  {
+    this.cleanupJobRuntimeState(jobId);
+    const updatedJob = await this.regularDatabaseService.generationJob.update({
+      where: { id: jobId },
+      data: {
+        status,
+        error: instanceToPlain(error, GenerationService.toPlainOptions),
+        nextPollDate: null,
+        completionDate
+      }
+    });
+    this.emitJobEvent(GenerationEventAction.Updated, updatedJob);
+    return updatedJob;
+  }
+
+  private cleanupJobRuntimeState(jobId: string): void
+  {
+    this.queuedJobIds.delete(jobId);
+    this.inFlightPollJobIds.delete(jobId);
+    this.clearCancellationGraceTimer(jobId);
+    this.releaseSlot(jobId);
+  }
+
+  private buildDispatchRequest(job: PersistedGenerationJob, extensionAiModel: ExtensionAiModel): ImageGenerationDispatchRequest
+  {
+    const aiModel = new AiModel(
+      extensionAiModel.technicalId,
+      extensionAiModel.name,
+      extensionAiModel.comment,
+      extensionAiModel.modalities,
+      extensionAiModel.specifications
+    );
+    return {
+      jobId: job.id,
+      aiModel,
+      modality: job.modality as AiModelModality,
+      prompt: job.prompt === null ? undefined : job.prompt,
+      outputFormat: job.outputFormat === null ? undefined : (job.outputFormat as ImageFormat),
+      outputCount: job.outputCount,
+      inputSlots: this.hydrateJsonArray(job.inputSlots, GenerationJobInputSlot),
+      targetRepositoryId: job.targetRepositoryId === null ? undefined : job.targetRepositoryId,
+      parameters: job.parameters === null ? {} : (job.parameters as Json)
+    };
+  }
+
+  private emitCancelChannel(job: PersistedGenerationJob): void
+  {
+    this.notifierService.emit(EventEntity.Image, ImageEventAction.GenerateCancel, undefined, {
+      jobId: job.id,
+      providerJobId: job.providerJobId === null ? undefined : job.providerJobId,
+      providerState: job.providerState === null ? undefined : (job.providerState as Json)
+    }, job.extensionId);
+  }
+
+  private startCancellationGraceTimer(jobId: string): void
+  {
+    this.clearCancellationGraceTimer(jobId);
+    const timer = Timers.setTimeout(() =>
+    {
+      this.cancellationGraceTimers.delete(jobId);
+      void this.forceCancelAfterGraceTimeout(jobId);
+    }, GenerationService.timings.cancellationGraceTimeoutMilliseconds);
+    this.cancellationGraceTimers.set(jobId, timer);
+  }
+
+  private clearCancellationGraceTimer(jobId: string): void
+  {
+    const timer = this.cancellationGraceTimers.get(jobId);
+    if (timer !== undefined)
+    {
+      Timers.clearTimeout(timer);
+      this.cancellationGraceTimers.delete(jobId);
+    }
+  }
+
+  private async forceCancelAfterGraceTimeout(jobId: string): Promise<void>
+  {
+    const job = await this.regularDatabaseService.generationJob.findUnique({ where: { id: jobId } });
+    if (job === null || job.status !== GenerationJobStatus.Cancelling)
+    {
+      return;
+    }
+    await this.transitionJobToTerminalError(
+      jobId,
+      GenerationJobStatus.Cancelled,
+      new GenerationJobError(GenerationErrorCode.Cancelled, "Cancelled after extension cancellation grace timeout")
+    );
+  }
+
+  private releaseSlot(jobId: string): void
+  {
+    const resolver = this.activeSlotResolvers.get(jobId);
+    if (resolver !== undefined)
+    {
+      resolver();
+    }
+  }
+
+  private emitJobEvent(action: GenerationEventAction, job: PersistedGenerationJob, outputAssets?: GenerationAssetReference[]): void
+  {
+    const eventValue: Record<string, unknown> = {
+      id: job.id,
+      extensionId: job.extensionId,
+      status: job.status
+    };
+    if (outputAssets !== undefined)
+    {
+      eventValue.outputAssets = outputAssets;
+    }
+    this.notifierService.emit(EventEntity.Generation, action, undefined, eventValue);
+  }
+
+  private async findJobIdsMatchingOutputAsset(outputAssetId?: string, outputAssetKind?: AssetKind): Promise<string[]>
+  {
+    const conditions: Prisma.Sql[] = [];
+    if (outputAssetId !== undefined)
+    {
+      conditions.push(Prisma.sql`json_extract(value, '$.id') = ${outputAssetId}`);
+    }
+    if (outputAssetKind !== undefined)
+    {
+      conditions.push(Prisma.sql`json_extract(value, '$.kind') = ${outputAssetKind}`);
+    }
+    const whereClause = Prisma.join(conditions, " AND ");
+    const tableIdentifier = Prisma.raw(`"${Prisma.ModelName.GenerationJob}"`);
+    const idColumnIdentifier = Prisma.raw(`"${Prisma.GenerationJobScalarFieldEnum.id}"`);
+    const outputAssetsColumnIdentifier = Prisma.raw(`"${Prisma.GenerationJobScalarFieldEnum.outputAssets}"`);
+    const matchingJobs = await this.regularDatabaseService.prisma.$queryRaw<{ id: string }[]>(
+      Prisma.sql`SELECT ${idColumnIdentifier}
+                 FROM ${tableIdentifier}
+                 WHERE EXISTS (SELECT 1
+                               FROM json_each(${tableIdentifier}.${outputAssetsColumnIdentifier})
+                               WHERE ${whereClause})`
+    );
+    return matchingJobs.map(job => job.id);
+  }
+
+  private async findDeclaredAiModel(extensionId: string, technicalId: string): Promise<ExtensionAiModel | undefined>
+  {
+    const models = await this.extensionAiModelService.findAiModels(extensionId);
+    return models.find(model => model.technicalId === technicalId);
+  }
+
+  private async findDeclaredAiModelOrThrow(extensionId: string, technicalId: string): Promise<ExtensionAiModel>
+  {
+    const model = await this.findDeclaredAiModel(extensionId, technicalId);
+    if (model === undefined)
+    {
+      parametersChecker.throwBadParameter("aiModelTechnicalId", technicalId, `no AI model with that technical identifier is declared by extension '${extensionId}'`);
+    }
+    return model;
+  }
+
+  private async doesModelSupportCancel(extensionId: string, technicalId: string): Promise<boolean>
+  {
+    const model = await this.findDeclaredAiModel(extensionId, technicalId);
+    return model?.specifications?.imageGeneration?.supportsCancel === true;
+  }
+
+  private validatePrompt(prompt: string | undefined, specification: AiModelImageGenerationSpecification): void
+  {
+    const promptSpecification = specification.prompt;
+    if (promptSpecification === undefined)
+    {
+      if (prompt !== undefined)
+      {
+        parametersChecker.throwBadParameter("prompt", undefined, "the selected AI model does not accept a textual prompt");
+      }
+      return;
+    }
+    if (promptSpecification.required === true && (prompt === undefined || prompt.length === 0))
+    {
+      parametersChecker.throwMissingParameter("prompt");
+    }
+    if (prompt !== undefined && promptSpecification.maximumLength !== undefined && prompt.length > promptSpecification.maximumLength)
+    {
+      parametersChecker.throwBadParameter("prompt", undefined, `it exceeds the model maximum prompt length of ${promptSpecification.maximumLength} characters`);
+    }
+  }
+
+  private validateOutputFormat(outputFormat: string | undefined, specification: AiModelImageGenerationSpecification): void
+  {
+    if (outputFormat === undefined)
+    {
+      return;
+    }
+    parametersChecker.checkEnum("outputFormat", outputFormat, ImageFormat, true);
+    const supportedFormats = specification.output?.formats;
+    if (supportedFormats !== undefined && supportedFormats.includes(outputFormat as ImageFormat) === false)
+    {
+      parametersChecker.throwBadParameter("outputFormat", outputFormat, `the model only supports output formats ${parametersChecker.stringify(supportedFormats)}`);
+    }
+  }
+
+  private async validateInputSlots(inputSlots: GenerationJobInputSlot[], specification: AiModelImageGenerationSpecification): Promise<void>
+  {
+    const declaredSlots = specification.inputSlots ?? [];
+    const declaredSlotsById = new Map(declaredSlots.map(slot => [ slot.id, slot ]));
+    const suppliedSlotsById = new Map<string, GenerationJobInputSlot>();
+
+    for (let index = 0; index < inputSlots.length; index++)
+    {
+      const suppliedSlot = inputSlots[index];
+      if (suppliedSlotsById.has(suppliedSlot.slotId) === true)
+      {
+        parametersChecker.throwBadParameter(`inputSlots[${index}].slotId`, suppliedSlot.slotId, "duplicate input slot assignment");
+      }
+      const declaredSlot = declaredSlotsById.get(suppliedSlot.slotId);
+      if (declaredSlot === undefined)
+      {
+        parametersChecker.throwBadParameter(`inputSlots[${index}].slotId`, suppliedSlot.slotId, "the AI model does not declare an input slot with that identifier");
+      }
+      const acceptedKinds = declaredSlot.acceptedKinds ?? [ AssetKind.Image ];
+      for (let assetIndex = 0; assetIndex < suppliedSlot.assets.length; assetIndex++)
+      {
+        const asset = suppliedSlot.assets[assetIndex];
+        if (acceptedKinds.includes(asset.kind) === false)
+        {
+          parametersChecker.throwBadParameter(`inputSlots[${index}].assets[${assetIndex}].kind`, asset.kind, `the slot '${suppliedSlot.slotId}' only accepts asset kinds ${parametersChecker.stringify(acceptedKinds)}`);
+        }
+      }
+      suppliedSlotsById.set(suppliedSlot.slotId, suppliedSlot);
+    }
+
+    const allAssetReferences: GenerationAssetReference[] = [];
+    for (const declaredSlot of declaredSlots)
+    {
+      const suppliedSlot = suppliedSlotsById.get(declaredSlot.id);
+      const count = suppliedSlot === undefined ? 0 : suppliedSlot.assets.length;
+      if (count < declaredSlot.minimumCount)
+      {
+        parametersChecker.throwBadParameter("inputSlots", declaredSlot.id, `slot '${declaredSlot.id}' requires at least ${declaredSlot.minimumCount} asset(s)`);
+      }
+      if (count > declaredSlot.maximumCount)
+      {
+        parametersChecker.throwBadParameter("inputSlots", declaredSlot.id, `slot '${declaredSlot.id}' accepts at most ${declaredSlot.maximumCount} asset(s)`);
+      }
+      if (suppliedSlot !== undefined)
+      {
+        allAssetReferences.push(...suppliedSlot.assets);
+      }
+    }
+
+    if (allAssetReferences.length > 0)
+    {
+      await this.verifyAssetReferencesExist(allAssetReferences, "inputSlots");
+    }
+  }
+
+  private async verifyAssetReferencesExist(assets: GenerationAssetReference[], parameterName: string): Promise<void>
+  {
+    const imageIds = Array.from(new Set(assets.filter(asset => asset.kind === AssetKind.Image).map(asset => asset.id)));
+    if (imageIds.length === 0)
+    {
+      return;
+    }
+    const existingImages = await this.regularDatabaseService.images.findMany({
+      where: { id: { in: imageIds } },
+      select: { id: true }
+    });
+    const existingIds = new Set(existingImages.map(image => image.id));
+    const missingIds = imageIds.filter(imageId => existingIds.has(imageId) === false);
+    if (missingIds.length > 0)
+    {
+      parametersChecker.throwBadParameter(parameterName, missingIds, "one or more referenced images do not exist");
+    }
+  }
+
+  private validateParameters(parameters: Json | undefined, specification: AiModelImageGenerationSpecification): Json | undefined
+  {
+    if (specification.parameters === undefined)
+    {
+      if (parameters !== undefined && Object.keys(parameters).length > 0)
+      {
+        parametersChecker.throwBadParameter("parameters", undefined, "the selected AI model does not declare a parameters schema");
+      }
+      return undefined;
+    }
+
+    const schemaCopy = deepCopy<Json>(specification.parameters);
+    stripAndExtractParametersUiProperties(schemaCopy);
+    addJsonSchemaAdditionalProperties(schemaCopy);
+    const parametersCopy = parameters === undefined ? {} : deepCopy<Json>(parameters);
+    try
+    {
+      validateSchema(computeAjv(true), schemaCopy, parametersCopy);
+    }
+    catch (error: unknown)
+    {
+      parametersChecker.throwBadParameter("parameters", undefined, error instanceof Error ? error.message : String(error));
+    }
+    return parametersCopy;
+  }
+
+  private checkProviderStateSize(providerState: Json | undefined): void
+  {
+    if (providerState === undefined)
+    {
+      return;
+    }
+    const serializedSizeInBytes = Buffer.byteLength(JSON.stringify(providerState), "utf8");
+    if (serializedSizeInBytes > GenerationService.maximumProviderStateSizeInBytes)
+    {
+      parametersChecker.throwBadParameter("providerState", undefined, `its serialized size (${serializedSizeInBytes} bytes) exceeds the ${GenerationService.maximumProviderStateSizeInBytes}-byte limit`);
+    }
+  }
+
+  private computeNextPollIntervalMilliseconds(pollAttempts: number, overrideMilliseconds?: number): number
+  {
+    if (overrideMilliseconds !== undefined)
+    {
+      return overrideMilliseconds;
+    }
+    return Math.min(GenerationService.maximumDefaultPollIntervalMilliseconds, GenerationService.defaultPollIntervalMilliseconds + pollAttempts * 1_000);
+  }
+
+  private async findJobOrThrow(id: string): Promise<PersistedGenerationJob>
+  {
+    const job = await this.regularDatabaseService.generationJob.findUnique({ where: { id } });
+    if (job === null)
+    {
+      throw new ServiceError(`There is no generation job with id '${id}'`, NOT_FOUND, ErrorCodes.NOT_FOUND);
+    }
+    return job;
+  }
+
+  private checkJobOwnership(callerExtensionId: string | undefined, jobExtensionId: string): void
+  {
+    if (callerExtensionId !== undefined && callerExtensionId !== jobExtensionId)
+    {
+      throw new ForbiddenException("Mismatching API secret and generation job extension identifiers");
+    }
+  }
+
+  private throwConflict(message: string): never
+  {
+    throw new ServiceError(message, CONFLICT, ErrorCodes.BAD_PARAMETER);
+  }
+
+  private hydrateJsonArray<T extends object>(rawValue: Prisma.JsonValue, itemClass: ClassConstructor<T>): T[]
+  {
+    if (Array.isArray(rawValue) === false)
+    {
+      return [];
+    }
+    return rawValue.map(item => plainToInstanceViaJSON(itemClass, item as Json));
+  }
+
+  private toDto(job: PersistedGenerationJob): GenerationJob
+  {
+    return new GenerationJob(
+      job.id,
+      job.extensionId,
+      job.aiModelTechnicalId,
+      job.aiModelName,
+      job.modality as AiModelModality,
+      job.executionMode as GenerationExecutionMode,
+      job.status as GenerationJobStatus,
+      job.outputCount,
+      this.hydrateJsonArray(job.inputSlots, GenerationJobInputSlot),
+      this.hydrateJsonArray(job.outputAssets, GenerationAssetReference),
+      job.creationDate.getTime(),
+      job.updateDate.getTime(),
+      job.progress === null ? undefined : plainToInstanceViaJSON(GenerationJobProgress, job.progress as Json),
+      job.prompt === null ? undefined : job.prompt,
+      job.outputFormat === null ? undefined : job.outputFormat,
+      job.targetRepositoryId === null ? undefined : job.targetRepositoryId,
+      job.parameters === null ? undefined : (job.parameters as Json),
+      job.providerJobId === null ? undefined : job.providerJobId,
+      job.usage === null ? undefined : plainToInstanceViaJSON(GenerationJobUsage, job.usage as Json),
+      job.error === null ? undefined : plainToInstanceViaJSON(GenerationJobError, job.error as Json),
+      job.startDate === null ? undefined : job.startDate.getTime(),
+      job.completionDate === null ? undefined : job.completionDate.getTime()
+    );
+  }
+
+}

@@ -12,6 +12,7 @@ export enum EventEntity
 {
   Process = "process",
   Extension = "extension",
+  Generation = "generation",
   Repository = "repository",
   Collection = "collection",
   Image = "image",
@@ -69,6 +70,13 @@ export enum CollectionEventAction
   Deleted = "deleted"
 }
 
+export enum GenerationEventAction
+{
+  Created = "created",
+  Updated = "updated",
+  Deleted = "deleted"
+}
+
 export enum ImageEventAction
 {
   Created = "created",
@@ -81,7 +89,10 @@ export enum ImageEventAction
   ComputeFeatures = "computeFeatures",
   ComputeEmbeddings = "computeEmbeddings",
   ComputeTags = "computeTags",
-  RunCommand = "runCommand"
+  RunCommand = "runCommand",
+  Generate = "generate",
+  GeneratePoll = "generate.poll",
+  GenerateCancel = "generate.cancel"
 }
 
 export enum TextEventAction
@@ -94,6 +105,7 @@ export type EventStateDoubleWildcardType = "**";
 export type EventAction =
   | ProcessEventAction
   | ExtensionEventAction
+  | GenerationEventAction
   | RepositoryEventAction
   | CollectionEventAction
   | ImageEventAction

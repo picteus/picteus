@@ -1,6 +1,8 @@
 import Ajv, { ErrorObject, Schema } from "ajv";
 import addFormats from "ajv-formats";
 
+import { ServiceError } from "../../app.exceptions";
+import { deepCopy } from "../../utils";
 import { parametersChecker } from "./parametersChecker";
 
 
@@ -148,6 +150,10 @@ export const perWidgetSupportedTypes: Record<string, string[]> =
     directory: [ "string" ],
     file: [ "string" ],
 
+    // Generation-specific widgets
+    aspectRatio: [ "string" ],
+    seed: [ "integer" ],
+
     // Standard & theme widgets
     radio: [ "string", "number", "integer", "boolean" ],
     checkboxes: [ "array" ],
@@ -166,6 +172,8 @@ export const perWidgetSupportedTypes: Record<string, string[]> =
     "alt-datetime": [ "string" ],
     hidden: [ "string", "number", "integer", "boolean", "array", "object" ]
   };
+
+const supportedUiRoles: readonly string[] = [ "prompt", "aspectRatio", "seed", "size", "quality" ];
 
 const uiPropertyName = "ui";
 
@@ -298,9 +306,64 @@ export function checkUiProperties(uiProperties: UIProperty[]): void
           }
           break;
         }
+        case "role":
+        {
+          const role = ui.role;
+          if (typeof role !== "string")
+          {
+            parametersChecker.throwBadParameter(`${uiPropertyName}.role on '${uiProperty.property}'`, role, "it must be a string");
+          }
+          if (supportedUiRoles.includes(role) === false)
+          {
+            parametersChecker.throwBadParameter(`${uiPropertyName}.role on '${uiProperty.property}'`, role, `the role '${role}' is not supported. Expected one of: [${supportedUiRoles.join(", ")}]`);
+          }
+          break;
+        }
         default:
           parametersChecker.throwBadParameter(uiPropertyName, property, "this property is not supported");
       }
     }
+  }
+}
+
+export interface PrepareAndValidateJsonSchemaOptions
+{
+
+  readonly ajv?: Ajv;
+
+  readonly forbidAdditionalProperties?: boolean;
+
+}
+
+export function prepareAndValidateJsonSchema(schema: Json, options: PrepareAndValidateJsonSchemaOptions = {}): Json
+{
+  const strippedSchema = deepCopy(schema);
+  const uiProperties = stripAndExtractParametersUiProperties(strippedSchema);
+  if (options.forbidAdditionalProperties === true)
+  {
+    addJsonSchemaAdditionalProperties(strippedSchema);
+  }
+  validateJsonSchema(options.ajv ?? computeAjv(), strippedSchema);
+  checkUiProperties(uiProperties);
+  return strippedSchema;
+}
+
+export function validateParametersJsonSchema(schema: Json, parameterName: string = "parameters"): void
+{
+  if (typeof schema !== "object" || schema === null || Array.isArray(schema) === true || (schema as Record<string, unknown>).type !== "object")
+  {
+    parametersChecker.throwBadParameter(parameterName, undefined, "its root JSON Schema must declare type 'object'");
+  }
+  try
+  {
+    prepareAndValidateJsonSchema(schema, { forbidAdditionalProperties: true });
+  }
+  catch (error: unknown)
+  {
+    if (error instanceof ServiceError)
+    {
+      throw error;
+    }
+    parametersChecker.throwBadParameter(parameterName, undefined, `its JSON Schema is invalid: ${error instanceof Error ? error.message : String(error)}`);
   }
 }

@@ -2484,11 +2484,7 @@ describe("Image with module", () =>
       const inexistentExtensionId = randomUUID();
       await expectSetApplicationMetadataError(Base.allPolicyContext, storedImageId, inexistentExtensionId, sampleValues, new ServiceError(`The parameter 'extensionId' with value '${inexistentExtensionId}' is invalid because that extension is not installed`, BAD_REQUEST, base.badParameterCode));
 
-      const extension1PolicyContext: PolicyContext =
-        {
-          scopes: [ ApiScope.ImageApplicationMetadataWrite ],
-          extensionId: extension1Id
-        };
+      const extension1PolicyContext = Base.createExtensionPolicyContext(extension1Id, [ ApiScope.ImageApplicationMetadataWrite ]);
       await expectSetApplicationMetadataError(extension1PolicyContext, storedImageId, extension2Id, sampleValues, ForbiddenException);
 
       const invalidSchemaError = new ServiceError("The parameter 'applicationMetadata' is invalid because it does not comply with the application metadata schema", BAD_REQUEST, base.badParameterCode);

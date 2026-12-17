@@ -23,6 +23,27 @@ extern dec internalOnly(target: Model | Enum | Union);
 model AiModel {}
 
 @openApiModel
+model AiModelModality {}
+
+@openApiModel
+model DiagnosticConcern {}
+
+@openApiModel
+model DiagnosticSeverity {}
+
+@openApiModel
+model GenerationJobError {}
+
+@openApiModel
+model GenerationJobInputSlot {}
+
+@openApiModel
+model GenerationJobProgress {}
+
+@openApiModel
+model GenerationJobUsage {}
+
+@openApiModel
 model ImageFormat {}
 
 @openApiModel
@@ -56,6 +77,7 @@ enum EventName {
   ImageComputeEmbeddings: "image.computeEmbeddings",
   ImageComputeTags: "image.computeTags",
   ImageRunCommand: "image.runCommand",
+  ImageGenerate: "image.generate",
   TextComputeEmbeddings: "text.computeEmbeddings",
 }
 
@@ -143,6 +165,58 @@ model ApiCallErrorDetails {
   message: string;
 }
 
+@summary("Structured diagnostic directive attached to an ExtensionError.")
+@pythonKind("typedDict")
+model ExtensionErrorDiagnostic {
+  @summary("Functional concern qualified by the diagnostic.")
+  concern: DiagnosticConcern;
+
+  @summary("Optional severity level (defaults to Error).")
+  severity?: DiagnosticSeverity;
+
+  @summary("Optional concise user-facing headline (defaults to the callback context title or error message).")
+  title?: string;
+
+  @summary("Optional detailed explanation (defaults to the error message).")
+  explanation?: string;
+
+  @summary("Optional short indication of the action required to resolve the issue.")
+  action?: string;
+
+  @summary("Optional stable diagnostic key overriding the default key for keyed lifecycle diagnostics.")
+  key?: string;
+}
+
+@summary("Toast severity levels for user-facing error notifications.")
+union ExtensionErrorToastType {
+  "info",
+  "cancel",
+  "error",
+}
+
+@summary("User-facing toast directive attached to an ExtensionError.")
+@pythonKind("typedDict")
+model ExtensionErrorToast {
+  @summary("Optional toast title.")
+  title?: string;
+
+  @summary("Optional toast subtitle (defaults to the error message).")
+  subtitle?: string;
+
+  @summary("Optional toast severity (defaults to \"error\").")
+  type?: ExtensionErrorToastType;
+}
+
+@summary("Declarative SDK handling options accepted by ExtensionError.")
+@pythonKind("typedDict")
+model ExtensionErrorOptions {
+  @summary("Optional diagnostic reported to Picteus when handled by the SDK.")
+  diagnostic?: ExtensionErrorDiagnostic;
+
+  @summary("Optional user-facing toast shown on interactive command channels.")
+  toast?: ExtensionErrorToast;
+}
+
 @summary("Options for downloading an image.")
 @pythonKind("typedDict")
 model DownloadImageOptions {
@@ -214,6 +288,120 @@ model SourceImageLocation {
   nameWithoutExtension: string;
 }
 
+@summary("Normalized image generation request dispatched to an extension.")
+@pythonKind("typedDict")
+model ImageGenerationRequest {
+  @summary("Unique identifier of the GenerationJob.")
+  jobId: string;
+
+  @summary("Declared AI model selected for generation.")
+  aiModel: AiModel;
+
+  @summary("Requested generation modality.")
+  modality: AiModelModality;
+
+  @summary("Optional textual prompt.")
+  prompt?: string;
+
+  @summary("Optional requested output image format.")
+  outputFormat?: ImageFormat;
+
+  @summary("Number of output images requested.")
+  outputCount: int32;
+
+  @summary("Typed media asset references assigned to declared model input slots.")
+  inputSlots: GenerationJobInputSlot[];
+
+  @summary("Optional target repository identifier selected by the caller.")
+  targetRepositoryId?: string;
+
+  @summary("Validated model-specific generation parameters.")
+  parameters: Record<unknown>;
+}
+
+@summary("Outcome statuses returned by asynchronous image generation hooks.")
+union ImageGenerationResultStatus {
+  "submitted",
+  "pending",
+  "completed",
+  "failed",
+}
+
+@summary("Common status discriminator template shared by all asynchronous image generation hook results.")
+model ImageGenerationOutcome<TStatus extends ImageGenerationResultStatus> {
+  @summary("Outcome status discriminator.")
+  status: TStatus;
+}
+
+@summary("Result returned by a synchronous image generation handler.")
+@pythonKind("typedDict")
+model ImageGenerationResult {
+  @summary("Identifiers of stored output images.")
+  outputImageIds: string[];
+
+  @summary("Optional provider usage and cost metrics.")
+  usage?: GenerationJobUsage;
+}
+
+@summary("Opaque extension-owned polling context persisted between asynchronous generation requests.")
+model GenerationProviderState is Record<unknown>;
+
+@summary("Shared polling metadata returned when an asynchronous generation job is submitted or still pending.")
+@pythonKind("typedDict")
+model ImageGenerationPollingState {
+  @summary("Optional progress percentage and stage message.")
+  progress?: GenerationJobProgress;
+
+  @summary("Optional opaque extension-owned polling context.")
+  providerState?: GenerationProviderState;
+
+  @summary("Optional next polling delay in milliseconds.")
+  pollIntervalMilliseconds?: int32;
+}
+
+@summary("Submission result transitioning an asynchronous generation job to polling.")
+@pythonKind("typedDict")
+model ImageGenerationSubmittedResult extends ImageGenerationPollingState {
+  ...ImageGenerationOutcome<"submitted">;
+
+  @summary("Remote provider task identifier or polling handle.")
+  providerJobId: string;
+}
+
+@summary("In-progress poll result for an asynchronous generation job.")
+@pythonKind("typedDict")
+model ImageGenerationPendingResult extends ImageGenerationPollingState {
+  ...ImageGenerationOutcome<"pending">;
+}
+
+@summary("Completion result returned when output images have been stored.")
+@pythonKind("typedDict")
+model ImageGenerationCompletedResult extends ImageGenerationResult {
+  ...ImageGenerationOutcome<"completed">;
+}
+
+@summary("Failure poll result for an asynchronous generation job.")
+@pythonKind("typedDict")
+model ImageGenerationFailedResult {
+  ...ImageGenerationOutcome<"failed">;
+
+  @summary("Structured error details explaining why the job failed.")
+  error: GenerationJobError;
+}
+
+@summary("Outcome returned by onSubmitImageGeneration.")
+union ImageGenerationSubmitResult {
+  ImageGenerationSubmittedResult,
+  ImageGenerationCompletedResult,
+}
+
+@summary("Outcome returned by onPollImageGeneration.")
+union ImageGenerationPollResult {
+  ImageGenerationPendingResult,
+  ImageGenerationCompletedResult,
+  ImageGenerationFailedResult,
+}
+
 @internalOnly
 @summary("Internal lifecycle Socket.IO channels exchanged with the back-end.")
 enum ExtensionChannel {
@@ -222,6 +410,8 @@ enum ExtensionChannel {
   Settings: "extension.settings",
   Assess: "extension.assess",
   DeclareAiModels: "extension.declareAiModels",
+  ImageGeneratePoll: "image.generate.poll",
+  ImageGenerateCancel: "image.generate.cancel",
 }
 
 @internalOnly
@@ -402,4 +592,50 @@ model TextComputeEmbeddingsPayload {
 
   @summary("Optional AI model descriptor selected for text embedding.")
   aiModel?: AiModel;
+}
+
+@internalOnly
+@summary("Dispatch mode carried by the image.generate Socket.IO event.")
+union ImageGenerateDispatchMode {
+  "execute",
+  "submit",
+}
+
+@internalOnly
+@summary("Payload for the image.generate event.")
+@pythonKind("typedDict")
+model ImageGeneratePayload {
+  @summary("Whether to execute synchronously or submit asynchronously.")
+  mode: ImageGenerateDispatchMode;
+
+  @summary("Normalized image generation request.")
+  request: ImageGenerationRequest;
+}
+
+@internalOnly
+@summary("Payload for the image.generate.poll event.")
+@pythonKind("typedDict")
+model ImageGeneratePollPayload {
+  @summary("Remote provider job identifier persisted at submission.")
+  providerJobId: string;
+
+  @summary("Optional opaque extension-owned polling context.")
+  providerState?: GenerationProviderState;
+
+  @summary("Normalized image generation request.")
+  request: ImageGenerationRequest;
+}
+
+@internalOnly
+@summary("Payload for the image.generate.cancel event.")
+@pythonKind("typedDict")
+model ImageGenerateCancelPayload {
+  @summary("Unique identifier of the GenerationJob to cancel.")
+  jobId: string;
+
+  @summary("Optional remote provider job identifier, if submitted.")
+  providerJobId?: string;
+
+  @summary("Optional opaque extension-owned polling context.")
+  providerState?: GenerationProviderState;
 }

@@ -1,4 +1,6 @@
-import { Enum, getDoc, getSummary, Namespace, Program, Type } from "@typespec/compiler";
+import { Enum, getDoc, getSummary, Model, Namespace, Program, Type } from "@typespec/compiler";
+
+import type { CodeWriter } from "./codeWriter.js";
 
 
 export const PICTEUS_NAMESPACE = "Picteus";
@@ -20,6 +22,15 @@ export interface EnumMemberSpec extends DocumentationType
 }
 
 export type ScalarKind = "bytes" | "string" | "boolean" | "record" | "int" | "float";
+
+export interface LiteralTypeSpec
+{
+
+  readonly kind: "literal";
+  readonly name: string;
+  readonly literalValue: string | number | boolean;
+
+}
 
 export function getDocumentationText(documentation: DocumentationType): string | undefined
 {
@@ -139,6 +150,138 @@ export function getOwnModelProperties<TModel extends NamedModelWithBase>(
 {
   const inheritedNames = collectInheritedPropertyNames(model, modelMap);
   return model.properties.filter(property => inheritedNames.has(property.name) === false);
+}
+
+export function getFlattenedModelProperties<TModel extends NamedModelWithBase>(
+  model: TModel,
+  modelMap: ReadonlyMap<string, TModel>
+): TModel["properties"][number][]
+{
+  const chain: TModel[] = [];
+  let current: TModel | undefined = model;
+  while (current !== undefined)
+  {
+    chain.unshift(current);
+    current = current.baseModelName !== undefined ? modelMap.get(current.baseModelName) : undefined;
+  }
+  const seenNames = new Set<string>();
+  const flattened: TModel["properties"][number][] = [];
+  for (const entry of chain)
+  {
+    for (const property of entry.properties)
+    {
+      if (seenNames.has(property.name) === false)
+      {
+        seenNames.add(property.name);
+        flattened.push(property);
+      }
+    }
+  }
+  return flattened;
+}
+
+export function orderModelsByInheritance<TModel extends NamedModelWithBase>(models: readonly TModel[]): TModel[]
+{
+  const modelMap = new Map(models.map(model => [ model.name, model ]));
+  const visited = new Set<string>();
+  const ordered: TModel[] = [];
+
+  function visit(model: TModel): void
+  {
+    if (visited.has(model.name) === true)
+    {
+      return;
+    }
+    if (model.baseModelName !== undefined)
+    {
+      const baseModel = modelMap.get(model.baseModelName);
+      if (baseModel !== undefined)
+      {
+        visit(baseModel);
+      }
+    }
+    visited.add(model.name);
+    ordered.push(model);
+  }
+
+  for (const model of models)
+  {
+    visit(model);
+  }
+  return ordered;
+}
+
+export function extractLiteralType(type: Type): LiteralTypeSpec | undefined
+{
+  switch (type.kind)
+  {
+    case "String":
+      return { kind: "literal", name: JSON.stringify(type.value), literalValue: type.value };
+    case "Number":
+    case "Boolean":
+      return { kind: "literal", name: String(type.value), literalValue: type.value };
+    case "EnumMember":
+    {
+      const value = typeof type.value === "string"
+        ? type.value
+        : (typeof type.value === "number" ? type.value : type.name);
+      return { kind: "literal", name: JSON.stringify(value), literalValue: value };
+    }
+    default:
+      return undefined;
+  }
+}
+
+export function isArrayModelType(model: Model): model is Model & { readonly indexer: NonNullable<Model["indexer"]> }
+{
+  return model.name === "Array" && model.indexer !== undefined;
+}
+
+export function isRecordModelType(model: Model): boolean
+{
+  return model.name === "Record" || model.name === "RecordUnknown";
+}
+
+export function formatTypeScriptArrayType(elementType: string, isElementUnion: boolean): string
+{
+  return isElementUnion === true ? `(${elementType})[]` : `${elementType}[]`;
+}
+
+export function writeTypeScriptEnumMembers(
+  members: readonly EnumMemberSpec[],
+  writer: CodeWriter,
+  formatMemberName: (memberName: string) => string = memberName => memberName
+): void
+{
+  for (let index = 0; index < members.length; index++)
+  {
+    const member = members[index];
+    const comma = index < members.length - 1 ? "," : "";
+    writer.writeTsDoc({ documentation: member });
+    writer.writeLine(`${formatMemberName(member.name)} = ${JSON.stringify(member.value)}${comma}`);
+  }
+}
+
+export function writePythonEnumMembers(
+  members: readonly EnumMemberSpec[],
+  writer: CodeWriter,
+  formatMemberName: (memberName: string) => string,
+  shouldEmitPassWhenEmpty: boolean = true
+): void
+{
+  if (members.length === 0)
+  {
+    if (shouldEmitPassWhenEmpty === true)
+    {
+      writer.writeLine("pass");
+    }
+    return;
+  }
+  for (const member of members)
+  {
+    writer.writePythonInlineDocumentation(member);
+    writer.writeLine(`${formatMemberName(member.name)} = ${JSON.stringify(member.value)}`);
+  }
 }
 
 export function classifyScalarType(scalarName: string): ScalarKind | undefined

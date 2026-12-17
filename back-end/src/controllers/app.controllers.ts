@@ -51,6 +51,8 @@ import {
 } from "../app.guards";
 import {
   AiModel,
+  AiModelModality,
+  aiModelTechnicalIdSchema,
   alphaNumericPlusPattern,
   ApiSecret,
   ApiSecretSummary,
@@ -59,11 +61,13 @@ import {
   ApplicationMetadata,
   ApplicationSettings,
   applicationXGzipMimeType,
+  AssetKind,
   attachmentUriSchema,
   CaptionInstruction,
   Collection,
   CommandEntity,
   ComputedImageFormat,
+  CreateGenerationJob,
   DiagnosticConcern,
   EligibleTagsInstruction,
   EmbeddingInstruction,
@@ -88,6 +92,17 @@ import {
   ExtensionState,
   FieldLengths,
   fileUrlSchema,
+  generationAssetIdSchema,
+  GenerationJob,
+  GenerationJobCompletedReport,
+  GenerationJobFailedReport,
+  generationJobIdSchema,
+  GenerationJobProgressReport,
+  type GenerationJobReport,
+  GenerationJobReportKind,
+  GenerationJobSearchResult,
+  GenerationJobStatus,
+  GenerationJobSubmit,
   GenerationRecipe,
   Image,
   ImageDistance,
@@ -137,6 +152,7 @@ import {
   ExtensionService,
   ExtensionSettingsService,
   ExtensionStateChangeOptions,
+  GenerationService,
   ImageAttachmentService,
   ImageService,
   MarketplaceService,
@@ -144,7 +160,13 @@ import {
   RepositoryService,
   SettingsService
 } from "../services/app.service";
-import { ArrayValidationPipe, DeepObjectPipeTransform, exceptionFactory, validationPipeFactory } from "./app.pipes";
+import {
+  ArrayValidationPipe,
+  DeepObjectPipeTransform,
+  DiscriminatedUnionValidationPipe,
+  exceptionFactory,
+  validationPipeFactory
+} from "./app.pipes";
 import {
   applicationGzipMimeType,
   binarySchemaWithMaxLength,
@@ -3146,7 +3168,7 @@ export class ImageController
   @ApiQuery({
     name: "aiModelTechnicalId",
     description: "The AI model technical identifier",
-    type: String,
+    schema: aiModelTechnicalIdSchema,
     required: true
   })
   @ApiQuery({
@@ -3238,7 +3260,7 @@ export class ImageController
   @ApiQuery({
     name: "aiModelTechnicalId",
     description: "The AI model technical identifier",
-    type: String,
+    schema: aiModelTechnicalIdSchema,
     required: true
   })
   @ApiQuery({ name: "count", description: "The number of images to return", type: Number, required: true, example: 3 })
@@ -3416,6 +3438,354 @@ export class ImageAttachmentController
   async download(@Param("uri") uri: string): Promise<StreamableFile>
   {
     return await this.imageAttachmentService.download(uri);
+  }
+
+}
+
+const generationResourceName: string = "generation";
+
+/**
+ * Manages AI assets generation.
+ */
+@ApiTags(generationResourceName)
+@ApiExtraModels(GenerationJobProgressReport, GenerationJobCompletedReport, GenerationJobFailedReport)
+@Controller(computeControllerPath(generationResourceName))
+@ApiConsumes(types.json)
+@ApiProduces(types.json)
+export class GenerationController
+{
+
+  constructor(private readonly generationService: GenerationService)
+  {
+    logger.debug("Instantiating a GenerationController");
+  }
+
+  @Post()
+  @HttpCode(CREATED)
+  @ApiOperation(
+    {
+      summary: "Creates a new generation job",
+      description: "Validates the request against the declared AI model specifications, persists a queued generation job, and schedules dispatch to the owning extension."
+    }
+  )
+  @ApiBody(
+    {
+      description: "The generation job request payload",
+      type: CreateGenerationJob,
+      required: true
+    }
+  )
+  @ApiResponse(
+    {
+      status: CREATED,
+      description: "The created generation job",
+      type: GenerationJob
+    }
+  )
+  @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationWrite ]))
+  async create(@Body() createJob: CreateGenerationJob): Promise<GenerationJob>
+  {
+    return await this.generationService.create(createJob);
+  }
+
+  @Get("list")
+  @ApiOperation(
+    {
+      summary: "Lists generation jobs",
+      description: "Returns a paginated list of persisted generation jobs ordered by creation date descending."
+    }
+  )
+  @ApiQuery(
+    {
+      name: "status",
+      description: "The lifecycle status filter",
+      enum: GenerationJobStatus,
+      enumName: "GenerationJobStatus",
+      required: false
+    }
+  )
+  @ApiQuery(
+    {
+      name: "extensionId",
+      description: "The extension identifier filter",
+      schema: extensionIdSchema,
+      required: false
+    }
+  )
+  @ApiQuery(
+    {
+      name: "aiModelTechnicalId",
+      description: "The AI model technical identifier filter",
+      schema: aiModelTechnicalIdSchema,
+      required: false
+    }
+  )
+  @ApiQuery(
+    {
+      name: "modality",
+      description: "The generation modality filter",
+      enum: AiModelModality,
+      enumName: "AiModelModality",
+      required: false
+    }
+  )
+  @ApiQuery(
+    {
+      name: "outputAssetId",
+      description: "The stored output asset identifier filter",
+      schema: generationAssetIdSchema,
+      required: false
+    }
+  )
+  @ApiQuery(
+    {
+      name: "outputAssetKind",
+      description: "The stored output asset media kind filter",
+      enum: AssetKind,
+      enumName: "AssetKind",
+      required: false
+    }
+  )
+  @ApiQuery(
+    {
+      name: "skip",
+      description: "Number of records to skip",
+      type: "integer",
+      format: "int32",
+      required: false,
+      example: 0
+    }
+  )
+  @ApiQuery(
+    {
+      name: "take",
+      description: "Maximum number of records to return (default 50, max 200)",
+      type: "integer",
+      format: "int32",
+      required: false,
+      example: 50
+    }
+  )
+  @ApiResponse(
+    {
+      status: OK,
+      description: "The paginated list of matching generation jobs",
+      type: GenerationJobSearchResult
+    }
+  )
+  @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationRead ]))
+  async list(
+    @Query("status") status?: GenerationJobStatus,
+    @Query("extensionId") extensionId?: string,
+    @Query("aiModelTechnicalId") aiModelTechnicalId?: string,
+    @Query("modality") modality?: AiModelModality,
+    @Query("outputAssetId") outputAssetId?: string,
+    @Query("outputAssetKind") outputAssetKind?: AssetKind,
+    @Query("skip", new ParseIntPipe({ optional: true })) skip?: number,
+    @Query("take", new ParseIntPipe({ optional: true })) take?: number
+  ): Promise<GenerationJobSearchResult>
+  {
+    return await this.generationService.list({
+      status,
+      extensionId,
+      aiModelTechnicalId,
+      modality,
+      outputAssetId,
+      outputAssetKind,
+      skip,
+      take
+    });
+  }
+
+  @Get(":id")
+  @ApiOperation(
+    {
+      summary: "Gets a generation job",
+      description: "Returns a single generation job by its identifier."
+    }
+  )
+  @ApiParam(
+    {
+      name: "id",
+      description: "The generation job identifier",
+      schema: generationJobIdSchema,
+      required: true
+    }
+  )
+  @ApiResponse(
+    {
+      status: OK,
+      description: "The generation job",
+      type: GenerationJob
+    }
+  )
+  @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationRead ]))
+  async get(@Param("id") id: string): Promise<GenerationJob>
+  {
+    return await this.generationService.get(id);
+  }
+
+  @Put(":id/cancel")
+  @ApiOperation(
+    {
+      summary: "Cancels a generation job",
+      description: "Cancels a queued, running, or polling generation job."
+    }
+  )
+  @ApiParam(
+    {
+      name: "id",
+      description: "The generation job identifier",
+      schema: generationJobIdSchema,
+      required: true
+    }
+  )
+  @ApiResponse(
+    {
+      status: OK,
+      description: "The updated generation job",
+      type: GenerationJob
+    }
+  )
+  @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationWrite ]))
+  async cancel(@Param("id") id: string): Promise<GenerationJob>
+  {
+    return await this.generationService.cancel(id);
+  }
+
+  @Post(":id/retry")
+  @HttpCode(CREATED)
+  @ApiOperation(
+    {
+      summary: "Retries a failed or cancelled generation job",
+      description: "Clones a failed or cancelled generation job into a fresh queued job."
+    }
+  )
+  @ApiParam(
+    {
+      name: "id",
+      description: "The generation job identifier to retry",
+      schema: generationJobIdSchema,
+      required: true
+    }
+  )
+  @ApiResponse(
+    {
+      status: CREATED,
+      description: "The newly created generation job",
+      type: GenerationJob
+    }
+  )
+  @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationWrite ]))
+  async retry(@Param("id") id: string): Promise<GenerationJob>
+  {
+    return await this.generationService.retry(id);
+  }
+
+  @Delete(":id")
+  @HttpCode(NO_CONTENT)
+  @ApiOperation(
+    {
+      summary: "Deletes a terminal generation job",
+      description: "Deletes a completed, failed, or cancelled generation job record from history without deleting stored assets."
+    }
+  )
+  @ApiParam(
+    {
+      name: "id",
+      description: "The generation job identifier",
+      schema: generationJobIdSchema,
+      required: true
+    }
+  )
+  @ApiResponse(noContentApiResponseOptions)
+  @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationWrite ]))
+  async delete(@Param("id") id: string): Promise<void>
+  {
+    await this.generationService.delete(id);
+  }
+
+  @Put(":id/submit")
+  @HttpCode(NO_CONTENT)
+  @ApiOperation(
+    {
+      summary: "Submits an asynchronous generation job to back-end polling",
+      description: "Extension callback handing off an asynchronous provider task handle and opaque state to the back-end poller."
+    }
+  )
+  @ApiParam(
+    {
+      name: "id",
+      description: "The generation job identifier",
+      schema: generationJobIdSchema,
+      required: true
+    }
+  )
+  @ApiBody(
+    {
+      description: "The asynchronous submission handshake payload",
+      type: GenerationJobSubmit,
+      required: true
+    }
+  )
+  @ApiResponse(noContentApiResponseOptions)
+  @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationReport ]))
+  async submit(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Body() submit: GenerationJobSubmit): Promise<void>
+  {
+    await this.generationService.submit(id, policyContext.extensionId, submit);
+  }
+
+  @Put(":id/report")
+  @HttpCode(NO_CONTENT)
+  @ApiOperation(
+    {
+      summary: "Reports progress, completion, or failure for a generation job",
+      description: "This is an unified extension status-reporting callback accepting a discriminated GenerationJobReport payload."
+    }
+  )
+  @ApiParam(
+    {
+      name: "id",
+      description: "The generation job identifier",
+      schema: generationJobIdSchema,
+      required: true
+    }
+  )
+  @ApiBody(
+    {
+      description: "The discriminated generation job report payload",
+      required: true,
+      schema:
+        {
+          oneOf:
+            [
+              { $ref: getSchemaPath(GenerationJobProgressReport) },
+              { $ref: getSchemaPath(GenerationJobCompletedReport) },
+              { $ref: getSchemaPath(GenerationJobFailedReport) }
+            ],
+          discriminator:
+            {
+              propertyName: "kind",
+              mapping:
+                {
+                  [GenerationJobReportKind.Progress]: getSchemaPath(GenerationJobProgressReport),
+                  [GenerationJobReportKind.Completed]: getSchemaPath(GenerationJobCompletedReport),
+                  [GenerationJobReportKind.Failed]: getSchemaPath(GenerationJobFailedReport)
+                }
+            }
+        }
+    }
+  )
+  @ApiResponse(noContentApiResponseOptions)
+  @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationReport ]))
+  async report(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Body(new DiscriminatedUnionValidationPipe<GenerationJobReport>(
+    "kind", {
+      [GenerationJobReportKind.Progress]: GenerationJobProgressReport,
+      [GenerationJobReportKind.Completed]: GenerationJobCompletedReport,
+      [GenerationJobReportKind.Failed]: GenerationJobFailedReport
+    }, "generation job report payload")) report: GenerationJobReport): Promise<void>
+  {
+    await this.generationService.report(id, policyContext.extensionId, report);
   }
 
 }

@@ -1,9 +1,27 @@
 import { CodeWriter } from "../codeWriter.js";
-import { convertToUpperSnakeCase, createGeneratedFileHeader, getOwnModelProperties } from "../common.js";
+import {
+  convertToUpperSnakeCase,
+  createGeneratedFileHeader,
+  formatTypeScriptArrayType,
+  getFlattenedModelProperties,
+  getOwnModelProperties,
+  orderModelsByInheritance,
+  writePythonEnumMembers,
+  writeTypeScriptEnumMembers
+} from "../common.js";
 import { SdkEnum, SdkModel, SdkProperty, SdkSpec, SdkType, SdkUnion } from "./sdkModel.js";
 
 
-function collectReferencedOpenApiModels(spec: SdkSpec): string[]
+interface PythonModelLayout
+{
+
+  readonly baseModel?: SdkModel;
+  readonly canInheritBase: boolean;
+  readonly properties: SdkProperty[];
+
+}
+
+function collectReferencedOpenApiModels(specification: SdkSpec): string[]
 {
   const referenced = new Set<string>();
 
@@ -28,14 +46,14 @@ function collectReferencedOpenApiModels(spec: SdkSpec): string[]
     }
   }
 
-  for (const sdkUnion of spec.unions)
+  for (const sdkUnion of specification.unions)
   {
     for (const variant of sdkUnion.variants)
     {
       visitType(variant);
     }
   }
-  for (const model of spec.models)
+  for (const model of specification.models)
   {
     for (const property of model.properties)
     {
@@ -67,7 +85,7 @@ function resolveTypeScriptType(type: SdkType): string
     case "array":
     {
       const elementType = resolveTypeScriptType(type.elementType ?? { kind: "unknown", name: "unknown" });
-      return type.elementType?.kind === "union" ? `(${elementType})[]` : `${elementType}[]`;
+      return formatTypeScriptArrayType(elementType, type.elementType?.kind === "union");
     }
     case "record":
       return "Record<string, unknown>";
@@ -83,13 +101,7 @@ function writeTypeScriptEnum(sdkEnum: SdkEnum, writer: CodeWriter): void
   writer.writeTsDoc({ documentation: sdkEnum });
   writer.interfaceBlock(`export enum ${sdkEnum.name}`, () =>
   {
-    for (let index = 0; index < sdkEnum.members.length; index++)
-    {
-      const member = sdkEnum.members[index];
-      const comma = index < sdkEnum.members.length - 1 ? "," : "";
-      writer.writeTsDoc({ documentation: member });
-      writer.writeLine(`${member.name} = ${JSON.stringify(member.value)}${comma}`);
-    }
+    writeTypeScriptEnumMembers(sdkEnum.members, writer);
   });
   writer.blankLine();
 }
@@ -102,68 +114,19 @@ function writeTypeScriptUnion(sdkUnion: SdkUnion, writer: CodeWriter): void
   writer.blankLine();
 }
 
-function getFlattenedProperties(model: SdkModel, modelMap: ReadonlyMap<string, SdkModel>): SdkProperty[]
-{
-  const chain: SdkModel[] = [];
-  let current: SdkModel | undefined = model;
-  while (current !== undefined)
-  {
-    chain.unshift(current);
-    current = current.baseModelName !== undefined ? modelMap.get(current.baseModelName) : undefined;
-  }
-  const seen = new Set<string>();
-  const flattened: SdkProperty[] = [];
-  for (const entry of chain)
-  {
-    for (const property of entry.properties)
-    {
-      if (seen.has(property.name) === false)
-      {
-        seen.add(property.name);
-        flattened.push(property);
-      }
-    }
-  }
-  return flattened;
-}
-
-function orderModelsByInheritance(models: SdkModel[]): SdkModel[]
-{
-  const modelMap = new Map(models.map(model => [ model.name, model ]));
-  const visited = new Set<string>();
-  const ordered: SdkModel[] = [];
-
-  function visit(model: SdkModel): void
-  {
-    if (visited.has(model.name) === true)
-    {
-      return;
-    }
-    if (model.baseModelName !== undefined)
-    {
-      const baseModel = modelMap.get(model.baseModelName);
-      if (baseModel !== undefined)
-      {
-        visit(baseModel);
-      }
-    }
-    visited.add(model.name);
-    ordered.push(model);
-  }
-
-  for (const model of models)
-  {
-    visit(model);
-  }
-  return ordered;
-}
-
 function writeTypeScriptModel(
   model: SdkModel,
   modelMap: ReadonlyMap<string, SdkModel>,
   writer: CodeWriter
 ): void
 {
+  if (model.isRecordAlias === true)
+  {
+    writer.writeTsDoc({ documentation: model });
+    writer.writeLine(`export type ${model.name} = Record<string, unknown>;`);
+    writer.blankLine();
+    return;
+  }
   const extendsClause = model.baseModelName !== undefined ? ` extends ${model.baseModelName}` : "";
   const ownProperties = getOwnModelProperties(model, modelMap);
   writer.writeTsDoc({ documentation: model });
@@ -179,28 +142,28 @@ function writeTypeScriptModel(
   writer.blankLine();
 }
 
-export function generateSdkTypeScriptCode(spec: SdkSpec): string
+export function generateSdkTypeScriptCode(specification: SdkSpec): string
 {
   const writer = new CodeWriter({ indentSize: 2 });
   writer.writeLines(createGeneratedFileHeader("//"));
   writer.blankLine();
 
-  const referencedOpenApiModels = collectReferencedOpenApiModels(spec);
-  if (referencedOpenApiModels.length > 0 && spec.openApiSource !== undefined)
+  const referencedOpenApiModels = collectReferencedOpenApiModels(specification);
+  if (referencedOpenApiModels.length > 0 && specification.openApiSource !== undefined)
   {
-    writer.writeLine(`import { ${referencedOpenApiModels.join(", ")} } from ${JSON.stringify(spec.openApiSource.tsImportPath)};`);
+    writer.writeLine(`import { ${referencedOpenApiModels.join(", ")} } from ${JSON.stringify(specification.openApiSource.tsImportPath)};`);
     writer.blankLine();
   }
 
-  const orderedModels = orderModelsByInheritance(spec.models);
+  const orderedModels = orderModelsByInheritance(specification.models);
   const modelMap = new Map(orderedModels.map(model => [ model.name, model ]));
 
-  for (const sdkEnum of spec.enums)
+  for (const sdkEnum of specification.enums)
   {
     writeTypeScriptEnum(sdkEnum, writer);
   }
 
-  for (const sdkUnion of spec.unions)
+  for (const sdkUnion of specification.unions)
   {
     writeTypeScriptUnion(sdkUnion, writer);
   }
@@ -211,6 +174,20 @@ export function generateSdkTypeScriptCode(spec: SdkSpec): string
   }
 
   return writer.toString();
+}
+
+function isLiteralUnion(variants: readonly SdkType[]): boolean
+{
+  return variants.length > 0 && variants.every(variant => variant.kind === "literal");
+}
+
+function formatPythonUnionType(variants: readonly SdkType[]): string
+{
+  if (isLiteralUnion(variants) === true)
+  {
+    return `Literal[${variants.map(variant => variant.name).join(", ")}]`;
+  }
+  return `Union[${variants.map(variant => resolvePythonType(variant)).join(", ")}]`;
 }
 
 function resolvePythonType(type: SdkType): string
@@ -239,52 +216,117 @@ function resolvePythonType(type: SdkType): string
     case "literal":
       return `Literal[${type.name}]`;
     case "union":
+      return formatPythonUnionType(type.unionTypes ?? []);
+  }
+}
+
+function resolvePythonModelLayout(
+  model: SdkModel,
+  modelMap: ReadonlyMap<string, SdkModel>
+): PythonModelLayout
+{
+  const baseModel = model.baseModelName !== undefined ? modelMap.get(model.baseModelName) : undefined;
+  const canInheritBase = baseModel !== undefined && baseModel.pythonKind === model.pythonKind;
+  const properties = canInheritBase === true
+    ? getOwnModelProperties(model, modelMap)
+    : getFlattenedModelProperties(model, modelMap);
+  return { baseModel, canInheritBase, properties };
+}
+
+function hasOptionalPropertyBeforeRequired(properties: readonly SdkProperty[]): boolean
+{
+  let hasSeenOptional = false;
+  for (const property of properties)
+  {
+    if (property.optional === true)
     {
-      const variants = type.unionTypes ?? [];
-      if (variants.length > 0 && variants.every(variant => variant.kind === "literal") === true)
-      {
-        return `Literal[${variants.map(variant => variant.name).join(", ")}]`;
-      }
-      return `Union[${variants.map(variant => resolvePythonType(variant)).join(", ")}]`;
+      hasSeenOptional = true;
+    }
+    else if (hasSeenOptional === true)
+    {
+      return true;
     }
   }
+  return false;
 }
 
 function writePythonEnum(sdkEnum: SdkEnum, writer: CodeWriter): void
 {
-  writer.writeLine(`class ${sdkEnum.name}(StrEnum):`);
-  writer.indent(() =>
+  writer.pythonBlock(`class ${sdkEnum.name}(StrEnum):`, () =>
   {
     writer.writePythonDocumentation(sdkEnum);
-    if (sdkEnum.members.length === 0)
-    {
-      writer.writeLine("pass");
-      return;
-    }
-    for (const member of sdkEnum.members)
-    {
-      writer.writePythonInlineDocumentation(member);
-      writer.writeLine(`${convertToUpperSnakeCase(member.name)} = ${JSON.stringify(member.value)}`);
-    }
+    writePythonEnumMembers(sdkEnum.members, writer, convertToUpperSnakeCase);
   });
   writer.blankLine();
   writer.blankLine();
 }
 
+function doesTypeReferenceLocalModel(
+  type: SdkType,
+  unionMap: ReadonlyMap<string, SdkUnion>,
+  visitedUnions: Set<string>
+): boolean
+{
+  switch (type.kind)
+  {
+    case "model":
+      return true;
+    case "array":
+      return type.elementType !== undefined && doesTypeReferenceLocalModel(type.elementType, unionMap, visitedUnions);
+    case "union":
+      return (type.unionTypes ?? []).some(unionType => doesTypeReferenceLocalModel(unionType, unionMap, visitedUnions));
+    case "namedUnion":
+    {
+      if (visitedUnions.has(type.name) === true)
+      {
+        return false;
+      }
+      visitedUnions.add(type.name);
+      const referencedUnion = unionMap.get(type.name);
+      if (referencedUnion === undefined)
+      {
+        return false;
+      }
+      return referencedUnion.variants.some(variant => doesTypeReferenceLocalModel(variant, unionMap, visitedUnions));
+    }
+    default:
+      return false;
+  }
+}
+
+function partitionPythonUnions(unions: readonly SdkUnion[]): { unionsBeforeModels: SdkUnion[]; unionsAfterModels: SdkUnion[] }
+{
+  const unionMap = new Map(unions.map(sdkUnion => [ sdkUnion.name, sdkUnion ]));
+  const unionsBeforeModels: SdkUnion[] = [];
+  const unionsAfterModels: SdkUnion[] = [];
+  for (const sdkUnion of unions)
+  {
+    const visitedUnions = new Set<string>([ sdkUnion.name ]);
+    const referencesLocalModel = sdkUnion.variants.some(variant => doesTypeReferenceLocalModel(variant, unionMap, visitedUnions));
+    if (referencesLocalModel === true)
+    {
+      unionsAfterModels.push(sdkUnion);
+    }
+    else
+    {
+      unionsBeforeModels.push(sdkUnion);
+    }
+  }
+  return { unionsBeforeModels, unionsAfterModels };
+}
+
 function writePythonUnion(sdkUnion: SdkUnion, writer: CodeWriter): void
 {
   writer.writePythonInlineDocumentation(sdkUnion);
-  const allLiterals = sdkUnion.variants.length > 0 && sdkUnion.variants.every(variant => variant.kind === "literal");
-  if (allLiterals === true)
-  {
-    const literalValues = sdkUnion.variants.map(variant => variant.name).join(", ");
-    writer.writeLine(`${sdkUnion.name} = Literal[${literalValues}]`);
-  }
-  else
-  {
-    const unionTypes = sdkUnion.variants.map(variant => resolvePythonType(variant)).join(", ");
-    writer.writeLine(`${sdkUnion.name} = Union[${unionTypes}]`);
-  }
+  writer.writeLine(`${sdkUnion.name} = ${formatPythonUnionType(sdkUnion.variants)}`);
+  writer.blankLine();
+  writer.blankLine();
+}
+
+function writePythonRecordAlias(model: SdkModel, writer: CodeWriter): void
+{
+  writer.writePythonInlineDocumentation(model);
+  writer.writeLine(`${model.name} = Dict[str, Any]`);
   writer.blankLine();
   writer.blankLine();
 }
@@ -295,15 +337,10 @@ function writePythonTypedDictModel(
   writer: CodeWriter
 ): void
 {
-  const baseModel = model.baseModelName !== undefined ? modelMap.get(model.baseModelName) : undefined;
-  const canInheritBase = baseModel !== undefined && baseModel.pythonKind === "typedDict";
-  const baseClassName = canInheritBase === true ? baseModel.name : "TypedDict";
-  const properties = canInheritBase === true
-    ? getOwnModelProperties(model, modelMap)
-    : getFlattenedProperties(model, modelMap);
+  const { baseModel, canInheritBase, properties } = resolvePythonModelLayout(model, modelMap);
+  const baseClassName = canInheritBase === true && baseModel !== undefined ? baseModel.name : "TypedDict";
 
-  writer.writeLine(`class ${model.name}(${baseClassName}):`);
-  writer.indent(() =>
+  writer.pythonBlock(`class ${model.name}(${baseClassName}):`, () =>
   {
     writer.writePythonDocumentation(model);
     if (properties.length === 0)
@@ -329,31 +366,14 @@ function writePythonDataclassModel(
   writer: CodeWriter
 ): void
 {
-  const baseModel = model.baseModelName !== undefined ? modelMap.get(model.baseModelName) : undefined;
-  const canInheritBase = baseModel !== undefined && baseModel.pythonKind === "dataclass";
-  const extendsClause = canInheritBase === true ? `(${baseModel.name})` : "";
-  const properties = canInheritBase === true
-    ? getOwnModelProperties(model, modelMap)
-    : getFlattenedProperties(model, modelMap);
-
-  let hasOptionalBeforeRequired = false;
-  let seenOptional = false;
-  for (const property of properties)
-  {
-    if (property.optional === true)
-    {
-      seenOptional = true;
-    }
-    else if (seenOptional === true)
-    {
-      hasOptionalBeforeRequired = true;
-    }
-  }
-  const decorator = hasOptionalBeforeRequired === true ? "@dataclass(kw_only=True)" : "@dataclass";
+  const { baseModel, canInheritBase, properties } = resolvePythonModelLayout(model, modelMap);
+  const extendsClause = canInheritBase === true && baseModel !== undefined ? `(${baseModel.name})` : "";
+  // We scan the flattened property chain so inherited optional properties before required fields also trigger kw_only
+  const shouldUseKeywordOnly = hasOptionalPropertyBeforeRequired(getFlattenedModelProperties(model, modelMap));
+  const decorator = shouldUseKeywordOnly === true ? "@dataclass(kw_only=True)" : "@dataclass";
 
   writer.writeLine(decorator);
-  writer.writeLine(`class ${model.name}${extendsClause}:`);
-  writer.indent(() =>
+  writer.pythonBlock(`class ${model.name}${extendsClause}:`, () =>
   {
     writer.writePythonDocumentation(model);
     if (properties.length === 0)
@@ -379,51 +399,35 @@ function writePythonDataclassModel(
   writer.blankLine();
 }
 
-export function generateSdkPythonCode(spec: SdkSpec): string
+function collectPythonTypingImports(
+  specification: SdkSpec,
+  structuredModels: readonly SdkModel[],
+  modelMap: ReadonlyMap<string, SdkModel>,
+  hasRecordAliases: boolean
+): string[]
 {
-  const writer = new CodeWriter({ indentSize: 4 });
-  writer.writeLines(createGeneratedFileHeader("#"));
-  writer.writeLine("from __future__ import annotations");
-  writer.blankLine();
-
-  const orderedModels = orderModelsByInheritance(spec.models);
-  const modelMap = new Map(orderedModels.map(model => [ model.name, model ]));
-
-  const hasDataclass = orderedModels.some(model => model.pythonKind === "dataclass");
-  const hasTypedDict = orderedModels.some(model => model.pythonKind === "typedDict");
-  const hasOptionalTypedDictProperty = orderedModels.some(model =>
-  {
-    if (model.pythonKind !== "typedDict")
-    {
-      return false;
-    }
-    const baseModel = model.baseModelName !== undefined ? modelMap.get(model.baseModelName) : undefined;
-    const properties = baseModel !== undefined && baseModel.pythonKind === "typedDict"
-      ? getOwnModelProperties(model, modelMap)
-      : getFlattenedProperties(model, modelMap);
-    return properties.some(property => property.optional === true);
-  });
-
-  if (hasDataclass === true)
-  {
-    writer.writeLine("from dataclasses import dataclass");
-  }
-  if (spec.enums.length > 0)
-  {
-    writer.writeLine("from enum import StrEnum");
-  }
-
   const typingImports = new Set<string>();
-  if (hasTypedDict === true)
+  if (hasRecordAliases === true)
   {
-    typingImports.add("TypedDict");
-  }
-  if (hasOptionalTypedDictProperty === true)
-  {
-    typingImports.add("NotRequired");
+    typingImports.add("Any");
+    typingImports.add("Dict");
   }
 
-  function inspectPythonTypingImports(type: SdkType): void
+  function inspectUnionVariants(variants: readonly SdkType[]): void
+  {
+    if (isLiteralUnion(variants) === true)
+    {
+      typingImports.add("Literal");
+      return;
+    }
+    typingImports.add("Union");
+    for (const variant of variants)
+    {
+      inspectType(variant);
+    }
+  }
+
+  function inspectType(type: SdkType): void
   {
     switch (type.kind)
     {
@@ -438,104 +442,57 @@ export function generateSdkPythonCode(spec: SdkSpec): string
         typingImports.add("List");
         if (type.elementType !== undefined)
         {
-          inspectPythonTypingImports(type.elementType);
+          inspectType(type.elementType);
         }
         break;
       case "literal":
         typingImports.add("Literal");
         break;
       case "union":
-      {
-        const variants = type.unionTypes ?? [];
-        if (variants.length > 0 && variants.every(variant => variant.kind === "literal") === true)
-        {
-          typingImports.add("Literal");
-        }
-        else
-        {
-          typingImports.add("Union");
-          for (const variant of variants)
-          {
-            inspectPythonTypingImports(variant);
-          }
-        }
+        inspectUnionVariants(type.unionTypes ?? []);
         break;
-      }
       default:
         break;
     }
   }
 
-  for (const sdkUnion of spec.unions)
+  for (const sdkUnion of specification.unions)
   {
-    if (sdkUnion.variants.length > 0 && sdkUnion.variants.every(variant => variant.kind === "literal") === true)
-    {
-      typingImports.add("Literal");
-    }
-    else
-    {
-      typingImports.add("Union");
-      for (const variant of sdkUnion.variants)
-      {
-        inspectPythonTypingImports(variant);
-      }
-    }
+    inspectUnionVariants(sdkUnion.variants);
   }
-  for (const model of orderedModels)
+
+  for (const model of structuredModels)
   {
-    const properties = getFlattenedProperties(model, modelMap);
+    const { properties } = resolvePythonModelLayout(model, modelMap);
+    if (model.pythonKind === "typedDict")
+    {
+      typingImports.add("TypedDict");
+    }
     for (const property of properties)
     {
-      if (model.pythonKind === "dataclass" && property.optional === true)
+      if (property.optional === true)
       {
-        typingImports.add("Optional");
+        typingImports.add(model.pythonKind === "dataclass" ? "Optional" : "NotRequired");
       }
-      inspectPythonTypingImports(property.type);
+      inspectType(property.type);
     }
   }
 
-  if (typingImports.size > 0)
-  {
-    writer.writeLine(`from typing import ${Array.from(typingImports).sort().join(", ")}`);
-  }
+  return Array.from(typingImports).sort();
+}
 
-  const referencedOpenApiModels = collectReferencedOpenApiModels(spec);
-  if (referencedOpenApiModels.length > 0 && spec.openApiSource !== undefined)
-  {
-    writer.blankLine();
-    writer.writeLine(`from ${spec.openApiSource.pyImportModule} import ${referencedOpenApiModels.join(", ")}`);
-  }
-
-  writer.blankLine();
-  writer.blankLine();
-
-  for (const sdkEnum of spec.enums)
-  {
-    writePythonEnum(sdkEnum, writer);
-  }
-
-  for (const sdkUnion of spec.unions)
-  {
-    writePythonUnion(sdkUnion, writer);
-  }
-
-  for (const model of orderedModels)
-  {
-    if (model.pythonKind === "dataclass")
-    {
-      writePythonDataclassModel(model, modelMap, writer);
-    }
-    else
-    {
-      writePythonTypedDictModel(model, modelMap, writer);
-    }
-  }
-
-  const publicExports: string[] = [
-    ...spec.enums.filter(sdkEnum => sdkEnum.isInternal === false).map(sdkEnum => sdkEnum.name),
-    ...spec.unions.filter(sdkUnion => sdkUnion.isInternal === false).map(sdkUnion => sdkUnion.name),
-    ...orderedModels.filter(model => model.isInternal === false).map(model => model.name)
-  ];
+function writePythonExports(
+  specification: SdkSpec,
+  orderedModels: readonly SdkModel[],
+  writer: CodeWriter
+): void
+{
+  const publicExports: string[] =
+    [
+      ...specification.enums.filter(sdkEnum => sdkEnum.isInternal === false).map(sdkEnum => sdkEnum.name),
+      ...specification.unions.filter(sdkUnion => sdkUnion.isInternal === false).map(sdkUnion => sdkUnion.name),
+      ...orderedModels.filter(model => model.isInternal === false).map(model => model.name)
+    ];
 
   writer.writeLine("__all__ = [");
   writer.indent(() =>
@@ -547,6 +504,80 @@ export function generateSdkPythonCode(spec: SdkSpec): string
     }
   });
   writer.writeLine("]");
+}
+
+export function generateSdkPythonCode(specification: SdkSpec): string
+{
+  const writer = new CodeWriter({ indentSize: 4 });
+  writer.writeLines(createGeneratedFileHeader("#"));
+  writer.writeLine("from __future__ import annotations");
+  writer.blankLine();
+
+  const orderedModels = orderModelsByInheritance(specification.models);
+  const recordAliasModels = orderedModels.filter(model => model.isRecordAlias === true);
+  const structuredModels = orderedModels.filter(model => model.isRecordAlias !== true);
+  const modelMap = new Map(structuredModels.map(model => [ model.name, model ]));
+
+  if (structuredModels.some(model => model.pythonKind === "dataclass") === true)
+  {
+    writer.writeLine("from dataclasses import dataclass");
+  }
+  if (specification.enums.length > 0)
+  {
+    writer.writeLine("from enum import StrEnum");
+  }
+
+  const typingImports = collectPythonTypingImports(specification, structuredModels, modelMap, recordAliasModels.length > 0);
+  if (typingImports.length > 0)
+  {
+    writer.writeLine(`from typing import ${typingImports.join(", ")}`);
+  }
+
+  const referencedOpenApiModels = collectReferencedOpenApiModels(specification);
+  if (referencedOpenApiModels.length > 0 && specification.openApiSource !== undefined)
+  {
+    writer.blankLine();
+    writer.writeLine(`from ${specification.openApiSource.pyImportModule} import ${referencedOpenApiModels.join(", ")}`);
+  }
+
+  writer.blankLine();
+  writer.blankLine();
+
+  const { unionsBeforeModels, unionsAfterModels } = partitionPythonUnions(specification.unions);
+
+  for (const sdkEnum of specification.enums)
+  {
+    writePythonEnum(sdkEnum, writer);
+  }
+
+  for (const sdkUnion of unionsBeforeModels)
+  {
+    writePythonUnion(sdkUnion, writer);
+  }
+
+  for (const aliasModel of recordAliasModels)
+  {
+    writePythonRecordAlias(aliasModel, writer);
+  }
+
+  for (const model of structuredModels)
+  {
+    if (model.pythonKind === "dataclass")
+    {
+      writePythonDataclassModel(model, modelMap, writer);
+    }
+    else
+    {
+      writePythonTypedDictModel(model, modelMap, writer);
+    }
+  }
+
+  for (const sdkUnion of unionsAfterModels)
+  {
+    writePythonUnion(sdkUnion, writer);
+  }
+
+  writePythonExports(specification, orderedModels, writer);
 
   return writer.toString();
 }

@@ -257,13 +257,36 @@ export class ParametersChecker
     this.throwBadParameterError(`The '${name}' ${this.entityName} is missing`);
   }
 
-  computeBadParameter(name: string, value: string | string [] | number[] | undefined, reason: string): ServiceError
+  computeBadParameter(name: string, value: unknown, reason: string): ServiceError
   {
-    const valueAsString = value === undefined ? undefined : (typeof value === "string" ? `'${value}'` : this.stringify(value));
-    return this.computeBadParameterError(`The ${this.entityName} '${name}'${value === undefined ? "" : ` with value ${valueAsString}`} is invalid because ${reason}`);
+    let valueAsString: string | undefined;
+    if (typeof value === "string")
+    {
+      valueAsString = `'${value}'`;
+    }
+    else if (Array.isArray(value) === true)
+    {
+      if (value.every((item: unknown) => typeof item === "string" || typeof item === "number") === true)
+      {
+        valueAsString = this.stringify(value as (string | number)[]);
+      }
+      else
+      {
+        valueAsString = `[${value.map((item: unknown) => typeof item === "string" ? `'${item}'` : (typeof item === "object" && item !== null ? JSON.stringify(item) : String(item))).join(", ")}]`;
+      }
+    }
+    else if (typeof value === "object")
+    {
+      valueAsString = `'${JSON.stringify(value)}'`;
+    }
+    else if (value !== undefined)
+    {
+      valueAsString = `'${String(value)}'`;
+    }
+    return this.computeBadParameterError(`The ${this.entityName} '${name}'${valueAsString === undefined ? "" : ` with value ${valueAsString}`} is invalid because ${reason}`);
   }
 
-  throwBadParameter(name: string, value: string | string [] | number[] | undefined, reason: string): never
+  throwBadParameter(name: string, value: unknown, reason: string): never
   {
     throw this.computeBadParameter(name, value, reason);
   }

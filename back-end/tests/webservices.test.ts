@@ -1,5 +1,4 @@
 import path from "node:path";
-import fs from "node:fs";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } from "@jest/globals";
 import { HttpStatus } from "@nestjs/common";
@@ -163,10 +162,7 @@ describe("WebServices", () =>
     const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName, "initial");
     const extension = await base.prepareExtension();
     const extensionId = extension.manifest.id;
-    const extensionDirectoryPath = path.join(paths.installedExtensionsDirectoryPath, extensionId);
-    const extensionParametersFilePath = path.join(extensionDirectoryPath, Base.extensionParametersFileName);
-    const extensionParametersJson = JSON.parse(fs.readFileSync(extensionParametersFilePath, "utf-8"));
-    const webServicesWrapper = new WebServicesWrapper(extensionParametersJson["apiKey"]);
+    const webServicesWrapper = new WebServicesWrapper(base.readExtensionParameters(extensionId).apiKey);
     const repositoryApi = await webServicesWrapper.computeController<RepositoryApi>(RepositoryApi);
     const newRepository = await repositoryApi.repositoryEnsure({
       extensionId,

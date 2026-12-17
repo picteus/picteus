@@ -6,7 +6,7 @@ import {
   partitionProperties
 } from "./codegenModel.js";
 import { GrammarSpec, ViewKitModel, ViewKitProperty, ViewKitType } from "./typespecModel.js";
-import { createGeneratedFileHeader } from "../common.js";
+import { createGeneratedFileHeader, writePythonEnumMembers } from "../common.js";
 
 
 /**
@@ -442,11 +442,7 @@ export function generatePythonCode(spec: GrammarSpec): string
     writer.pythonBlock(`class ${viewKitEnum.name}(str, Enum):`, () =>
     {
       writer.writePythonDocumentation(viewKitEnum);
-      for (const member of viewKitEnum.members)
-      {
-        writer.writePythonInlineDocumentation(member);
-        writer.writeLine(`${convertToSnakeCase(member.name)} = "${member.value}"`);
-      }
+      writePythonEnumMembers(viewKitEnum.members, writer, convertToSnakeCase, false);
     });
     writer.blankLine();
   }

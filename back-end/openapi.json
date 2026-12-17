@@ -1723,6 +1723,400 @@
         ]
       }
     },
+    "/generation": {
+      "post": {
+        "description": "Validates the request against the declared AI model specifications, persists a queued generation job, and schedules dispatch to the owning extension.",
+        "operationId": "generation_create",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "The generation job request payload",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateGenerationJob"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "The created generation job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationJob"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Creates a new generation job",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
+    "/generation/list": {
+      "get": {
+        "description": "Returns a paginated list of persisted generation jobs ordered by creation date descending.",
+        "operationId": "generation_list",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "The lifecycle status filter",
+            "schema": {
+              "$ref": "#/components/schemas/GenerationJobStatus"
+            }
+          },
+          {
+            "name": "extensionId",
+            "required": false,
+            "in": "query",
+            "description": "The extension identifier filter",
+            "schema": {
+              "description": "An extension identifier",
+              "type": "string",
+              "pattern": "^[a-z0-9A-Z-_.]{1,32}$",
+              "minLength": 1,
+              "maxLength": 32,
+              "example": "extension-id"
+            }
+          },
+          {
+            "name": "aiModelTechnicalId",
+            "required": false,
+            "in": "query",
+            "description": "The AI model technical identifier filter",
+            "schema": {
+              "description": "The technical identifier of an AI model",
+              "type": "string",
+              "pattern": "^[a-z0-9A-Z-_.:;|/]{1,128}$",
+              "minLength": 1,
+              "maxLength": 128,
+              "example": "gemini-3-pro-image-preview"
+            }
+          },
+          {
+            "name": "modality",
+            "required": false,
+            "in": "query",
+            "description": "The generation modality filter",
+            "schema": {
+              "$ref": "#/components/schemas/AiModelModality"
+            }
+          },
+          {
+            "name": "outputAssetId",
+            "required": false,
+            "in": "query",
+            "description": "The stored output asset identifier filter",
+            "schema": {
+              "description": "Identifier of a media asset referenced by a generation job",
+              "type": "string",
+              "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+              "minLength": 36,
+              "maxLength": 36,
+              "example": "fb6af249-1061-48a0-9e47-026d7428d709"
+            }
+          },
+          {
+            "name": "outputAssetKind",
+            "required": false,
+            "in": "query",
+            "description": "The stored output asset media kind filter",
+            "schema": {
+              "$ref": "#/components/schemas/AssetKind"
+            }
+          },
+          {
+            "name": "skip",
+            "required": false,
+            "in": "query",
+            "description": "Number of records to skip",
+            "schema": {
+              "format": "int32",
+              "example": 0,
+              "type": "integer"
+            }
+          },
+          {
+            "name": "take",
+            "required": false,
+            "in": "query",
+            "description": "Maximum number of records to return (default 50, max 200)",
+            "schema": {
+              "format": "int32",
+              "example": 50,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The paginated list of matching generation jobs",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationJobSearchResult"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Lists generation jobs",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
+    "/generation/{id}": {
+      "get": {
+        "description": "Returns a single generation job by its identifier.",
+        "operationId": "generation_get",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The generation job identifier",
+            "schema": {
+              "description": "A generation job identifier",
+              "type": "string",
+              "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+              "minLength": 36,
+              "maxLength": 36,
+              "example": "b3a6c1d2-4e5f-6789-abcd-ef0123456789"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The generation job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationJob"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Gets a generation job",
+        "tags": [
+          "generation"
+        ]
+      },
+      "delete": {
+        "description": "Deletes a completed, failed, or cancelled generation job record from history without deleting stored assets.",
+        "operationId": "generation_delete",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The generation job identifier",
+            "schema": {
+              "description": "A generation job identifier",
+              "type": "string",
+              "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+              "minLength": 36,
+              "maxLength": 36,
+              "example": "b3a6c1d2-4e5f-6789-abcd-ef0123456789"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No content"
+          }
+        },
+        "summary": "Deletes a terminal generation job",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
+    "/generation/{id}/cancel": {
+      "put": {
+        "description": "Cancels a queued, running, or polling generation job.",
+        "operationId": "generation_cancel",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The generation job identifier",
+            "schema": {
+              "description": "A generation job identifier",
+              "type": "string",
+              "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+              "minLength": 36,
+              "maxLength": 36,
+              "example": "b3a6c1d2-4e5f-6789-abcd-ef0123456789"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The updated generation job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationJob"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Cancels a generation job",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
+    "/generation/{id}/retry": {
+      "post": {
+        "description": "Clones a failed or cancelled generation job into a fresh queued job.",
+        "operationId": "generation_retry",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The generation job identifier to retry",
+            "schema": {
+              "description": "A generation job identifier",
+              "type": "string",
+              "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+              "minLength": 36,
+              "maxLength": 36,
+              "example": "b3a6c1d2-4e5f-6789-abcd-ef0123456789"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "The newly created generation job",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationJob"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Retries a failed or cancelled generation job",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
+    "/generation/{id}/submit": {
+      "put": {
+        "description": "Extension callback handing off an asynchronous provider task handle and opaque state to the back-end poller.",
+        "operationId": "generation_submit",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The generation job identifier",
+            "schema": {
+              "description": "A generation job identifier",
+              "type": "string",
+              "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+              "minLength": 36,
+              "maxLength": 36,
+              "example": "b3a6c1d2-4e5f-6789-abcd-ef0123456789"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The asynchronous submission handshake payload",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerationJobSubmit"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No content"
+          }
+        },
+        "summary": "Submits an asynchronous generation job to back-end polling",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
+    "/generation/{id}/report": {
+      "put": {
+        "description": "This is an unified extension status-reporting callback accepting a discriminated GenerationJobReport payload.",
+        "operationId": "generation_report",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The generation job identifier",
+            "schema": {
+              "description": "A generation job identifier",
+              "type": "string",
+              "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+              "minLength": 36,
+              "maxLength": 36,
+              "example": "b3a6c1d2-4e5f-6789-abcd-ef0123456789"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "The discriminated generation job report payload",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/GenerationJobProgressReport"
+                  },
+                  {
+                    "$ref": "#/components/schemas/GenerationJobCompletedReport"
+                  },
+                  {
+                    "$ref": "#/components/schemas/GenerationJobFailedReport"
+                  }
+                ],
+                "discriminator": {
+                  "propertyName": "kind",
+                  "mapping": {
+                    "progress": "#/components/schemas/GenerationJobProgressReport",
+                    "completed": "#/components/schemas/GenerationJobCompletedReport",
+                    "failed": "#/components/schemas/GenerationJobFailedReport"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "No content"
+          }
+        },
+        "summary": "Reports progress, completion, or failure for a generation job",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
     "/marketplace/list": {
       "get": {
         "description": "Returns the extensions matching the search criteria.",
@@ -3201,6 +3595,7 @@
                   "image.features",
                   "image.embeddings",
                   "image.tags",
+                  "image.generation",
                   "text.embeddings"
                 ]
               }
@@ -3316,6 +3711,7 @@
                   "image.features",
                   "image.embeddings",
                   "image.tags",
+                  "image.generation",
                   "text.embeddings"
                 ]
               }
@@ -4566,7 +4962,12 @@
             "in": "query",
             "description": "The AI model technical identifier",
             "schema": {
-              "type": "string"
+              "description": "The technical identifier of an AI model",
+              "type": "string",
+              "pattern": "^[a-z0-9A-Z-_.:;|/]{1,128}$",
+              "minLength": 1,
+              "maxLength": 128,
+              "example": "gemini-3-pro-image-preview"
             }
           },
           {
@@ -4742,7 +5143,12 @@
             "in": "query",
             "description": "The AI model technical identifier",
             "schema": {
-              "type": "string"
+              "description": "The technical identifier of an AI model",
+              "type": "string",
+              "pattern": "^[a-z0-9A-Z-_.:;|/]{1,128}$",
+              "minLength": 1,
+              "maxLength": 128,
+              "example": "gemini-3-pro-image-preview"
             }
           },
           {
@@ -5211,6 +5617,9 @@
       "name": "extension"
     },
     {
+      "name": "generation"
+    },
+    {
       "name": "marketplace"
     },
     {
@@ -5400,6 +5809,7 @@
           "image.features",
           "image.embeddings",
           "image.tags",
+          "image.generation",
           "text.embeddings"
         ],
         "description": "The identifier of the extension capability"
@@ -5770,6 +6180,25 @@
           "id"
         ]
       },
+      "ManifestImageGenerationCapability": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "description": "The identifier of the extension capability",
+            "example": "image.generation",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ManifestCapabilityId"
+              }
+            ],
+            "type": "string"
+          }
+        },
+        "description": "A capability to generate or transform images using AI models",
+        "required": [
+          "id"
+        ]
+      },
       "ManifestEvent": {
         "type": "string",
         "enum": [
@@ -5786,6 +6215,7 @@
           "image.computeEmbeddings",
           "image.computeTags",
           "image.runCommand",
+          "image.generate",
           "text.computeEmbeddings"
         ],
         "description": "The events which will trigger the instructions"
@@ -5803,8 +6233,9 @@
           },
           "durationInMilliseconds": {
             "type": "integer",
-            "description": "The duration during which a maximal number of events can be handled",
+            "description": "The duration in milliseconds during which a maximal number of events can be handled",
             "format": "int32",
+            "maximum": 60000,
             "exclusiveMinimum": 0,
             "example": 1000
           },
@@ -5812,6 +6243,7 @@
             "type": "integer",
             "description": "The maximal number of events that be handled during the duration",
             "format": "int32",
+            "maximum": 1024,
             "exclusiveMinimum": 0,
             "example": 10
           }
@@ -5872,6 +6304,9 @@
                 },
                 {
                   "$ref": "#/components/schemas/ManifestEmbeddingsCapability"
+                },
+                {
+                  "$ref": "#/components/schemas/ManifestImageGenerationCapability"
                 }
               ],
               "discriminator": {
@@ -5880,7 +6315,8 @@
                   "image.features": "#/components/schemas/ManifestImageFeaturesCapability",
                   "image.tags": "#/components/schemas/ManifestImageTagsCapability",
                   "image.embeddings": "#/components/schemas/ManifestEmbeddingsCapability",
-                  "text.embeddings": "#/components/schemas/ManifestEmbeddingsCapability"
+                  "text.embeddings": "#/components/schemas/ManifestEmbeddingsCapability",
+                  "image.generation": "#/components/schemas/ManifestImageGenerationCapability"
                 }
               }
             }
@@ -6301,9 +6737,237 @@
           "image.captions",
           "image.eligibleTags",
           "image.embeddings",
-          "text.embeddings"
+          "text.embeddings",
+          "image.generation",
+          "image.editing",
+          "image.inpainting",
+          "image.outpainting",
+          "image.upscaling",
+          "image.backgroundRemoval"
         ],
         "description": "The task modalities the AI model is compatible with"
+      },
+      "GenerationExecutionMode": {
+        "type": "string",
+        "enum": [
+          "synchronous",
+          "asynchronous"
+        ],
+        "description": "Execution model used by the extension for this model"
+      },
+      "AiModelGenerationPromptSpecification": {
+        "type": "object",
+        "properties": {
+          "required": {
+            "type": "boolean",
+            "description": "Whether a textual prompt is required to invoke this model",
+            "example": true
+          },
+          "maximumLength": {
+            "type": "integer",
+            "description": "Maximum prompt character length accepted by the model",
+            "format": "int32",
+            "minimum": 1,
+            "example": 4000
+          }
+        },
+        "description": "Prompt configuration for a generative AI model",
+        "required": [
+          "required"
+        ]
+      },
+      "GenerationInputSlotRole": {
+        "type": "string",
+        "enum": [
+          "source",
+          "reference",
+          "mask",
+          "style",
+          "character",
+          "control",
+          "lighting",
+          "background",
+          "other"
+        ],
+        "description": "Semantic role of the input slot"
+      },
+      "AssetKind": {
+        "type": "string",
+        "enum": [
+          "image"
+        ],
+        "description": "Media kinds accepted by this slot"
+      },
+      "AiModelGenerationInputSlot": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Unique slot identifier within the model",
+            "pattern": "^[a-z0-9A-Z-_.]{1,32}$",
+            "minLength": 1,
+            "maxLength": 32,
+            "example": "source"
+          },
+          "label": {
+            "type": "string",
+            "description": "Human-readable slot label",
+            "minLength": 1,
+            "maxLength": 64,
+            "example": "Source image"
+          },
+          "role": {
+            "description": "Semantic role of the input slot",
+            "example": "source",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationInputSlotRole"
+              }
+            ]
+          },
+          "acceptedKinds": {
+            "type": "array",
+            "description": "Media kinds accepted by this slot",
+            "example": [
+              "image"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/AssetKind"
+            }
+          },
+          "minimumCount": {
+            "type": "integer",
+            "description": "Minimum number of input assets required for this slot",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 128,
+            "example": 1
+          },
+          "maximumCount": {
+            "type": "integer",
+            "description": "Maximum number of input assets accepted for this slot",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 128,
+            "example": 1
+          },
+          "description": {
+            "type": "string",
+            "description": "Helper text explaining how the model uses this slot",
+            "minLength": 1,
+            "maxLength": 512
+          }
+        },
+        "description": "A typed input media slot declared by a generative AI model",
+        "required": [
+          "id",
+          "label",
+          "role",
+          "minimumCount",
+          "maximumCount"
+        ]
+      },
+      "ImageFormat": {
+        "type": "string",
+        "enum": [
+          "PNG",
+          "JPEG",
+          "WEBP",
+          "GIF",
+          "AVIF",
+          "HEIF"
+        ],
+        "description": "Output image formats supported by the model"
+      },
+      "AiModelImageGenerationOutputSpecification": {
+        "type": "object",
+        "properties": {
+          "formats": {
+            "type": "array",
+            "description": "Output image formats supported by the model",
+            "example": [
+              "PNG",
+              "JPEG"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ImageFormat"
+            }
+          },
+          "maximumCount": {
+            "type": "integer",
+            "description": "Maximum number of output images produced in a single job",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 128,
+            "example": 4
+          }
+        },
+        "description": "Output configuration for an image generation AI model"
+      },
+      "AiModelImageGenerationSpecification": {
+        "type": "object",
+        "properties": {
+          "executionMode": {
+            "description": "Execution model used by the extension for this model",
+            "example": "synchronous",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationExecutionMode"
+              }
+            ]
+          },
+          "supportsCancel": {
+            "type": "boolean",
+            "description": "Whether the extension supports cooperative or remote cancellation for in-flight jobs",
+            "example": true
+          },
+          "prompt": {
+            "description": "Prompt configuration",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiModelGenerationPromptSpecification"
+              }
+            ]
+          },
+          "inputSlots": {
+            "description": "Declared typed input media slots",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AiModelGenerationInputSlot"
+            }
+          },
+          "output": {
+            "description": "Output format and batch-size constraints",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiModelImageGenerationOutputSpecification"
+              }
+            ]
+          },
+          "parameters": {
+            "type": "object",
+            "description": "Model-specific generation parameter schema following the shared form-parameters JSON Schema contract",
+            "additionalProperties": true
+          }
+        },
+        "description": "Image generation specification and parameter schema for an AI model",
+        "required": [
+          "executionMode"
+        ]
+      },
+      "AiModelSpecifications": {
+        "type": "object",
+        "properties": {
+          "imageGeneration": {
+            "description": "Image generation specification",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiModelImageGenerationSpecification"
+              }
+            ]
+          }
+        },
+        "description": "Modality-specific technical specifications declared for an AI model"
       },
       "AiModel": {
         "type": "object",
@@ -6342,6 +7006,14 @@
             "items": {
               "$ref": "#/components/schemas/AiModelModality"
             }
+          },
+          "specifications": {
+            "description": "Modality-specific technical specifications for the AI model",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiModelSpecifications"
+              }
+            ]
           }
         },
         "description": "An AI model declared by an extension",
@@ -6388,6 +7060,14 @@
             "items": {
               "$ref": "#/components/schemas/AiModelModality"
             }
+          },
+          "specifications": {
+            "description": "Modality-specific technical specifications for the AI model",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiModelSpecifications"
+              }
+            ]
           },
           "extensionId": {
             "type": "string",
@@ -6498,14 +7178,14 @@
           },
           "explanation": {
             "type": "string",
-            "description": "Optional detailed explanation, such as upstream error text or troubleshooting context",
+            "description": "Detailed explanation, such as upstream error text or troubleshooting context",
             "minLength": 1,
             "maxLength": 4096,
             "example": "The HTTP request to http://localhost:11434 failed with ECONNREFUSED."
           },
           "action": {
             "type": "string",
-            "description": "Optional short indication of the action the user should take to resolve the diagnostic",
+            "description": "Short indication of the action the user should take to resolve the diagnostic",
             "minLength": 1,
             "maxLength": 1024,
             "example": "Start the Ollama server"
@@ -6548,14 +7228,14 @@
           },
           "explanation": {
             "type": "string",
-            "description": "Optional detailed explanation, such as upstream error text or troubleshooting context",
+            "description": "Detailed explanation, such as upstream error text or troubleshooting context",
             "minLength": 1,
             "maxLength": 4096,
             "example": "The HTTP request to http://localhost:11434 failed with ECONNREFUSED."
           },
           "action": {
             "type": "string",
-            "description": "Optional short indication of the action the user should take to resolve the diagnostic",
+            "description": "Short indication of the action the user should take to resolve the diagnostic",
             "minLength": 1,
             "maxLength": 1024,
             "example": "Start the Ollama server"
@@ -6615,14 +7295,14 @@
           },
           "explanation": {
             "type": "string",
-            "description": "Optional detailed explanation, such as upstream error text or troubleshooting context",
+            "description": "Detailed explanation, such as upstream error text or troubleshooting context",
             "minLength": 1,
             "maxLength": 4096,
             "example": "The HTTP request to http://localhost:11434 failed with ECONNREFUSED."
           },
           "action": {
             "type": "string",
-            "description": "Optional short indication of the action the user should take to resolve the diagnostic",
+            "description": "Short indication of the action the user should take to resolve the diagnostic",
             "minLength": 1,
             "maxLength": 1024,
             "example": "Start the Ollama server"
@@ -6952,18 +7632,6 @@
           "kind",
           "ids"
         ]
-      },
-      "ImageFormat": {
-        "type": "string",
-        "enum": [
-          "PNG",
-          "JPEG",
-          "WEBP",
-          "GIF",
-          "AVIF",
-          "HEIF"
-        ],
-        "description": "A filter used by the search which will limit the result entities to those having one of the provided image formats"
       },
       "SearchKeyword": {
         "type": "object",
@@ -7529,6 +8197,622 @@
           "categories",
           "author",
           "environment"
+        ]
+      },
+      "GenerationJobReportKind": {
+        "type": "string",
+        "enum": [
+          "progress",
+          "completed",
+          "failed"
+        ],
+        "description": "Report discriminator"
+      },
+      "GenerationJobProgress": {
+        "type": "object",
+        "properties": {
+          "percentage": {
+            "type": "integer",
+            "description": "Completion percentage reported by the extension or provider",
+            "format": "int32",
+            "minimum": 0,
+            "maximum": 100,
+            "example": 45
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable current execution stage message",
+            "minLength": 1,
+            "maxLength": 256,
+            "example": "Upscaling image (step 12/20)"
+          }
+        },
+        "description": "Structured progress snapshot of an active generation job"
+      },
+      "GenerationJobProgressReport": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "Report discriminator",
+            "example": "progress",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobReportKind"
+              }
+            ],
+            "type": "string"
+          },
+          "progress": {
+            "description": "Updated completion percentage and stage message",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobProgress"
+              }
+            ]
+          },
+          "providerState": {
+            "type": "object",
+            "description": "Updated opaque extension-owned polling context (max 16 KB serialized)",
+            "additionalProperties": true
+          },
+          "pollIntervalMilliseconds": {
+            "type": "integer",
+            "description": "Updated polling interval hint in milliseconds",
+            "format": "int32",
+            "minimum": 500,
+            "maximum": 60000,
+            "example": 2000
+          }
+        },
+        "description": "Intermediate progress report submitted by an extension",
+        "required": [
+          "kind"
+        ]
+      },
+      "GenerationAssetReference": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "Media category of the referenced asset",
+            "example": "image",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetKind"
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Identifier of a media asset referenced by a generation job",
+            "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+            "minLength": 36,
+            "maxLength": 36,
+            "example": "fb6af249-1061-48a0-9e47-026d7428d709"
+          }
+        },
+        "description": "Typed reference to a media asset consumed or produced by a generation job",
+        "required": [
+          "kind",
+          "id"
+        ]
+      },
+      "GenerationJobUsage": {
+        "type": "object",
+        "properties": {
+          "durationMilliseconds": {
+            "type": "integer",
+            "description": "Provider-reported execution duration in milliseconds",
+            "format": "int64",
+            "minimum": 0,
+            "example": 6420
+          },
+          "cost": {
+            "type": "number",
+            "description": "Monetary cost reported by the provider",
+            "minimum": 0,
+            "example": 0.04
+          },
+          "currency": {
+            "type": "string",
+            "description": "ISO 4217 currency code for cost",
+            "minLength": 1,
+            "maxLength": 8,
+            "example": "USD"
+          },
+          "credits": {
+            "type": "number",
+            "description": "Provider billing credits consumed by this job",
+            "minimum": 0,
+            "example": 4
+          },
+          "inputTokens": {
+            "type": "integer",
+            "description": "Input token count billed by the provider",
+            "format": "int32",
+            "minimum": 0,
+            "example": 120
+          },
+          "outputTokens": {
+            "type": "integer",
+            "description": "Output token count billed by the provider",
+            "format": "int32",
+            "minimum": 0,
+            "example": 1290
+          },
+          "details": {
+            "type": "object",
+            "description": "Additional opaque provider usage metrics",
+            "additionalProperties": true
+          }
+        },
+        "description": "Optional provider-reported execution, token, credit, and cost telemetry"
+      },
+      "GenerationJobCompletedReport": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "Report discriminator",
+            "example": "completed",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobReportKind"
+              }
+            ],
+            "type": "string"
+          },
+          "outputAssets": {
+            "description": "Typed references to stored output media assets produced by the job",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenerationAssetReference"
+            }
+          },
+          "usage": {
+            "description": "Optional provider usage and cost metrics",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobUsage"
+              }
+            ]
+          }
+        },
+        "description": "Completion report submitted by an extension with stored output media asset references",
+        "required": [
+          "kind",
+          "outputAssets"
+        ]
+      },
+      "GenerationErrorCode": {
+        "type": "string",
+        "enum": [
+          "invalidParameters",
+          "authentication",
+          "quota",
+          "safetyFilter",
+          "providerError",
+          "timeout",
+          "extensionDisconnected",
+          "cancelled",
+          "internal"
+        ],
+        "description": "Normalized generation error category"
+      },
+      "GenerationJobError": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "description": "Normalized generation error category",
+            "example": "providerError",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationErrorCode"
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "Human-readable diagnostic message describing why the job failed",
+            "minLength": 1,
+            "maxLength": 4096,
+            "example": "Provider rejected the prompt due to safety policy"
+          }
+        },
+        "description": "Structured terminal error details of a failed or cancelled generation job",
+        "required": [
+          "code",
+          "message"
+        ]
+      },
+      "GenerationJobFailedReport": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "Report discriminator",
+            "example": "failed",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobReportKind"
+              }
+            ],
+            "type": "string"
+          },
+          "error": {
+            "description": "Structured error details explaining why the job failed",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobError"
+              }
+            ]
+          }
+        },
+        "description": "Failure report submitted by an extension",
+        "required": [
+          "kind",
+          "error"
+        ]
+      },
+      "GenerationJobInputSlot": {
+        "type": "object",
+        "properties": {
+          "slotId": {
+            "type": "string",
+            "description": "Identifier matching a declared AiModelGenerationInputSlot.id",
+            "pattern": "^[a-z0-9A-Z-_.]{1,32}$",
+            "minLength": 1,
+            "maxLength": 32,
+            "example": "source"
+          },
+          "assets": {
+            "description": "Ordered list of typed media asset references assigned to this slot",
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenerationAssetReference"
+            }
+          }
+        },
+        "description": "Input media assets assigned to a declared model input slot",
+        "required": [
+          "slotId",
+          "assets"
+        ]
+      },
+      "CreateGenerationJob": {
+        "type": "object",
+        "properties": {
+          "extensionId": {
+            "type": "string",
+            "description": "Identifier of the extension providing the target AI model",
+            "pattern": "^[a-z0-9A-Z-_.]{1,32}$",
+            "minLength": 1,
+            "maxLength": 32,
+            "example": "extension-id"
+          },
+          "aiModelTechnicalId": {
+            "type": "string",
+            "description": "Technical identifier of the declared AI model within the extension",
+            "pattern": "^[a-z0-9A-Z-_.:;|/]{1,128}$",
+            "minLength": 1,
+            "maxLength": 128,
+            "example": "gemini-3-pro-image-preview"
+          },
+          "modality": {
+            "description": "Generation modality to invoke on the selected AI model",
+            "example": "image.generation",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiModelModality"
+              }
+            ]
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Optional textual prompt (validated against the modality specification)",
+            "minLength": 1,
+            "maxLength": 131072,
+            "example": "Editorial portrait of a watchmaker in natural window light"
+          },
+          "outputFormat": {
+            "type": "string",
+            "description": "Requested output media format (validated against the modality specification, such as ImageFormat for image modalities)",
+            "minLength": 1,
+            "maxLength": 32,
+            "example": "PNG"
+          },
+          "outputCount": {
+            "type": "integer",
+            "description": "Number of output assets to generate in this batch",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 128,
+            "default": 1,
+            "example": 1
+          },
+          "inputSlots": {
+            "description": "Typed input media assets assigned to declared model input slots",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenerationJobInputSlot"
+            }
+          },
+          "targetRepositoryId": {
+            "type": "string",
+            "description": "Optional target repository identifier where output assets should be stored",
+            "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+            "minLength": 36,
+            "maxLength": 36,
+            "example": "9aa0820f-6405-4b54-a01a-a6b56489a77f"
+          },
+          "parameters": {
+            "type": "object",
+            "description": "Model-specific generation parameters validated by ajvWrapper against the modality's parameters schema",
+            "additionalProperties": true,
+            "example": {
+              "aspectRatio": "16:9",
+              "seed": 42
+            }
+          }
+        },
+        "description": "Request payload to enqueue a new AI generation job",
+        "required": [
+          "extensionId",
+          "aiModelTechnicalId",
+          "modality"
+        ]
+      },
+      "GenerationJobStatus": {
+        "type": "string",
+        "enum": [
+          "queued",
+          "running",
+          "polling",
+          "cancelling",
+          "completed",
+          "failed",
+          "cancelled"
+        ],
+        "description": "Current lifecycle state of the generation job"
+      },
+      "GenerationJob": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "A generation job identifier",
+            "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+            "minLength": 36,
+            "maxLength": 36,
+            "example": "b3a6c1d2-4e5f-6789-abcd-ef0123456789"
+          },
+          "extensionId": {
+            "type": "string",
+            "description": "Identifier of the extension executing the job",
+            "pattern": "^[a-z0-9A-Z-_.]{1,32}$",
+            "minLength": 1,
+            "maxLength": 32,
+            "example": "extension-id"
+          },
+          "aiModelTechnicalId": {
+            "type": "string",
+            "description": "Technical identifier of the selected AI model",
+            "pattern": "^[a-z0-9A-Z-_.:;|/]{1,128}$",
+            "minLength": 1,
+            "maxLength": 128,
+            "example": "gemini-3-pro-image-preview"
+          },
+          "aiModelName": {
+            "type": "string",
+            "description": "Human-readable AI model name snapshotted at job creation",
+            "minLength": 1,
+            "maxLength": 128,
+            "example": "Gemini 3 Pro Image"
+          },
+          "modality": {
+            "description": "Requested generation modality",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiModelModality"
+              }
+            ]
+          },
+          "executionMode": {
+            "description": "Execution model snapshotted from the declared AI model",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationExecutionMode"
+              }
+            ]
+          },
+          "status": {
+            "description": "Current lifecycle state of the generation job",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobStatus"
+              }
+            ]
+          },
+          "progress": {
+            "description": "Latest progress percentage and stage message reported while active",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobProgress"
+              }
+            ]
+          },
+          "prompt": {
+            "type": "string",
+            "description": "Textual prompt submitted with the job, if any",
+            "minLength": 1,
+            "maxLength": 131072
+          },
+          "outputFormat": {
+            "type": "string",
+            "description": "Requested output media format (validated against the modality specification, such as ImageFormat for image modalities)",
+            "minLength": 1,
+            "maxLength": 32,
+            "example": "PNG"
+          },
+          "outputCount": {
+            "type": "integer",
+            "description": "Number of output assets requested in this batch",
+            "format": "int32",
+            "minimum": 1,
+            "maximum": 128,
+            "example": 1
+          },
+          "inputSlots": {
+            "description": "Typed input media assets assigned to model input slots",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenerationJobInputSlot"
+            }
+          },
+          "targetRepositoryId": {
+            "type": "string",
+            "description": "Target repository identifier, if specified",
+            "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+            "minLength": 36,
+            "maxLength": 36,
+            "example": "9aa0820f-6405-4b54-a01a-a6b56489a77f"
+          },
+          "parameters": {
+            "type": "object",
+            "description": "Model-specific generation parameters validated by ajvWrapper against the modality's parameters schema",
+            "additionalProperties": true,
+            "example": {
+              "aspectRatio": "16:9",
+              "seed": 42
+            }
+          },
+          "providerJobId": {
+            "type": "string",
+            "description": "Remote provider job identifier (populated for asynchronous jobs)",
+            "minLength": 1,
+            "maxLength": 512,
+            "example": "pred_01j8x2abc"
+          },
+          "outputAssets": {
+            "description": "Typed references to output media assets stored by the extension upon completion",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenerationAssetReference"
+            }
+          },
+          "usage": {
+            "description": "Optional provider-reported usage and cost telemetry",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobUsage"
+              }
+            ]
+          },
+          "error": {
+            "description": "Structured error details when the job failed or was cancelled with a reason",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobError"
+              }
+            ]
+          },
+          "creationDate": {
+            "type": "integer",
+            "description": "The generation job creation date",
+            "format": "int64",
+            "example": 1761384334302
+          },
+          "updateDate": {
+            "type": "integer",
+            "description": "The generation job last update date",
+            "format": "int64",
+            "example": 1761384338900
+          },
+          "startDate": {
+            "type": "integer",
+            "description": "The generation job start date",
+            "format": "int64"
+          },
+          "completionDate": {
+            "type": "integer",
+            "description": "The generation job completion date",
+            "format": "int64"
+          }
+        },
+        "description": "A generation job",
+        "required": [
+          "id",
+          "extensionId",
+          "aiModelTechnicalId",
+          "aiModelName",
+          "modality",
+          "executionMode",
+          "status",
+          "outputCount",
+          "inputSlots",
+          "outputAssets",
+          "creationDate",
+          "updateDate"
+        ]
+      },
+      "GenerationJobSearchResult": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "description": "The items corresponding to the search filter and to the range",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenerationJob"
+            }
+          },
+          "totalCount": {
+            "type": "integer",
+            "description": "The total number of items",
+            "format": "int64",
+            "minimum": 0
+          }
+        },
+        "description": "Paginated list of generation jobs",
+        "required": [
+          "items",
+          "totalCount"
+        ]
+      },
+      "GenerationJobSubmit": {
+        "type": "object",
+        "properties": {
+          "providerJobId": {
+            "type": "string",
+            "description": "A remote provider task identifier or opaque polling handle",
+            "minLength": 1,
+            "maxLength": 512,
+            "example": "pred_01j8x2abc"
+          },
+          "providerState": {
+            "type": "object",
+            "description": "Opaque extension-owned polling context persisted verbatim across polls and restarts (max 16 KB serialized)",
+            "additionalProperties": true
+          },
+          "pollIntervalMilliseconds": {
+            "type": "integer",
+            "description": "Initial delay before dispatching the first poll in milliseconds",
+            "format": "int32",
+            "minimum": 500,
+            "maximum": 60000,
+            "default": 2000,
+            "example": 2000
+          },
+          "progress": {
+            "description": "Optional initial progress snapshot displayed while polling begins",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobProgress"
+              }
+            ]
+          }
+        },
+        "description": "Submission handshake payload transitioning an asynchronous generation job to polling",
+        "required": [
+          "providerJobId"
         ]
       },
       "MarketplaceExtension": {

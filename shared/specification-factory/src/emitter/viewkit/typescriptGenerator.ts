@@ -10,7 +10,12 @@ import {
   SCHEMA_VERSION_VALUE
 } from "./codegenModel.js";
 import { GrammarSpec, ViewKitModel, ViewKitProperty, ViewKitType } from "./typespecModel.js";
-import { createGeneratedFileHeader, getDocumentationText } from "../common.js";
+import {
+  createGeneratedFileHeader,
+  formatTypeScriptArrayType,
+  getDocumentationText,
+  writeTypeScriptEnumMembers
+} from "../common.js";
 
 
 const RECORD_TYPE = "Record<string, unknown>";
@@ -61,7 +66,7 @@ function resolveTsType(type: ViewKitType): string
     case "array":
     {
       const element = resolveTsType(type.elementType ?? { kind: "unknown", name: "unknown" });
-      return type.elementType?.kind === "union" ? `(${element})[]` : `${element}[]`;
+      return formatTypeScriptArrayType(element, type.elementType?.kind === "union");
     }
     case "record":
       return RECORD_TYPE;
@@ -535,13 +540,7 @@ export function generateTypeScriptCode(spec: GrammarSpec): string
     writer.writeTsDoc({ documentation: viewKitEnum });
     writer.allmanBlock(`export enum ${viewKitEnum.name}`, () =>
     {
-      for (let index = 0; index < viewKitEnum.members.length; index++)
-      {
-        const member = viewKitEnum.members[index];
-        writer.writeTsDoc({ documentation: member });
-        const isLast = index === viewKitEnum.members.length - 1;
-        writer.writeLine(`${member.name} = "${member.value}"${isLast ? "" : ","}`);
-      }
+      writeTypeScriptEnumMembers(viewKitEnum.members, writer);
     });
     writer.blankLine();
   }

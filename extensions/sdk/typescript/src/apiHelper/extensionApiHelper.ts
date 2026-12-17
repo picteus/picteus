@@ -9,6 +9,7 @@ import {
   type KeyedDiagnostic
 } from "../picteus-ws-client";
 import { ExtensionDiagnosticKey } from "../generated/sdkModels";
+import { PicteusError } from "../errors";
 
 
 export interface SetAiModelsOptions
@@ -50,15 +51,14 @@ export class ExtensionApiHelper
 
   async setReport(diagnostics: Diagnostic[], information?: string | Information): Promise<void>
   {
-    const resolvedInformation: Information | undefined = typeof information === "string"
-      ? { content: information }
-      : information;
+    const resolvedInformation: Information | undefined = typeof information === "string" ? { content: information } : information;
+    const report = resolvedInformation !== undefined ? {
+      information: resolvedInformation,
+      diagnostics
+    } : { diagnostics };
     await this.extensionApi.extensionSetReport({
       id: this.extensionId,
-      report: {
-        information: resolvedInformation,
-        diagnostics
-      }
+      report
     });
   }
 
@@ -100,10 +100,7 @@ export class ExtensionApiHelper
     return storedModels;
   }
 
-  async declareAiModels(
-    loader: () => Promise<AiModel[]>,
-    options?: DeclareAiModelsOptions
-  ): Promise<ExtensionAiModel[] | undefined>
+  async declareAiModels(loader: () => Promise<AiModel[]>, options?: DeclareAiModelsOptions): Promise<ExtensionAiModel[] | undefined>
   {
     const diagnosticKey = options?.diagnosticKey ?? ExtensionDiagnosticKey.AiModels;
     try
@@ -113,12 +110,8 @@ export class ExtensionApiHelper
     }
     catch (error: unknown)
     {
-      const explanation = options?.formatErrorExplanation !== undefined
-        ? options.formatErrorExplanation(error)
-        : `Failed to retrieve available AI models. Reason: ${error instanceof Error ? error.message : String(error)}`;
-      const concern = options?.classifyConcern !== undefined
-        ? options.classifyConcern(error)
-        : DiagnosticConcern.Connectivity;
+      const explanation = options?.formatErrorExplanation !== undefined ? options.formatErrorExplanation(error) : `Failed to retrieve available AI models. Reason: ${PicteusError.extractMessage(error)}`;
+      const concern = options?.classifyConcern !== undefined ? options.classifyConcern(error) : DiagnosticConcern.Connectivity;
       await this.addDiagnostic({
         key: diagnosticKey,
         severity: DiagnosticSeverity.Error,

@@ -14,7 +14,9 @@ import {
   IsPositive,
   IsString,
   Matches,
+  Max,
   MaxLength,
+  Min,
   MinLength,
   NotEquals,
   ValidateNested
@@ -23,10 +25,14 @@ import { ApiExtraModels, ApiProperty, ApiSchema, getSchemaPath } from "@nestjs/s
 
 import { jsonTransform } from "./transformers.dtos";
 import {
+  aiModelTechnicalIdSchema,
+  AssetKind,
   extensionIdPattern,
   extensionIdSchema,
   type ExtensionIdType,
   FieldLengths,
+  formParametersSchema,
+  ImageFormat,
   type ImageTag,
   type Json,
   namePattern,
@@ -38,7 +44,6 @@ import {
   technicalShortRelaxedPattern,
   technicalShortRelaxedSchema,
   technicalVeryLongRelaxedPattern,
-  technicalVeryLongRelaxedSchema,
   uriPathPattern,
   uriPathSchema
 } from "./common.dtos";
@@ -63,6 +68,7 @@ export enum ManifestEvent
   ImageComputeEmbeddings = "image.computeEmbeddings",
   ImageComputeTags = "image.computeTags",
   ImageRunCommand = "image.runCommand",
+  ImageGenerate = "image.generate",
   TextComputeEmbeddings = "text.computeEmbeddings"
 }
 
@@ -288,9 +294,9 @@ export class ManifestExtensionCommand
 
   @ApiProperty(
     {
+      ...formParametersSchema,
       description: "The definition of the parameters the command requires",
       type: Object,
-      additionalProperties: true,
       required: false
     }
   )
@@ -341,6 +347,7 @@ export enum ManifestCapabilityId
   ImageFeatures = "image.features",
   ImageEmbeddings = "image.embeddings",
   ImageTags = "image.tags",
+  ImageGeneration = "image.generation",
   TextEmbeddings = "text.embeddings"
 }
 
@@ -545,6 +552,31 @@ export class ManifestEmbeddingsCapability extends ManifestCapability
 
 }
 
+@ApiSchema({ description: "A capability to generate or transform images using AI models" })
+export class ManifestImageGenerationCapability extends ManifestCapability
+{
+
+  constructor()
+  {
+    super(ManifestCapabilityId.ImageGeneration);
+    this.id = ManifestCapabilityId.ImageGeneration;
+  }
+
+  @ApiProperty(
+    {
+      description: "The identifier of the extension capability",
+      enum: ManifestCapabilityId,
+      enumName: "ManifestCapabilityId",
+      required: true,
+      example: ManifestCapabilityId.ImageGeneration
+    }
+  )
+  @Equals(ManifestCapabilityId.ImageGeneration)
+  @Expose()
+  override readonly id: ManifestCapabilityId.ImageGeneration;
+
+}
+
 @ApiSchema({ description: "The definition on how events should be throttled" })
 export class ManifestThrottlingPolicy
 {
@@ -575,10 +607,11 @@ export class ManifestThrottlingPolicy
 
   @ApiProperty(
     {
-      description: "The duration during which a maximal number of events can be handled",
+      description: "The duration in milliseconds during which a maximal number of events can be handled",
       type: "integer",
       format: "int32",
       minimum: 0,
+      maximum: 60_000,
       exclusiveMinimum: true,
       required: false,
       example: 1_000
@@ -586,6 +619,7 @@ export class ManifestThrottlingPolicy
   )
   @IsInt()
   @IsPositive()
+  @Max(60_000)
   @IsOptional()
   @Expose()
   readonly durationInMilliseconds?: number;
@@ -596,6 +630,7 @@ export class ManifestThrottlingPolicy
       type: "integer",
       format: "int32",
       minimum: 0,
+      maximum: 1_024,
       exclusiveMinimum: true,
       required: false,
       example: 10
@@ -603,6 +638,7 @@ export class ManifestThrottlingPolicy
   )
   @IsInt()
   @IsPositive()
+  @Max(1_024)
   @IsOptional()
   @Expose()
   readonly maximumCount?: number;
@@ -660,11 +696,11 @@ export class ManifestExecution
 }
 
 @ApiSchema({ description: "The full specifications of an extension, including the events it handles, its capabilities, its execution and its commands" })
-@ApiExtraModels(ManifestImageFeaturesCapability, ManifestImageTagsCapability, ManifestEmbeddingsCapability)
+@ApiExtraModels(ManifestImageFeaturesCapability, ManifestImageTagsCapability, ManifestEmbeddingsCapability, ManifestImageGenerationCapability)
 export class ManifestInstructions
 {
 
-  constructor(events: ManifestEvent[], capabilities: (ManifestImageFeaturesCapability | ManifestImageTagsCapability | ManifestEmbeddingsCapability | ManifestCapability)[], execution: ManifestExecution, commands: ManifestExtensionCommand[])
+  constructor(events: ManifestEvent[], capabilities: (ManifestImageFeaturesCapability | ManifestImageTagsCapability | ManifestEmbeddingsCapability | ManifestImageGenerationCapability | ManifestCapability)[], execution: ManifestExecution, commands: ManifestExtensionCommand[])
   {
     this.events = events;
     this.capabilities = capabilities;
@@ -698,7 +734,8 @@ export class ManifestInstructions
         [
           { $ref: getSchemaPath(ManifestImageFeaturesCapability) },
           { $ref: getSchemaPath(ManifestImageTagsCapability) },
-          { $ref: getSchemaPath(ManifestEmbeddingsCapability) }
+          { $ref: getSchemaPath(ManifestEmbeddingsCapability) },
+          { $ref: getSchemaPath(ManifestImageGenerationCapability) }
         ],
       discriminator:
         {
@@ -708,7 +745,8 @@ export class ManifestInstructions
               [ManifestCapabilityId.ImageFeatures]: getSchemaPath(ManifestImageFeaturesCapability),
               [ManifestCapabilityId.ImageTags]: getSchemaPath(ManifestImageTagsCapability),
               [ManifestCapabilityId.ImageEmbeddings]: getSchemaPath(ManifestEmbeddingsCapability),
-              [ManifestCapabilityId.TextEmbeddings]: getSchemaPath(ManifestEmbeddingsCapability)
+              [ManifestCapabilityId.TextEmbeddings]: getSchemaPath(ManifestEmbeddingsCapability),
+              [ManifestCapabilityId.ImageGeneration]: getSchemaPath(ManifestImageGenerationCapability)
             }
         },
       required: false
@@ -724,7 +762,8 @@ export class ManifestInstructions
               { value: ManifestImageFeaturesCapability, name: ManifestCapabilityId.ImageFeatures },
               { value: ManifestImageTagsCapability, name: ManifestCapabilityId.ImageTags },
               { value: ManifestEmbeddingsCapability, name: ManifestCapabilityId.ImageEmbeddings },
-              { value: ManifestEmbeddingsCapability, name: ManifestCapabilityId.TextEmbeddings }
+              { value: ManifestEmbeddingsCapability, name: ManifestCapabilityId.TextEmbeddings },
+              { value: ManifestImageGenerationCapability, name: ManifestCapabilityId.ImageGeneration }
             ]
         },
       keepDiscriminatorProperty: true
@@ -733,7 +772,7 @@ export class ManifestInstructions
   @ValidateNested({ each: true })
   @IsOptional()
   @Expose()
-  readonly capabilities?: (ManifestImageFeaturesCapability | ManifestImageTagsCapability | ManifestEmbeddingsCapability | ManifestCapability)[];
+  readonly capabilities?: (ManifestImageFeaturesCapability | ManifestImageTagsCapability | ManifestEmbeddingsCapability | ManifestImageGenerationCapability | ManifestCapability)[];
 
   @ApiProperty(
     {
@@ -1151,7 +1190,7 @@ class ExtensionBasis
 export class Manifest extends ExtensionBasis
 {
 
-  static hasAiModelCapabilities(manifest: Manifest): boolean
+  static hasAiModelCapabilities(manifest: Manifest, capabilityId?: ManifestCapabilityId): boolean
   {
     for (const instructions of manifest.instructions)
     {
@@ -1159,7 +1198,11 @@ export class Manifest extends ExtensionBasis
       {
         for (const capability of instructions.capabilities)
         {
-          if (capability.isCaptions() === true || capability.isEligibleTags() === true || capability.id === ManifestCapabilityId.ImageEmbeddings || capability.id === ManifestCapabilityId.TextEmbeddings)
+          if (capabilityId !== undefined && capability.id !== capabilityId)
+          {
+            continue;
+          }
+          if (capability.isCaptions() === true || capability.isEligibleTags() === true || capability.id === ManifestCapabilityId.ImageEmbeddings || capability.id === ManifestCapabilityId.TextEmbeddings || capability.id === ManifestCapabilityId.ImageGeneration)
           {
             return true;
           }
@@ -1214,9 +1257,9 @@ export class Manifest extends ExtensionBasis
 
   @ApiProperty(
     {
+      ...formParametersSchema,
       description: "The extension settings definition",
       type: Object,
-      additionalProperties: true,
       required: true,
       example: {
         type: "object",
@@ -1685,7 +1728,7 @@ export class Diagnostic
 
   @ApiProperty(
     {
-      description: "Optional detailed explanation, such as upstream error text or troubleshooting context",
+      description: "Detailed explanation, such as upstream error text or troubleshooting context",
       type: String,
       minLength: 1,
       maxLength: FieldLengths.l4k,
@@ -1702,7 +1745,7 @@ export class Diagnostic
 
   @ApiProperty(
     {
-      description: "Optional short indication of the action the user should take to resolve the diagnostic",
+      description: "Short indication of the action the user should take to resolve the diagnostic",
       type: String,
       minLength: 1,
       maxLength: FieldLengths.l1k,
@@ -1987,24 +2030,407 @@ export enum AiModelModality
   ImageCaptions = "image.captions",
   ImageEligibleTags = "image.eligibleTags",
   ImageEmbeddings = "image.embeddings",
-  TextEmbeddings = "text.embeddings"
+  TextEmbeddings = "text.embeddings",
+  ImageGeneration = "image.generation",
+  ImageEditing = "image.editing",
+  ImageInpainting = "image.inpainting",
+  ImageOutpainting = "image.outpainting",
+  ImageUpscaling = "image.upscaling",
+  ImageBackgroundRemoval = "image.backgroundRemoval"
+}
+
+/**
+ * Execution models supported by generative AI models.
+ */
+export enum GenerationExecutionMode
+{
+  Synchronous = "synchronous",
+  Asynchronous = "asynchronous"
+}
+
+/**
+ * Semantic roles for typed input media slots declared by generative AI models.
+ */
+export enum GenerationInputSlotRole
+{
+  Source = "source",
+  Reference = "reference",
+  Mask = "mask",
+  Style = "style",
+  Character = "character",
+  Control = "control",
+  Lighting = "lighting",
+  Background = "background",
+  Other = "other"
+}
+
+@ApiSchema({ description: "Prompt configuration for a generative AI model" })
+export class AiModelGenerationPromptSpecification
+{
+
+  constructor(required: boolean, maximumLength?: number)
+  {
+    this.required = required;
+    this.maximumLength = maximumLength;
+  }
+
+  @ApiProperty(
+    {
+      description: "Whether a textual prompt is required to invoke this model",
+      type: Boolean,
+      required: true,
+      example: true
+    }
+  )
+  @IsBoolean()
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly required: boolean;
+
+  @ApiProperty(
+    {
+      description: "Maximum prompt character length accepted by the model",
+      type: "integer",
+      format: "int32",
+      minimum: 1,
+      required: false,
+      example: 4000
+    }
+  )
+  @IsInt()
+  @Min(1)
+  @Type(() => Number)
+  @IsOptional()
+  @Expose()
+  readonly maximumLength?: number;
+
+}
+
+@ApiSchema({ description: "Output configuration for an image generation AI model" })
+export class AiModelImageGenerationOutputSpecification
+{
+
+  constructor(formats?: ImageFormat[], maximumCount?: number)
+  {
+    this.formats = formats;
+    this.maximumCount = maximumCount;
+  }
+
+  @ApiProperty(
+    {
+      description: "Output image formats supported by the model",
+      enum: ImageFormat,
+      enumName: "ImageFormat",
+      isArray: true,
+      required: false,
+      example: [ ImageFormat.PNG, ImageFormat.JPEG ]
+    }
+  )
+  @IsArray()
+  @IsEnum(ImageFormat, { each: true })
+  @IsOptional()
+  @Expose()
+  readonly formats?: ImageFormat[];
+
+  @ApiProperty(
+    {
+      description: "Maximum number of output images produced in a single job",
+      type: "integer",
+      format: "int32",
+      minimum: 1,
+      maximum: 128,
+      required: false,
+      example: 4
+    }
+  )
+  @IsInt()
+  @Min(1)
+  @Max(128)
+  @Type(() => Number)
+  @IsOptional()
+  @Expose()
+  readonly maximumCount?: number;
+
+}
+
+@ApiSchema({ description: "A typed input media slot declared by a generative AI model" })
+export class AiModelGenerationInputSlot
+{
+
+  constructor(id: string, label: string, role: GenerationInputSlotRole, minimumCount: number, maximumCount: number, acceptedKinds?: AssetKind[], description?: string)
+  {
+    this.id = id;
+    this.label = label;
+    this.role = role;
+    this.minimumCount = minimumCount;
+    this.maximumCount = maximumCount;
+    this.acceptedKinds = acceptedKinds;
+    this.description = description;
+  }
+
+  @ApiProperty(
+    {
+      ...shortTechnicalSchema,
+      description: "Unique slot identifier within the model",
+      type: "string",
+      required: true,
+      example: "source"
+    }
+  )
+  @IsString()
+  @Matches(shortTechnicalIdPattern)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly id: string;
+
+  @ApiProperty(
+    {
+      description: "Human-readable slot label",
+      type: String,
+      minLength: 1,
+      maxLength: FieldLengths.l64,
+      required: true,
+      example: "Source image"
+    }
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(FieldLengths.l64)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly label: string;
+
+  @ApiProperty(
+    {
+      description: "Semantic role of the input slot",
+      enum: GenerationInputSlotRole,
+      enumName: "GenerationInputSlotRole",
+      required: true,
+      example: GenerationInputSlotRole.Source
+    }
+  )
+  @IsEnum(GenerationInputSlotRole)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly role: GenerationInputSlotRole;
+
+  @ApiProperty(
+    {
+      description: "Media kinds accepted by this slot",
+      enum: AssetKind,
+      enumName: "AssetKind",
+      isArray: true,
+      required: false,
+      example: [ AssetKind.Image ]
+    }
+  )
+  @IsArray()
+  @IsEnum(AssetKind, { each: true })
+  @IsOptional()
+  @Expose()
+  readonly acceptedKinds?: AssetKind[];
+
+  @ApiProperty(
+    {
+      description: "Minimum number of input assets required for this slot",
+      type: "integer",
+      format: "int32",
+      minimum: 0,
+      maximum: 128,
+      required: true,
+      example: 1
+    }
+  )
+  @IsInt()
+  @Min(0)
+  @Max(128)
+  @Type(() => Number)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly minimumCount: number;
+
+  @ApiProperty(
+    {
+      description: "Maximum number of input assets accepted for this slot",
+      type: "integer",
+      format: "int32",
+      minimum: 1,
+      maximum: 128,
+      required: true,
+      example: 1
+    }
+  )
+  @IsInt()
+  @Min(1)
+  @Max(128)
+  @Type(() => Number)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly maximumCount: number;
+
+  @ApiProperty(
+    {
+      description: "Helper text explaining how the model uses this slot",
+      type: String,
+      minLength: 1,
+      maxLength: FieldLengths.l512,
+      required: false
+    }
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(FieldLengths.l512)
+  @IsOptional()
+  @Expose()
+  readonly description?: string;
+
+}
+
+@ApiSchema({ description: "Image generation specification and parameter schema for an AI model" })
+export class AiModelImageGenerationSpecification
+{
+
+  constructor(executionMode: GenerationExecutionMode, supportsCancel?: boolean, prompt?: AiModelGenerationPromptSpecification, inputSlots?: AiModelGenerationInputSlot[], output?: AiModelImageGenerationOutputSpecification, parameters?: Json)
+  {
+    this.executionMode = executionMode;
+    this.supportsCancel = supportsCancel;
+    this.prompt = prompt;
+    this.inputSlots = inputSlots;
+    this.output = output;
+    this.parameters = parameters;
+  }
+
+  @ApiProperty(
+    {
+      description: "Execution model used by the extension for this model",
+      enum: GenerationExecutionMode,
+      enumName: "GenerationExecutionMode",
+      required: true,
+      example: GenerationExecutionMode.Synchronous
+    }
+  )
+  @IsEnum(GenerationExecutionMode)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly executionMode: GenerationExecutionMode;
+
+  @ApiProperty(
+    {
+      description: "Whether the extension supports cooperative or remote cancellation for in-flight jobs",
+      type: Boolean,
+      required: false,
+      example: true
+    }
+  )
+  @IsBoolean()
+  @IsOptional()
+  @Expose()
+  readonly supportsCancel?: boolean;
+
+  @ApiProperty(
+    {
+      description: "Prompt configuration",
+      type: AiModelGenerationPromptSpecification,
+      required: false
+    }
+  )
+  @Type(() => AiModelGenerationPromptSpecification)
+  @ValidateNested()
+  @IsOptional()
+  @Expose()
+  readonly prompt?: AiModelGenerationPromptSpecification;
+
+  @ApiProperty(
+    {
+      description: "Declared typed input media slots",
+      type: AiModelGenerationInputSlot,
+      isArray: true,
+      required: false
+    }
+  )
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AiModelGenerationInputSlot)
+  @IsOptional()
+  @Expose()
+  readonly inputSlots?: AiModelGenerationInputSlot[];
+
+  @ApiProperty(
+    {
+      description: "Output format and batch-size constraints",
+      type: AiModelImageGenerationOutputSpecification,
+      required: false
+    }
+  )
+  @Type(() => AiModelImageGenerationOutputSpecification)
+  @ValidateNested()
+  @IsOptional()
+  @Expose()
+  readonly output?: AiModelImageGenerationOutputSpecification;
+
+  @ApiProperty(
+    {
+      ...formParametersSchema,
+      description: "Model-specific generation parameter schema following the shared form-parameters JSON Schema contract",
+      type: Object,
+      required: false
+    }
+  )
+  @IsObject()
+  @Transform(jsonTransform)
+  @IsOptional()
+  @Expose()
+  readonly parameters?: Json;
+
+}
+
+@ApiSchema({ description: "Modality-specific technical specifications declared for an AI model" })
+export class AiModelSpecifications
+{
+
+  constructor(imageGeneration?: AiModelImageGenerationSpecification)
+  {
+    this.imageGeneration = imageGeneration;
+  }
+
+  @ApiProperty(
+    {
+      description: "Image generation specification",
+      type: AiModelImageGenerationSpecification,
+      required: false
+    }
+  )
+  @Type(() => AiModelImageGenerationSpecification)
+  @ValidateNested()
+  @IsOptional()
+  @Expose()
+  readonly imageGeneration?: AiModelImageGenerationSpecification;
+
 }
 
 @ApiSchema({ description: "An AI model declared by an extension" })
 export class AiModel
 {
 
-  constructor(technicalId: string, name: string, comment: string | undefined, modalities: AiModelModality[])
+  constructor(technicalId: string, name: string, comment: string | undefined, modalities: AiModelModality[], specifications?: AiModelSpecifications)
   {
     this.technicalId = technicalId;
     this.name = name;
     this.comment = comment;
     this.modalities = modalities;
+    this.specifications = specifications;
   }
 
   @ApiProperty(
     {
-      ...technicalVeryLongRelaxedSchema,
+      ...aiModelTechnicalIdSchema,
       description: "The model technical identifier, unique within the extension",
       type: "string",
       required: true,
@@ -2076,6 +2502,19 @@ export class AiModel
   @Expose()
   readonly modalities: AiModelModality[];
 
+  @ApiProperty(
+    {
+      description: "Modality-specific technical specifications for the AI model",
+      type: AiModelSpecifications,
+      required: false
+    }
+  )
+  @Type(() => AiModelSpecifications)
+  @ValidateNested()
+  @IsOptional()
+  @Expose()
+  readonly specifications?: AiModelSpecifications;
+
 }
 
 @ApiSchema({ description: "An AI model declared by an extension, with its owner and declaration date" })
@@ -2086,9 +2525,9 @@ export class ExtensionAiModel extends AiModel
   // The maximum number of AI models an extension can declare
   static readonly PER_EXTENSION_AI_MODEL_MAXIMUM = 256;
 
-  constructor(extensionId: ExtensionIdType, technicalId: string, name: string, comment: string | undefined, modalities: AiModelModality[], creationDate: number)
+  constructor(extensionId: ExtensionIdType, technicalId: string, name: string, comment: string | undefined, modalities: AiModelModality[], creationDate: number, specifications?: AiModelSpecifications)
   {
-    super(technicalId, name, comment, modalities);
+    super(technicalId, name, comment, modalities, specifications);
     this.extensionId = extensionId;
     this.creationDate = creationDate;
   }
@@ -2137,7 +2576,7 @@ export class BasisInstruction
 
   @ApiProperty(
     {
-      ...technicalVeryLongRelaxedSchema,
+      ...aiModelTechnicalIdSchema,
       description: "The technical identifier of the AI model to use",
       type: "string",
       required: true,

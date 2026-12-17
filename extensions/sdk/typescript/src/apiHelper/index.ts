@@ -1,5 +1,6 @@
 import { ExtensionApi, ImageApi, RepositoryApi } from "../picteus-ws-client";
 import { ExtensionApiHelper } from "./extensionApiHelper";
+import { GenerationApiHelper } from "./generationApiHelper";
 import { ImagesApiHelper } from "./imagesApiHelper";
 import { RepositoriesApiHelper } from "./repositoriesApiHelper";
 
@@ -9,6 +10,14 @@ export {
   ExtensionApiHelper,
   type SetAiModelsOptions
 } from "./extensionApiHelper";
+export {
+  type BuildGenerationRecipeOptions,
+  type DownloadedSlotImage,
+  GenerationApiHelper,
+  type PollCheckResult,
+  type PollUntilOptions,
+  type ResolveTargetRepositoryOptions
+} from "./generationApiHelper";
 export {
   ImagesApiHelper,
   type RecipeFeatureOptions
@@ -27,6 +36,8 @@ export class ApiHelper
 
   readonly extension: ExtensionApiHelper;
 
+  readonly generation: GenerationApiHelper;
+
   constructor(
     extensionId: string,
     defaultRepositoryNameProvider: () => string,
@@ -38,6 +49,7 @@ export class ApiHelper
     this.images = new ImagesApiHelper(extensionId, imageApi);
     this.repositories = new RepositoriesApiHelper(extensionId, defaultRepositoryNameProvider, repositoryApi, this.images);
     this.extension = new ExtensionApiHelper(extensionId, extensionApi);
+    this.generation = new GenerationApiHelper(this.images, this.repositories);
   }
 
 }

@@ -13,7 +13,6 @@ import fastCartesian from "fast-cartesian";
 import AdmZip from "adm-zip";
 import tarStream from "tar-stream";
 import { fdir } from "fdir";
-import * as IO from "socket.io-client";
 import { headers, types } from "http-constants";
 import HttpCodes from "http-codes";
 
@@ -66,7 +65,7 @@ import {
   UserInterfaceAnchor
 } from "../src/dtos/app.dtos";
 import { ServiceError } from "../src/app.exceptions";
-import { ApiScope, AuthenticationGuard, PolicyContext } from "../src/app.guards";
+import { ApiScope, AuthenticationGuard } from "../src/app.guards";
 import { ExtensionRegistry, ImageAttachmentService } from "../src/services/app.service";
 import {
   ActionState,
@@ -80,8 +79,6 @@ import {
 import { ExtensionGenerator } from "../src/services/extensionGenerator";
 
 
-const { io } = IO;
-
 const { BAD_REQUEST, INTERNAL_SERVER_ERROR } = HttpCodes;
 
 
@@ -89,12 +86,6 @@ describe("Extensions", () =>
 {
 
   const base = new Base(true);
-
-  const connectionChannelName = "connection";
-
-  const connectChannelName = "connect";
-
-  const eventsChannelName = "events";
 
   const uiExtensionPathFragment = "ui/extension";
 
@@ -1460,32 +1451,26 @@ describe("Extensions", () =>
     for (const aCase of cases)
     {
       // We simulate a GUI master socket client
-      const ioClient = io(paths.webServicesBaseUrl, { autoConnect: true, transports: [ "websocket" ] });
       let eventsCommand: Record<string, any> | undefined;
+      const apiKey = AuthenticationGuard.generateApiKey();
+      AuthenticationGuard.masterApiKey = apiKey;
+      const ioClient = await base.openSocketClient(apiKey, async (command: SocketEventMessage, onResult?: (result: any) => void): Promise<void> =>
+      {
+        const { channel } = command;
+        if (channel === "extension.intent")
+        {
+          eventsCommand = command;
+          onResult?.(aCase.intentParameters);
+        }
+      });
       try
       {
-        ioClient.on(eventsChannelName, async (command: SocketEventMessage, onResult: (result: any) => void): Promise<void> =>
-        {
-          const { channel } = command;
-          if (channel === "extension.intent")
-          {
-            eventsCommand = command;
-            onResult(aCase.intentParameters);
-          }
-        });
-        const apiKey = AuthenticationGuard.generateApiKey();
-        AuthenticationGuard.masterApiKey = apiKey;
-        ioClient.emit(connectionChannelName, { apiKey, isOpen: true });
-
         const builder = new ExtensionBuilder(base, undefined, undefined, randomUUID().substring(0, 32));
         const manifest = builder.computeStartedManifest(CommandEntity.Process, [ aCase.command ]);
-        const zip = new AdmZip();
-        zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(manifest), "utf8"));
-        zip.addFile(ExtensionBuilder.startedJsFileName, Buffer.from(builder.computeStartedFileContent(), "utf8"));
-        await base.getExtensionController().install(ExtensionState.Enabled, false, zip.toBuffer());
+        await base.installManifestExtension(manifest, { [ExtensionBuilder.startedJsFileName]: builder.computeStartedFileContent() });
         try
         {
-          await waitForExtensionConnectionStarted(builder.extensionId);
+          await base.waitForExtensionConnectionState(builder.extensionId);
           const commandId = aCase.command.id;
 
           if (aCase.faultyCommandParameters !== undefined)
@@ -1542,11 +1527,8 @@ describe("Extensions", () =>
   {
     const builder = new ExtensionBuilder(base);
     const manifest = builder.computeStartedManifest();
-    const zip = new AdmZip();
-    zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(manifest), "utf8"));
-    zip.addFile(ExtensionBuilder.startedJsFileName, Buffer.from(builder.computeStartedFileContent(), "utf8"));
-    await base.getExtensionController().install(ExtensionState.Enabled, false, zip.toBuffer());
-    await waitForExtensionConnectionStarted(builder.extensionId);
+    await base.installManifestExtension(manifest, { [ExtensionBuilder.startedJsFileName]: builder.computeStartedFileContent() });
+    await base.waitForExtensionConnectionState(builder.extensionId);
     const { images } = await builder.createRepositoryAndGetImages();
     const image = images[0];
     const commandId = manifest.instructions[0].commands![0].id;
@@ -1609,11 +1591,8 @@ describe("Extensions", () =>
     const builder = new ExtensionBuilder(base);
     const durationInMilliseconds = Core.fastestIntervalInMilliseconds * 20;
     const manifest = builder.computeStartedManifest(CommandEntity.Image, undefined, durationInMilliseconds);
-    const zip = new AdmZip();
-    zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(manifest), "utf8"));
-    zip.addFile(ExtensionBuilder.startedJsFileName, Buffer.from(builder.computeStartedFileContent(), "utf8"));
-    await base.getExtensionController().install(ExtensionState.Enabled, false, zip.toBuffer());
-    await waitForExtensionConnectionStarted(builder.extensionId);
+    await base.installManifestExtension(manifest, { [ExtensionBuilder.startedJsFileName]: builder.computeStartedFileContent() });
+    await base.waitForExtensionConnectionState(builder.extensionId);
     const { repository, images } = await builder.createRepositoryAndGetImages(RepositoryMode.Watching);
     const image = images[0];
     const commandId = manifest.instructions[0].commands![0].id;
@@ -2727,11 +2706,7 @@ describe("Extensions", () =>
 
     {
       // We verify cross-extension ownership isolation across all three report and diagnostic mutation endpoints
-      const extension1PolicyContext: PolicyContext =
-        {
-          extensionId: extension1Id,
-          scopes: [ ApiScope.ExtensionReportWrite ]
-        };
+      const extension1PolicyContext = Base.createExtensionPolicyContext(extension1Id, [ ApiScope.ExtensionReportWrite ]);
 
       await extensionController.setReport(
         extension1PolicyContext,
@@ -3299,7 +3274,7 @@ describe("Extensions", () =>
     const listener = jest.fn((_message: SocketEventMessage): Promise<void> => Promise.resolve());
     const apiKey = AuthenticationGuard.generateApiKey();
     AuthenticationGuard.masterApiKey = apiKey;
-    const ioClient = await openSocketClient(apiKey, listener);
+    const ioClient = await base.openSocketClient(apiKey, listener);
     try
     {
       const builder = new ExtensionBuilder(base);
@@ -3455,89 +3430,45 @@ describe("Extensions", () =>
     const extensionReceivedImageCreatedEvents: object[] = [];
     const frontEndReceivedImageCreatedEvents: object[] = [];
 
-    let extensionClient: IO.Socket | undefined;
-    let frontEndClient: IO.Socket | undefined;
-    try
+    const extensionConnection = await base.connectExtensionSocket(extensionId, extensionApiKey, (message: SocketEventMessage, acknowledge?: (isSuccess: boolean) => void): void =>
     {
-      extensionClient = await openSocketClient(extensionApiKey, (message: SocketEventMessage, acknowledge?: (isSuccess: boolean) => void): void =>
+      // We acknowledge extension handshake events, but intentionally withhold acknowledgment on 'image.created' to simulate a slow or busy unthrottled extension
+      if (message.channel === imageCreatedChannel)
       {
-        // We acknowledge extension handshake events, but intentionally withhold acknowledgment on 'image.created' to simulate a slow or busy unthrottled extension
-        if (message.channel === imageCreatedChannel)
-        {
-          extensionReceivedImageCreatedEvents.push(message.value);
-          return;
-        }
-        acknowledge?.(true);
-      }, extensionId);
+        extensionReceivedImageCreatedEvents.push(message.value);
+        return;
+      }
+      acknowledge?.(true);
+    });
 
-      // We wait until the extension handshake completes and it subscribes to manifest events
-      await waitForExtensionConnectionStarted(extensionId);
-
-      // We connect the front-end socket after the extension socket so it appears later in the Socket.IO sockets map
-      frontEndClient = await openSocketClient(masterApiKey, (message: SocketEventMessage): void =>
-      {
-        if (message.channel === imageCreatedChannel)
-        {
-          frontEndReceivedImageCreatedEvents.push(message.value);
-        }
-      });
-
-      await base.prepareRepositoryWithImages([ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegWithJpegExtensionImageFileName ], undefined, RepositoryMode.Enabled);
-
-      // We verify that both sockets receive 'image.created' even though the extension socket never acknowledged it
-      await waitForExpect(() =>
-      {
-        expect(extensionReceivedImageCreatedEvents.length).toEqual(2);
-        expect(frontEndReceivedImageCreatedEvents.length).toEqual(2);
-      });
-
-      // We disconnect the extension socket while acknowledgments are still pending so they settle cleanly
-      extensionClient.close();
-    }
-    finally
+    // We connect the front-end socket after the extension socket so it appears later in the Socket.IO sockets map
+    await base.openSocketClient(masterApiKey, (message: SocketEventMessage): void =>
     {
-      extensionClient?.close();
-      frontEndClient?.close();
-    }
+      if (message.channel === imageCreatedChannel)
+      {
+        frontEndReceivedImageCreatedEvents.push(message.value);
+      }
+    });
+
+    await base.prepareRepositoryWithImages([ base.imageFeeder.pngImageFileName, base.imageFeeder.jpegWithJpegExtensionImageFileName ], undefined, RepositoryMode.Enabled);
+
+    // We verify that both sockets receive 'image.created' even though the extension socket never acknowledged it
+    await waitForExpect(() =>
+    {
+      expect(extensionReceivedImageCreatedEvents.length).toEqual(2);
+      expect(frontEndReceivedImageCreatedEvents.length).toEqual(2);
+    });
+
+    // We disconnect the extension socket while acknowledgments are still pending so they settle cleanly
+    extensionConnection.socket.close();
   });
-
-  async function openSocketClient(apiKey: string, onEvent: (message: SocketEventMessage, acknowledge?: (isSuccess: boolean) => void) => void | Promise<void>, extensionId?: string): Promise<IO.Socket>
-  {
-    const ioClient = io(paths.webServicesBaseUrl, { autoConnect: false, transports: [ "websocket" ] });
-    ioClient.on(eventsChannelName, onEvent);
-    await new Promise<void>(resolve =>
-    {
-      ioClient.once(connectChannelName, () => resolve());
-      ioClient.connect();
-    });
-    const connectionPayload = extensionId === undefined ? { apiKey, isOpen: true } : {
-      apiKey,
-      isOpen: true,
-      extensionId
-    };
-    await new Promise<void>(resolve =>
-    {
-      ioClient.emit(connectionChannelName, connectionPayload, () => resolve());
-    });
-    return ioClient;
-  }
-
-  async function waitForExtensionConnectionStarted(extensionId: string): Promise<void>
-  {
-    await waitForExpect(async () =>
-    {
-      expect((await base.getExtensionController().activities()).find(activity => activity.id === extensionId)?.connection).toEqual(ExtensionActivityState.Started);
-    });
-  }
 
   async function installSimpleExtensions(extensionIds: string[]): Promise<void>
   {
     for (const extensionId of extensionIds)
     {
       const manifest = new ExtensionBuilder(base, false, undefined, extensionId, extensionId).computeSimpleManifest();
-      const zip = new AdmZip();
-      zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(manifest), "utf8"));
-      await base.getExtensionController().install(ExtensionState.Enabled, false, zip.toBuffer());
+      await base.installManifestExtension(manifest);
     }
   }
 

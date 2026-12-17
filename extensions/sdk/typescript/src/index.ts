@@ -15,11 +15,27 @@ export {
   EntityType,
   EventName,
   ExtensionDiagnosticKey,
+  ExtensionErrorDiagnostic,
+  ExtensionErrorOptions,
+  ExtensionErrorToast,
+  ExtensionErrorToastType,
+  GenerationProviderState,
+  ImageGenerationCompletedResult,
+  ImageGenerationFailedResult,
+  ImageGenerationPendingResult,
+  ImageGenerationPollingState,
+  ImageGenerationPollResult,
+  ImageGenerationRequest,
+  ImageGenerationResult,
+  ImageGenerationResultStatus,
+  ImageGenerationSubmittedResult,
+  ImageGenerationSubmitResult,
   InstructionReturnedErrorCause,
   LogLevel,
   SetupReason,
   SourceImageLocation,
   Versions
 } from "./generated/sdkModels";
+export * from "./errors";
 export * from "./apiHelper";
 export * from "./picteusExtension";

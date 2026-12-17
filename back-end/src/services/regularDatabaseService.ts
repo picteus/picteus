@@ -135,4 +135,9 @@ export class RegularDatabaseService implements OnModuleInit, OnModuleDestroy
     return this.prismaClientWrapper.aiModel;
   }
 
+  get generationJob(): Prisma.GenerationJobDelegate
+  {
+    return this.prismaClientWrapper.generationJob;
+  }
+
 }

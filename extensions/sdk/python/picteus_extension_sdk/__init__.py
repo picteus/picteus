@@ -7,6 +7,7 @@ def get_version() -> str:
 
 
 from picteus_extension_sdk.api_helper import *
+from picteus_extension_sdk.errors import *
 from picteus_extension_sdk.generated.back_end_intents import *
 from picteus_extension_sdk.generated.front_end_intents import *
 from picteus_extension_sdk.generated.sdk_models import *

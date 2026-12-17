@@ -86,8 +86,8 @@ import {
   addJsonSchemaAdditionalProperties,
   checkUiProperties,
   computeAjv,
+  prepareAndValidateJsonSchema,
   stripAndExtractParametersUiProperties,
-  validateJsonSchema,
   validateSchema
 } from "./utils/ajvWrapper";
 import {
@@ -112,6 +112,7 @@ import { ExtensionSettingsService } from "./extensionSettingsService";
 import { CapabilityAdditionalParameters, ExtensionAiModelService } from "./extensionAiModelService";
 import { ExtensionReportService } from "./extensionReportService";
 import { ExtensionGenerator } from "./extensionGenerator";
+import { GenerationService } from "./generationService";
 import { ImageAttachmentService } from "./imageAttachmentService";
 import { ExtensionTaskExecutor } from "./extensionTaskExecutor";
 import { HostService } from "./hostService";
@@ -445,7 +446,7 @@ export class ExtensionService
 
   private readonly pendingImageEventPromises: Set<Promise<unknown>> = new Set<Promise<unknown>>();
 
-  constructor(private readonly regularDatabaseService: RegularDatabaseService, private readonly vectorDatabaseAccessor: VectorDatabaseAccessor, private readonly extensionRegistry: ExtensionRegistry, private readonly extensionConnectionRegistry: ExtensionConnectionRegistry, private readonly extensionSettingsService: ExtensionSettingsService, private readonly extensionAiModelService: ExtensionAiModelService, private readonly extensionReportService: ExtensionReportService, private readonly extensionTaskExecutor: ExtensionTaskExecutor, @Inject(forwardRef(() => ImageAttachmentService)) private readonly imageAttachmentService: ImageAttachmentService, private readonly hostService: HostService, private readonly notifierService: NotifierService, private readonly moduleRef: ModuleRef)
+  constructor(private readonly regularDatabaseService: RegularDatabaseService, private readonly vectorDatabaseAccessor: VectorDatabaseAccessor, private readonly extensionRegistry: ExtensionRegistry, private readonly extensionConnectionRegistry: ExtensionConnectionRegistry, private readonly extensionSettingsService: ExtensionSettingsService, private readonly extensionAiModelService: ExtensionAiModelService, private readonly extensionReportService: ExtensionReportService, private readonly extensionTaskExecutor: ExtensionTaskExecutor, private readonly generationService: GenerationService, @Inject(forwardRef(() => ImageAttachmentService)) private readonly imageAttachmentService: ImageAttachmentService, private readonly hostService: HostService, private readonly notifierService: NotifierService, private readonly moduleRef: ModuleRef)
   {
     logger.debug("Instantiating an ExtensionService");
   }
@@ -512,7 +513,7 @@ export class ExtensionService
       }
       const parsedEvent = NotifierService.parseEvent(event);
       const action: ImageEventAction = parsedEvent.action as ImageEventAction;
-      if (parsedEvent.eventEntity === EventEntity.Image && action !== ImageEventAction.RunCommand)
+      if (parsedEvent.eventEntity === EventEntity.Image && action !== ImageEventAction.RunCommand && action !== ImageEventAction.Generate && action !== ImageEventAction.GeneratePoll && action !== ImageEventAction.GenerateCancel)
       {
         const { id } = value as { id: string };
         const promise = (async () =>
@@ -781,6 +782,8 @@ export class ExtensionService
     await this.vectorDatabaseAccessor.deleteExtensionEmbeddings(id);
     // We delete all the tags set by the extension
     await this.regularDatabaseService.imageTag.deleteMany({ where: { extensionId: id } });
+    // We fail any active generation jobs owned by the extension
+    await this.generationService.onExtensionUninstalled(id);
     // We delete the AI models declared by the extension
     await this.extensionAiModelService.deleteForExtension(id);
     // We delete all the attachments set by the extension
@@ -1640,6 +1643,9 @@ export class ExtensionService
                 case ManifestCapabilityId.ImageTags:
                   requiredEvents = capability.isEligibleTags() === true ? [ ManifestEvent.ImageComputeTags ] : [ ManifestEvent.ImageCreated, ManifestEvent.ImageUpdated, ManifestEvent.ImageComputeTags ];
                   break;
+                case ManifestCapabilityId.ImageGeneration:
+                  requiredEvents = [ ManifestEvent.ImageGenerate ];
+                  break;
                 case ManifestCapabilityId.TextEmbeddings:
                   requiredEvents = [ ManifestEvent.TextComputeEmbeddings ];
                   break;
@@ -1680,12 +1686,9 @@ export class ExtensionService
         const ajv = computeAjv();
         const checkParameters = (parameters: Record<string, any>, contextDescription: string): void =>
         {
-          const withStrippedUiPropertiesParameters = deepCopy(parameters);
-          const uiProperties = stripAndExtractParametersUiProperties(withStrippedUiPropertiesParameters);
           try
           {
-            validateJsonSchema(ajv, withStrippedUiPropertiesParameters);
-            checkUiProperties(uiProperties);
+            prepareAndValidateJsonSchema(parameters, { ajv });
           }
           catch (error)
           {
@@ -1965,6 +1968,7 @@ export class ExtensionService
         default:
           parametersChecker.throwInternalError(`The capability with id '${capability.id}' is not supported`);
         case ManifestCapabilityId.TextEmbeddings:
+        case ManifestCapabilityId.ImageGeneration:
           return;
         case ManifestCapabilityId.ImageFeatures:
         {

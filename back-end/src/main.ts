@@ -11,7 +11,6 @@ import {
   DocumentBuilder,
   OpenAPIObject,
   OperationObject,
-  PathItemObject,
   SecuritySchemeObject,
   SwaggerCustomOptions,
   SwaggerModule
@@ -309,8 +308,78 @@ class InternalServer
       };
       fixArrayDiscriminators(document);
     }
+    const openApiHttpMethods = [ "get", "put", "post", "delete", "options", "head", "patch", "trace" ] as const;
+    const forEachOperation = (openApiDocument: OpenAPIObject, callback: (operation: OperationObject) => void): void =>
+    {
+      for (const pathItem of Object.values(openApiDocument.paths ?? {}))
+      {
+        for (const method of openApiHttpMethods)
+        {
+          const operation = pathItem[method];
+          if (operation !== undefined)
+          {
+            callback(operation);
+          }
+        }
+      }
+    };
     {
       // We ensure discriminator properties on referenced descendant schemas declare "type: string"
+      const findDiscriminatorSchema = (propertySchema: unknown): Record<string, any> | undefined =>
+      {
+        if (propertySchema === null || typeof propertySchema !== "object")
+        {
+          return undefined;
+        }
+        const record = propertySchema as Record<string, any>;
+        if (record.discriminator !== undefined)
+        {
+          return record;
+        }
+        if (record.items !== null && typeof record.items === "object" && record.items.discriminator !== undefined)
+        {
+          return record.items;
+        }
+        return undefined;
+      };
+      const applyDiscriminatorPropertyType = (discriminatorSchema: Record<string, any>, schemas: Record<string, any>): void =>
+      {
+        const discriminatorPropertyName = discriminatorSchema.discriminator.propertyName;
+        const candidateSchemaNames: string[] = [];
+        if (discriminatorSchema.discriminator.mapping !== undefined)
+        {
+          for (const mappingKey in discriminatorSchema.discriminator.mapping)
+          {
+            const mappingRef = discriminatorSchema.discriminator.mapping[mappingKey];
+            const mappedSchemaName = mappingRef.replace(schemaReferenceValue, "");
+            candidateSchemaNames.push(mappedSchemaName);
+          }
+        }
+        if (Array.isArray(discriminatorSchema.oneOf))
+        {
+          for (const oneOfItem of discriminatorSchema.oneOf)
+          {
+            if (typeof oneOfItem.$ref === "string")
+            {
+              const referencedSchemaName = oneOfItem.$ref.replace(schemaReferenceValue, "");
+              candidateSchemaNames.push(referencedSchemaName);
+            }
+          }
+        }
+        for (const candidateSchemaName of candidateSchemaNames)
+        {
+          const candidateSchema = schemas[candidateSchemaName];
+          if (candidateSchema !== null && typeof candidateSchema === "object" && "properties" in candidateSchema && candidateSchema.properties !== undefined)
+          {
+            const candidateProperties = candidateSchema.properties as Record<string, any>;
+            const discriminatorProperty = candidateProperties[discriminatorPropertyName];
+            if (discriminatorProperty !== null && typeof discriminatorProperty === "object" && discriminatorProperty.type === undefined)
+            {
+              discriminatorProperty.type = "string";
+            }
+          }
+        }
+      };
       const fixDiscriminatorPropertyTypes = (openApiDocument: OpenAPIObject): void =>
       {
         const schemas = openApiDocument.components?.schemas;
@@ -324,49 +393,30 @@ class InternalServer
               const properties = schemaObject.properties as Record<string, any>;
               for (const propertyName in properties)
               {
-                const propertySchema = properties[propertyName];
-                const discriminatorSchema = propertySchema !== null && typeof propertySchema === "object" ? (propertySchema.discriminator !== undefined ? propertySchema : (propertySchema.items !== undefined && typeof propertySchema.items === "object" && propertySchema.items.discriminator !== undefined ? propertySchema.items : undefined)) : undefined;
+                const discriminatorSchema = findDiscriminatorSchema(properties[propertyName]);
                 if (discriminatorSchema !== undefined)
                 {
-                  const discriminatorPropertyName = discriminatorSchema.discriminator.propertyName;
-                  const candidateSchemaNames: string[] = [];
-                  if (discriminatorSchema.discriminator.mapping !== undefined)
-                  {
-                    for (const mappingKey in discriminatorSchema.discriminator.mapping)
-                    {
-                      const mappingRef = discriminatorSchema.discriminator.mapping[mappingKey];
-                      const mappedSchemaName = mappingRef.replace(schemaReferenceValue, "");
-                      candidateSchemaNames.push(mappedSchemaName);
-                    }
-                  }
-                  if (Array.isArray(discriminatorSchema.oneOf))
-                  {
-                    for (const oneOfItem of discriminatorSchema.oneOf)
-                    {
-                      if (typeof oneOfItem.$ref === "string")
-                      {
-                        const referencedSchemaName = oneOfItem.$ref.replace(schemaReferenceValue, "");
-                        candidateSchemaNames.push(referencedSchemaName);
-                      }
-                    }
-                  }
-                  for (const candidateSchemaName of candidateSchemaNames)
-                  {
-                    const candidateSchema = schemas[candidateSchemaName];
-                    if (candidateSchema !== null && typeof candidateSchema === "object" && "properties" in candidateSchema && candidateSchema.properties !== undefined)
-                    {
-                      const candidateProperties = candidateSchema.properties as Record<string, any>;
-                      const discriminatorProperty = candidateProperties[discriminatorPropertyName];
-                      if (discriminatorProperty !== null && typeof discriminatorProperty === "object" && discriminatorProperty.type === undefined)
-                      {
-                        discriminatorProperty.type = "string";
-                      }
-                    }
-                  }
+                  applyDiscriminatorPropertyType(discriminatorSchema, schemas);
                 }
               }
             }
           }
+          // We also handle discriminators declared directly on operation requestBody schemas (e.g., GenerationJobReport)
+          forEachOperation(openApiDocument, (operation: OperationObject) =>
+          {
+            const content = (operation.requestBody as Record<string, any> | undefined)?.content;
+            if (content !== undefined)
+            {
+              for (const mediaType of Object.values(content) as Record<string, any>[])
+              {
+                const discriminatorSchema = findDiscriminatorSchema(mediaType?.schema);
+                if (discriminatorSchema !== undefined)
+                {
+                  applyDiscriminatorPropertyType(discriminatorSchema, schemas);
+                }
+              }
+            }
+          });
         }
       };
       fixDiscriminatorPropertyTypes(document);
@@ -374,27 +424,11 @@ class InternalServer
     {
       // We fix the missing tags
       const tags: Set<string> = new Set<string>();
-      Object.values(document.paths).forEach((pathItemObject: PathItemObject) =>
+      forEachOperation(document, (operationObject: OperationObject) =>
       {
-        const values: OperationObject[] = [];
-        const properties = [ "get", "put", "post", "delete", "options", "head", "patch", "trace" ] as const;
-        for (const property of properties)
+        operationObject.tags?.forEach((tag) =>
         {
-          if (property in pathItemObject)
-          {
-            const operationObject: OperationObject | undefined = pathItemObject[property];
-            if (operationObject !== undefined)
-            {
-              values.push(operationObject);
-            }
-          }
-        }
-        values.forEach((operationObject: OperationObject) =>
-        {
-          operationObject.tags?.forEach((tag) =>
-          {
-            tags.add(tag);
-          });
+          tags.add(tag);
         });
       });
       if (document.tags === undefined)

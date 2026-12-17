@@ -185,6 +185,21 @@ export const technicalVeryLongRelaxedSchema: SchemaObject =
     example: "a:relaxed/very/long/id"
   };
 
+export const aiModelTechnicalIdSchema: SchemaObject =
+  {
+    ...technicalVeryLongRelaxedSchema,
+    description: "The technical identifier of an AI model",
+    type: "string",
+    example: "gemini-3-pro-image-preview"
+  };
+
+export const formParametersSchema: SchemaObject =
+  {
+    description: "A JSON Schema (Draft-07) with optional \"ui\" extensions describing form parameters",
+    type: "object",
+    additionalProperties: true
+  };
+
 export const technicalSchema: SchemaObject =
   {
     description: "A technical identifier",
@@ -389,6 +404,14 @@ export enum ImageFormat
   GIF = "GIF",
   AVIF = "AVIF",
   HEIF = "HEIF"
+}
+
+/**
+ * Media asset categories consumed or produced by generation jobs.
+ */
+export enum AssetKind
+{
+  Image = "image"
 }
 
 /**

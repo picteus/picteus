@@ -16,6 +16,9 @@ import {
   EnumMemberSpec,
   extractDocumentation,
   extractEnumMembers,
+  extractLiteralType,
+  isArrayModelType,
+  isRecordModelType,
   PICTEUS_NAMESPACE
 } from "../common.js";
 
@@ -129,6 +132,12 @@ export interface GrammarSpec
 
 function resolveViewKitType(program: Program, type: Type): ViewKitType
 {
+  const literalType = extractLiteralType(type);
+  if (literalType !== undefined)
+  {
+    return literalType;
+  }
+
   switch (type.kind)
   {
     case "Scalar":
@@ -149,17 +158,11 @@ function resolveViewKitType(program: Program, type: Type): ViewKitType
       }
       return { kind: "string", name: "string" };
     }
-    case "String":
-      return { kind: "literal", name: `"${type.value}"`, literalValue: type.value };
-    case "Number":
-      return { kind: "literal", name: String(type.value), literalValue: type.value };
-    case "Boolean":
-      return { kind: "literal", name: String(type.value), literalValue: type.value };
     case "Enum":
       return { kind: "enum", name: type.name };
     case "Model":
     {
-      if (type.name === "Array" && type.indexer)
+      if (isArrayModelType(type) === true)
       {
         return {
           kind: "array",
@@ -167,7 +170,7 @@ function resolveViewKitType(program: Program, type: Type): ViewKitType
           elementType: resolveViewKitType(program, type.indexer.value)
         };
       }
-      if (type.name === "Record" || type.name === "RecordUnknown")
+      if (isRecordModelType(type) === true)
       {
         return { kind: "record", name: "Record" };
       }
@@ -175,14 +178,10 @@ function resolveViewKitType(program: Program, type: Type): ViewKitType
     }
     case "Union":
     {
-      const unionTypes: ViewKitType[] = [];
-      for (const variant of type.variants.values())
-      {
-        unionTypes.push(resolveViewKitType(program, variant.type));
-      }
+      const unionTypes = Array.from(type.variants.values(), variant => resolveViewKitType(program, variant.type));
       return {
         kind: "union",
-        name: unionTypes.map((unionType) => unionType.name).join(" | "),
+        name: unionTypes.map(unionType => unionType.name).join(" | "),
         unionTypes
       };
     }

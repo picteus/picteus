@@ -27,6 +27,35 @@ function plainToInstanceAndValidate<R extends object>(metatype: ClassConstructor
 }
 
 /**
+ * Validates a top-level discriminated union body by dispatching on a discriminator property to its concrete DTO subclass.
+ */
+@Injectable()
+export class DiscriminatedUnionValidationPipe<T extends object> implements PipeTransform<unknown, T>
+{
+
+  constructor(private readonly discriminatorPropertyName: string, private readonly subTypes: Readonly<Record<string, ClassConstructor<T>>>, private readonly entityDescription: string)
+  {
+  }
+
+  transform(value: unknown, _metadata: ArgumentMetadata): T
+  {
+    if (value === null || value === undefined || typeof value !== "object" || Array.isArray(value) === true)
+    {
+      parametersChecker.throwBadParameterError(`The ${this.entityDescription} must be a JSON object`);
+    }
+    const rawObject = value as Record<string, unknown>;
+    const discriminatorValue = rawObject[this.discriminatorPropertyName];
+    if (typeof discriminatorValue !== "string" || Object.prototype.hasOwnProperty.call(this.subTypes, discriminatorValue) === false)
+    {
+      parametersChecker.throwBadParameter(this.discriminatorPropertyName, discriminatorValue === undefined ? undefined : String(discriminatorValue), `it must be one of ${parametersChecker.stringify(Object.keys(this.subTypes))}`);
+    }
+    const targetClass = this.subTypes[discriminatorValue];
+    return plainToInstanceAndValidate(targetClass, rawObject);
+  }
+
+}
+
+/**
  * Turns any query parameter into an array.
  */
 @Injectable()
@@ -190,7 +219,7 @@ export function exceptionFactory(errors: ValidationError[] | string): ServiceErr
   const firstError: ValidationError = errors[0];
   const searchConstraint = (error: ValidationError, propertyPrefix: string): {
     property: string,
-    value: string,
+    value: unknown,
     reason: string
   } =>
   {

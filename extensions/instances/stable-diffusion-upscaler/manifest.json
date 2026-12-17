@@ -1,5 +1,5 @@
 {
-  "$schema": "https://picteus.github.io/picteus/jsonschema/manifest-v6.schema.json",
+  "$schema": "https://picteus.github.io/picteus/jsonschema/manifest-v7.schema.json",
   "id": "stable-diffusion-upscaler",
   "version": "0.11.0",
   "name": "Stable Diffusion Upscaler",

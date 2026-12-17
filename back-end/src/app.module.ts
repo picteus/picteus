@@ -46,6 +46,7 @@ import {
   ApiSecretController,
   CollectionController,
   ExtensionController,
+  GenerationController,
   ImageAttachmentController,
   ImageController,
   MarketplaceController,
@@ -67,6 +68,7 @@ import {
   ExtensionSettingsService,
   ExtensionsUiServer,
   ExtensionTaskExecutor,
+  GenerationService,
   GenerativeAIService,
   HostService,
   ImageAnalyzerService,
@@ -263,7 +265,7 @@ class ExtensionsUserInterfaceMiddleware implements NestMiddleware, OnModuleInit,
 
 }
 
-const controllers = [ MiscellaneousController, AdministrationController, SettingsController, ApiSecretController, ExtensionController, MarketplaceController, RepositoryController, CollectionController, ImageController, ImageAttachmentController, SearchController ];
+const controllers = [ MiscellaneousController, AdministrationController, SettingsController, ApiSecretController, ExtensionController, GenerationController, MarketplaceController, RepositoryController, CollectionController, ImageController, ImageAttachmentController, SearchController ];
 
 // This module is defined in order to initialize its providers first
 @Module({
@@ -358,6 +360,7 @@ const applicativeProviders = [
   ExtensionService,
   MarketplaceService,
   ExtensionTaskExecutor,
+  GenerationService,
   RepositoryService,
   CollectionService,
   SearchService,

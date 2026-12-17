@@ -1,4 +1,4 @@
-import { Model, Program, Type } from "@typespec/compiler";
+import { isTemplateDeclaration, Model, Program, Type, Union } from "@typespec/compiler";
 
 import {
   classifyScalarType,
@@ -6,6 +6,9 @@ import {
   EnumMemberSpec,
   extractDocumentation,
   extractEnumMembers,
+  extractLiteralType,
+  isArrayModelType,
+  isRecordModelType,
   resolvePicteusNamespace
 } from "../common.js";
 import {
@@ -60,6 +63,7 @@ export interface SdkModel extends DocumentationType
   readonly baseModelName?: string;
   readonly pythonKind: PythonModelKind;
   readonly isInternal: boolean;
+  readonly isRecordAlias?: boolean;
   readonly properties: SdkProperty[];
 
 }
@@ -97,8 +101,19 @@ export interface SdkSpec
 
 }
 
+function resolveUnionVariants(program: Program, unionType: Union): SdkType[]
+{
+  return Array.from(unionType.variants.values(), variant => resolveSdkType(program, variant.type));
+}
+
 function resolveSdkType(program: Program, type: Type): SdkType
 {
+  const literalType = extractLiteralType(type);
+  if (literalType !== undefined)
+  {
+    return literalType;
+  }
+
   switch (type.kind)
   {
     case "Scalar":
@@ -130,22 +145,11 @@ function resolveSdkType(program: Program, type: Type): SdkType
       }
       throw new Error(`Unsupported intrinsic type in SDK specification: ${type.name}.`);
     }
-    case "String":
-      return { kind: "literal", name: JSON.stringify(type.value), literalValue: type.value };
-    case "Number":
-      return { kind: "literal", name: String(type.value), literalValue: type.value };
-    case "Boolean":
-      return { kind: "literal", name: String(type.value), literalValue: type.value };
     case "Enum":
       return { kind: "enum", name: type.name };
-    case "EnumMember":
-    {
-      const value = typeof type.value === "string" ? type.value : (typeof type.value === "number" ? type.value : type.name);
-      return { kind: "literal", name: JSON.stringify(value), literalValue: value };
-    }
     case "Model":
     {
-      if (type.name === "Array" && type.indexer !== undefined)
+      if (isArrayModelType(type) === true)
       {
         return {
           kind: "array",
@@ -153,7 +157,7 @@ function resolveSdkType(program: Program, type: Type): SdkType
           elementType: resolveSdkType(program, type.indexer.value)
         };
       }
-      if (type.name === "Record" || type.name === "RecordUnknown")
+      if (isRecordModelType(type) === true)
       {
         return { kind: "record", name: "Record" };
       }
@@ -169,11 +173,7 @@ function resolveSdkType(program: Program, type: Type): SdkType
       {
         return { kind: "namedUnion", name: type.name };
       }
-      const unionTypes: SdkType[] = [];
-      for (const variant of type.variants.values())
-      {
-        unionTypes.push(resolveSdkType(program, variant.type));
-      }
+      const unionTypes = resolveUnionVariants(program, type);
       return {
         kind: "union",
         name: unionTypes.map(unionType => unionType.name).join(" | "),
@@ -185,17 +185,26 @@ function resolveSdkType(program: Program, type: Type): SdkType
   }
 }
 
+function isRecordAliasModel(model: Model): boolean
+{
+  return model.properties.size === 0
+    && model.indexer !== undefined
+    && (model.baseModel?.name === "Record" || model.sourceModel?.name === "Record");
+}
+
 function getModelProperties(program: Program, model: Model): SdkProperty[]
 {
   const properties: SdkProperty[] = [];
   for (const [ propertyName, property ] of model.properties)
   {
-    properties.push({
-      name: propertyName,
-      ...extractDocumentation(program, property),
-      optional: property.optional,
-      type: resolveSdkType(program, property.type)
-    });
+    properties.push(
+      {
+        name: propertyName,
+        ...extractDocumentation(program, property),
+        optional: property.optional,
+        type: resolveSdkType(program, property.type)
+      }
+    );
   }
   return properties;
 }
@@ -211,45 +220,65 @@ export function extractTypeSpecSdk(program: Program): SdkSpec
 
   for (const [ enumName, enumType ] of sdkNamespace.enums)
   {
-    enums.push({
-      name: enumName,
-      ...extractDocumentation(program, enumType),
-      isInternal: isInternal(program, enumType),
-      members: extractEnumMembers(program, enumType)
-    });
+    enums.push(
+      {
+        name: enumName,
+        ...extractDocumentation(program, enumType),
+        isInternal: isInternal(program, enumType),
+        members: extractEnumMembers(program, enumType)
+      }
+    );
   }
 
   for (const [ unionName, unionType ] of sdkNamespace.unions)
   {
-    const variants: SdkType[] = [];
-    for (const variant of unionType.variants.values())
-    {
-      variants.push(resolveSdkType(program, variant.type));
-    }
-    unions.push({
-      name: unionName,
-      ...extractDocumentation(program, unionType),
-      isInternal: isInternal(program, unionType),
-      variants
-    });
+    unions.push(
+      {
+        name: unionName,
+        ...extractDocumentation(program, unionType),
+        isInternal: isInternal(program, unionType),
+        variants: resolveUnionVariants(program, unionType)
+      }
+    );
   }
 
   for (const [ modelName, model ] of sdkNamespace.models)
   {
+    if (isTemplateDeclaration(model) === true)
+    {
+      continue;
+    }
     if (isOpenApiModel(program, model) === true)
     {
       openApiModels.push(modelName);
       continue;
     }
 
-    models.push({
-      name: modelName,
-      ...extractDocumentation(program, model),
-      baseModelName: model.baseModel?.name,
-      pythonKind: getPythonKind(program, model) ?? "typedDict",
-      isInternal: isInternal(program, model),
-      properties: getModelProperties(program, model)
-    });
+    if (isRecordAliasModel(model) === true)
+    {
+      models.push(
+        {
+          name: modelName,
+          ...extractDocumentation(program, model),
+          pythonKind: "typedDict",
+          isInternal: isInternal(program, model),
+          isRecordAlias: true,
+          properties: []
+        }
+      );
+      continue;
+    }
+
+    models.push(
+      {
+        name: modelName,
+        ...extractDocumentation(program, model),
+        baseModelName: model.baseModel?.name,
+        pythonKind: getPythonKind(program, model) ?? "typedDict",
+        isInternal: isInternal(program, model),
+        properties: getModelProperties(program, model)
+      }
+    );
   }
 
   if (openApiModels.length > 0 && openApiSource === undefined)

@@ -12,15 +12,13 @@ import {
   BackIntent,
   CollectionApi,
   Configuration,
-  DiagnosticConcern,
-  DiagnosticSeverity,
   ErrorContext,
   ExtensionApi,
   FrontIntent,
+  GenerationApi,
   GenerationRecipeVersion,
   ImageApi,
   ImageAttachmentApi,
-  IntentToastType,
   Manifest,
   ManifestFromJSON,
   MiscellaneousApi,
@@ -29,9 +27,11 @@ import {
   TagsPlaceholder
 } from "./index";
 import { ApiHelper } from "./apiHelper";
+import { ApiCallError, CallbackNotImplementedError, InstructionReturnedError } from "./errors";
+import { ExtensionErrorHandler } from "./extensionErrorHandler";
+import { ImageGenerationContext, ImageGenerationHandler } from "./imageGenerationHandler";
 import {
   AcknowledgmentInstruction,
-  ApiCallErrorDetails,
   ComputeImageCaption,
   ComputeImageEligibleTags,
   ComputeImageEmbedding,
@@ -44,7 +44,16 @@ import {
   EventCommand,
   EventName,
   ExtensionChannel,
+  ExtensionDiagnosticKey,
   ExtensionParameters,
+  GenerationProviderState,
+  ImageGenerateCancelPayload,
+  ImageGeneratePayload,
+  ImageGeneratePollPayload,
+  ImageGenerationPollResult,
+  ImageGenerationRequest,
+  ImageGenerationResult,
+  ImageGenerationSubmitResult,
   ImagesCommandPayload,
   InstructionReturnedErrorCause,
   IntentCallbackResult,
@@ -64,32 +73,7 @@ export type Intent = FrontIntent | BackIntent;
 
 export type EventValue = Record<string, any>;
 
-export class InstructionReturnedError extends Error
-{
-
-  constructor(message: string, readonly reason: InstructionReturnedErrorCause)
-  {
-    super(message);
-  }
-
-}
-
 export type CommandParameters = Record<string, any>;
-
-export class CommandError extends Error
-{
-
-  static fromError(error: CommandParameters): CommandError
-  {
-    return new CommandError(error.message);
-  }
-
-  constructor(message: string)
-  {
-    super(message);
-  }
-
-}
 
 // noinspection JSUnusedGlobalSymbols
 export class Helper
@@ -103,15 +87,7 @@ export class Helper
 
 }
 
-export class ApiCallError extends Error
-{
-
-  constructor(readonly details: ApiCallErrorDetails)
-  {
-    super(details.message);
-  }
-
-}
+export { ImageGenerationContext } from "./imageGenerationHandler";
 
 const dateToString = (date: Date): string =>
 {
@@ -264,7 +240,11 @@ export class Communicator
   {
     this.logger[level](message);
     const actualEntity = entity ?? this.entity;
-    const log: LogInstruction = actualEntity === undefined ? { message, level } : { message, level, entity: actualEntity };
+    const log: LogInstruction = actualEntity === undefined ? { message, level } : {
+      message,
+      level,
+      entity: actualEntity
+    };
     this.sendMessage(SocketEvent.Instructions, { log });
   }
 
@@ -346,7 +326,11 @@ export class PicteusExtension
 
   private socket?: Socket;
 
-  private apiHelper?: ApiHelper;
+  private readonly apiHelper: ApiHelper;
+
+  private readonly errorHandler: ExtensionErrorHandler;
+
+  private readonly imageGenerationHandler: ImageGenerationHandler;
 
   constructor()
   {
@@ -370,6 +354,17 @@ export class PicteusExtension
     this.webServicesBaseUrl = this.parameters.webServicesBaseUrl;
     this.apiKey = this.parameters.apiKey;
     this.configuration = this.getApiConfiguration();
+    this.apiHelper = new ApiHelper(this.extensionId, () => PicteusExtension.getManifest().name, this.getImageApi(), this.getRepositoryApi(), this.getExtensionApi());
+    this.errorHandler = new ExtensionErrorHandler(this.apiHelper.extension, this.logger, () => this.toString());
+    this.imageGenerationHandler = new ImageGenerationHandler(
+      this.getGenerationApi(),
+      {
+        onGenerateImage: (communicator, request, context) => this.onGenerateImage(communicator, request, context),
+        onSubmitImageGeneration: (communicator, request) => this.onSubmitImageGeneration(communicator, request),
+        onPollImageGeneration: (communicator, request, providerJobId, providerState) => this.onPollImageGeneration(communicator, request, providerJobId, providerState),
+        onCancelImageGeneration: (communicator, jobId, providerJobId, providerState) => this.onCancelImageGeneration(communicator, jobId, providerJobId, providerState)
+      }
+    );
   }
 
   async run(): Promise<void>
@@ -494,6 +489,11 @@ export class PicteusExtension
       const payload = value as TextComputeEmbeddingsPayload;
       return await this.onComputeTextEmbeddings(communicator, payload.text, payload.aiModel);
     }
+    else if (event === EventName.ImageGenerate)
+    {
+      const generatePayload = value as ImageGeneratePayload;
+      await this.imageGenerationHandler.handleGenerate(communicator, generatePayload);
+    }
   }
 
   protected async onImageCreated(_communicator: Communicator, _imageId: string): Promise<void>
@@ -522,35 +522,62 @@ export class PicteusExtension
 
   protected async onComputeImageTags(_communicator: Communicator, _imageId: string): Promise<void>
   {
+    throw new CallbackNotImplementedError("onComputeImageTags", this.toString());
   }
 
   protected async onComputeImageEligibleTags(_communicator: Communicator, _imageId: string, _eligibleTags: ComputeImageEligibleTags[]): Promise<void>
   {
+    throw new CallbackNotImplementedError("onComputeImageEligibleTags", this.toString());
   }
 
   protected async onComputeImageFeatures(_communicator: Communicator, _imageId: string): Promise<void>
   {
+    throw new CallbackNotImplementedError("onComputeImageFeatures", this.toString());
   }
 
   protected async onComputeImageCaptions(_communicator: Communicator, _imageId: string, _captions: ComputeImageCaption[]): Promise<void>
   {
+    throw new CallbackNotImplementedError("onComputeImageCaptions", this.toString());
   }
 
   protected async onComputeImageEmbeddings(_communicator: Communicator, _imageId: string, _embeddings: ComputeImageEmbedding[]): Promise<void>
   {
+    throw new CallbackNotImplementedError("onComputeImageEmbeddings", this.toString());
   }
 
   protected async onImagesCommand(_communicator: Communicator, _commandId: string, _imageIds: string[], _parameters: CommandParameters): Promise<void>
   {
+    throw new CallbackNotImplementedError("onImagesCommand", this.toString());
   }
 
   protected async onProcessCommand(_communicator: Communicator, _commandId: string, _parameters: CommandParameters): Promise<void>
   {
+    throw new CallbackNotImplementedError("onProcessCommand", this.toString());
   }
 
   protected async onComputeTextEmbeddings(_communicator: Communicator, _text: string, _aiModel?: AiModel): Promise<number []>
   {
-    return [];
+    throw new CallbackNotImplementedError("onComputeTextEmbeddings", this.toString());
+  }
+
+  protected async onGenerateImage(_communicator: Communicator, _request: ImageGenerationRequest, _context: ImageGenerationContext): Promise<ImageGenerationResult>
+  {
+    throw new CallbackNotImplementedError("onGenerateImage", this.toString());
+  }
+
+  protected async onSubmitImageGeneration(_communicator: Communicator, _request: ImageGenerationRequest): Promise<ImageGenerationSubmitResult>
+  {
+    throw new CallbackNotImplementedError("onSubmitImageGeneration", this.toString());
+  }
+
+  protected async onPollImageGeneration(_communicator: Communicator, _request: ImageGenerationRequest, _providerJobId: string, _providerState?: GenerationProviderState): Promise<ImageGenerationPollResult>
+  {
+    throw new CallbackNotImplementedError("onPollImageGeneration", this.toString());
+  }
+
+  protected async onCancelImageGeneration(_communicator: Communicator, _jobId: string, _providerJobId?: string, _providerState?: GenerationProviderState): Promise<void>
+  {
+    throw new CallbackNotImplementedError("onCancelImageGeneration", this.toString());
   }
 
   // noinspection JSUnusedGlobalSymbols
@@ -595,18 +622,14 @@ export class PicteusExtension
   }
 
   // noinspection JSUnusedGlobalSymbols
+  protected getGenerationApi(): GenerationApi
+  {
+    return new GenerationApi(this.configuration);
+  }
+
+  // noinspection JSUnusedGlobalSymbols
   protected getApiHelper(): ApiHelper
   {
-    if (this.apiHelper === undefined)
-    {
-      this.apiHelper = new ApiHelper(
-        this.extensionId,
-        () => PicteusExtension.getManifest().name,
-        this.getImageApi(),
-        this.getRepositoryApi(),
-        this.getExtensionApi()
-      );
-    }
     return this.apiHelper;
   }
 
@@ -670,65 +693,34 @@ export class PicteusExtension
         sender.maximumPayloadSizeInBytes = globalSender.maximumPayloadSizeInBytes;
         const entity: Entity | undefined = this.computeEventEntity(channel, value);
         const communicator: Communicator = new Communicator(this.logger, sender, entity);
-        const requiresResult = channel !== ExtensionChannel.Settings && channel !== ExtensionChannel.Assess && channel !== ExtensionChannel.DeclareAiModels;
+        const typedChannel = channel as EventName | ExtensionChannel;
+        const requiresResult = typedChannel !== ExtensionChannel.Settings && typedChannel !== ExtensionChannel.Assess && typedChannel !== ExtensionChannel.DeclareAiModels;
         let result: any;
         let success = false;
-        let eventName: EventName | undefined;
         try
         {
-          if (channel === ExtensionChannel.Settings)
+          if (typedChannel === ExtensionChannel.Settings)
           {
-            try
-            {
-              await this.onSetup(communicator, value.value as SettingsValue, SetupReason.Settings);
-            }
-            catch (error)
-            {
-              await this.reportCallbackError("Settings management failure", error);
-              // noinspection ExceptionCaughtLocallyJS
-              throw error;
-            }
+            await this.runLifecycleCallback("Settings management failure", () => this.onSetup(communicator, value.value as SettingsValue, SetupReason.Settings));
           }
-          else if (channel === ExtensionChannel.Assess)
+          else if (typedChannel === ExtensionChannel.Assess)
           {
-            try
-            {
-              await this.onAssess(communicator, value.value as SettingsValue);
-            }
-            catch (error)
-            {
-              await this.reportCallbackError("Assessment failure", error);
-              // noinspection ExceptionCaughtLocallyJS
-              throw error;
-            }
+            await this.runLifecycleCallback("Assessment failure", () => this.onAssess(communicator, value.value as SettingsValue));
           }
-          else if (channel === ExtensionChannel.DeclareAiModels)
+          else if (typedChannel === ExtensionChannel.DeclareAiModels)
           {
-            try
-            {
-              await this.onDeclareAiModels(communicator, value.value as SettingsValue);
-            }
-            catch (error)
-            {
-              await this.reportCallbackError("AI models declaration failure", error);
-              // noinspection ExceptionCaughtLocallyJS
-              throw error;
-            }
+            await this.runLifecycleCallback("AI models declaration failure", () => this.onDeclareAiModels(communicator, value.value as SettingsValue), ExtensionDiagnosticKey.AiModels);
           }
-          else if (channel === ExtensionChannel.Versions)
+          else if (typedChannel === ExtensionChannel.Versions)
           {
             const { upgrade, ...versions } = value as unknown as VersionsWithUpgrade;
             if (upgrade === true)
             {
               await this.onUpgrade(communicator, versions);
-              result = true;
             }
-            else
-            {
-              result = true;
-            }
+            result = true;
           }
-          else if (channel === ExtensionChannel.Ready)
+          else if (typedChannel === ExtensionChannel.Ready)
           {
             try
             {
@@ -737,29 +729,28 @@ export class PicteusExtension
             }
             catch (error)
             {
-              await this.reportCallbackError("Setup failure", error);
+              await this.errorHandler.reportCallbackError("Setup failure", error);
               this.exit(3, error, "an error occurred during the execution of the 'onSetup()' method on start: stopping the process");
             }
           }
+          else if (typedChannel === ExtensionChannel.ImageGeneratePoll)
+          {
+            await this.imageGenerationHandler.handlePoll(communicator, value as unknown as ImageGeneratePollPayload);
+          }
+          else if (typedChannel === ExtensionChannel.ImageGenerateCancel)
+          {
+            await this.imageGenerationHandler.handleCancel(communicator, value as unknown as ImageGenerateCancelPayload);
+          }
           else
           {
-            eventName = channel as EventName;
-            result = await this.onEvent(communicator, eventName, value);
+            result = await this.onEvent(communicator, typedChannel as EventName, value);
           }
           success = true;
         }
         catch (error)
         {
           // We want the process to continue even if an exception occurs
-          this.logger.error(`An error occurred during the handling of the event on channel '${channel}'`, error);
-          if ((eventName === EventName.ImageRunCommand || eventName === EventName.ProcessRunCommand) && error instanceof CommandError)
-          {
-            void communicator.launchIntent({ toast: { type: IntentToastType.Error, subtitle: error.message } });
-          }
-          else
-          {
-            communicator.sendLog(`The handling of the event failed for the ${this.toString()}. Reason: '${error.message}'`, "error");
-          }
+          success = await this.errorHandler.handleEventError(typedChannel, communicator, error);
         }
         finally
         {
@@ -774,27 +765,17 @@ export class PicteusExtension
     );
   }
 
-  private async reportCallbackError(title: string, error: unknown): Promise<void>
+  private async runLifecycleCallback(title: string, callback: () => Promise<void>, defaultDiagnosticKey?: string): Promise<void>
   {
     try
     {
-      await this.getExtensionApi().extensionSetReport({
-        id: this.extensionId,
-        report: {
-          diagnostics: [
-            {
-              severity: DiagnosticSeverity.Error,
-              concern: DiagnosticConcern.Runtime,
-              title,
-              explanation: error instanceof Error ? error.message : String(error)
-            }
-          ]
-        }
-      });
+      await callback();
     }
-    catch (reportError)
+    catch (error)
     {
-      this.logger.error(`Failed to report callback error '${title}' for the ${this.toString()}`, reportError);
+      await this.errorHandler.reportCallbackError(title, error, defaultDiagnosticKey);
+      // noinspection ExceptionCaughtLocallyJS
+      throw error;
     }
   }
 

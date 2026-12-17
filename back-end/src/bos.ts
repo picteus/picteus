@@ -106,6 +106,11 @@ export function fromImageEventActionToManifestEvent(action: ImageEventAction): M
       return ManifestEvent.ImageComputeTags;
     case ImageEventAction.RunCommand:
       return ManifestEvent.ImageRunCommand;
+    case ImageEventAction.Generate:
+      return ManifestEvent.ImageGenerate;
+    case ImageEventAction.GeneratePoll:
+    case ImageEventAction.GenerateCancel:
+      return null;
   }
 }
 
@@ -127,6 +132,7 @@ export function fromCapacityToImageEventAction(capability: ManifestCapability): 
     default:
       return undefined;
     case ManifestCapabilityId.TextEmbeddings:
+    case ManifestCapabilityId.ImageGeneration:
       return null;
     case ManifestCapabilityId.ImageFeatures:
       return ImageEventAction.ComputeFeatures;

@@ -50,7 +50,7 @@ import {
   fromTextEventActionToManifestEvent,
   Json
 } from "../bos";
-import { deepCopy, stringify } from "../utils";
+import { stringify } from "../utils";
 import {
   ActionState,
   EventAction,
@@ -64,10 +64,8 @@ import {
 import { AuthenticationGuard } from "../app.guards";
 import {
   addJsonSchemaAdditionalProperties,
-  checkUiProperties,
   computeAjv,
-  stripAndExtractParametersUiProperties,
-  validateJsonSchema,
+  prepareAndValidateJsonSchema,
   validateSchema
 } from "./utils/ajvWrapper";
 import { ExtensionsUiServer } from "./extensionServices";
@@ -251,6 +249,13 @@ export class NotificationsGateway
             if (isExtensionSocket === false && onResult === undefined)
             {
               this.emitEventToSocket(socket, event, { contextId }, milliseconds, value);
+              continue;
+            }
+            // GenerationService already manages the ExtensionTaskExecutor concurrency slot for image.generate, and implicit poll/cancel channels must never block behind a busy generation slot
+            const isGenerationChannel = event === NotifierService.buildEvent(EventEntity.Image, ImageEventAction.Generate) || event === NotifierService.buildEvent(EventEntity.Image, ImageEventAction.GeneratePoll) || event === NotifierService.buildEvent(EventEntity.Image, ImageEventAction.GenerateCancel);
+            if (isExtensionSocket === true && isGenerationChannel === true)
+            {
+              this.emitEventToSocket(socket, event, { contextId }, milliseconds, value, extensionId === undefined ? "" : ` related to the extension with id '${extensionId}'`, undefined);
               continue;
             }
             // We do not await per-socket task execution inside the fan-out loop: otherwise a slow or unthrottled extension waiting on a Socket.IO acknowledgment blocks delivery to subsequent sockets, including the front-end
@@ -526,6 +531,11 @@ export class NotificationsGateway
     {
       return fromImageEventActionToManifestEvent(action);
     });
+    // We append implicit image.generate.poll and image.generate.cancel channels for any extension subscribing to image.generate
+    if (withVersions === false && withReady === false && extensionManifestEvents.indexOf(ManifestEvent.ImageGenerate) !== -1)
+    {
+      imageEvents.push(NotifierService.buildEvent(EventEntity.Image, ImageEventAction.GeneratePoll), NotifierService.buildEvent(EventEntity.Image, ImageEventAction.GenerateCancel));
+    }
     const textEvents = computeEvents<TextEventAction>(Object.values(TextEventAction), EventEntity.Text, (action: TextEventAction) =>
     {
       return fromTextEventActionToManifestEvent(action);
@@ -782,13 +792,11 @@ export class NotificationsGateway
         return resolveWithInvalidIntentSchema("FormIntent");
       }
       const specificParameters = specificIntent.form.parameters;
-      const withStrippedUiPropertiesParameters = deepCopy(specificParameters);
-      const uiProperties = stripAndExtractParametersUiProperties(withStrippedUiPropertiesParameters);
+      let withStrippedUiPropertiesParameters: Record<string, any>;
       try
       {
-        validateJsonSchema(computeAjv(), withStrippedUiPropertiesParameters);
+        withStrippedUiPropertiesParameters = prepareAndValidateJsonSchema(specificParameters);
         addJsonSchemaAdditionalProperties(specificParameters);
-        checkUiProperties(uiProperties);
       }
       catch (error)
       {

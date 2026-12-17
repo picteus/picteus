@@ -10,6 +10,7 @@ import { expect, jest } from "@jest/globals";
 import { pickPort } from "pick-port";
 import AdmZip from "adm-zip";
 import waitForExpect from "wait-for-expect";
+import * as IO from "socket.io-client";
 import { Abstract, StreamableFile, Type } from "@nestjs/common";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { EventEmitter2 } from "@nestjs/event-emitter";
@@ -23,6 +24,7 @@ import {
   ApiSecretController,
   CollectionController,
   ExtensionController,
+  GenerationController,
   ImageAttachmentController,
   ImageController,
   MarketplaceController,
@@ -31,6 +33,7 @@ import {
 import {
   ExtensionRegistry,
   ExtensionSettingsService,
+  GenerationService,
   RegularDatabaseService,
   SearchService,
   VectorDatabaseAccessor
@@ -39,6 +42,7 @@ import { computeMainModule, fineTuneApplication } from "../src/app.module";
 import {
   CommandEntity,
   Extension,
+  ExtensionActivityState,
   ExtensionCategory,
   ExtensionGenerationOptions,
   ExtensionState,
@@ -74,6 +78,7 @@ import {
   EventEntity,
   EventStateDoubleWildcardType,
   ExtensionEventAction,
+  GenerationEventAction,
   ImageEventAction,
   NotifierService,
   ProcessEventAction,
@@ -83,11 +88,12 @@ import {
 import { ExtensionService } from "../src/services/extensionServices";
 import { computeAttachmentDisposition } from "../src/services/utils/downloader";
 import { ImageMiscellaneousMetadata, readMetadata, writeMetadata } from "../src/services/utils/images";
-import { apiKeyHeaderName, ApiScope } from "../src/app.guards";
+import { apiKeyHeaderName, ApiScope, PolicyContext } from "../src/app.guards";
 import { ServiceError } from "../src/app.exceptions";
 import { ControllerProxy } from "./controllerProxy";
 
 
+const { io } = IO;
 const { BAD_REQUEST, OK } = HttpCodes;
 
 
@@ -311,6 +317,14 @@ export class Core
   {
   }
 
+  public static createExtensionPolicyContext(extensionId: string, scopes: ApiScope[]): PolicyContext
+  {
+    return {
+      extensionId,
+      scopes
+    };
+  }
+
   async beforeEach(): Promise<void>
   {
     logger.debug("Running the 'beforeEach'");
@@ -435,6 +449,32 @@ export type SocketEventMessage =
     value: object;
   };
 
+export type SocketEventHandler = (message: SocketEventMessage, acknowledge?: (isSuccess: boolean) => void) => void | Promise<void>;
+
+export interface ExtensionSocketConnection
+{
+
+  readonly socket: IO.Socket;
+
+  readonly events: SocketEventMessage[];
+
+  getChannelEvents: (channel: string) => SocketEventMessage[];
+
+  disconnect: () => Promise<void>;
+
+}
+
+export interface ExtensionParameters
+{
+
+  readonly webServicesBaseUrl: string;
+
+  readonly extensionId: string;
+
+  readonly apiKey: string;
+
+}
+
 export type EventActionByEntity =
   {
     [EventEntity.Process]: ProcessEventAction | EventStateDoubleWildcardType;
@@ -443,6 +483,7 @@ export type EventActionByEntity =
     [EventEntity.Collection]: CollectionEventAction | EventStateDoubleWildcardType;
     [EventEntity.Image]: ImageEventAction | EventStateDoubleWildcardType;
     [EventEntity.Text]: TextEventAction | EventStateDoubleWildcardType;
+    [EventEntity.Generation]: GenerationEventAction | EventStateDoubleWildcardType;
   };
 
 export class ExtensionBasisBuilder
@@ -471,9 +512,13 @@ export class Base extends Core
 
   public static readonly extensionParametersFileName = "parameters.json";
 
+  private static readonly socketConnectEventName = "connect";
+
   private readonly createApplication: boolean;
 
   private isTerminating: boolean = false;
+
+  private readonly openSockets: IO.Socket[] = [];
 
   private moduleRef?: TestingModule;
 
@@ -502,6 +547,14 @@ export class Base extends Core
 
   static async afterAll(): Promise<void>
   {
+  }
+
+  public static createExtensionPolicyContext(extensionId: string, scopes: ApiScope[]): PolicyContext
+  {
+    return {
+      extensionId,
+      scopes
+    };
   }
 
   constructor(createApplication: boolean)
@@ -555,6 +608,11 @@ export class Base extends Core
 
   protected async onAfterEach(): Promise<void>
   {
+    while (this.openSockets.length > 0)
+    {
+      const socket = this.openSockets.pop();
+      socket?.close();
+    }
     await this.terminate();
     await super.onAfterEach();
   }
@@ -727,6 +785,11 @@ export class Base extends Core
     return this.getModuleProvider(ExtensionController);
   }
 
+  getGenerationController(): GenerationController
+  {
+    return this.getModuleProvider(GenerationController);
+  }
+
   getMarketplaceController(): MarketplaceController
   {
     return this.getModuleProvider(MarketplaceController);
@@ -765,6 +828,11 @@ export class Base extends Core
   getExtensionSettingsService(): ExtensionSettingsService
   {
     return this.getModuleProvider(ExtensionSettingsService);
+  }
+
+  getGenerationService(): GenerationService
+  {
+    return this.getModuleProvider(GenerationService, true);
   }
 
   getVectorDatabaseAccessor(): VectorDatabaseAccessor
@@ -833,7 +901,6 @@ export class Base extends Core
 
   async prepareExtension(extensionId: string = "extensionId", events: ManifestEvent[] = [ ManifestEvent.ProcessStarted ], commands: ManifestExtensionCommand [] = [], capabilities: ManifestCapability[] | undefined = undefined): Promise<Extension>
   {
-    const zip = new AdmZip();
     const manifest: Manifest =
       {
         id: extensionId,
@@ -857,12 +924,76 @@ export class Base extends Core
         ],
         settings: { type: "object" }
       };
-    zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(manifest), "utf8"));
-    if (capabilities !== undefined)
+    const extraFiles: Record<string, string> | undefined = capabilities !== undefined ? { [ExtensionBasisBuilder.startedJsFileName]: new ExtensionBasisBuilder().computeStartedFileContent() } : undefined;
+    return await this.installManifestExtension(manifest, extraFiles);
+  }
+
+  async installManifestExtension(manifest: Manifest, extraFiles?: Record<string, string | Buffer>, state: ExtensionState = ExtensionState.Enabled, isBuiltIn: boolean = false): Promise<Extension>
+  {
+    const archive = ExtensionBuilder.createManifestArchive(manifest, extraFiles);
+    return await this.getExtensionController().install(state, isBuiltIn, archive);
+  }
+
+  readExtensionParameters(extensionId: string): ExtensionParameters
+  {
+    const parametersFilePath = path.join(paths.installedExtensionsDirectoryPath, extensionId, Base.extensionParametersFileName);
+    return JSON.parse(fs.readFileSync(parametersFilePath, { encoding: "utf8" })) as ExtensionParameters;
+  }
+
+  async openSocketClient(apiKey: string, onEvent: SocketEventHandler, extensionId?: string): Promise<IO.Socket>
+  {
+    const ioClient = io(paths.webServicesBaseUrl, { autoConnect: false, transports: [ "websocket" ] });
+    this.openSockets.push(ioClient);
+    ioClient.on(paths.events, onEvent);
+    await new Promise<void>(resolve =>
     {
-      zip.addFile(ExtensionBasisBuilder.startedJsFileName, Buffer.from(new ExtensionBasisBuilder().computeStartedFileContent(), "utf8"));
-    }
-    return await this.getExtensionController().install(ExtensionState.Enabled, false, zip.toBuffer());
+      ioClient.once(Base.socketConnectEventName, () => resolve());
+      ioClient.connect();
+    });
+    const basisMessage = { apiKey, isOpen: true };
+    const connectionMessage = extensionId === undefined ? basisMessage : { ...basisMessage, extensionId };
+    await new Promise<void>(resolve =>
+    {
+      ioClient.emit(paths.connection, connectionMessage, () => resolve());
+    });
+    return ioClient;
+  }
+
+  async waitForExtensionConnectionState(extensionId: string, expectedState: ExtensionActivityState = ExtensionActivityState.Started): Promise<void>
+  {
+    await waitForExpect(async () =>
+    {
+      const activity = (await this.getExtensionController().activities()).find(extensionActivity => extensionActivity.id === extensionId);
+      expect(activity?.connection).toEqual(expectedState);
+    });
+  }
+
+  async connectExtensionSocket(extensionId: string, apiKey: string, onEvent?: SocketEventHandler): Promise<ExtensionSocketConnection>
+  {
+    const events: SocketEventMessage[] = [];
+    const handler: SocketEventHandler = onEvent !== undefined
+      ? (message: SocketEventMessage, acknowledge?: (isSuccess: boolean) => void): void | Promise<void> =>
+      {
+        events.push(message);
+        return onEvent(message, acknowledge);
+      }
+      : (message: SocketEventMessage, acknowledge?: (isSuccess: boolean) => void): void =>
+      {
+        acknowledge?.(true);
+        events.push(message);
+      };
+    const ioClient = await this.openSocketClient(apiKey, handler, extensionId);
+    await this.waitForExtensionConnectionState(extensionId, ExtensionActivityState.Started);
+    return {
+      socket: ioClient,
+      events,
+      getChannelEvents: (channel: string): SocketEventMessage[] => events.filter(socketEvent => socketEvent.channel === channel),
+      disconnect: async (): Promise<void> =>
+      {
+        ioClient.close();
+        await this.waitForExtensionConnectionState(extensionId, ExtensionActivityState.Stopped);
+      }
+    };
   }
 
   computeExtensionJavaScriptCode(startedFileName: string, willNotRespondToTermination: boolean, environmentVariable?: string): string
@@ -1083,6 +1214,21 @@ class ExtensionChecker
 export class ExtensionBuilder extends ExtensionBasisBuilder
 {
 
+  static createManifestArchive(manifest: Manifest, extraFiles?: Record<string, string | Buffer>): Buffer
+  {
+    const zip = new AdmZip();
+    zip.addFile(ExtensionRegistry.manifestFileName, Buffer.from(stringify(manifest), "utf8"));
+    if (extraFiles !== undefined)
+    {
+      for (const [ fileName, content ] of Object.entries(extraFiles))
+      {
+        const fileBuffer = Buffer.isBuffer(content) ? content : Buffer.from(content, "utf8");
+        zip.addFile(fileName, fileBuffer);
+      }
+    }
+    return zip.toBuffer();
+  }
+
   static computeGenerateOptions(environment: ManifestRuntimeEnvironment, id?: string, version?: string): ExtensionGenerationOptions
   {
     return {
@@ -1295,7 +1441,7 @@ export class ExtensionBuilder extends ExtensionBasisBuilder
     const cacheDirectoryPath = path.join(this.extensionDirectoryPath, ".cache");
     expect(fs.existsSync(cacheDirectoryPath)).toEqual(true);
     expect(fs.lstatSync(cacheDirectoryPath).isSymbolicLink()).toEqual(true);
-    const parameters = JSON.parse(fs.readFileSync(parametersFilePath, { encoding: "utf8" }));
+    const parameters = this.base.readExtensionParameters(this.extensionId);
     expect(parameters.webServicesBaseUrl).toEqual(paths.webServicesBaseUrl);
     expect(parameters.extensionId).toEqual(this.extensionId);
     const apiKey = parameters.apiKey;

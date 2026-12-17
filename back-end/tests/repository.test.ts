@@ -45,7 +45,7 @@ import {
   toFilePath
 } from "../src/dtos/app.dtos";
 import { ServiceError } from "../src/app.exceptions";
-import { ApiScope, type PolicyContext } from "../src/app.guards";
+import { ApiScope } from "../src/app.guards";
 import { Base, Core, Defaults } from "./base";
 import { RepositoryWatcher } from "../src/services/utils/repositoryWatcher";
 import { getTemporaryDirectoryPath } from "../src/services/utils/downloader";
@@ -397,11 +397,7 @@ describe("Repository", () =>
     paths.repositoriesDirectoryPath = base.prepareEmptyDirectory(Defaults.emptyDirectoryName);
     const extension1 = await base.prepareExtension("extension1");
     const extension2 = await base.prepareExtension("extension2");
-    const extension1PolicyContext: PolicyContext =
-      {
-        extensionId: extension1.manifest.id,
-        scopes: [ ApiScope.RepositoryEnsure ]
-      };
+    const extension1PolicyContext = Base.createExtensionPolicyContext(extension1.manifest.id, [ ApiScope.RepositoryEnsure ]);
 
     // We verify that when an extension ensures a repository, the repository gets attached to that extension at creation time
     const repository = await base.getRepositoryController().ensure(extension1PolicyContext, extension1.manifest.id, "name", "comment");

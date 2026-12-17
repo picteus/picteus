@@ -250,6 +250,11 @@ export class PrismaClientWrapper
     return this.prisma["aiModel"];
   }
 
+  get generationJob(): Prisma.GenerationJobDelegate
+  {
+    return this.prisma["generationJob"];
+  }
+
   async getMigration(): Promise<string>
   {
     return (await this.getSettingsValue(migrationSettingsType))!;

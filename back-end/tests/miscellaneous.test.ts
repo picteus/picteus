@@ -5,7 +5,6 @@ import { randomUUID } from "node:crypto";
 import http from "node:http";
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, jest, test } from "@jest/globals";
-import * as IO from "socket.io-client";
 import waitForExpect from "wait-for-expect";
 import fastCartesian from "fast-cartesian";
 import HttpCodes from "http-codes";
@@ -80,8 +79,6 @@ import { VectorDatabaseService } from "../src/services/app.service";
 import { networkSecurity } from "../src/services/utils/networkSecurity";
 import { toInstanceAndValidate } from "../src/services/utils/classValidatorWrapper.ts";
 
-
-const { io } = IO;
 
 const { OK, NOT_MODIFIED, BAD_REQUEST, FORBIDDEN, INTERNAL_SERVER_ERROR } = HttpCodes;
 
@@ -1912,31 +1909,12 @@ describe("Miscellaneous via application", () =>
 
   test("socket", async () =>
   {
-    const ioClient = io(paths.webServicesBaseUrl, {
-      autoConnect: false,
-      transports: [ "websocket" ]
-    });
-    ioClient.connect();
-    await new Promise<void>((resolve) =>
-    {
-      ioClient.on("connect", () =>
-      {
-        resolve();
-      });
-    });
     const notifications: { channel: string, value: object }[] = [];
-    ioClient.on(paths.events, ({ channel, value }: SocketEventMessage) =>
-    {
-      notifications.push({ channel, value });
-    });
     const apiKey = AuthenticationGuard.generateApiKey();
     AuthenticationGuard.masterApiKey = apiKey;
-    await new Promise<void>((resolve) =>
+    const ioClient = await base.openSocketClient(apiKey, ({ channel, value }: SocketEventMessage) =>
     {
-      ioClient.emit(paths.connection, { apiKey, isOpen: true }, () =>
-      {
-        resolve();
-      });
+      notifications.push({ channel, value });
     });
 
     const repository = await base.prepareEmptyRepository(undefined, RepositoryMode.Enabled);

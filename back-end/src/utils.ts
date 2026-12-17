@@ -25,6 +25,25 @@ export function deepCopy<T = Record<string, any>>(object: Record<string, any>): 
   return JSON.parse(JSON.stringify(object));
 }
 
+export function canonicalizeJson(value: unknown): string
+{
+  if (value === null || value === undefined)
+  {
+    return "null";
+  }
+  if (Array.isArray(value) === true)
+  {
+    return `[${value.map(item => canonicalizeJson(item)).join(",")}]`;
+  }
+  if (typeof value === "object")
+  {
+    const record = value as Record<string, unknown>;
+    const sortedKeys = Object.keys(record).filter(key => record[key] !== undefined).sort();
+    return `{${sortedKeys.map(key => `${JSON.stringify(key)}:${canonicalizeJson(record[key])}`).join(",")}}`;
+  }
+  return JSON.stringify(value);
+}
+
 export function checkIsMainThread(): void
 {
   if (isMainThread === false)

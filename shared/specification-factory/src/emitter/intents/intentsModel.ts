@@ -20,6 +20,9 @@ import {
   EnumMemberSpec,
   extractDocumentation,
   extractEnumMembers,
+  extractLiteralType,
+  isArrayModelType,
+  isRecordModelType,
   resolvePicteusNamespace
 } from "../common.js";
 import { getIntentAudience, IntentAudience, isIntent } from "./decorators.js";
@@ -88,6 +91,12 @@ export interface IntentSpec
 
 function resolveIntentType(type: Type): IntentType
 {
+  const literalType = extractLiteralType(type);
+  if (literalType !== undefined)
+  {
+    return literalType;
+  }
+
   switch (type.kind)
   {
     case "Scalar":
@@ -119,21 +128,10 @@ function resolveIntentType(type: Type): IntentType
       }
       throw new Error(`Unsupported scalar type in intent specification: ${type.name}.`);
     }
-    case "String":
-      return { kind: "literal", name: JSON.stringify(type.value), literalValue: type.value };
-    case "Number":
-      return { kind: "literal", name: String(type.value), literalValue: type.value };
-    case "Boolean":
-      return { kind: "literal", name: String(type.value), literalValue: type.value };
     case "Enum":
       return { kind: "enum", name: type.name };
-    case "EnumMember":
-    {
-      const value = typeof type.value === "string" ? type.value : (typeof type.value === "number" ? type.value : type.name);
-      return { kind: "literal", name: JSON.stringify(value), literalValue: value };
-    }
     case "Model":
-      if (type.name === "Array" && type.indexer)
+      if (isArrayModelType(type) === true)
       {
         return {
           kind: "array",
@@ -141,19 +139,15 @@ function resolveIntentType(type: Type): IntentType
           elementType: resolveIntentType(type.indexer.value)
         };
       }
-      if (type.name === "Record" || type.name === "RecordUnknown")
+      if (isRecordModelType(type) === true)
       {
         return { kind: "record", name: "Record" };
       }
       return { kind: "model", name: type.name };
     case "Union":
     {
-      const unionTypes: IntentType[] = [];
-      for (const variant of type.variants.values())
-      {
-        unionTypes.push(resolveIntentType(variant.type));
-      }
-      return { kind: "union", name: unionTypes.map((unionType) => unionType.name).join(" | "), unionTypes };
+      const unionTypes = Array.from(type.variants.values(), variant => resolveIntentType(variant.type));
+      return { kind: "union", name: unionTypes.map(unionType => unionType.name).join(" | "), unionTypes };
     }
     default:
       throw new Error(`Unsupported TypeSpec type in intent specification: ${type.kind}.`);
