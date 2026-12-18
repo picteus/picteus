@@ -29,6 +29,7 @@ export enum FieldLengths
   l36 = 36,
   l64 = 64,
   l128 = 128,
+  l256 = 256,
   l512 = 512,
   l1k = 1_024,
   l4k = 4 * 1_024,

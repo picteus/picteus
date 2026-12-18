@@ -2450,17 +2450,15 @@ export class AiModel
     {
       description: "The model display name",
       type: String,
-      pattern: namePattern,
       minLength: 1,
-      maxLength: FieldLengths.l128,
+      maxLength: FieldLengths.l256,
       required: true,
       example: "Gemma 4 E2B"
     }
   )
   @IsString()
-  @Matches(namePattern)
   @MinLength(1)
-  @MaxLength(FieldLengths.l128)
+  @MaxLength(FieldLengths.l256)
   @IsDefined()
   @NotEquals(null)
   @Expose()

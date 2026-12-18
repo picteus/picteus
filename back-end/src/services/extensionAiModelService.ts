@@ -396,7 +396,7 @@ export class ExtensionAiModelService
   {
     const modelPath = `[${index}]`;
     parametersChecker.checkString(`${modelPath}.technicalId`, model.technicalId, FieldLengths.l128, StringNature.TechnicalRelaxed);
-    parametersChecker.checkString(`${modelPath}.name`, model.name, FieldLengths.l128, StringNature.Name);
+    parametersChecker.checkString(`${modelPath}.name`, model.name, FieldLengths.l256, StringNature.Free);
     parametersChecker.checkString(`${modelPath}.comment`, model.comment, FieldLengths.l1k, StringNature.Free, true);
     if (model.modalities.length === 0)
     {

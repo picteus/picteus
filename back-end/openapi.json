@@ -6983,9 +6983,8 @@
           "name": {
             "type": "string",
             "description": "The model display name",
-            "pattern": "^[a-z0-9A-Z-_.:;|/ ]{1,128}$",
             "minLength": 1,
-            "maxLength": 128,
+            "maxLength": 256,
             "example": "Gemma 4 E2B"
           },
           "comment": {
@@ -7037,9 +7036,8 @@
           "name": {
             "type": "string",
             "description": "The model display name",
-            "pattern": "^[a-z0-9A-Z-_.:;|/ ]{1,128}$",
             "minLength": 1,
-            "maxLength": 128,
+            "maxLength": 256,
             "example": "Gemma 4 E2B"
           },
           "comment": {

@@ -2076,7 +2076,7 @@ describe("Extensions", () =>
         const validName = "Name";
         const withSpaceTechnicalId = "id with space";
         const tooLongTechnicalId = "a".repeat(128 + 1);
-        const tooLongName = "a".repeat(128 + 1);
+        const tooLongName = "a".repeat(256 + 1);
         const tooLongComment = "a".repeat(1_024 + 1);
         const cases: Case[] =
           [
@@ -2108,7 +2108,7 @@ describe("Extensions", () =>
             {
               technicalId: validTechnicalId,
               name: tooLongName,
-              errorMessage: `The parameter '[0].name' with value '${tooLongName}' is invalid because it exceeds 128 characters`
+              errorMessage: `The parameter '[0].name' with value '${tooLongName}' is invalid because it exceeds 256 characters`
             },
             {
               technicalId: validTechnicalId,
