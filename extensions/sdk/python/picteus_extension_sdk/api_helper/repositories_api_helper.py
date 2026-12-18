@@ -13,6 +13,9 @@ from picteus_ws_client import (
     GenerationRecipe,
     Image,
     ImageFeature,
+    ImageFeatureFormat,
+    ImageFeatureType,
+    ImageFeatureValue,
     Repository,
     RepositoryApi
 )
@@ -86,6 +89,8 @@ class RepositoriesApiHelper:
             relative_directory_path: Optional[str] = None,
             parent_id: Optional[str] = None,
             source_url: Optional[str] = None,
+            job_id: Optional[str] = None,
+            provider_job_id: Optional[str] = None,
             recipe: Optional[GenerationRecipe] = None,
             application_metadata_value: Optional[Union[GenerationRecipe, Dict[str, Any]]] = None,
             tags: Optional[Sequence[str]] = None,
@@ -128,17 +133,45 @@ class RepositoriesApiHelper:
         if len(tags_to_write) > 0:
             await self._images_helper.ensure_tags(stored_image.id, tags_to_write)
 
+        combined_extra_features: List[ImageFeature] = [
+            *self._build_identity_features(job_id, provider_job_id),
+            *(extra_features if extra_features is not None else [])
+        ]
+
         if recipe is not None:
             await self._images_helper.ensure_recipe(
                 stored_image.id,
                 recipe,
                 ui_container=ui_container,
-                extra_features=extra_features
+                extra_features=combined_extra_features if len(combined_extra_features) > 0 else None
             )
-        elif extra_features is not None and len(extra_features) > 0:
-            await self._images_helper.ensure_features(stored_image.id, extra_features)
+        elif len(combined_extra_features) > 0:
+            await self._images_helper.ensure_features(stored_image.id, combined_extra_features)
 
         return stored_image
+
+    @staticmethod
+    def _build_identity_features(job_id: Optional[str], provider_job_id: Optional[str]) -> List[ImageFeature]:
+        identity_features: List[ImageFeature] = []
+        if job_id is not None:
+            identity_features.append(
+                ImageFeature(
+                    type=ImageFeatureType.IDENTITY,
+                    format=ImageFeatureFormat.STRING,
+                    name="jobId",
+                    value=ImageFeatureValue(job_id)
+                )
+            )
+        if provider_job_id is not None:
+            identity_features.append(
+                ImageFeature(
+                    type=ImageFeatureType.IDENTITY,
+                    format=ImageFeatureFormat.STRING,
+                    name="providerJobId",
+                    value=ImageFeatureValue(provider_job_id)
+                )
+            )
+        return identity_features
 
     @staticmethod
     def _extract_relative_directory_path(image_url: str, repository_url: str) -> Optional[str]:

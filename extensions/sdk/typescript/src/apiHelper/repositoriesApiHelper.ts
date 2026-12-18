@@ -5,30 +5,27 @@ import {
   type GenerationRecipe,
   type Image,
   type ImageFeature,
+  ImageFeatureFormat,
+  ImageFeatureType,
   type Repository,
-  RepositoryApi
+  RepositoryApi,
+  type RepositoryApiRepositoryStoreImageRequest
 } from "../picteus-ws-client";
 import { type EnsureExtensionRepositoryOptions, type SourceImageLocation } from "../generated/sdkModels";
 import { type UiContainer } from "../generated/viewKit";
 import { ImagesApiHelper } from "./imagesApiHelper";
 
 
-export interface StoreImageOptions
+export interface StoreImageOptions extends Readonly<Omit<RepositoryApiRepositoryStoreImageRequest, "id" | "body" | "applicationMetadata">>
 {
 
   readonly repositoryId: string;
 
   readonly bytes: Buffer | Uint8Array | Blob;
 
-  readonly inceptionDate?: number;
+  readonly jobId?: string;
 
-  readonly nameWithoutExtension?: string;
-
-  readonly relativeDirectoryPath?: string;
-
-  readonly parentId?: string;
-
-  readonly sourceUrl?: string;
+  readonly providerJobId?: string;
 
   readonly recipe?: GenerationRecipe;
 
@@ -152,19 +149,52 @@ export class RepositoriesApiHelper
       await this.imagesHelper.ensureTags(storedImage.id, tagsToWrite);
     }
 
+    const combinedExtraFeatures: ImageFeature[] = [
+      ...this.buildIdentityFeatures(options.jobId, options.providerJobId),
+      ...(options.extraFeatures ?? [])
+    ];
+
     if (options.recipe !== undefined)
     {
       await this.imagesHelper.ensureRecipe(storedImage.id, options.recipe, {
         uiContainer: options.uiContainer,
-        extraFeatures: options.extraFeatures
+        extraFeatures: combinedExtraFeatures.length > 0 ? combinedExtraFeatures : undefined
       });
     }
-    else if (options.extraFeatures !== undefined && options.extraFeatures.length > 0)
+    else if (combinedExtraFeatures.length > 0)
     {
-      await this.imagesHelper.ensureFeatures(storedImage.id, options.extraFeatures);
+      await this.imagesHelper.ensureFeatures(storedImage.id, combinedExtraFeatures);
     }
 
     return storedImage;
+  }
+
+  private buildIdentityFeatures(jobId?: string, providerJobId?: string): ImageFeature[]
+  {
+    const identityFeatures: ImageFeature[] = [];
+    if (jobId !== undefined)
+    {
+      identityFeatures.push(
+        {
+          type: ImageFeatureType.Identity,
+          format: ImageFeatureFormat.String,
+          name: "jobId",
+          value: jobId
+        }
+      );
+    }
+    if (providerJobId !== undefined)
+    {
+      identityFeatures.push(
+        {
+          type: ImageFeatureType.Identity,
+          format: ImageFeatureFormat.String,
+          name: "providerJobId",
+          value: providerJobId
+        }
+      );
+    }
+    return identityFeatures;
   }
 
   private toBlob(bytes: Buffer | Uint8Array | Blob): Blob
