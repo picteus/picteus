@@ -1,12 +1,10 @@
+import { Buffer } from "node:buffer";
 import * as fs from "node:fs";
 import * as path from "node:path";
 
 import AdmZip from "adm-zip";
-
 import {
   AiModelModality,
-  type CaptionFeatureInput,
-  type CommandParameters,
   Communicator,
   type ComputeImageCaption,
   type ComputeImageEligibleTags,
@@ -14,59 +12,63 @@ import {
   DiagnosticConcern,
   DiagnosticSeverity,
   ExtensionDiagnosticKey,
-  type GenerationRecipe,
-  GenerationRecipeFromJSON,
-  Helper,
-  ImageFeatureType,
-  ImageFormat,
+  GenerationError,
+  GenerationErrorCode,
+  type ImageGenerationContext,
+  type ImageGenerationRequest,
+  type ImageGenerationResult,
   type Information,
-  IntentToastType,
+  PicteusError,
   PicteusExtension,
-  PromptKind,
-  type Repository,
   type SettingsValue,
   SetupReason
 } from "@picteus/extension-sdk";
 
-import { GeminiClient, GeminiError, type GenerateImageResult, type ReferenceImage } from "./geminiClient.js";
+import { GeminiClient, GeminiError } from "./geminiClient.js";
+import { GeminiImageGenerator } from "./geminiImageGenerator.js";
+import { GeminiVisionEnricher } from "./geminiVisionEnricher.js";
 
 
 class GeminiExtension extends PicteusExtension
 {
 
-  private geminiApiKey?: string;
+  private static readonly providerName = "Google Gemini";
+
+  private readonly providerImageGenerator: GeminiImageGenerator = new GeminiImageGenerator(this.getApiHelper());
+
+  private readonly providerVisionEnricher: GeminiVisionEnricher = new GeminiVisionEnricher(this.getApiHelper());
+
+  private providerApiKey?: string;
 
   private maximumTokens?: number;
 
-  private geminiClient?: GeminiClient;
-
-  private repository?: Repository;
+  private providerClient?: GeminiClient;
 
   protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    const previousApiKey: string | undefined = this.geminiApiKey;
-    this.geminiApiKey = value["apiKey"];
+    const previousApiKey: string | undefined = this.providerApiKey;
+    this.providerApiKey = value["apiKey"];
     this.maximumTokens = value["maximumTokens"];
-    this.geminiClient = this.geminiApiKey === undefined ? undefined : new GeminiClient(this.geminiApiKey);
+    this.providerClient = this.providerApiKey === undefined ? undefined : new GeminiClient(this.providerApiKey);
 
     await this.onAssess(communicator, value);
 
     if (reason === SetupReason.Start)
     {
-      this.repository = await this.getApiHelper().repositories.ensureExtensionRepository();
+      await this.getApiHelper().repositories.ensureExtensionRepository();
       try
       {
         await this.installChromeExtension();
       }
       catch (error: unknown)
       {
-        communicator.sendLog(`Could not install the Chrome extension. Reason: '${error instanceof Error ? error.message : String(error)}'`, "error");
+        communicator.sendLog(`Could not install the Chrome extension. Reason: '${PicteusError.extractMessage(error)}'`, "error");
       }
     }
 
-    if (reason === SetupReason.Settings && this.geminiApiKey !== previousApiKey)
+    if (reason === SetupReason.Settings && this.providerApiKey !== previousApiKey)
     {
-      if (this.geminiClient !== undefined)
+      if (this.providerClient !== undefined)
       {
         await this.onDeclareAiModels(communicator, value);
       }
@@ -79,7 +81,7 @@ class GeminiExtension extends PicteusExtension
 
   protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
   {
-    const client: GeminiClient | undefined = this.geminiClient;
+    const client: GeminiClient | undefined = this.providerClient;
     if (client === undefined)
     {
       return;
@@ -88,22 +90,19 @@ class GeminiExtension extends PicteusExtension
     await this.getApiHelper().extension.declareAiModels(
       async () =>
       {
-        const modelDetails = await client.getAvailableModelDetails();
-        return modelDetails.map((detail) =>
-          ({
-            technicalId: detail.id,
-            name: detail.name,
-            comment: detail.comment,
-            modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
-          }));
+        const models = await client.getAvailableModels();
+        return models.map(model =>
+          model.modalities.includes(AiModelModality.ImageGeneration) === true
+            ? { ...model, specifications: { imageGeneration: this.providerImageGenerator.computeSpecification(model.technicalId) } }
+            : model);
       },
       {
         classifyConcern: (error: unknown) =>
-          error instanceof GeminiError && error.isApiKeyInvalid === true
+          error instanceof GeminiError && error.code === GenerationErrorCode.Authentication
             ? DiagnosticConcern.Authentication
             : DiagnosticConcern.Connectivity,
         formatErrorExplanation: (error: unknown) =>
-          `Failed to retrieve available models from the Gemini API. Reason: ${error instanceof Error ? error.message : String(error)}`
+          `Failed to retrieve available models from the ${GeminiExtension.providerName} API. Reason: ${PicteusError.extractMessage(error)}`
       }
     );
   }
@@ -116,7 +115,7 @@ class GeminiExtension extends PicteusExtension
     const missingSettings: string[] = [];
     if (apiKey === undefined)
     {
-      missingSettings.push("Google Gemini API key");
+      missingSettings.push(`${GeminiExtension.providerName} API key`);
     }
     if (maximumTokens === undefined)
     {
@@ -126,54 +125,56 @@ class GeminiExtension extends PicteusExtension
     const diagnostics: Diagnostic[] = [];
     if (missingSettings.length > 0)
     {
-      const missingConfigurationDiagnostic: Diagnostic =
+      diagnostics.push(
         {
           severity: DiagnosticSeverity.Warning,
           concern: DiagnosticConcern.Configuration,
-          title: "Google Gemini extension is not configured",
+          title: `${GeminiExtension.providerName} extension is not configured`,
           explanation: `The following required setting(s) are missing: ${missingSettings.join(", ")}.`,
           action: "Configure the extension settings."
-        };
-      diagnostics.push(missingConfigurationDiagnostic);
+        }
+      );
     }
 
+
+    function formatDiagnosticExplanation(baseMessage: string, details?: string): string
+    {
+      return details !== undefined && details.length > 0 ? `${baseMessage} Reason: ${details}` : baseMessage;
+    }
+
+
     let information: Information | undefined = undefined;
-    const geminiClient: GeminiClient | undefined = this.geminiClient ?? (apiKey !== undefined ? new GeminiClient(apiKey) : undefined);
+    const geminiClient: GeminiClient | undefined = this.providerClient ?? (apiKey !== undefined ? new GeminiClient(apiKey) : undefined);
     if (geminiClient !== undefined)
     {
       const health = await geminiClient.checkHealth();
-
       if (health.isReady === true)
       {
-        if (this.geminiClient === undefined && apiKey === this.geminiApiKey)
-        {
-          this.geminiClient = geminiClient;
-        }
-        information = { content: "Connected to the **Google Gemini** API." };
+        information = { content: `Connected to the **${GeminiExtension.providerName}** API.` };
       }
       else if (health.isApiKeyInvalid === true)
       {
-        const authenticationDiagnostic: Diagnostic =
+        diagnostics.push(
           {
             severity: DiagnosticSeverity.Error,
             concern: DiagnosticConcern.Authentication,
-            title: "Google Gemini API key is invalid",
-            explanation: health.details !== undefined && health.details.length > 0 ? `The configured Google Gemini API key was rejected by the Gemini API. Reason: ${health.details}` : "The configured Google Gemini API key was rejected by the Gemini API.",
-            action: "Verify the Google Gemini API key in the extension settings."
-          };
-        diagnostics.push(authenticationDiagnostic);
+            title: `${GeminiExtension.providerName} API key is invalid`,
+            explanation: formatDiagnosticExplanation(`The configured ${GeminiExtension.providerName} API key was rejected by the ${GeminiExtension.providerName} API.`, health.details),
+            action: `Verify the ${GeminiExtension.providerName} API key in the extension settings.`
+          }
+        );
       }
       else
       {
-        const unreachableDiagnostic: Diagnostic =
+        diagnostics.push(
           {
             severity: DiagnosticSeverity.Error,
             concern: DiagnosticConcern.Connectivity,
-            title: "Google Gemini API is unreachable",
-            explanation: health.details !== undefined && health.details.length > 0 ? `Cannot connect to the Google Gemini API. Reason: ${health.details}` : "Cannot connect to the Google Gemini API.",
+            title: `${GeminiExtension.providerName} API is unreachable`,
+            explanation: formatDiagnosticExplanation(`Cannot connect to the ${GeminiExtension.providerName} API.`, health.details),
             action: "Check your internet connection and try running the assessment again."
-          };
-        diagnostics.push(unreachableDiagnostic);
+          }
+        );
       }
     }
 
@@ -197,356 +198,95 @@ class GeminiExtension extends PicteusExtension
 
   protected async onComputeImageEligibleTags(communicator: Communicator, imageId: string, eligibleTags: ComputeImageEligibleTags[]): Promise<void>
   {
-    if (this.geminiClient === undefined)
+    if (this.providerClient === undefined)
     {
-      communicator.sendLog("Gemini API key is not configured: skipping eligible tags computation", "warn");
+      communicator.sendLog(`${GeminiExtension.providerName} API key is not configured: skipping eligible tags computation`, "warn");
       return;
     }
-
-    const { base64: imageBase64 } = await this.getApiHelper().images.downloadBase64(
-      imageId,
-      { format: ImageFormat.Jpeg, edge: 1_024 }
-    );
-    const collectedTags: string[] = [];
-    let hasComputedSuccessfully: boolean = false;
-
-    for (const eligibleTag of eligibleTags)
-    {
-      const model: string = eligibleTag.aiModel.technicalId;
-      communicator.sendLog(`Evaluating image against ${eligibleTag.tags.length} candidate tag(s) using model '${model}'…`, "info");
-
-      try
-      {
-        const result = await this.geminiClient.extractTags(
-          {
-            model: model,
-            imageBase64: imageBase64,
-            tags: eligibleTag.tags,
-            promptTemplate: eligibleTag.question,
-            maxTokens: this.maximumTokens
-          }
-        );
-        hasComputedSuccessfully = true;
-
-        if (result.tags.length > 0)
-        {
-          communicator.sendLog(`Auto-tagging completed in ${result.durationInMilliseconds} ms. Selected ${result.tags.length} tag(s): [${result.tags.join(", ")}]`, "info");
-          collectedTags.push(...result.tags);
-        }
-        else
-        {
-          communicator.sendLog(`Auto-tagging completed in ${result.durationInMilliseconds} ms. No candidate tags matched the image content.`, "info");
-        }
-      }
-      catch (error: unknown)
-      {
-        communicator.sendLog(`Failed to compute tags for the image with model '${model}'. Reason: ${error instanceof Error ? error.message : String(error)}`, "error");
-      }
-    }
-
-    if (hasComputedSuccessfully === true)
-    {
-      await this.getApiHelper().images.setTags(imageId, collectedTags);
-      communicator.sendLog(`Updated tags for image '${imageId}'`, "info");
-    }
+    await this.providerVisionEnricher.computeEligibleTags(this.providerClient, communicator, imageId, eligibleTags, this.maximumTokens);
   }
 
   protected async onComputeImageCaptions(communicator: Communicator, imageId: string, captions: ComputeImageCaption[]): Promise<void>
   {
-    if (this.geminiClient === undefined)
+    if (this.providerClient === undefined)
     {
-      communicator.sendLog("Gemini API key is not configured: skipping image captions computation", "warn");
+      communicator.sendLog(`${GeminiExtension.providerName} API key is not configured: skipping image captions computation`, "warn");
       return;
     }
-
-    const { base64: imageBase64 } = await this.getApiHelper().images.downloadBase64(
-      imageId,
-      { format: ImageFormat.Jpeg, edge: 1_024 }
-    );
-    const generatedCaptions: CaptionFeatureInput[] = [];
-
-    for (const caption of captions)
-    {
-      const model: string = caption.aiModel.technicalId;
-      const question: string = caption.question;
-      communicator.sendLog(`Generating caption for image '${imageId}' using model '${model}'…`, "info");
-
-      try
-      {
-        const result = await this.geminiClient.generateChatCompletion(
-          {
-            model: model,
-            prompt: question,
-            imageBase64: imageBase64,
-            maxTokens: this.maximumTokens
-          }
-        );
-
-        communicator.sendLog(`The generated caption took ${result.durationInMilliseconds} ms and returned the response '${result.content}'`, "debug");
-
-        if (result.content.length > 0)
-        {
-          generatedCaptions.push(
-            {
-              modelTechnicalId: model,
-              value: result.content
-            }
-          );
-        }
-      }
-      catch (error: unknown)
-      {
-        if (error instanceof GeminiError && error.isApiKeyInvalid === true)
-        {
-          this.geminiClient = undefined;
-        }
-        communicator.sendLog(`Failed to compute caption for the image with model '${model}'. Reason: ${error instanceof Error ? error.message : String(error)}`, "error");
-      }
-    }
-
-    if (generatedCaptions.length > 0)
-    {
-      await this.getApiHelper().images.ensureCaptions(imageId, generatedCaptions);
-      communicator.sendLog(`Updated ${generatedCaptions.length} caption feature(s) for image '${imageId}'`, "info");
-    }
+    await this.providerVisionEnricher.computeCaptions(this.providerClient, communicator, imageId, captions, this.maximumTokens);
   }
 
-  protected async onImagesCommand(communicator: Communicator, commandId: string, imageIds: string[], parameters: CommandParameters): Promise<void>
+  protected async onGenerateImage(_communicator: Communicator, request: ImageGenerationRequest, context: ImageGenerationContext): Promise<ImageGenerationResult>
   {
-    if (commandId === "modify")
-    {
-      await this.generateImage(communicator, parameters, imageIds);
-    }
-    else if (commandId === "reindexFromApplicationMetadata")
-    {
-      await this.reindexFromApplicationMetadata(communicator, imageIds);
-    }
-  }
-
-  protected async onProcessCommand(communicator: Communicator, commandId: string, parameters: CommandParameters): Promise<void>
-  {
-    if (commandId === "generate")
-    {
-      await this.generateImage(communicator, parameters);
-    }
+    return await this.providerImageGenerator.generateImage(this.getProviderClientOrThrow(), request, context);
   }
 
   private async computeTags(imageId: string): Promise<void>
   {
-    const metadataJson = await this.getApiHelper().images.getMetadataJson(imageId);
-    const hasMatchingSoftwareMetadata: boolean =
-      metadataJson !== undefined && (metadataJson["Software"] === "Picasa" || metadataJson["Credit"] === "Made with Google AI");
-    await this.getApiHelper().images.setSelfTag(imageId, hasMatchingSoftwareMetadata);
-  }
-
-  private async generateImage(communicator: Communicator, parameters: CommandParameters, imageIds?: string[]): Promise<void>
-  {
-    if (this.geminiClient === undefined)
-    {
-      return await communicator.launchIntent<void>(
-        {
-          toast:
-            {
-              type: IntentToastType.Cancel,
-              subtitle: "The Gemini API key is not defined"
-            }
-        }
-      );
-    }
-
-    const model: string = String(parameters["model"]);
-    const aspectRatio: string = String(parameters["aspectRatio"]);
-    const prompt: string = String(parameters["prompt"]);
-    communicator.sendLog(`Asking Gemini to generate an image with prompt '${prompt}'`, "debug");
-
-    const referenceImages: ReferenceImage[] = [];
-    if (imageIds !== undefined)
-    {
-      for (const imageId of imageIds)
-      {
-        const downloaded = await this.getApiHelper().images.downloadBase64(
-          imageId,
-          { format: ImageFormat.Png, width: 1_024, height: 1_024, stripMetadata: true }
-        );
-        referenceImages.push(
-          {
-            data: downloaded.base64,
-            mimeType: downloaded.mimeType
-          }
-        );
-      }
-    }
-
-    let result: GenerateImageResult;
-    try
-    {
-      result = await this.geminiClient.generateImage({ model, prompt, aspectRatio, referenceImages });
-    }
-    catch (error: unknown)
-    {
-      const subtitle = error instanceof Error ? error.message : String(error);
-      return await communicator.launchIntent<void>(
-        {
-          toast:
-            {
-              type: IntentToastType.Error,
-              subtitle: subtitle
-            }
-        }
-      );
-    }
-
-    communicator.sendLog(`Gemini responded in ${result.durationInMilliseconds} ms with ${result.totalPartsCount} part(s)`, "debug");
-
-    for (const generatedImage of result.images)
-    {
-      const buffer = Buffer.from(generatedImage.data, "base64");
-      const aspectRatioTokens = aspectRatio.split(":");
-      const numericAspectRatio = Number.parseFloat(aspectRatioTokens[0]) / Number.parseFloat(aspectRatioTokens[1]);
-      const recipe: GenerationRecipe =
-        {
-          schemaVersion: Helper.GENERATION_RECIPE_SCHEMA_VERSION,
-          modelTags: [ `google/${model}` ],
-          software: PicteusExtension.SOFTWARE,
-          aspectRatio: Number.parseFloat(numericAspectRatio.toFixed(4)),
-          prompt:
-            {
-              kind: PromptKind.Textual,
-              text: prompt
-            }
-        };
-
-      if (imageIds !== undefined)
-      {
-        recipe.inputAssets = imageIds;
-      }
-
-      const image = await this.getApiHelper().repositories.storeImage(
-        {
-          repositoryId: this.repository!.id,
-          bytes: buffer,
-          nameWithoutExtension: generatedImage.displayName,
-          parentId: imageIds?.length === 1 ? imageIds[0] : undefined,
-          recipe,
-          withSelfTag: true
-        }
-      );
-
-      await communicator.launchIntent<void>(
-        {
-          images:
-            {
-              images: [
-                {
-                  imageId: image.id,
-                  details:
-                    {
-                      title: image.name,
-                      description: prompt
-                    }
-                }
-              ],
-              content:
-                {
-                  title: "Generated Images",
-                  subtitle: "1 generated image",
-                  description: "This is the generated image.",
-                  details: `It was generated through the \`${model}\` model with the ${aspectRatio} aspect ratio, from the following prompt:\n*${prompt.split("\n").map(line => `> ${line}`).join("\n")}`
-                }
-            }
-        }
-      );
-    }
-  }
-
-  private async reindexFromApplicationMetadata(communicator: Communicator, imageIds: string[]): Promise<void>
-  {
     const imagesHelper = this.getApiHelper().images;
-    for (const imageId of imageIds)
+    const metadataJson = await imagesHelper.getMetadataJson(imageId);
+    const hasMatchingSoftwareMetadata: boolean = metadataJson !== undefined
+      && (metadataJson["Software"] === "Picasa" || metadataJson["Credit"] === "Made with Google AI");
+    await imagesHelper.setSelfTag(imageId, hasMatchingSoftwareMetadata);
+  }
+
+  private getProviderClientOrThrow(): GeminiClient
+  {
+    if (this.providerClient === undefined)
     {
-      const metadataJson = await imagesHelper.getMetadataJson(imageId);
-      const targetPrinterMetadataRaw = metadataJson?.["TargetPrinter"];
-      if (typeof targetPrinterMetadataRaw === "string")
-      {
-        const targetPrinterMetadata = JSON.parse(targetPrinterMetadataRaw);
-        const picteusMetadataItems = targetPrinterMetadata["picteus"];
-        if (picteusMetadataItems !== undefined)
-        {
-          const picteusMetadata: Array<{
-            extensionId: string,
-            value: GenerationRecipe
-          }> = picteusMetadataItems["items"];
-          for (const picteusMetadatum of picteusMetadata)
-          {
-            if (picteusMetadatum.extensionId === this.extensionId)
-            {
-              const tags = await imagesHelper.getTags(imageId);
-              if (tags.filter(tag => tag === this.extensionId).length === 0)
-              {
-                const features = await imagesHelper.getFeatures(imageId);
-                const recipe = features.find(feature => feature.type === ImageFeatureType.Recipe);
-                if (recipe === undefined)
-                {
-                  communicator.forEntity({ type: "image", id: imageId });
-                  communicator.sendLog(`Reverting the recipe`, "debug");
-                  const metadataRecipe = GenerationRecipeFromJSON(picteusMetadatum.value);
-                  await imagesHelper.ensureRecipe(imageId, metadataRecipe);
-                  await imagesHelper.ensureTags(imageId, [ this.extensionId ]);
-                }
-              }
-            }
-          }
-        }
-      }
+      throw new GenerationError(GenerationErrorCode.Authentication, `The ${GeminiExtension.providerName} API key is not configured`);
     }
+    return this.providerClient;
   }
 
   private async installChromeExtension(): Promise<void>
   {
     const distributionDirectoryPath = path.join(PicteusExtension.getExtensionHomeDirectoryPath(), "dist");
-    const fileNames = fs.readdirSync(distributionDirectoryPath);
-    for (const fileName of fileNames)
+    const zipFileName = fs.readdirSync(distributionDirectoryPath).find(fileName => fileName.endsWith(".zip") === true);
+    if (zipFileName === undefined)
     {
-      if (fileName.endsWith(".zip") === true)
-      {
-        this.logger.debug("Repackaging the Chrome extension");
-        // We need a fresh new zip to avoid issues with AdmZip when modifying entries
-        const newZip: AdmZip = new AdmZip();
-        {
-          const zip: AdmZip = new AdmZip(fs.readFileSync(path.join(distributionDirectoryPath, fileName)));
-          // We add all existing entries
-          const entryPrefix = "package/";
-          const entryName = `${entryPrefix}manifest.json`;
-          for (const entry of zip.getEntries())
-          {
-            if (entry.entryName !== entryName)
-            {
-              newZip.addFile(entry.entryName.substring(entryPrefix.length), entry.getData(), entry.comment, entry.attr);
-            }
-          }
-          const entry = zip.getEntry(entryName);
-          const manifest = JSON.parse(entry.getData().toString("utf-8"));
-          manifest["action"]["default_title"] = JSON.stringify(
-            {
-              webServicesBaseUrl: this.webServicesBaseUrl,
-              apiKey: this.apiKey
-            }
-          );
-          newZip.addFile(entryName.substring(entryPrefix.length), Buffer.from(JSON.stringify(manifest)));
-        }
+      return;
+    }
 
-        const buffer: Buffer = await newZip.toBufferPromise();
-        const blob = new Blob([ Buffer.from(buffer) ]);
-        await this.getExtensionApi().extensionInstallChromeExtension(
-          {
-            id: this.extensionId,
-            chromeExtensionName: "Picteus Gemini",
-            body: blob
-          }
-        );
-        break;
+    this.logger.debug("Repackaging the Chrome extension");
+    const sourceZip = new AdmZip(fs.readFileSync(path.join(distributionDirectoryPath, zipFileName)));
+    // We build a fresh archive because mutating entries in place causes AdmZip corruption
+    const repackagedZip = new AdmZip();
+    const entryPrefix = "package/";
+    const manifestEntryName = `${entryPrefix}manifest.json`;
+
+    for (const entry of sourceZip.getEntries())
+    {
+      if (entry.entryName !== manifestEntryName)
+      {
+        repackagedZip.addFile(entry.entryName.substring(entryPrefix.length), entry.getData(), entry.comment, entry.attr);
       }
     }
+
+    const manifestEntry = sourceZip.getEntry(manifestEntryName);
+    if (manifestEntry !== null)
+    {
+      const manifest = JSON.parse(manifestEntry.getData().toString("utf-8")) as {
+        readonly action: { default_title: string }
+      };
+      manifest.action.default_title = JSON.stringify(
+        {
+          webServicesBaseUrl: this.webServicesBaseUrl,
+          apiKey: this.apiKey
+        }
+      );
+      repackagedZip.addFile(manifestEntryName.substring(entryPrefix.length), Buffer.from(JSON.stringify(manifest)));
+    }
+
+    const buffer: Buffer = await repackagedZip.toBufferPromise();
+    const blob = new Blob([ new Uint8Array(buffer) ]);
+    await this.getExtensionApi().extensionInstallChromeExtension(
+      {
+        id: this.extensionId,
+        chromeExtensionName: "Picteus Gemini",
+        body: blob
+      }
+    );
   }
 
 }

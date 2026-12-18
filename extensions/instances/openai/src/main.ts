@@ -1,6 +1,5 @@
 import {
   AiModelModality,
-  type CaptionFeatureInput,
   Communicator,
   type ComputeImageCaption,
   type ComputeImageEligibleTags,
@@ -8,37 +7,55 @@ import {
   DiagnosticConcern,
   DiagnosticSeverity,
   ExtensionDiagnosticKey,
-  ImageFormat,
+  GenerationError,
+  GenerationErrorCode,
+  type ImageGenerationContext,
+  type ImageGenerationRequest,
+  type ImageGenerationResult,
   type Information,
+  PicteusError,
   PicteusExtension,
   type SettingsValue,
   SetupReason
 } from "@picteus/extension-sdk";
 
 import { OpenAiClient, OpenAiError } from "./openAiClient.js";
+import { OpenAiImageGenerator } from "./openAiImageGenerator.js";
+import { OpenAiVisionEnricher } from "./openAiVisionEnricher.js";
 
 
 class OpenAiExtension extends PicteusExtension
 {
 
-  private openAiApiKey?: string;
+  private static readonly providerName = "OpenAI";
+
+  private readonly providerImageGenerator: OpenAiImageGenerator = new OpenAiImageGenerator(this.getApiHelper());
+
+  private readonly providerVisionEnricher: OpenAiVisionEnricher = new OpenAiVisionEnricher(this.getApiHelper());
+
+  private providerApiKey?: string;
 
   private maximumTokens?: number;
 
-  private openAiClient?: OpenAiClient;
+  private providerClient?: OpenAiClient;
 
   protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    const previousApiKey: string | undefined = this.openAiApiKey;
-    this.openAiApiKey = value["apiKey"];
+    const previousApiKey: string | undefined = this.providerApiKey;
+    this.providerApiKey = value["apiKey"];
     this.maximumTokens = value["maximumTokens"];
-    this.openAiClient = this.openAiApiKey === undefined ? undefined : new OpenAiClient(this.openAiApiKey);
+    this.providerClient = this.providerApiKey === undefined ? undefined : new OpenAiClient(this.providerApiKey);
 
     await this.onAssess(communicator, value);
 
-    if (reason === SetupReason.Settings && this.openAiApiKey !== previousApiKey)
+    if (reason === SetupReason.Start)
     {
-      if (this.openAiClient !== undefined)
+      await this.getApiHelper().repositories.ensureExtensionRepository();
+    }
+
+    if (reason === SetupReason.Settings && this.providerApiKey !== previousApiKey)
+    {
+      if (this.providerClient !== undefined)
       {
         await this.onDeclareAiModels(communicator, value);
       }
@@ -51,7 +68,7 @@ class OpenAiExtension extends PicteusExtension
 
   protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
   {
-    const client: OpenAiClient | undefined = this.openAiClient;
+    const client: OpenAiClient | undefined = this.providerClient;
     if (client === undefined)
     {
       return;
@@ -60,22 +77,19 @@ class OpenAiExtension extends PicteusExtension
     await this.getApiHelper().extension.declareAiModels(
       async () =>
       {
-        const modelDetails = await client.getAvailableModelDetails();
-        return modelDetails.map((detail) =>
-          ({
-            technicalId: detail.id,
-            name: detail.name,
-            comment: detail.comment,
-            modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
-          }));
+        const models = await client.getAvailableModels();
+        return models.map(model =>
+          model.modalities.includes(AiModelModality.ImageGeneration) === true
+            ? { ...model, specifications: { imageGeneration: this.providerImageGenerator.computeSpecification() } }
+            : model);
       },
       {
         classifyConcern: (error: unknown) =>
-          error instanceof OpenAiError && error.isApiKeyInvalid === true
+          error instanceof OpenAiError && error.code === GenerationErrorCode.Authentication
             ? DiagnosticConcern.Authentication
             : DiagnosticConcern.Connectivity,
         formatErrorExplanation: (error: unknown) =>
-          `Failed to retrieve available models from the OpenAI API. Reason: ${error instanceof Error ? error.message : String(error)}`
+          `Failed to retrieve available models from the ${OpenAiExtension.providerName} API. Reason: ${PicteusError.extractMessage(error)}`
       }
     );
   }
@@ -88,7 +102,7 @@ class OpenAiExtension extends PicteusExtension
     const missingSettings: string[] = [];
     if (apiKey === undefined)
     {
-      missingSettings.push("OpenAI API key");
+      missingSettings.push(`${OpenAiExtension.providerName} API key`);
     }
     if (maximumTokens === undefined)
     {
@@ -98,50 +112,54 @@ class OpenAiExtension extends PicteusExtension
     const diagnostics: Diagnostic[] = [];
     if (missingSettings.length > 0)
     {
-      const missingConfigurationDiagnostic: Diagnostic =
+      diagnostics.push(
         {
           severity: DiagnosticSeverity.Warning,
           concern: DiagnosticConcern.Configuration,
-          title: "OpenAI extension is not configured",
+          title: `${OpenAiExtension.providerName} extension is not configured`,
           explanation: `The following required setting(s) are missing: ${missingSettings.join(", ")}.`,
           action: "Configure the extension settings."
-        };
-      diagnostics.push(missingConfigurationDiagnostic);
+        }
+      );
+    }
+
+    function formatDiagnosticExplanation(baseMessage: string, details?: string): string
+    {
+      return details !== undefined && details.length > 0 ? `${baseMessage} Reason: ${details}` : baseMessage;
     }
 
     let information: Information | undefined = undefined;
-    const openAiClient: OpenAiClient | undefined = this.openAiClient ?? (apiKey !== undefined ? new OpenAiClient(apiKey) : undefined);
+    const openAiClient: OpenAiClient | undefined = this.providerClient ?? (apiKey !== undefined ? new OpenAiClient(apiKey) : undefined);
     if (openAiClient !== undefined)
     {
       const health = await openAiClient.checkHealth();
-
       if (health.isReady === true)
       {
-        information = { content: "Connected to the **OpenAI** API." };
+        information = { content: `Connected to the **${OpenAiExtension.providerName}** API.` };
       }
       else if (health.isApiKeyInvalid === true)
       {
-        const authenticationDiagnostic: Diagnostic =
+        diagnostics.push(
           {
             severity: DiagnosticSeverity.Error,
             concern: DiagnosticConcern.Authentication,
-            title: "OpenAI API key is invalid",
-            explanation: health.details !== undefined && health.details.length > 0 ? `The configured OpenAI API key was rejected by the OpenAI API. Reason: ${health.details}` : "The configured OpenAI API key was rejected by the OpenAI API.",
-            action: "Verify the OpenAI API key in the extension settings."
-          };
-        diagnostics.push(authenticationDiagnostic);
+            title: `${OpenAiExtension.providerName} API key is invalid`,
+            explanation: formatDiagnosticExplanation(`The configured ${OpenAiExtension.providerName} API key was rejected by the ${OpenAiExtension.providerName} API.`, health.details),
+            action: `Verify the ${OpenAiExtension.providerName} API key in the extension settings.`
+          }
+        );
       }
       else
       {
-        const unreachableDiagnostic: Diagnostic =
+        diagnostics.push(
           {
             severity: DiagnosticSeverity.Error,
             concern: DiagnosticConcern.Connectivity,
-            title: "OpenAI API is unreachable",
-            explanation: health.details !== undefined && health.details.length > 0 ? `Cannot connect to the OpenAI API. Reason: ${health.details}` : "Cannot connect to the OpenAI API.",
+            title: `${OpenAiExtension.providerName} API is unreachable`,
+            explanation: formatDiagnosticExplanation(`Cannot connect to the ${OpenAiExtension.providerName} API.`, health.details),
             action: "Check your internet connection and try running the assessment again."
-          };
-        diagnostics.push(unreachableDiagnostic);
+          }
+        );
       }
     }
 
@@ -150,107 +168,40 @@ class OpenAiExtension extends PicteusExtension
 
   protected async onComputeImageEligibleTags(communicator: Communicator, imageId: string, eligibleTags: ComputeImageEligibleTags[]): Promise<void>
   {
-    if (this.openAiClient === undefined)
+    if (this.providerClient === undefined)
     {
       return;
     }
-
-    const { base64: imageBase64 } = await this.getApiHelper().images.downloadBase64(
-      imageId,
-      { format: ImageFormat.Jpeg, edge: 1_024 }
-    );
-    const collectedTags: string[] = [];
-    let hasComputedSuccessfully: boolean = false;
-
-    for (const eligibleTag of eligibleTags)
-    {
-      const model: string = eligibleTag.aiModel.technicalId;
-      communicator.sendLog(`Evaluating image against ${eligibleTag.tags.length} candidate tag(s) using model '${model}'…`, "info");
-
-      try
-      {
-        const result = await this.openAiClient.extractTags(
-          {
-            model: model,
-            imageBase64: imageBase64,
-            tags: eligibleTag.tags,
-            promptTemplate: eligibleTag.question,
-            maxTokens: this.maximumTokens
-          }
-        );
-        hasComputedSuccessfully = true;
-        communicator.sendLog(`Auto-tagging completed in ${result.durationInMilliseconds} ms. Selected ${result.tags.length} tag(s): [${result.tags.join(", ")}]`, "info");
-        collectedTags.push(...result.tags);
-      }
-      catch (error: unknown)
-      {
-        communicator.sendLog(`Failed to compute tags for image '${imageId}' with model '${model}'. Reason: ${error instanceof Error ? error.message : String(error)}`, "error");
-      }
-    }
-
-    if (hasComputedSuccessfully === true)
-    {
-      await this.getApiHelper().images.setTags(imageId, collectedTags);
-    }
+    await this.providerVisionEnricher.computeEligibleTags(this.providerClient, communicator, imageId, eligibleTags, this.maximumTokens);
   }
 
   protected async onComputeImageCaptions(communicator: Communicator, imageId: string, captions: ComputeImageCaption[]): Promise<void>
   {
-    if (this.openAiClient === undefined)
+    if (this.providerClient === undefined)
     {
       return;
     }
+    await this.providerVisionEnricher.computeCaptions(this.providerClient, communicator, imageId, captions, this.maximumTokens);
+  }
 
-    const { base64: imageBase64 } = await this.getApiHelper().images.downloadBase64(
-      imageId,
-      { format: ImageFormat.Jpeg, edge: 1_024 }
-    );
-    const generatedCaptions: CaptionFeatureInput[] = [];
+  protected async onGenerateImage(_communicator: Communicator, request: ImageGenerationRequest, context: ImageGenerationContext): Promise<ImageGenerationResult>
+  {
+    return await this.providerImageGenerator.generateImage(this.getProviderClientOrThrow(), request, context);
+  }
 
-    for (const caption of captions)
+  private getProviderClientOrThrow(): OpenAiClient
+  {
+    if (this.providerClient === undefined)
     {
-      const model: string = caption.aiModel.technicalId;
-      const question: string = caption.question;
-      communicator.sendLog(`Generating caption for image '${imageId}' using model '${model}'…`, "info");
-
-      try
-      {
-        const result = await this.openAiClient.generateChatCompletion(
-          {
-            model: model,
-            prompt: question,
-            imageBase64: imageBase64,
-            maxTokens: this.maximumTokens
-          }
-        );
-
-        communicator.sendLog(`The generated caption took ${result.durationInMilliseconds} ms and returned the response '${result.content}'`, "debug");
-
-        if (result.content.length > 0)
-        {
-          generatedCaptions.push(
-            {
-              modelTechnicalId: model,
-              value: result.content
-            }
-          );
-        }
-      }
-      catch (error: unknown)
-      {
-        communicator.sendLog(`Failed to compute caption for the image with model '${model}'. Reason: ${error instanceof Error ? error.message : String(error)}`, "error");
-      }
+      throw new GenerationError(GenerationErrorCode.Authentication, `The ${OpenAiExtension.providerName} API key is not configured`);
     }
-
-    await this.getApiHelper().images.setCaptions(imageId, generatedCaptions);
+    return this.providerClient;
   }
 
 }
 
-new OpenAiExtension().run().catch(
-  (error: unknown) =>
-  {
-    console.error(error);
-    throw error;
-  }
-);
+new OpenAiExtension().run().catch((error: unknown) =>
+{
+  console.error(error);
+  throw error;
+});

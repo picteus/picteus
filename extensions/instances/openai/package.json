@@ -37,7 +37,8 @@
     "MANUAL.md"
   ],
   "scripts": {
-    "build": "tsc"
+    "build": "tsc",
+    "test": "node --import tsx --test src/openAiClient.test.ts"
   },
   "devDependencies": {
     "@types/node": "22.17.1",

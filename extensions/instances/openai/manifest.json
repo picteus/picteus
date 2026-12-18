@@ -3,8 +3,9 @@
   "id": "openai",
   "version": "0.4.0",
   "name": "OpenAI",
-  "description": "Computes image facets through Vision Models exposed by OpenAI.",
+  "description": "Generate and edit images using OpenAI GPT Image models, and compute image captions and eligible tags through OpenAI vision models.",
   "categories": [
+    "generation",
     "enrichment"
   ],
   "author": "KoppaSoft",
@@ -18,13 +19,20 @@
       "events": [
         "process.started",
         "image.computeFeatures",
-        "image.computeTags"
+        "image.computeTags",
+        "image.generate"
       ],
       "throttlingPolicies": [
         {
           "events": [
             "image.computeFeatures",
             "image.computeTags"
+          ],
+          "maximumCount": 2
+        },
+        {
+          "events": [
+            "image.generate"
           ],
           "maximumCount": 2
         }
@@ -41,6 +49,9 @@
           "details": {
             "eligibleTags": true
           }
+        },
+        {
+          "id": "image.generation"
         }
       ],
       "execution": {
@@ -57,7 +68,7 @@
       "apiKey": {
         "type": "string",
         "title": "OpenAI API Key",
-        "description": "The OpenAI API key used when interacting with OpenAI vision models.",
+        "description": "The OpenAI API key used when interacting with OpenAI vision and image generation models.",
         "ui": {
           "widget": "password"
         }
@@ -65,7 +76,7 @@
       "maximumTokens": {
         "type": "integer",
         "title": "Maximum tokens",
-        "description": "The maximum number of tokens in the generated response.",
+        "description": "The maximum number of tokens in caption and eligible-tag responses. Does not limit image generation.",
         "default": 2048,
         "minimum": 256,
         "maximum": 16384,
