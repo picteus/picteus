@@ -165,13 +165,23 @@ function collectUniqueTags(tagSources: ReadonlyArray<unknown>): string[]
   return Array.from(uniqueTags);
 }
 
-function extractImageReferences(rawReferences: MagnificCreationImageReference[]): ResolvedImageReference[]
+function extractImageReferences(rawReferences: ReadonlyArray<unknown> | undefined): ResolvedImageReference[]
 {
+  if (Array.isArray(rawReferences) === false)
+  {
+    return [];
+  }
+
   // We extract Magnific creation URLs from image references matching type "reference" and category "image".
   const seenIds = new Set<string>();
   const resolvedReferences: ResolvedImageReference[] = [];
-  for (const imageReference of rawReferences)
+  for (const candidateReference of rawReferences)
   {
+    if (typeof candidateReference !== "object" || candidateReference === null)
+    {
+      continue;
+    }
+    const imageReference = candidateReference as Partial<MagnificCreationImageReference>;
     if (imageReference.type !== "reference" || imageReference.category !== "image")
     {
       continue;
@@ -202,9 +212,9 @@ export function computeMagnificRecipeUi(instructions: Record<string, unknown>): 
     return createUiContainer({ elements: [] });
   }
 
-  const creation = instructions as MagnificCreation;
+  const creation = instructions as Partial<MagnificCreation>;
   const metadata = creation.metadata;
-  const sourceMetadata = metadata.source_metadata;
+  const sourceMetadata = metadata?.source_metadata;
 
   const primaryRows: TableRow[] = [];
   const secondaryRows: TableRow[] = [];
@@ -260,15 +270,15 @@ export function computeMagnificRecipeUi(instructions: Record<string, unknown>): 
   const seed = normalizeSeed(metadata?.seed) ?? normalizeSeed(sourceMetadata?.seed);
   appendIdentifierRow(secondaryRows, "Seed", seed);
 
-  const fileName = normalizeNonEmptyString(creation.metadata.name);
+  const fileName = normalizeNonEmptyString(metadata?.name);
   if (fileName !== undefined && fileName !== prompt)
   {
     appendTextRow(secondaryRows, "File Name", fileName);
   }
 
-  appendTextRow(secondaryRows, "Tool", normalizeNonEmptyString(creation?.tool) ?? normalizeNonEmptyString(creation.tool));
+  appendTextRow(secondaryRows, "Tool", creation.tool);
   appendIdentifierRow(secondaryRows, "Creation ID", creation.identifier);
-  appendIdentifierRow(secondaryRows, "ID", creation.id.toString(10));
+  appendIdentifierRow(secondaryRows, "ID", typeof creation.id === "number" ? creation.id.toString(10) : undefined);
 
   const elements: UiElement[] = [];
   if (primaryRows.length > 0)

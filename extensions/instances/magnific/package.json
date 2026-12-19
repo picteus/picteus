@@ -38,9 +38,9 @@
   "scripts": {
     "chrome-extension:prerequisites": "git -C picteus-chrome-extensions pull --ff-only || git clone --depth 1 https://github.com/picteus/picteus-chrome-extensions.git picteus-chrome-extensions",
     "chrome-extension:build": "npm --prefix picteus-chrome-extensions install && cross-var npm --prefix picteus-chrome-extensions run magnific:package -- $npm_config_local_prefix/dist",
-    "openapi": "openapi-generator-cli generate --skip-validate-spec --strict-spec false --log-to-stderr -i openapi.yaml -g typescript-fetch -o ./src/generated --global-property apiDocs=false,modelDocs=false --additional-properties=supportsES6=true,prefixParameterInterfaces=true",
+    "openapi": "openapi-generator-cli --openapitools ./node_modules/.cache/openapitools.json generate --skip-validate-spec --strict-spec false --log-to-stderr -i openapi.yaml -g typescript-fetch -o ./src/generated --global-property apiDocs=false,modelDocs=false --additional-properties=supportsES6=true,prefixParameterInterfaces=true",
     "compile": "tsc && tsc-alias --resolve-full-paths",
-    "test": "node --import tsx --test src/instructions.test.ts",
+    "test": "node --import tsx --test src/*.test.ts",
     "build": "npm run chrome-extension:prerequisites && npm run chrome-extension:build && npm run openapi && npm run compile"
   },
   "devDependencies": {

@@ -37,53 +37,45 @@ function getRowValueByLabel(tableElement: TableElement, label: string): UiElemen
 
 test("Keeps Prompt, distinct Input Prompt, Resolution, Tags, and Image References at top level and remaining 6 properties in Details", () =>
 {
-  const magnificFile: Record<string, unknown> =
+  const magnificCreation: Record<string, unknown> =
     {
-      id: 101,
-      name: "neon-city.png",
-      reference: "file-ref-001",
-      external_id: "ext-001",
-      tool_name: "Text to Image",
-      user_tags: [ "cyberpunk", "city" ],
-      creation:
+      id: 202,
+      identifier: "creation-id-202",
+      tool: "mystic",
+      webUrl: "https://www.magnific.com/app/creations/creation-id-202",
+      user_tags: [ "city", "rain" ],
+      metadata:
         {
-          id: 202,
-          identifier: "creation-id-202",
-          tool: "mystic",
-          webUrl: "https://www.magnific.com/app/creations/creation-id-202",
-          user_tags: [ "city", "rain" ],
-          metadata:
+          name: "neon-city.png",
+          mode: "realism",
+          seed: "429496729",
+          tags: [ "neon", "cyberpunk" ],
+          width: 1024,
+          height: 576,
+          prompt: "Cinematic rain-soaked neon street at night",
+          inputPrompt: "neon street at night",
+          resolution: "2K",
+          outputWidth: 2048,
+          outputHeight: 1152,
+          imageReferences:
+            [
+              { type: "reference", category: "image", image: "creation:abc-123" },
+              { type: "reference", category: "image", image: "creation:def-456" },
+              { type: "reference", category: "image", image: "creation:abc-123" },
+              { type: "style", category: "image", image: "creation:ignored-type" },
+              { type: "reference", category: "video", image: "creation:ignored-category" },
+              { type: "reference", category: "image", image: "upload:ignored-prefix" },
+              { type: "reference", category: "image", image: "creation:   " }
+            ],
+          source_metadata:
             {
-              mode: "realism",
-              seed: "429496729",
-              tags: [ "neon", "cyberpunk" ],
-              width: 1024,
-              height: 576,
-              prompt: "Cinematic rain-soaked neon street at night",
-              inputPrompt: "neon street at night",
-              resolution: "2K",
-              outputWidth: 2048,
-              outputHeight: 1152,
-              imageReferences:
-                [
-                  { type: "reference", category: "image", image: "creation:abc-123" },
-                  { type: "reference", category: "image", image: "creation:def-456" },
-                  { type: "reference", category: "image", image: "creation:abc-123" },
-                  { type: "style", category: "image", image: "creation:ignored-type" },
-                  { type: "reference", category: "video", image: "creation:ignored-category" },
-                  { type: "reference", category: "image", image: "upload:ignored-prefix" },
-                  { type: "reference", category: "image", image: "creation:   " }
-                ],
-              source_metadata:
-                {
-                  mode: "base",
-                  seed: 987654
-                }
+              mode: "base",
+              seed: 987654
             }
         }
     };
 
-  const container = computeMagnificRecipeUi(magnificFile);
+  const container = computeMagnificRecipeUi(magnificCreation);
   const serialized = container.toString();
 
   assert.equal(isUiContainer(JSON.parse(serialized), true), true);
@@ -130,7 +122,7 @@ test("Keeps Prompt, distinct Input Prompt, Resolution, Tags, and Image Reference
     "File Name",
     "Tool",
     "Creation ID",
-    "External ID"
+    "ID"
   ]);
 
   const dimensionsFlow = getRowValueByLabel(detailsTable, "Dimensions") as FlowingElement;
@@ -142,40 +134,37 @@ test("Keeps Prompt, distinct Input Prompt, Resolution, Tags, and Image Reference
   assert.equal((getRowValueByLabel(detailsTable, "File Name") as StringElement).value, "neon-city.png");
   assert.equal((getRowValueByLabel(detailsTable, "Tool") as StringElement).value, "mystic");
   assert.equal((getRowValueByLabel(detailsTable, "Creation ID") as IdentifierElement).value, "creation-id-202");
-  assert.equal((getRowValueByLabel(detailsTable, "External ID") as IdentifierElement).value, "ext-001");
+  assert.equal((getRowValueByLabel(detailsTable, "ID") as IdentifierElement).value, "202");
 });
 
 test("Omits Input Prompt and File Name when equal to creation.metadata.prompt, and skips -1 seed", () =>
 {
-  const deduplicatedFile: Record<string, unknown> =
+  const deduplicatedCreation: Record<string, unknown> =
     {
-      name: "Shared prompt text",
-      tool_name: "Upscaler",
-      creation:
+      tool: "Upscaler",
+      webUrl: "https://www.magnific.com/app/creations/ignored",
+      metadata:
         {
-          webUrl: "https://www.magnific.com/app/creations/ignored",
-          metadata:
+          name: "Shared prompt text",
+          mode: "creative",
+          prompt: "Shared prompt text",
+          inputPrompt: "Shared prompt text",
+          width: 1200,
+          height: 800,
+          seed: "-1",
+          imageReferences:
+            [
+              { type: "other", category: "image", image: "creation:skip-1" },
+              "https://cdn.magnific.com/raw-string-ignored.png"
+            ],
+          source_metadata:
             {
-              mode: "creative",
-              prompt: "Shared prompt text",
-              inputPrompt: "Shared prompt text",
-              width: 1200,
-              height: 800,
-              seed: "-1",
-              imageReferences:
-                [
-                  { type: "other", category: "image", image: "creation:skip-1" },
-                  "https://cdn.magnific.com/raw-string-ignored.png"
-                ],
-              source_metadata:
-                {
-                  seed: -1
-                }
+              seed: -1
             }
         }
     };
 
-  const container = computeMagnificRecipeUi(deduplicatedFile);
+  const container = computeMagnificRecipeUi(deduplicatedCreation);
   assert.equal(isUiContainer(JSON.parse(container.toString()), true), true);
   assert.equal(container.elements.length, 2);
 

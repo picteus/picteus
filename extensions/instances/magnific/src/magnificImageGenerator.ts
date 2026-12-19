@@ -1,0 +1,352 @@
+import {
+  type AiModelImageGenerationSpecification,
+  type ApiHelper,
+  createUiContainer,
+  GenerationError,
+  GenerationErrorCode,
+  GenerationExecutionMode,
+  type GenerationInputSlotRole,
+  type GenerationProviderState,
+  type ImageFeature,
+  ImageFeatureFormat,
+  ImageFeatureType,
+  type ImageGenerationContext,
+  type ImageGenerationPollResult,
+  type ImageGenerationRequest,
+  type ImageGenerationResult,
+  type ImageGenerationSubmitResult,
+  numberUnbounded,
+  string,
+  StringRepresentation,
+  table,
+  type TableRow,
+  type UiContainer,
+  type UiElement
+} from "@picteus/extension-sdk";
+
+import {
+  MAGNIFIC_PROVIDER_NAME,
+  MagnificClient,
+  MagnificError,
+  type MagnificTaskStatus,
+  MagnificTaskStatusValue
+} from "./magnificClient.js";
+import { type MagnificDownloadedImage, type MagnificModelDescriptor } from "./magnificDescriptorHelpers.js";
+import { getMagnificModelDescriptor, RECIPE_UI_FIELDS } from "./magnificModelDescriptors.js";
+
+
+export class MagnificImageGenerator
+{
+
+  private static readonly defaultPollIntervalMilliseconds = 2_000;
+
+  private static readonly submittedAtStateKey = "submittedAt";
+
+  constructor(private readonly apiHelper: ApiHelper)
+  {
+  }
+
+  public computeSpecification(modelTechnicalId: string): AiModelImageGenerationSpecification
+  {
+    const descriptor = getMagnificModelDescriptor(modelTechnicalId);
+    const inputSlots = descriptor.inputSlots.length > 0
+      ? descriptor.inputSlots.map(slot => ({ ...slot, acceptedAssets: [ ...(slot.acceptedAssets ?? []) ] }))
+      : undefined;
+    return {
+      executionMode: descriptor.executionMode,
+      supportsCancel: false,
+      prompt: { ...descriptor.prompt },
+      ...(inputSlots === undefined ? {} : { inputSlots }),
+      parameters: descriptor.parameters
+    };
+  }
+
+  public async generateImage(
+    client: MagnificClient,
+    request: ImageGenerationRequest,
+    _context: ImageGenerationContext
+  ): Promise<ImageGenerationResult>
+  {
+    const descriptor = getMagnificModelDescriptor(request.aiModel.technicalId);
+    if (descriptor.executionMode !== GenerationExecutionMode.Synchronous)
+    {
+      throw new GenerationError(
+        GenerationErrorCode.InvalidParameters,
+        `${MAGNIFIC_PROVIDER_NAME} model '${request.aiModel.technicalId}' executes asynchronously and must be invoked via submit/poll.`
+      );
+    }
+
+    const result = await this.submitImageGeneration(client, request);
+    if (result.status !== "completed")
+    {
+      throw new GenerationError(
+        GenerationErrorCode.ProviderError,
+        `Synchronous ${MAGNIFIC_PROVIDER_NAME} model '${request.aiModel.technicalId}' did not complete immediately.`
+      );
+    }
+
+    return {
+      outputImageIds: result.outputImageIds,
+      usage: result.usage
+    };
+  }
+
+  public async submitImageGeneration(client: MagnificClient, request: ImageGenerationRequest): Promise<ImageGenerationSubmitResult>
+  {
+    const descriptor = getMagnificModelDescriptor(request.aiModel.technicalId);
+    const slotsByRole = await this.downloadDeclaredSlots(descriptor, request);
+    const submittedAt = Date.now();
+    const taskStatus = await this.submitDescriptorTask(descriptor, client, request, slotsByRole);
+
+    if (taskStatus.status === MagnificTaskStatusValue.Completed)
+    {
+      const outputImageIds = await this.storeGeneratedImages(client, request, descriptor, taskStatus);
+      return {
+        status: "completed",
+        outputImageIds,
+        usage: { durationMilliseconds: Date.now() - submittedAt }
+      };
+    }
+
+    if (taskStatus.status === MagnificTaskStatusValue.Failed)
+    {
+      throw new GenerationError(GenerationErrorCode.ProviderError, `The ${MAGNIFIC_PROVIDER_NAME} task failed immediately after submission.`);
+    }
+
+    return {
+      status: "submitted",
+      providerJobId: taskStatus.taskId,
+      providerState: { [MagnificImageGenerator.submittedAtStateKey]: submittedAt },
+      pollIntervalMilliseconds: MagnificImageGenerator.defaultPollIntervalMilliseconds,
+      progress: { message: `Submitted to ${MAGNIFIC_PROVIDER_NAME} (${taskStatus.rawStatus})` }
+    };
+  }
+
+  public async pollImageGeneration(
+    client: MagnificClient,
+    request: ImageGenerationRequest,
+    providerJobId: string,
+    providerState?: GenerationProviderState
+  ): Promise<ImageGenerationPollResult>
+  {
+    const descriptor = getMagnificModelDescriptor(request.aiModel.technicalId);
+    if (descriptor.poll === undefined)
+    {
+      throw new GenerationError(
+        GenerationErrorCode.InvalidParameters,
+        `${MAGNIFIC_PROVIDER_NAME} model '${request.aiModel.technicalId}' executes synchronously and does not support polling.`
+      );
+    }
+
+    let taskStatus: MagnificTaskStatus;
+    try
+    {
+      taskStatus = await descriptor.poll(client, providerJobId);
+    }
+    catch (error: unknown)
+    {
+      throw this.toGenerationError(error);
+    }
+
+    if (taskStatus.status === MagnificTaskStatusValue.Pending)
+    {
+      return {
+        status: "pending",
+        providerState,
+        pollIntervalMilliseconds: MagnificImageGenerator.defaultPollIntervalMilliseconds,
+        progress: { message: `${MAGNIFIC_PROVIDER_NAME} status: ${taskStatus.rawStatus}` }
+      };
+    }
+
+    if (taskStatus.status === MagnificTaskStatusValue.Failed)
+    {
+      return {
+        status: "failed",
+        error:
+          {
+            code: GenerationErrorCode.ProviderError,
+            message: `The ${MAGNIFIC_PROVIDER_NAME} task failed on the provider.`
+          }
+      };
+    }
+
+    const outputImageIds = await this.storeGeneratedImages(client, request, descriptor, taskStatus);
+    const submittedAt = typeof providerState?.[MagnificImageGenerator.submittedAtStateKey] === "number"
+      ? providerState[MagnificImageGenerator.submittedAtStateKey] as number
+      : undefined;
+    return {
+      status: "completed",
+      outputImageIds,
+      usage: submittedAt === undefined ? undefined : { durationMilliseconds: Date.now() - submittedAt }
+    };
+  }
+
+  public buildRecipeUi(instructions: Record<string, unknown>): UiContainer
+  {
+    const rows: TableRow[] = [];
+    for (const field of RECIPE_UI_FIELDS)
+    {
+      const value = instructions[field.key];
+      if (typeof value === "string" && value.trim().length > 0)
+      {
+        rows.push(this.createRecipeRow(
+          field.label,
+          field.isMultiline === true
+            ? string(value, { representation: StringRepresentation.multiline, modifiers: { copyable: true } })
+            : string(value)
+        ));
+      }
+      else if (typeof value === "number" && Number.isFinite(value) === true)
+      {
+        rows.push(this.createRecipeRow(field.label, numberUnbounded(value, field.unit === undefined ? undefined : { unit: field.unit })));
+      }
+      else if (typeof value === "boolean")
+      {
+        rows.push(this.createRecipeRow(field.label, string(value === true ? "Yes" : "No")));
+      }
+    }
+
+    return createUiContainer({
+      elements: rows.length > 0 ? [ table(rows, { isStriped: false, withColumnSeparators: false, withRowSeparators: true }) ] : []
+    });
+  }
+
+  private async downloadDeclaredSlots(
+    descriptor: MagnificModelDescriptor,
+    request: ImageGenerationRequest
+  ): Promise<Map<GenerationInputSlotRole, readonly MagnificDownloadedImage[]>>
+  {
+    const slotsByRole = new Map<GenerationInputSlotRole, readonly MagnificDownloadedImage[]>();
+    const roles = new Set(descriptor.inputSlots.map(slot => slot.role));
+
+    for (const role of roles)
+    {
+      const downloadedImages = await this.apiHelper.generation.downloadSlotImages(
+        request,
+        role,
+        { stripMetadata: true }
+      );
+      slotsByRole.set(role, downloadedImages);
+    }
+
+    return slotsByRole;
+  }
+
+  private async submitDescriptorTask(
+    descriptor: MagnificModelDescriptor,
+    client: MagnificClient,
+    request: ImageGenerationRequest,
+    slotsByRole: ReadonlyMap<GenerationInputSlotRole, readonly MagnificDownloadedImage[]>
+  ): Promise<MagnificTaskStatus>
+  {
+    try
+    {
+      return await descriptor.submit({
+        client,
+        request,
+        parameters: request.parameters ?? {},
+        prompt: request.prompt,
+        slotsByRole
+      });
+    }
+    catch (error: unknown)
+    {
+      throw this.toGenerationError(error);
+    }
+  }
+
+  private async storeGeneratedImages(
+    client: MagnificClient,
+    request: ImageGenerationRequest,
+    descriptor: MagnificModelDescriptor,
+    taskStatus: MagnificTaskStatus
+  ): Promise<string[]>
+  {
+    const inlineImages = taskStatus.generatedImages ?? [];
+    const totalOutputCount = inlineImages.length > 0 ? inlineImages.length : taskStatus.generatedUrls.length;
+    if (totalOutputCount === 0)
+    {
+      throw new GenerationError(GenerationErrorCode.ProviderError, `${MAGNIFIC_PROVIDER_NAME} completed the task without returning any generated image.`);
+    }
+
+    const repositoryId = await this.apiHelper.generation.resolveTargetRepositoryId(request, {
+      shouldPreferSourceRepository: true
+    });
+    const sourceImageId = this.apiHelper.generation.getPrimarySourceImageId(request);
+    const sourceLocation = sourceImageId === undefined
+      ? undefined
+      : await this.apiHelper.repositories.resolveSourceImageLocation(sourceImageId);
+    const relativeDirectoryPath = sourceLocation !== undefined && repositoryId === sourceLocation.repositoryId
+      ? sourceLocation.relativeDirectoryPath
+      : undefined;
+
+    const modelTag = descriptor.resolveRecipeModelTag(request);
+    const outputImageIds: string[] = [];
+
+    for (let imageIndex = 0; imageIndex < totalOutputCount; imageIndex++)
+    {
+      const url = inlineImages.length > 0 ? undefined : taskStatus.generatedUrls[imageIndex];
+      const bytes = inlineImages.length > 0
+        ? inlineImages[imageIndex]
+        : await client.downloadOutputImage(url as string);
+      const recipe = this.apiHelper.generation.buildRecipe(request, {
+        modelTags: [ modelTag ],
+        url,
+        shouldUseInstructionsPrompt: true,
+        extraInstructions: { model: modelTag }
+      });
+      const recipeInstructions = recipe.prompt.kind === "instructions" ? recipe.prompt.value : {};
+      const uiContainer = this.buildRecipeUi(recipeInstructions);
+      const extraFeatures: ImageFeature[] = [];
+      if (request.prompt !== undefined && request.prompt.length > 0)
+      {
+        extraFeatures.push(
+          {
+            type: ImageFeatureType.Description,
+            format: ImageFeatureFormat.String,
+            name: "prompt",
+            value: request.prompt
+          }
+        );
+      }
+
+      const nameSuffix = totalOutputCount === 1 ? "" : `-${imageIndex}`;
+      const storedImage = await this.apiHelper.repositories.storeImage({
+        repositoryId,
+        bytes,
+        nameWithoutExtension: `${taskStatus.taskId}${nameSuffix}`,
+        relativeDirectoryPath,
+        parentId: sourceImageId,
+        sourceUrl: url,
+        jobId: request.jobId,
+        providerJobId: taskStatus.taskId,
+        recipe,
+        uiContainer,
+        withSelfTag: true,
+        extraFeatures
+      });
+      outputImageIds.push(storedImage.id);
+    }
+
+    return outputImageIds;
+  }
+
+  private createRecipeRow(label: string, value: UiElement): TableRow
+  {
+    return { cells: [ string(label), value ] };
+  }
+
+  private toGenerationError(error: unknown): GenerationError
+  {
+    if (error instanceof GenerationError)
+    {
+      return error;
+    }
+    if (error instanceof MagnificError)
+    {
+      return new GenerationError(error.code, error.message, { cause: error });
+    }
+    return new GenerationError(GenerationErrorCode.ProviderError, error instanceof Error ? error.message : String(error), { cause: error });
+  }
+
+}

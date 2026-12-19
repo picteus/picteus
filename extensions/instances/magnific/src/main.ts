@@ -1,193 +1,159 @@
-import path from "node:path";
 import fs from "node:fs";
+import path from "node:path";
 
 import AdmZip from "adm-zip";
 
 import {
-  type CommandParameters,
   Communicator,
-  GenerationRecipe,
-  Helper,
-  type ImageFeature,
+  type Diagnostic,
+  DiagnosticConcern,
+  DiagnosticSeverity,
+  ExtensionDiagnosticKey,
+  GenerationError,
+  GenerationErrorCode,
+  type GenerationProviderState,
+  type GenerationRecipe,
   ImageFeatureFormat,
   ImageFeatureType,
+  type ImageGenerationContext,
+  type ImageGenerationPollResult,
+  type ImageGenerationRequest,
+  type ImageGenerationResult,
+  type ImageGenerationSubmitResult,
+  type Information,
   type InstructionsPrompt,
-  IntentDialogType,
-  IntentToastType,
+  PicteusError,
   PicteusExtension,
   PromptKind,
-  Repository,
-  SettingsValue,
+  type SettingsValue,
   SetupReason
 } from "@picteus/extension-sdk";
 
-import {
-  Configuration,
-  GetStyleTransferTaskStatus200Response,
-  ImageExpandApi,
-  ImageUpscalerApi,
-  ImageUpscaleRequestContentEngineEnum,
-  ImageUpscaleRequestContentOptimizedForEnum,
-  ImageUpscaleRequestContentScaleFactorEnum
-} from "./generated";
+import { computeMagnificRecipeUi } from "./instructions.js";
+import { MAGNIFIC_PROVIDER_NAME, MagnificClient, MagnificError } from "./magnificClient.js";
+import { MagnificImageGenerator } from "./magnificImageGenerator.js";
 
-import { computeMagnificRecipeUi } from "./instructions";
-
-
-interface MagnificGenerationParameters
-{
-  model: string;
-  prompt?: string;
-}
-
-interface MagnificApiInvoker
-{
-
-  computeGenerationParameters(parameters: Record<string, any>): MagnificGenerationParameters;
-
-  post(generationParameters: MagnificGenerationParameters, buffer: Buffer): Promise<GetStyleTransferTaskStatus200Response>;
-
-  idGet(taskId: string): Promise<GetStyleTransferTaskStatus200Response>;
-
-}
-
-class UpscaleInvoker implements MagnificApiInvoker
-{
-
-  private readonly api: ImageUpscalerApi;
-
-  constructor(magnificApiKey: string)
-  {
-    this.api = new ImageUpscalerApi(new Configuration({ apiKey: magnificApiKey }));
-  }
-
-  computeGenerationParameters(parameters: Record<string, any>): MagnificGenerationParameters
-  {
-    const engine: ImageUpscaleRequestContentEngineEnum = parameters["engine"];
-    const scaleFactor: ImageUpscaleRequestContentScaleFactorEnum = parameters["scaleFactor"];
-    const optimizedFor: ImageUpscaleRequestContentOptimizedForEnum = parameters["optimizedFor"];
-    const creativity: number = parameters["creativity"];
-    const hdr: number = parameters["hdr"];
-    const resemblance: number = parameters["resemblance"];
-    const fractality: number = parameters["fractality"];
-    const prompt: string | undefined = parameters["prompt"] === "" ? undefined : parameters["prompt"];
-
-    interface UpscaleGenerationParameters
-      extends MagnificGenerationParameters
-    {
-      engine?: ImageUpscaleRequestContentEngineEnum;
-      scaleFactor?: ImageUpscaleRequestContentScaleFactorEnum;
-      optimizedFor?: ImageUpscaleRequestContentOptimizedForEnum;
-      creativity?: number;
-      hdr?: number;
-      resemblance?: number;
-      fractality?: number;
-    }
-
-    return {
-      prompt,
-      model: `magnifik/${engine}`,
-      engine,
-      scaleFactor,
-      optimizedFor,
-      creativity,
-      hdr,
-      resemblance,
-      fractality
-    } as UpscaleGenerationParameters;
-  }
-
-  async post(generationParameters: MagnificGenerationParameters, buffer: Buffer): Promise<GetStyleTransferTaskStatus200Response>
-  {
-    return await this.api.v1AiImageUpscalerPost({
-      imageUpscaleRequestContent: {
-        image: buffer.toString("base64"), ...generationParameters
-      }
-    });
-  }
-
-  async idGet(taskId: string): Promise<GetStyleTransferTaskStatus200Response>
-  {
-    return await this.api.v1AiImageUpscalerTaskIdGet({ taskId });
-  }
-
-}
-
-class ExpandInvoker implements MagnificApiInvoker
-{
-
-  private readonly api: ImageExpandApi;
-
-  constructor(apiKey: string)
-  {
-    this.api = new ImageExpandApi(new Configuration({ apiKey }));
-  }
-
-  computeGenerationParameters(parameters: Record<string, any>): MagnificGenerationParameters
-  {
-    const left: number = parameters["left"];
-    const right: number = parameters["right"];
-    const top: number = parameters["top"];
-    const bottom: number = parameters["bottom"];
-    const prompt: string | undefined = parameters["prompt"] === "" ? undefined : parameters["prompt"];
-
-    interface ExpandGenerationParameters
-      extends MagnificGenerationParameters
-    {
-      left: number;
-      right: number;
-      top: number;
-      bottom: number;
-    }
-
-    return {
-      prompt,
-      model: `black-forest-labs/fluxpro`,
-      left,
-      right,
-      top,
-      bottom
-    } as ExpandGenerationParameters;
-  }
-
-  async post(generationParameters: MagnificGenerationParameters, buffer: Buffer): Promise<GetStyleTransferTaskStatus200Response>
-  {
-    return await this.api.v1AiImageExpandFluxProPost({
-      imageExpandRequest: {
-        image: buffer.toString("base64"), ...generationParameters
-      }
-    });
-  }
-
-  async idGet(taskId: string): Promise<GetStyleTransferTaskStatus200Response>
-  {
-    return await this.api.v1AiImageExpandFluxProTaskIdGet({ taskId });
-  }
-
-}
 
 class MagnificExtension extends PicteusExtension
 {
 
-  private magnificApiKey ?: string;
+  private static readonly apiKeySettingName = "apiKey";
 
-  private repository?: Repository;
+  private readonly providerImageGenerator: MagnificImageGenerator = new MagnificImageGenerator(this.getApiHelper());
+
+  private providerApiKey?: string;
+
+  private providerClient?: MagnificClient;
 
   protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    this.magnificApiKey = value["apiKey"];
+    const previousApiKey: string | undefined = this.providerApiKey;
+    this.providerApiKey = value[MagnificExtension.apiKeySettingName];
+    this.providerClient = this.providerApiKey === undefined ? undefined : new MagnificClient(this.providerApiKey);
+
+    await this.onAssess(communicator, value);
+
     if (reason === SetupReason.Start)
     {
-      this.repository = await this.getApiHelper().repositories.ensureExtensionRepository();
+      await this.getApiHelper().repositories.ensureExtensionRepository();
       try
       {
         await this.installChromeExtension();
       }
       catch (error: unknown)
       {
-        communicator.sendLog(`Could not install the Chrome extension. Reason: '${error instanceof Error ? error.message : String(error)}'`, "error");
+        communicator.sendLog(`Could not install the Chrome extension. Reason: '${PicteusError.extractMessage(error)}'`, "error");
       }
     }
+
+    if (reason === SetupReason.Settings && this.providerApiKey !== previousApiKey)
+    {
+      if (this.providerClient !== undefined)
+      {
+        await this.onDeclareAiModels(communicator, value);
+      }
+      else
+      {
+        await this.getApiHelper().extension.deleteDiagnostics(ExtensionDiagnosticKey.AiModels);
+      }
+    }
+  }
+
+  protected async onAssess(_communicator: Communicator, value: SettingsValue): Promise<void>
+  {
+    const rawApiKey: string | undefined = value[MagnificExtension.apiKeySettingName];
+    const diagnostics: Diagnostic[] = [];
+    let information: Information | undefined = undefined;
+    if (rawApiKey === undefined)
+    {
+      diagnostics.push(
+        {
+          severity: DiagnosticSeverity.Warning,
+          concern: DiagnosticConcern.Configuration,
+          title: `${MAGNIFIC_PROVIDER_NAME} extension is not configured`,
+          explanation: `The ${MAGNIFIC_PROVIDER_NAME} API key is missing.`,
+          action: "Configure the extension settings."
+        }
+      );
+    }
+    else
+    {
+      information = { content: `The **${MAGNIFIC_PROVIDER_NAME}** API key is configured.` };
+    }
+
+    await this.getApiHelper().extension.setReport(diagnostics, information);
+  }
+
+  protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
+  {
+    const client: MagnificClient | undefined = this.providerClient;
+    if (client === undefined)
+    {
+      return;
+    }
+
+    await this.getApiHelper().extension.declareAiModels(
+      async () =>
+      {
+        const models = client.getAvailableModels();
+        return models.map(model => ({
+          ...model,
+          specifications: { imageGeneration: this.providerImageGenerator.computeSpecification(model.technicalId) }
+        }));
+      },
+      {
+        classifyConcern: (error: unknown) =>
+          error instanceof MagnificError && error.code === GenerationErrorCode.Authentication
+            ? DiagnosticConcern.Authentication
+            : DiagnosticConcern.Connectivity,
+        formatErrorExplanation: (error: unknown) =>
+          `Failed to declare ${MAGNIFIC_PROVIDER_NAME} models. Reason: ${PicteusError.extractMessage(error)}`
+      }
+    );
+  }
+
+  protected async onGenerateImage(
+    _communicator: Communicator,
+    request: ImageGenerationRequest,
+    context: ImageGenerationContext
+  ): Promise<ImageGenerationResult>
+  {
+    return await this.providerImageGenerator.generateImage(this.getProviderClientOrThrow(), request, context);
+  }
+
+  protected async onSubmitImageGeneration(_communicator: Communicator, request: ImageGenerationRequest): Promise<ImageGenerationSubmitResult>
+  {
+    return await this.providerImageGenerator.submitImageGeneration(this.getProviderClientOrThrow(), request);
+  }
+
+  protected async onPollImageGeneration(
+    _communicator: Communicator,
+    request: ImageGenerationRequest,
+    providerJobId: string,
+    providerState?: GenerationProviderState
+  ): Promise<ImageGenerationPollResult>
+  {
+    return await this.providerImageGenerator.pollImageGeneration(this.getProviderClientOrThrow(), request, providerJobId, providerState);
   }
 
   protected async onImageCreated(_communicator: Communicator, imageId: string): Promise<void>
@@ -210,21 +176,18 @@ class MagnificExtension extends PicteusExtension
     await this.computeFeatures(imageId, await this.extractApplicationMetadataRecipe(imageId));
   }
 
-  protected async onImagesCommand(communicator: Communicator, commandId: string, imageIds: string[], parameters: CommandParameters): Promise<void>
+  private getProviderClientOrThrow(): MagnificClient
   {
-    if (commandId === "magnifyImage")
+    if (this.providerClient === undefined)
     {
-      await this.processImages(communicator, parameters, imageIds, new UpscaleInvoker(this.magnificApiKey));
+      throw new GenerationError(GenerationErrorCode.Authentication, `The ${MAGNIFIC_PROVIDER_NAME} API key is not configured`);
     }
-    else if (commandId === "expandImage")
-    {
-      await this.processImages(communicator, parameters, imageIds, new ExpandInvoker(this.magnificApiKey));
-    }
+    return this.providerClient;
   }
 
   private async computeTagsAndFeatures(imageId: string): Promise<void>
   {
-    const recipe: GenerationRecipe = await this.extractApplicationMetadataRecipe(imageId);
+    const recipe: GenerationRecipe | undefined = await this.extractApplicationMetadataRecipe(imageId);
     await this.computeTags(imageId, recipe);
     await this.computeFeatures(imageId, recipe);
   }
@@ -250,7 +213,9 @@ class MagnificExtension extends PicteusExtension
     }
     const prompt: InstructionsPrompt = recipe.prompt as InstructionsPrompt;
     const instructions: Record<string, unknown> = prompt.value;
-    const recipeUi = computeMagnificRecipeUi(instructions);
+    const recipeUi = instructions["metadata"] !== undefined
+      ? computeMagnificRecipeUi(instructions)
+      : this.providerImageGenerator.buildRecipeUi(instructions);
     await this.getApiHelper().images.ensureFeatures(imageId, [
       {
         type: ImageFeatureType.Recipe,
@@ -269,132 +234,6 @@ class MagnificExtension extends PicteusExtension
       return undefined;
     }
     return magnificApplicationMetadataItem.value as GenerationRecipe;
-  }
-
-  private async processImages(communicator: Communicator, parameters: Record<string, any>, imageIds: string[], invoker: MagnificApiInvoker): Promise<void>
-  {
-    if ((await this.checkMagnificApiKey(communicator)) === false)
-    {
-      return communicator.launchIntent({
-        toast: {
-          type: IntentToastType.Cancel,
-          subtitle: "The Magnific API key is not defined"
-        }
-      });
-    }
-    const processImageUrls = async (imageId: string, taskId: string, generationParameters: MagnificGenerationParameters, urls: string[] | null): Promise<void> =>
-    {
-      if (urls === null)
-      {
-        // The processing generated an error
-        await communicator.launchIntent<boolean>({
-          dialog:
-            {
-              type: IntentDialogType.Error,
-              title: "Generation error",
-              description: "The image generation failed for an unknown error",
-              details: "If this extension is not buggy, the issue comes the Magnific API server.",
-              buttons: { yes: "OK" }
-            }
-        });
-      }
-      else
-      {
-        const downloadImage = async (url: string): Promise<Blob> =>
-        {
-          // We fetch the generated image
-          const response = await fetch(url);
-          const arrayBuffer = await response.arrayBuffer();
-          return new Blob([ arrayBuffer ], {});
-        };
-        const handleImageUrl = async (index: number | undefined, url: string): Promise<void> =>
-        {
-          const blob = await downloadImage(url);
-          const recipe: GenerationRecipe =
-            {
-              schemaVersion: Helper.GENERATION_RECIPE_SCHEMA_VERSION,
-              modelTags: [ generationParameters.model ],
-              software: "picteus",
-              inputAssets: [ imageId ],
-              url,
-              prompt:
-                {
-                  kind: PromptKind.Instructions,
-                  value: generationParameters
-                }
-            };
-          const extraFeatures: Array<ImageFeature> = [];
-          if (generationParameters.prompt !== undefined && generationParameters.prompt.length > 0)
-          {
-            extraFeatures.push(
-              {
-                type: ImageFeatureType.Description,
-                format: ImageFeatureFormat.String,
-                name: "prompt",
-                value: generationParameters.prompt
-              }
-            );
-          }
-          await this.getApiHelper().repositories.storeImage({
-            repositoryId: this.repository!.id,
-            bytes: blob,
-            nameWithoutExtension: `${taskId}${index === undefined ? "" : `-${index}`}`,
-            parentId: imageId,
-            sourceUrl: url,
-            recipe,
-            withSelfTag: true,
-            extraFeatures
-          });
-        };
-
-        for (let index = 0; index < urls.length; index++)
-        {
-          const url = urls[index];
-          this.logger.info(`Handling the generated image with URL '${url}'`);
-          await handleImageUrl(urls.length === 1 ? undefined : index, url);
-        }
-      }
-    };
-    for (const imageId of imageIds)
-    {
-      // We retrieve the original image
-      const imageBytes = await this.getApiHelper().images.downloadBytes(imageId, { stripMetadata: true });
-      const buffer = Buffer.from(imageBytes);
-      const generationParameters: MagnificGenerationParameters = invoker.computeGenerationParameters(parameters);
-      const extractGeneratedUrls = (response: GetStyleTransferTaskStatus200Response): string[] | null | undefined =>
-      {
-        const status = response.data.status;
-        if (status !== "COMPLETED" && status !== "FAILED")
-        {
-          return undefined;
-        }
-        else
-        {
-          return status === "FAILED" ? null : response.data.generated;
-        }
-      };
-
-      communicator.sendLog(`Running a processing via Magnific on the image with id '${imageId}'`, "info");
-      const postResponse: GetStyleTransferTaskStatus200Response = await invoker.post(generationParameters, buffer);
-      let urls = extractGeneratedUrls(postResponse);
-      const taskId = postResponse.data.taskId;
-      while (urls === undefined)
-      {
-        await new Promise<void>(resolve =>
-        {
-          setTimeout(resolve, 1_000);
-        });
-        communicator.sendLog(`Checking for the Magnific processing with id '${taskId}'`, "debug");
-        const idGetResponse: GetStyleTransferTaskStatus200Response = await invoker.idGet(taskId);
-        urls = extractGeneratedUrls(idGetResponse);
-      }
-      await processImageUrls(imageId, taskId, generationParameters, urls);
-    }
-  }
-
-  private async checkMagnificApiKey(_communicator: Communicator): Promise<boolean>
-  {
-    return this.magnificApiKey !== undefined;
   }
 
   private async installChromeExtension(): Promise<void>
@@ -421,14 +260,17 @@ class MagnificExtension extends PicteusExtension
             }
           }
           const entry = zip.getEntry(entryName);
-          const manifest = JSON.parse(entry.getData().toString("utf-8"));
-          manifest["action"]["default_title"] = JSON.stringify(
-            {
-              webServicesBaseUrl: this.webServicesBaseUrl,
-              apiKey: this.apiKey
-            }
-          );
-          newZip.addFile(entryName.substring(entryPrefix.length), Buffer.from(JSON.stringify(manifest)));
+          if (entry !== null)
+          {
+            const manifest = JSON.parse(entry.getData().toString("utf-8"));
+            manifest["action"]["default_title"] = JSON.stringify(
+              {
+                webServicesBaseUrl: this.webServicesBaseUrl,
+                apiKey: this.apiKey
+              }
+            );
+            newZip.addFile(entryName.substring(entryPrefix.length), Buffer.from(JSON.stringify(manifest)));
+          }
         }
 
         const buffer: Buffer = await newZip.toBufferPromise();
@@ -436,7 +278,7 @@ class MagnificExtension extends PicteusExtension
         await this.getExtensionApi().extensionInstallChromeExtension(
           {
             id: this.extensionId,
-            chromeExtensionName: "Picteus Magnific",
+            chromeExtensionName: `Picteus ${MAGNIFIC_PROVIDER_NAME}`,
             body: blob
           }
         );
@@ -447,7 +289,7 @@ class MagnificExtension extends PicteusExtension
 
 }
 
-new MagnificExtension().run().catch((error) =>
+new MagnificExtension().run().catch((error: unknown) =>
 {
   console.error(error);
   throw error;
