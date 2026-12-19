@@ -39,6 +39,8 @@ export interface DeclareAiModelsOptions
 export class ExtensionApiHelper
 {
 
+  static readonly defaultAiModelsDeclarationErrorTitle = "AI models declaration failure";
+
   private readonly extensionId: string;
 
   private readonly extensionApi: ExtensionApi;
@@ -116,7 +118,7 @@ export class ExtensionApiHelper
         key: diagnosticKey,
         severity: DiagnosticSeverity.Error,
         concern,
-        title: options?.errorTitle ?? "AI models declaration failure",
+        title: options?.errorTitle ?? ExtensionApiHelper.defaultAiModelsDeclarationErrorTitle,
         explanation,
         action: options?.action
       });

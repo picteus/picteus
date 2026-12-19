@@ -20,6 +20,8 @@ from picteus_ws_client import (
 class ExtensionApiHelper:
     """High-level async helper wrapping extension-scoped ExtensionApi operations."""
 
+    DEFAULT_AI_MODELS_DECLARATION_ERROR_TITLE: str = "AI models declaration failure"
+
     def __init__(self, extension_id: str, extension_api: ExtensionApi, run_in_executor: ExecutorRunner) -> None:
         self._extension_id: str = extension_id
         self._extension_api: ExtensionApi = extension_api
@@ -79,7 +81,7 @@ class ExtensionApiHelper:
             loader: Callable[[], Awaitable[Sequence[AiModel]]],
             *,
             diagnostic_key: str = ExtensionDiagnosticKey.AI_MODELS,
-            error_title: str = "AI models declaration failure",
+            error_title: str = DEFAULT_AI_MODELS_DECLARATION_ERROR_TITLE,
             format_error_explanation: Optional[Callable[[Exception], str]] = None,
             classify_concern: Optional[Callable[[Exception], DiagnosticConcern]] = None,
             action: Optional[str] = None

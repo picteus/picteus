@@ -50,6 +50,7 @@ class GenerationApiHelper:
     _DEFAULT_MAXIMUM_POLL_INTERVAL_MILLISECONDS: int = 5_000
     _DEFAULT_POLL_TIMEOUT_MILLISECONDS: int = 300_000
     _POLL_BACKOFF_FACTOR: float = 1.5
+    _POLLING_CANCELLED_MESSAGE: str = "Polling was cancelled"
 
     def __init__(
             self,
@@ -76,7 +77,7 @@ class GenerationApiHelper:
 
         while True:
             if cancel_event is not None and cancel_event.is_set():
-                raise GenerationError(GenerationErrorCode.CANCELLED, "Polling was cancelled")
+                raise GenerationError(GenerationErrorCode.CANCELLED, GenerationApiHelper._POLLING_CANCELLED_MESSAGE)
 
             check_result: PollCheckResult[T] = await check()
             if check_result.is_done:
@@ -93,7 +94,7 @@ class GenerationApiHelper:
             if cancel_event is not None:
                 try:
                     await asyncio.wait_for(cancel_event.wait(), timeout=sleep_seconds)
-                    raise GenerationError(GenerationErrorCode.CANCELLED, "Polling was cancelled")
+                    raise GenerationError(GenerationErrorCode.CANCELLED, GenerationApiHelper._POLLING_CANCELLED_MESSAGE)
                 except asyncio.TimeoutError:
                     pass
             else:

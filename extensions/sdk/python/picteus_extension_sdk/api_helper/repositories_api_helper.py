@@ -153,24 +153,19 @@ class RepositoriesApiHelper:
     @staticmethod
     def _build_identity_features(job_id: Optional[str], provider_job_id: Optional[str]) -> List[ImageFeature]:
         identity_features: List[ImageFeature] = []
-        if job_id is not None:
-            identity_features.append(
-                ImageFeature(
-                    type=ImageFeatureType.IDENTITY,
-                    format=ImageFeatureFormat.STRING,
-                    name="jobId",
-                    value=ImageFeatureValue(job_id)
+        for feature_name, feature_value in (
+                ("jobId", job_id),
+                ("providerJobId", provider_job_id)
+        ):
+            if feature_value is not None:
+                identity_features.append(
+                    ImageFeature(
+                        type=ImageFeatureType.IDENTITY,
+                        format=ImageFeatureFormat.STRING,
+                        name=feature_name,
+                        value=ImageFeatureValue(feature_value)
+                    )
                 )
-            )
-        if provider_job_id is not None:
-            identity_features.append(
-                ImageFeature(
-                    type=ImageFeatureType.IDENTITY,
-                    format=ImageFeatureFormat.STRING,
-                    name="providerJobId",
-                    value=ImageFeatureValue(provider_job_id)
-                )
-            )
         return identity_features
 
     @staticmethod

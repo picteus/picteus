@@ -171,28 +171,25 @@ export class RepositoriesApiHelper
 
   private buildIdentityFeatures(jobId?: string, providerJobId?: string): ImageFeature[]
   {
+    const entries: Array<readonly [ string, string | undefined ]> =
+      [
+        [ "jobId", jobId ],
+        [ "providerJobId", providerJobId ]
+      ];
     const identityFeatures: ImageFeature[] = [];
-    if (jobId !== undefined)
+    for (const [ featureName, featureValue ] of entries)
     {
-      identityFeatures.push(
-        {
-          type: ImageFeatureType.Identity,
-          format: ImageFeatureFormat.String,
-          name: "jobId",
-          value: jobId
-        }
-      );
-    }
-    if (providerJobId !== undefined)
-    {
-      identityFeatures.push(
-        {
-          type: ImageFeatureType.Identity,
-          format: ImageFeatureFormat.String,
-          name: "providerJobId",
-          value: providerJobId
-        }
-      );
+      if (featureValue !== undefined)
+      {
+        identityFeatures.push(
+          {
+            type: ImageFeatureType.Identity,
+            format: ImageFeatureFormat.String,
+            name: featureName,
+            value: featureValue
+          }
+        );
+      }
     }
     return identityFeatures;
   }

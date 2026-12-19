@@ -13,11 +13,10 @@ from typing import Awaitable, Dict, Any, TypeVar, Callable, Optional, Never, Lis
 import aiohttp
 import socketio
 import urllib3
-from socketio import SimpleClient
 
 import picteus_ws_client
 from picteus_extension_sdk import get_version, FrontIntent, BackIntent
-from picteus_extension_sdk.api_helper import ApiHelper
+from picteus_extension_sdk.api_helper import ApiHelper, ExtensionApiHelper
 from picteus_extension_sdk.errors import CallbackNotImplementedError, InstructionReturnedError
 from picteus_extension_sdk.extension_error_handler import ExtensionErrorHandler
 from picteus_extension_sdk.generated.sdk_models import (
@@ -91,18 +90,25 @@ class _ExtensionParameters:
 
 
 def _scrub_bytes(an_object: Any) -> Any:
-    if is_dataclass(an_object) == True:
+    if is_dataclass(an_object):
         an_object = asdict(an_object)
     if isinstance(an_object, dict):
         return {key: _scrub_bytes(value) for key, value in an_object.items()}
     elif isinstance(an_object, list):
-        return [_scrub_bytes(index) for index in an_object]
+        return [_scrub_bytes(item) for item in an_object]
     elif isinstance(an_object, (bytes, bytearray)):
         return "<bytes>"
     return an_object
 
 
 class _MessageSender:
+
+    _LOG_LEVELS: Dict[str, int] = {
+        "debug": logging.DEBUG,
+        "info": logging.INFO,
+        "warn": logging.WARN,
+        "error": logging.ERROR
+    }
 
     def __init__(self, logger: logging.Logger, parameters: _ExtensionParameters, sio: socketio.AsyncClient,
                  to_string: Callable[[], str], context_id: Optional[str]) -> None:
@@ -123,15 +129,8 @@ class _MessageSender:
         self._maximum_payload_size_in_bytes = value
 
     async def send_log(self, message: str, level: LogLevel, entity: Optional[Entity] = None) -> None:
-        if level == "debug":
-            log_level = logging.DEBUG
-        elif level == "info":
-            log_level = logging.INFO
-        elif level == "warn":
-            log_level = logging.WARN
-        elif level == "error":
-            log_level = logging.ERROR
-        else:
+        log_level: Optional[int] = _MessageSender._LOG_LEVELS.get(level)
+        if log_level is None:
             raise RuntimeError(f"Unhandled log level '{level}'")
         self.logger.log(log_level, message)
         log_value: LogInstruction = {"message": message, "level": level}
@@ -279,6 +278,18 @@ class PicteusExtension:
 
     SOFTWARE: str = Helper.SOFTWARE
 
+    _IMAGE_COMPUTATION_EVENTS: frozenset[str] = frozenset({
+        EventName.IMAGE_CREATED,
+        EventName.IMAGE_UPDATED,
+        EventName.IMAGE_TAGS_UPDATED,
+        EventName.IMAGE_FEATURES_UPDATED,
+        EventName.IMAGE_EMBEDDINGS_UPDATED,
+        EventName.IMAGE_DELETED,
+        EventName.IMAGE_COMPUTE_TAGS,
+        EventName.IMAGE_COMPUTE_FEATURES,
+        EventName.IMAGE_COMPUTE_EMBEDDINGS
+    })
+
     def __init__(self) -> None:
         self.logger: logging.Logger = getLogger(__name__)
         self.logger.info(
@@ -317,7 +328,6 @@ class PicteusExtension:
         )
         self.sio: Optional[socketio.AsyncClient] = None
         self.session: Optional[aiohttp.ClientSession] = None
-        self.socket: Optional[SimpleClient] = None
         self.terminating: bool = False
 
     async def run(self) -> None:
@@ -398,7 +408,7 @@ class PicteusExtension:
             self.exit(1, initialize_exception, "the initialization failed")
 
     def to_string(self) -> str:
-        return "extension" + ("" if hasattr(self, 'extension_id') == False else (
+        return "extension" + ("" if not hasattr(self, "extension_id") else (
             f" with id '{self.extension_id}'")) + f" of class '{self.__class__.__name__}'"
 
     # noinspection PyMethodMayBeStatic
@@ -580,7 +590,7 @@ class PicteusExtension:
         return self._api_helper
 
     def get_settings(self) -> SettingsValue:
-        return picteus_ws_client.ExtensionApi(self.api_client).extension_get_settings(id=self.extension_id).value
+        return self.get_extension_api().extension_get_settings(id=self.extension_id).value
 
     # noinspection PyMethodMayBeStatic
     def _get_parameters(self) -> ExtensionParameters:
@@ -665,7 +675,7 @@ class PicteusExtension:
                         )
                     elif typed_channel == ExtensionChannel.DECLARE_AI_MODELS:
                         await self._run_lifecycle_callback(
-                            "AI models declaration failure",
+                            ExtensionApiHelper.DEFAULT_AI_MODELS_DECLARATION_ERROR_TITLE,
                             lambda: self.on_declare_ai_models(communicator, value["value"]),
                             default_diagnostic_key=ExtensionDiagnosticKey.AI_MODELS
                         )
@@ -770,18 +780,7 @@ class PicteusExtension:
         return picteus_ws_client.ApiClient(configuration)
 
     def _compute_event_entity(self, channel: str, value: EventValue) -> Entity | None:
-        image_computation_events = {
-            EventName.IMAGE_CREATED,
-            EventName.IMAGE_UPDATED,
-            EventName.IMAGE_TAGS_UPDATED,
-            EventName.IMAGE_FEATURES_UPDATED,
-            EventName.IMAGE_EMBEDDINGS_UPDATED,
-            EventName.IMAGE_DELETED,
-            EventName.IMAGE_COMPUTE_TAGS,
-            EventName.IMAGE_COMPUTE_FEATURES,
-            EventName.IMAGE_COMPUTE_EMBEDDINGS
-        }
-        if channel not in image_computation_events:
+        if channel not in PicteusExtension._IMAGE_COMPUTATION_EVENTS:
             return None
         return {"type": "image", "id": self._extract_event_value_id(value)}
 

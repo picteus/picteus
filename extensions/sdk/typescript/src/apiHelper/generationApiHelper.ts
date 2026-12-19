@@ -1,5 +1,5 @@
 import { Buffer } from "node:buffer";
-import Timers from "node:timers";
+import * as Timers from "node:timers";
 
 import {
   AssetKind,
@@ -77,6 +77,8 @@ export class GenerationApiHelper
 
   private static readonly pollBackoffFactor = 1.5;
 
+  private static readonly pollingCancelledMessage = "Polling was cancelled";
+
   constructor(private readonly imagesHelper: ImagesApiHelper, private readonly repositoriesHelper: RepositoriesApiHelper)
   {
   }
@@ -101,7 +103,7 @@ export class GenerationApiHelper
     {
       if (signal?.aborted === true)
       {
-        throw new GenerationError(GenerationErrorCode.Cancelled, "Polling was cancelled");
+        throw new GenerationError(GenerationErrorCode.Cancelled, GenerationApiHelper.pollingCancelledMessage);
       }
 
       const checkResult = await check();
@@ -274,7 +276,7 @@ export class GenerationApiHelper
   {
     if (signal?.aborted === true)
     {
-      throw new GenerationError(GenerationErrorCode.Cancelled, "Polling was cancelled");
+      throw new GenerationError(GenerationErrorCode.Cancelled, GenerationApiHelper.pollingCancelledMessage);
     }
 
     await new Promise<void>((resolve, reject) =>
@@ -282,7 +284,7 @@ export class GenerationApiHelper
       const onAbort = (): void =>
       {
         Timers.clearTimeout(timer);
-        reject(new GenerationError(GenerationErrorCode.Cancelled, "Polling was cancelled"));
+        reject(new GenerationError(GenerationErrorCode.Cancelled, GenerationApiHelper.pollingCancelledMessage));
       };
       const timer = Timers.setTimeout(() =>
       {

@@ -26,7 +26,7 @@ import {
   Software,
   TagsPlaceholder
 } from "./index";
-import { ApiHelper } from "./apiHelper";
+import { ApiHelper, ExtensionApiHelper } from "./apiHelper";
 import { ApiCallError, CallbackNotImplementedError, InstructionReturnedError } from "./errors";
 import { ExtensionErrorHandler } from "./extensionErrorHandler";
 import { ImageGenerationContext, ImageGenerationHandler } from "./imageGenerationHandler";
@@ -311,6 +311,18 @@ export class PicteusExtension
   }
 
   static readonly SOFTWARE: string = Software.Picteus;
+
+  private static readonly imageComputationEvents: ReadonlySet<string> = new Set([
+    EventName.ImageCreated,
+    EventName.ImageUpdated,
+    EventName.ImageTagsUpdated,
+    EventName.ImageFeaturesUpdated,
+    EventName.ImageEmbeddingsUpdated,
+    EventName.ImageDeleted,
+    EventName.ImageComputeTags,
+    EventName.ImageComputeFeatures,
+    EventName.ImageComputeEmbeddings
+  ]);
 
   protected readonly logger: Logger = new Logger();
 
@@ -636,7 +648,7 @@ export class PicteusExtension
   // noinspection JSUnusedGlobalSymbols
   protected async getSettings(): Promise<SettingsValue>
   {
-    return (await new ExtensionApi(this.configuration).extensionGetSettings({ id: this.extensionId })).value;
+    return (await this.getExtensionApi().extensionGetSettings({ id: this.extensionId })).value;
   }
 
   private getParameters(): ExtensionParameters
@@ -676,7 +688,7 @@ export class PicteusExtension
     });
     this.socket.on("connect_error", async (): Promise<void> =>
     {
-      this.logger.warn(`The ${this.toString()} socket connection failed"`);
+      this.logger.warn(`The ${this.toString()} socket connection failed`);
     });
     this.socket.on("disconnect", async (): Promise<void> =>
     {
@@ -709,7 +721,7 @@ export class PicteusExtension
           }
           else if (typedChannel === ExtensionChannel.DeclareAiModels)
           {
-            await this.runLifecycleCallback("AI models declaration failure", () => this.onDeclareAiModels(communicator, value.value as SettingsValue), ExtensionDiagnosticKey.AiModels);
+            await this.runLifecycleCallback(ExtensionApiHelper.defaultAiModelsDeclarationErrorTitle, () => this.onDeclareAiModels(communicator, value.value as SettingsValue), ExtensionDiagnosticKey.AiModels);
           }
           else if (typedChannel === ExtensionChannel.Versions)
           {
@@ -797,7 +809,7 @@ export class PicteusExtension
 
   private getApiConfiguration(): Configuration
   {
-    if (this.parameters.webServicesBaseUrl.startsWith("https://localhost") == true)
+    if (this.parameters.webServicesBaseUrl.startsWith("https://localhost") === true)
     {
       // This enables to discard the warning log message, caused by the fact that we are issuing HTTPS request on the localhost exposing a self-served certificate
       process.env["NODE_TLS_REJECT_UNAUTHORIZED"] = "0";
@@ -843,18 +855,7 @@ export class PicteusExtension
 
   private computeEventEntity(channel: string, value: EventValue): Entity | undefined
   {
-    const imageComputationEvents: ReadonlySet<string> = new Set([
-      EventName.ImageCreated,
-      EventName.ImageUpdated,
-      EventName.ImageTagsUpdated,
-      EventName.ImageFeaturesUpdated,
-      EventName.ImageEmbeddingsUpdated,
-      EventName.ImageDeleted,
-      EventName.ImageComputeTags,
-      EventName.ImageComputeFeatures,
-      EventName.ImageComputeEmbeddings
-    ]);
-    if (imageComputationEvents.has(channel) === false)
+    if (PicteusExtension.imageComputationEvents.has(channel) === false)
     {
       return undefined;
     }
