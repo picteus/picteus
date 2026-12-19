@@ -11,6 +11,7 @@ import { ApiScope, PolicyContext } from "../src/app.guards";
 import { DiscriminatedUnionValidationPipe } from "../src/controllers/app.pipes";
 import {
   AiModel,
+  AiModelGenerationImageInputAsset,
   AiModelGenerationInputSlot,
   AiModelGenerationPromptSpecification,
   AiModelImageGenerationOutputSpecification,
@@ -317,14 +318,16 @@ describe("Generation with module", () =>
       };
     const invalidInputSlotCases: AiModelGenerationInputSlot[][] =
       [
-        [ new AiModelGenerationInputSlot("invalid slot!", "Invalid", GenerationInputSlotRole.Source, 1, 1, [ AssetKind.Image ]) ],
+        [ new AiModelGenerationInputSlot("invalid slot!", "Invalid", GenerationInputSlotRole.Source, 1, 1, [ new AiModelGenerationImageInputAsset() ]) ],
         [
-          new AiModelGenerationInputSlot(sourceSlotId, "Source A", GenerationInputSlotRole.Source, 1, 1, [ AssetKind.Image ]),
-          new AiModelGenerationInputSlot(sourceSlotId, "Source B", GenerationInputSlotRole.Source, 1, 1, [ AssetKind.Image ])
+          new AiModelGenerationInputSlot(sourceSlotId, "Source A", GenerationInputSlotRole.Source, 1, 1, [ new AiModelGenerationImageInputAsset() ]),
+          new AiModelGenerationInputSlot(sourceSlotId, "Source B", GenerationInputSlotRole.Source, 1, 1, [ new AiModelGenerationImageInputAsset() ])
         ],
-        [ new AiModelGenerationInputSlot(sourceSlotId, "Negative minimum", GenerationInputSlotRole.Source, -1, 1, [ AssetKind.Image ]) ],
-        [ new AiModelGenerationInputSlot(sourceSlotId, "Zero maximum", GenerationInputSlotRole.Source, 0, 0, [ AssetKind.Image ]) ],
-        [ new AiModelGenerationInputSlot(sourceSlotId, "Minimum exceeds maximum", GenerationInputSlotRole.Source, 3, 2, [ AssetKind.Image ]) ]
+        [ new AiModelGenerationInputSlot(sourceSlotId, "Negative minimum", GenerationInputSlotRole.Source, -1, 1, [ new AiModelGenerationImageInputAsset() ]) ],
+        [ new AiModelGenerationInputSlot(sourceSlotId, "Zero maximum", GenerationInputSlotRole.Source, 0, 0, [ new AiModelGenerationImageInputAsset() ]) ],
+        [ new AiModelGenerationInputSlot(sourceSlotId, "Minimum exceeds maximum", GenerationInputSlotRole.Source, 3, 2, [ new AiModelGenerationImageInputAsset() ]) ],
+        [ new AiModelGenerationInputSlot(sourceSlotId, "Duplicate asset kind", GenerationInputSlotRole.Source, 1, 1, [ new AiModelGenerationImageInputAsset(), new AiModelGenerationImageInputAsset([ ImageFormat.PNG ]) ]) ],
+        [ new AiModelGenerationInputSlot(sourceSlotId, "Empty accepted formats", GenerationInputSlotRole.Source, 1, 1, [ new AiModelGenerationImageInputAsset([]) ]) ]
       ];
     const invalidParameterSchemas: Record<string, unknown>[] =
       [
@@ -446,7 +449,7 @@ describe("Generation with module", () =>
     const editModelTechnicalId = "edit-version-1";
     const validInputSlots: AiModelGenerationInputSlot[] =
       [
-        new AiModelGenerationInputSlot(sourceSlotId, "Source image", GenerationInputSlotRole.Source, 1, 2, [ AssetKind.Image ], "Base image to edit")
+        new AiModelGenerationInputSlot(sourceSlotId, "Source image", GenerationInputSlotRole.Source, 1, 2, [ new AiModelGenerationImageInputAsset([ ImageFormat.PNG, ImageFormat.JPEG ]) ], "Base image to edit")
       ];
     const createEditModel = (parameters: Record<string, unknown>): AiModel => new AiModel(
       editModelTechnicalId,
@@ -571,7 +574,10 @@ describe("Generation with module", () =>
               GenerationExecutionMode.Synchronous,
               false,
               undefined,
-              [ new AiModelGenerationInputSlot(sourceSlotId, "Source", GenerationInputSlotRole.Source, 1, 1, [ AssetKind.Image ]) ],
+              [
+                new AiModelGenerationInputSlot(sourceSlotId, "Source", GenerationInputSlotRole.Source, 1, 1, [ new AiModelGenerationImageInputAsset([ ImageFormat.PNG ]) ]),
+                new AiModelGenerationInputSlot("mask", "Mask", GenerationInputSlotRole.Mask, 0, 1, [ new AiModelGenerationImageInputAsset([ ImageFormat.WEBP ]) ])
+              ],
               new AiModelImageGenerationOutputSpecification([ ImageFormat.PNG ], 1)
             )
           )
@@ -599,11 +605,12 @@ describe("Generation with module", () =>
         new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.JPEG),
         new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.PNG, 3),
         new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.PNG, 1, undefined, randomUUID()),
-        // Rejects missing required slot, unknown slot, duplicate slot, too many assets, and unknown image id
+        // Rejects missing required slot, unknown slot, duplicate slot, too many assets, unsupported image format, and unknown image id
         createUpscaleRequest(),
         createUpscaleRequest([ new GenerationJobInputSlot("unknownSlot", [ new GenerationAssetReference(AssetKind.Image, image.id) ]) ]),
         createUpscaleRequest([ sourceImageSlot, sourceImageSlot ]),
         createUpscaleRequest([ new GenerationJobInputSlot(sourceSlotId, [ new GenerationAssetReference(AssetKind.Image, image.id), new GenerationAssetReference(AssetKind.Image, image.id) ]) ]),
+        createUpscaleRequest([ sourceImageSlot, new GenerationJobInputSlot("mask", [ new GenerationAssetReference(AssetKind.Image, image.id) ]) ]),
         createUpscaleRequest([ new GenerationJobInputSlot(sourceSlotId, [ new GenerationAssetReference(AssetKind.Image, randomUUID()) ]) ]),
         // Rejects invalid enum values and unknown extra properties
         new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.PNG, 1, undefined, repository.id, { quality: "ultra" }),

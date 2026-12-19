@@ -10,6 +10,7 @@ import { deepCopy, plainToInstanceViaJSON } from "../utils";
 import { ServiceError } from "../app.exceptions";
 import {
   AiModel,
+  AiModelGenerationImageInputAsset,
   AiModelImageGenerationSpecification,
   AiModelModality,
   AssetKind,
@@ -1150,7 +1151,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
   private async validateInputSlots(inputSlots: GenerationJobInputSlot[], specification: AiModelImageGenerationSpecification): Promise<void>
   {
     const declaredSlots = specification.inputSlots ?? [];
-    const declaredSlotsById = new Map(declaredSlots.map(slot => [ slot.id, slot ]));
+    const perSlotIdAcceptedAssetsMap = new Map(declaredSlots.map(slot => [ slot.id, slot ]));
     const suppliedSlotsById = new Map<string, GenerationJobInputSlot>();
 
     for (let index = 0; index < inputSlots.length; index++)
@@ -1160,12 +1161,13 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
       {
         parametersChecker.throwBadParameter(`inputSlots[${index}].slotId`, suppliedSlot.slotId, "duplicate input slot assignment");
       }
-      const declaredSlot = declaredSlotsById.get(suppliedSlot.slotId);
+      const declaredSlot = perSlotIdAcceptedAssetsMap.get(suppliedSlot.slotId);
       if (declaredSlot === undefined)
       {
         parametersChecker.throwBadParameter(`inputSlots[${index}].slotId`, suppliedSlot.slotId, "the AI model does not declare an input slot with that identifier");
       }
-      const acceptedKinds = declaredSlot.acceptedKinds ?? [ AssetKind.Image ];
+      const acceptedAssets = declaredSlot.acceptedAssets ?? [ new AiModelGenerationImageInputAsset() ];
+      const acceptedKinds = acceptedAssets.map(entry => entry.kind);
       for (let assetIndex = 0; assetIndex < suppliedSlot.assets.length; assetIndex++)
       {
         const asset = suppliedSlot.assets[assetIndex];
@@ -1198,27 +1200,58 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
 
     if (allAssetReferences.length > 0)
     {
-      await this.verifyAssetReferencesExist(allAssetReferences, "inputSlots");
+      const perIdImageFormatMap = await this.verifyAssetReferencesExist(allAssetReferences, "inputSlots");
+      this.validateSuppliedImageFormats(inputSlots, perSlotIdAcceptedAssetsMap, perIdImageFormatMap);
     }
   }
 
-  private async verifyAssetReferencesExist(assets: GenerationAssetReference[], parameterName: string): Promise<void>
+  private validateSuppliedImageFormats(inputSlots: GenerationJobInputSlot[], perSlotIdAcceptedAssetsMap: Map<string, {
+    readonly acceptedAssets?: AiModelGenerationImageInputAsset[]
+  }>, perIdImageFormatMap: Map<string, ImageFormat>): void
+  {
+    for (let slotIndex = 0; slotIndex < inputSlots.length; slotIndex++)
+    {
+      const suppliedSlot = inputSlots[slotIndex];
+      const declaredSlot = perSlotIdAcceptedAssetsMap.get(suppliedSlot.slotId);
+      const imageConstraint = declaredSlot?.acceptedAssets?.find(entry => entry.kind === AssetKind.Image);
+      if (imageConstraint?.formats === undefined)
+      {
+        continue;
+      }
+      for (let assetIndex = 0; assetIndex < suppliedSlot.assets.length; assetIndex++)
+      {
+        const asset = suppliedSlot.assets[assetIndex];
+        if (asset.kind !== AssetKind.Image)
+        {
+          continue;
+        }
+        const imageFormat = perIdImageFormatMap.get(asset.id);
+        if (imageFormat !== undefined && imageConstraint.formats.includes(imageFormat) === false)
+        {
+          parametersChecker.throwBadParameter(`inputSlots[${slotIndex}].assets[${assetIndex}].id`, asset.id, `the slot '${suppliedSlot.slotId}' only accepts image formats ${parametersChecker.stringify(imageConstraint.formats)}, got '${imageFormat}'`);
+        }
+      }
+    }
+  }
+
+  private async verifyAssetReferencesExist(assets: GenerationAssetReference[], parameterName: string): Promise<Map<string, ImageFormat>>
   {
     const imageIds = Array.from(new Set(assets.filter(asset => asset.kind === AssetKind.Image).map(asset => asset.id)));
     if (imageIds.length === 0)
     {
-      return;
+      return new Map<string, ImageFormat>();
     }
     const existingImages = await this.regularDatabaseService.images.findMany({
       where: { id: { in: imageIds } },
-      select: { id: true }
+      select: { id: true, format: true }
     });
-    const existingIds = new Set(existingImages.map(image => image.id));
-    const missingIds = imageIds.filter(imageId => existingIds.has(imageId) === false);
+    const formatsById = new Map<string, ImageFormat>(existingImages.map(image => [ image.id, image.format as ImageFormat ]));
+    const missingIds = imageIds.filter(imageId => formatsById.has(imageId) === false);
     if (missingIds.length > 0)
     {
       parametersChecker.throwBadParameter(parameterName, missingIds, "one or more referenced images do not exist");
     }
+    return formatsById;
   }
 
   private validateParameters(parameters: Json | undefined, specification: AiModelImageGenerationSpecification): Json | undefined

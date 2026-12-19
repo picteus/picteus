@@ -44,6 +44,7 @@ import {
 } from "./common.dtos";
 import {
   AiModel,
+  AiModelGenerationImageInputAsset,
   AiModelGenerationInputSlot,
   AiModelGenerationPromptSpecification,
   AiModelImageGenerationOutputSpecification,
@@ -293,6 +294,7 @@ class ConstantsRegistry
 export {
   alphaNumericPlusPattern,
   AiModel,
+  AiModelGenerationImageInputAsset,
   AiModelGenerationInputSlot,
   AiModelGenerationPromptSpecification,
   AiModelImageGenerationOutputSpecification,

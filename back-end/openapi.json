@@ -6776,6 +6776,55 @@
           "required"
         ]
       },
+      "AssetKind": {
+        "type": "string",
+        "enum": [
+          "image"
+        ],
+        "description": "Media kind accepted by the input slot"
+      },
+      "ImageFormat": {
+        "type": "string",
+        "enum": [
+          "PNG",
+          "JPEG",
+          "WEBP",
+          "GIF",
+          "AVIF",
+          "HEIF"
+        ],
+        "description": "Accepted image formats for this input slot"
+      },
+      "AiModelGenerationImageInputAsset": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "Media kind accepted by the input slot",
+            "example": "image",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetKind"
+              }
+            ],
+            "type": "string"
+          },
+          "formats": {
+            "type": "array",
+            "description": "Accepted image formats for this input slot",
+            "minItems": 1,
+            "example": [
+              "PNG"
+            ],
+            "items": {
+              "$ref": "#/components/schemas/ImageFormat"
+            }
+          }
+        },
+        "description": "Image asset constraints for a generative AI model input slot",
+        "required": [
+          "kind"
+        ]
+      },
       "GenerationInputSlotRole": {
         "type": "string",
         "enum": [
@@ -6790,13 +6839,6 @@
           "other"
         ],
         "description": "Semantic role of the input slot"
-      },
-      "AssetKind": {
-        "type": "string",
-        "enum": [
-          "image"
-        ],
-        "description": "Media kinds accepted by this slot"
       },
       "AiModelGenerationInputSlot": {
         "type": "object",
@@ -6825,14 +6867,21 @@
               }
             ]
           },
-          "acceptedKinds": {
+          "acceptedAssets": {
             "type": "array",
-            "description": "Media kinds accepted by this slot",
-            "example": [
-              "image"
-            ],
+            "description": "Media kinds and format constraints accepted by this slot",
             "items": {
-              "$ref": "#/components/schemas/AssetKind"
+              "oneOf": [
+                {
+                  "$ref": "#/components/schemas/AiModelGenerationImageInputAsset"
+                }
+              ],
+              "discriminator": {
+                "propertyName": "kind",
+                "mapping": {
+                  "image": "#/components/schemas/AiModelGenerationImageInputAsset"
+                }
+              }
             }
           },
           "minimumCount": {
@@ -6866,18 +6915,6 @@
           "minimumCount",
           "maximumCount"
         ]
-      },
-      "ImageFormat": {
-        "type": "string",
-        "enum": [
-          "PNG",
-          "JPEG",
-          "WEBP",
-          "GIF",
-          "AVIF",
-          "HEIF"
-        ],
-        "description": "Output image formats supported by the model"
       },
       "AiModelImageGenerationOutputSpecification": {
         "type": "object",
@@ -6931,6 +6968,7 @@
           },
           "inputSlots": {
             "description": "Declared typed input media slots",
+            "minItems": 1,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AiModelGenerationInputSlot"

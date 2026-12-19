@@ -2,6 +2,7 @@ import {
   type AiModelImageGenerationSpecification,
   AiModelModality,
   type ApiHelper,
+  AssetKind,
   createUiContainer,
   dimensions,
   GenerationError,
@@ -99,6 +100,7 @@ export class OpenAiImageGenerator
           role: GenerationInputSlotRole.Mask,
           minimumCount: 0,
           maximumCount: 1,
+          acceptedAssets: [ { kind: AssetKind.Image, formats: [ ImageFormat.Png ] } ],
           description: "Optional transparent PNG mask indicating the region of the reference image to edit."
         }
       ],

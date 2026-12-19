@@ -10,6 +10,7 @@ import {
   AiModelImageGenerationSpecification,
   AiModelModality,
   AiModelSpecifications,
+  AssetKind,
   CaptionInstruction,
   ConstantsRegistry,
   EligibleTagsInstruction,
@@ -483,6 +484,23 @@ export class ExtensionAiModelService
       if (inputSlot.minimumCount > inputSlot.maximumCount)
       {
         parametersChecker.throwBadParameter(`${slotPath}.minimumCount`, inputSlot.minimumCount, `it cannot exceed maximumCount (${inputSlot.maximumCount})`);
+      }
+      if (inputSlot.acceptedAssets !== undefined)
+      {
+        const seenKinds = new Set<AssetKind>();
+        for (let assetIndex = 0; assetIndex < inputSlot.acceptedAssets.length; assetIndex++)
+        {
+          const acceptedAsset = inputSlot.acceptedAssets[assetIndex];
+          if (seenKinds.has(acceptedAsset.kind) === true)
+          {
+            parametersChecker.throwBadParameter(`${slotPath}.acceptedAssets[${assetIndex}].kind`, acceptedAsset.kind, "duplicate accepted asset kind within the same slot");
+          }
+          seenKinds.add(acceptedAsset.kind);
+          if (acceptedAsset.formats !== undefined && acceptedAsset.formats.length === 0)
+          {
+            parametersChecker.throwBadParameter(`${slotPath}.acceptedAssets[${assetIndex}].formats`, acceptedAsset.formats, "it must not be empty when specified");
+          }
+        }
       }
     }
   }

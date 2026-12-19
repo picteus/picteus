@@ -2154,18 +2154,74 @@ export class AiModelImageGenerationOutputSpecification
 
 }
 
+class BasisAiModelGenerationInputAsset
+{
+
+  constructor(kind: AssetKind)
+  {
+    this.kind = kind;
+  }
+
+  @ApiProperty(
+    {
+      description: "Media kind accepted by the input slot",
+      enum: AssetKind,
+      enumName: "AssetKind",
+      required: true,
+      example: AssetKind.Image
+    }
+  )
+  @IsEnum(AssetKind)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly kind: AssetKind;
+
+}
+
+@ApiSchema({ description: "Image asset constraints for a generative AI model input slot" })
+export class AiModelGenerationImageInputAsset extends BasisAiModelGenerationInputAsset
+{
+
+  constructor(formats?: ImageFormat[])
+  {
+    super(AssetKind.Image);
+    this.formats = formats;
+  }
+
+  @ApiProperty(
+    {
+      description: "Accepted image formats for this input slot",
+      enum: ImageFormat,
+      enumName: "ImageFormat",
+      isArray: true,
+      minItems: 1,
+      required: false,
+      example: [ ImageFormat.PNG ]
+    }
+  )
+  @IsArray()
+  @MinLength(1)
+  @IsEnum(ImageFormat, { each: true })
+  @IsOptional()
+  @Expose()
+  readonly formats?: ImageFormat[];
+
+}
+
+@ApiExtraModels(AiModelGenerationImageInputAsset)
 @ApiSchema({ description: "A typed input media slot declared by a generative AI model" })
 export class AiModelGenerationInputSlot
 {
 
-  constructor(id: string, label: string, role: GenerationInputSlotRole, minimumCount: number, maximumCount: number, acceptedKinds?: AssetKind[], description?: string)
+  constructor(id: string, label: string, role: GenerationInputSlotRole, minimumCount: number, maximumCount: number, acceptedAssets?: AiModelGenerationImageInputAsset[], description?: string)
   {
     this.id = id;
     this.label = label;
     this.role = role;
     this.minimumCount = minimumCount;
     this.maximumCount = maximumCount;
-    this.acceptedKinds = acceptedKinds;
+    this.acceptedAssets = acceptedAssets;
     this.description = description;
   }
 
@@ -2220,19 +2276,43 @@ export class AiModelGenerationInputSlot
 
   @ApiProperty(
     {
-      description: "Media kinds accepted by this slot",
-      enum: AssetKind,
-      enumName: "AssetKind",
-      isArray: true,
-      required: false,
-      example: [ AssetKind.Image ]
+      description: "Media kinds and format constraints accepted by this slot",
+      type: "array",
+      items:
+        {
+          oneOf:
+            [
+              { $ref: getSchemaPath(AiModelGenerationImageInputAsset) }
+            ],
+          discriminator:
+            {
+              propertyName: "kind",
+              mapping:
+                {
+                  [AssetKind.Image]: getSchemaPath(AiModelGenerationImageInputAsset)
+                }
+            }
+        },
+      required: false
     }
   )
+  @Type(() => BasisAiModelGenerationInputAsset,
+    {
+      discriminator:
+        {
+          property: "kind",
+          subTypes:
+            [
+              { value: AiModelGenerationImageInputAsset, name: AssetKind.Image }
+            ]
+        },
+      keepDiscriminatorProperty: true
+    })
   @IsArray()
-  @IsEnum(AssetKind, { each: true })
+  @ValidateNested({ each: true })
   @IsOptional()
   @Expose()
-  readonly acceptedKinds?: AssetKind[];
+  readonly acceptedAssets?: AiModelGenerationImageInputAsset[];
 
   @ApiProperty(
     {
@@ -2352,10 +2432,12 @@ export class AiModelImageGenerationSpecification
       description: "Declared typed input media slots",
       type: AiModelGenerationInputSlot,
       isArray: true,
+      minItems: 1,
       required: false
     }
   )
   @IsArray()
+  @MinLength(1)
   @ValidateNested({ each: true })
   @Type(() => AiModelGenerationInputSlot)
   @IsOptional()
