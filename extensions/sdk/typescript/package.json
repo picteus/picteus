@@ -38,7 +38,8 @@
     "./dist"
   ],
   "scripts": {
-    "compile": "tsc && tsc-alias --resolve-full-paths"
+    "compile": "tsc && tsc-alias --resolve-full-paths",
+    "test": "node --import tsx --test test/*.test.ts"
   },
   "devDependencies": {
     "typescript": "5.9.2",
