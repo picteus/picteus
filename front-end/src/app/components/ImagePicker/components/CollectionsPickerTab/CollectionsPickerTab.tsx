@@ -1,12 +1,11 @@
 import { ReactElement, useEffect, useMemo, useRef, useState } from "react";
-import { Badge, Box, Button, Center, Group, Loader, UnstyledButton } from "@mantine/core";
+import { Badge, Box, Button, Center, Flex, Group, Loader, Stack, UnstyledButton } from "@mantine/core";
 import { IconArrowLeft } from "@tabler/icons-react";
 import { InfiniteData, useInfiniteQuery, useQueries } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 
 import { Collection, ImageSummary, SearchImageSummaryResult } from "@picteus/ws-client";
 
-import { ImagePickerSelectionModeType } from "types";
 import { useModalContext } from "app/context";
 import { useCollections } from "app/hooks";
 import { queryKeys } from "app/query";
@@ -16,9 +15,17 @@ import Common from "../../../Common/Common.ts";
 import EmptyStateBox from "../../../EmptyStateBox/EmptyStateBox.tsx";
 import FlexScrollArea from "../../../FlexScrollArea/FlexScrollArea.tsx";
 import ImageThumbnail from "../../../ImageThumbnail/ImageThumbnail.tsx";
-import { buildSearchFilterWithTags, normalizeTagsKey } from "../../ImagePickerUtils.ts";
+import {
+  buildPickerConstraintsKey,
+  buildSearchFilterWithConstraints,
+  type ImagePickerConstraintsType,
+  isMaximumSelectionReached,
+  isSingleImageSelection,
+  resolveEmptyStateForConstraints
+} from "../../ImagePickerUtils.ts";
 import ImagePickerGrid from "../ImagePickerGrid/ImagePickerGrid.tsx";
-import style from "../../ImagePicker.module.scss";
+import PickerOverlayPanel from "../PickerOverlayPanel/PickerOverlayPanel.tsx";
+import style from "./CollectionsPickerTab.module.scss";
 
 
 const COLLECTION_PREVIEW_COUNT = 4;
@@ -45,43 +52,46 @@ function CollectionPreviewCard({
 
   return (
     <UnstyledButton
+      p={6}
+      pb={8}
+      ta="left"
       className={style.collectionCard}
       onClick={() => onSelectCollection(collection)}
     >
-      <Box className={`${style.collectionMosaic}${mosaicModifierClass}`}>
-        {previewItems.slice(0, COLLECTION_PREVIEW_COUNT).map((item) => (
-          <ImageThumbnail
-            key={item.id}
-            imageOrUrl={item}
-            edge="100%"
-            requestEdge={thumbRequestEdge}
-            fit="cover"
-            radius={0}
-            loading="lazy"
-          />
-        ))}
-      </Box>
-      <Box px={2} w="100%">
-        <CollectionLabel collection={collection}/>
-      </Box>
+      <Stack gap="xs">
+        <Box w="100%" bdrs="md" className={`${style.collectionMosaic}${mosaicModifierClass}`}>
+          {previewItems.slice(0, COLLECTION_PREVIEW_COUNT).map(item => (
+            <ImageThumbnail
+              key={item.id}
+              imageOrUrl={item}
+              edge="100%"
+              requestEdge={thumbRequestEdge}
+              fit="cover"
+              radius={0}
+              loading="lazy"
+            />
+          ))}
+        </Box>
+        <Box px={2} w="100%">
+          <CollectionLabel collection={collection}/>
+        </Box>
+      </Stack>
     </UnstyledButton>
   );
 }
 
 type CollectionsPickerTabPropsType = {
   readonly isActive: boolean;
-  readonly selectionMode: ImagePickerSelectionModeType;
   readonly selectedIds: readonly string[];
-  readonly withTags?: readonly string[];
+  readonly constraints?: ImagePickerConstraintsType;
   readonly onToggle: (imageId: string) => void;
   readonly onSelectMany: (imageIds: readonly string[]) => void;
 };
 
 export default function CollectionsPickerTab({
   isActive,
-  selectionMode,
   selectedIds,
-  withTags,
+  constraints,
   onToggle,
   onSelectMany
 }: CollectionsPickerTabPropsType): ReactElement
@@ -93,8 +103,13 @@ export default function CollectionsPickerTab({
   const [ activeCollection, setActiveCollection ] = useState<Collection | null>(null);
   const collectionViewportRef = useRef<HTMLDivElement>(null);
   const loadMoreSentinelRef = useRef<HTMLDivElement>(null);
-  const tagsKey = normalizeTagsKey(withTags);
-  const hasTagFilter = withTags !== undefined && withTags.length > 0;
+  const countRange = constraints?.countRange;
+  const isSingle = isSingleImageSelection(countRange);
+  const isMaximumReached = isMaximumSelectionReached(countRange, selectedIds.length);
+  const maximumCount = countRange?.maximum;
+  const constraintsKey = buildPickerConstraintsKey(constraints);
+  const libraryConstraintEmptyState = resolveEmptyStateForConstraints(constraints, "library", t);
+  const collectionConstraintEmptyState = resolveEmptyStateForConstraints(constraints, "collection", t);
 
   useEffect(() =>
   {
@@ -116,11 +131,11 @@ export default function CollectionsPickerTab({
 
   const previewQueries = useQueries({
     queries: collections.map((collection) => ({
-      queryKey: queryKeys.images.pickerSummaries("collectionPreview", `${collection.id}|${tagsKey}`),
+      queryKey: queryKeys.images.pickerSummaries("collectionPreview", `${collection.id}|${constraintsKey}`),
       queryFn: (): Promise<SearchImageSummaryResult> =>
       {
         return ImageService.searchSummaries({
-          filter: buildSearchFilterWithTags(collection.filter, withTags),
+          filter: buildSearchFilterWithConstraints(collection.filter, constraints),
           range: { take: COLLECTION_PREVIEW_COUNT }
         });
       }
@@ -151,13 +166,13 @@ export default function CollectionsPickerTab({
   >({
     queryKey: queryKeys.images.pickerSummaries(
       "collectionImages",
-      `${activeCollection?.id ?? "none"}|${tagsKey}`
+      `${activeCollection?.id ?? "none"}|${constraintsKey}`
     ),
     initialPageParam: 0,
     queryFn: ({ pageParam }): Promise<SearchImageSummaryResult> =>
     {
       return ImageService.searchSummaries({
-        filter: buildSearchFilterWithTags(activeCollection!.filter, withTags),
+        filter: buildSearchFilterWithConstraints(activeCollection!.filter, constraints),
         range: { skip: pageParam, take: COLLECTION_IMAGES_PAGE_SIZE }
       });
     },
@@ -193,9 +208,11 @@ export default function CollectionsPickerTab({
 
   const activeCollectionTotalCount = collectionImagesPages?.pages[0]?.totalCount ?? collectionImages.length;
   const canSelectAllInCollection =
-    selectionMode === "multiple" &&
+    isSingle === false &&
+    isMaximumReached === false &&
     activeCollectionTotalCount > 0 &&
-    activeCollectionTotalCount <= COLLECTION_IMAGES_PAGE_SIZE;
+    activeCollectionTotalCount <= COLLECTION_IMAGES_PAGE_SIZE &&
+    (maximumCount === undefined || activeCollectionTotalCount <= maximumCount);
 
   useEffect(() =>
   {
@@ -231,14 +248,10 @@ export default function CollectionsPickerTab({
   const isShowingActiveCollection = activeCollection !== null;
 
   return (
-    <Box className={style.pickerTabPanels}>
-      <div
-        className={`${style.pickerTabPanel}${isShowingActiveCollection === true ? ` ${style.pickerTabPanelHidden}` : ""}`}
-        inert={isShowingActiveCollection}
-        aria-hidden={isShowingActiveCollection || undefined}
-      >
+    <Box pos="relative" flex={1} mih={0}>
+      <PickerOverlayPanel isHidden={isShowingActiveCollection}>
         <FlexScrollArea offsetScrollbars="present" isContentFlex>
-          <Box className={style.pickerTabContent}>
+          <Flex direction="column" flex={1} w="100%" mih={0} pt="md">
             {isCollectionsLoading === true || isAnyPreviewPending === true ? (
               <Center flex={1} mih={240}>
                 <Loader size="sm"/>
@@ -246,11 +259,11 @@ export default function CollectionsPickerTab({
             ) : nonEmptyCollections.length === 0 ? (
               <EmptyStateBox
                 minHeight={200}
-                title={hasTagFilter === true && collections.length > 0
-                  ? t("imagePicker.emptyMatchingTagsTitle")
+                title={collections.length > 0 && libraryConstraintEmptyState !== undefined
+                  ? libraryConstraintEmptyState.title
                   : t("imagePicker.noCollectionsTitle")}
-                description={hasTagFilter === true && collections.length > 0
-                  ? t("imagePicker.emptyMatchingTagsDescription", { tags: withTags.join(", ") })
+                description={collections.length > 0 && libraryConstraintEmptyState !== undefined
+                  ? libraryConstraintEmptyState.description
                   : t("imagePicker.noCollectionsDescription")}
               />
             ) : (
@@ -265,19 +278,19 @@ export default function CollectionsPickerTab({
                 ))}
               </Box>
             )}
-          </Box>
+          </Flex>
         </FlexScrollArea>
-      </div>
+      </PickerOverlayPanel>
 
       {activeCollection !== null && (
-        <div className={style.pickerTabPanel}>
+        <PickerOverlayPanel>
           <Group
             justify="space-between"
             align="center"
             wrap="wrap"
             pt="md"
             pb="sm"
-            className={style.pickerHeader}
+            flex="0 0 auto"
           >
             <Group gap="xs" align="center">
               <Button
@@ -313,7 +326,7 @@ export default function CollectionsPickerTab({
             offsetScrollbars="present"
             isContentFlex
           >
-            <Box className={style.pickerScrollBody}>
+            <Flex direction="column" flex={1} w="100%" mih={0}>
               {isCollectionImagesLoading === true ? (
                 <Center flex={1} mih={240}>
                   <Loader size="sm"/>
@@ -321,17 +334,15 @@ export default function CollectionsPickerTab({
               ) : collectionImages.length === 0 ? (
                 <EmptyStateBox
                   minHeight={200}
-                  title={hasTagFilter === true ? t("imagePicker.emptyMatchingTagsTitle") : t("imagePicker.emptyCollectionTitle")}
-                  description={hasTagFilter === true
-                    ? t("imagePicker.emptyCollectionMatchingTagsDescription", { tags: withTags.join(", ") })
-                    : t("imagePicker.emptyCollectionDescription")}
+                  title={collectionConstraintEmptyState?.title ?? t("imagePicker.emptyCollectionTitle")}
+                  description={collectionConstraintEmptyState?.description ?? t("imagePicker.emptyCollectionDescription")}
                 />
               ) : (
                 <>
                   <ImagePickerGrid
                     images={collectionImages}
                     selectedIds={selectedIds}
-                    selectionMode={selectionMode}
+                    countRange={countRange}
                     onToggle={onToggle}
                   />
                   {hasNextPage === true && (
@@ -344,9 +355,9 @@ export default function CollectionsPickerTab({
                   )}
                 </>
               )}
-            </Box>
+            </Flex>
           </FlexScrollArea>
-        </div>
+        </PickerOverlayPanel>
       )}
     </Box>
   );

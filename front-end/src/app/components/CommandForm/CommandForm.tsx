@@ -5,12 +5,13 @@ import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { SearchFilter, SearchImageSummaryResult, SearchOriginNature } from "@picteus/ws-client";
 
-import { ImagePickerSelectionModeType, UiCommandType } from "types";
+import { UiCommandType } from "types";
 import { useModalContext } from "app/context";
 import { useExtension, useKey } from "app/hooks";
 import { queryKeys } from "app/query";
 import { ExtensionsService, ImageService, StorageService } from "app/services";
 import { extractSchemaAndUiSchema, Markdown, ModalActions, RjsfForm } from "app/components";
+import { type ImagePickerCountRangeType } from "../ImagePicker/ImagePickerUtils.ts";
 import ImagePickerField from "../ImagePickerField/ImagePickerField.tsx";
 import { CommandSingleImagePreview, CommandTargetStrip } from "./components";
 
@@ -21,7 +22,7 @@ type CommandFormType = {
   command: UiCommandType;
   extensionId: string;
   searchFilter?: SearchFilter;
-  imageSelectionMode?: ImagePickerSelectionModeType;
+  imageCountRange?: ImagePickerCountRangeType;
   onSend: (extensionId: string, commandId: string, parameters?: object, selectedSearchFilter?: SearchFilter) => void;
 };
 
@@ -29,14 +30,15 @@ export default function CommandForm({
   command,
   extensionId,
   searchFilter,
-  imageSelectionMode,
+  imageCountRange,
   onSend
 }: CommandFormType): ReactElement
 {
   const form = command.form;
   const isCommandModal = command.id !== undefined;
   const hasNoParameters = form === undefined || form.parameters === undefined;
-  const needsImageSelection = searchFilter === undefined && imageSelectionMode !== undefined;
+  const needsImageSelection = searchFilter === undefined && imageCountRange !== undefined;
+  const isSingleImageSelection = imageCountRange?.maximum === 1;
   const modalContext = useModalContext();
   const isOverlayOpen = modalContext?.isOverlayActive === true;
 
@@ -147,7 +149,7 @@ export default function CommandForm({
 
   const commandLabel = ExtensionsService.resolveCommandLabel(command.id, specification, command.label);
 
-  const pickerTitle = imageSelectionMode === "single"
+  const pickerTitle = isSingleImageSelection === true
     ? t("imagePicker.pickTitleSingle", { command: commandLabel })
     : t("imagePicker.pickTitleMultiple", { command: commandLabel });
 
@@ -189,15 +191,14 @@ export default function CommandForm({
           totalCount={targetTotalCount}
         />
       )}
-      {needsImageSelection === true && imageSelectionMode !== undefined && (
+      {needsImageSelection === true && imageCountRange !== undefined && (
         <ImagePickerField
-          label={imageSelectionMode === "single"
+          label={isSingleImageSelection === true
             ? t("field.image")
             : t("field.images")}
           required={true}
-          selectionMode={imageSelectionMode}
+          constraints={{ countRange: imageCountRange, withTags: command.withTags }}
           value={selectedImageIds}
-          withTags={command.withTags}
           pickerTitle={pickerTitle}
           onChange={setSelectedImageIds}
         />

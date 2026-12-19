@@ -1,36 +1,34 @@
 import { ReactElement, useMemo } from "react";
 import { WidgetProps } from "@rjsf/utils";
 
-import { ImagePickerSelectionModeType } from "types";
 import ImagePickerField from "../../ImagePickerField/ImagePickerField.tsx";
 
 
-type ImagePickerWidgetPropsType = WidgetProps & {
-  readonly selectionMode?: ImagePickerSelectionModeType;
-};
-
-export function ImagePickerWidget(props: ImagePickerWidgetPropsType): ReactElement
+export function ImagePickerWidget({
+  id,
+  value,
+  required,
+  disabled,
+  readonly,
+  onChange,
+  onBlur,
+  onFocus,
+  schema,
+  label,
+  hideLabel
+}: WidgetProps): ReactElement
 {
-  const {
-    id,
-    value,
-    required,
-    disabled,
-    readonly,
-    onChange,
-    onBlur,
-    onFocus,
-    schema,
-    label,
-    hideLabel,
-    selectionMode: explicitSelectionMode
-  } = props;
-
-  const selectionMode: ImagePickerSelectionModeType = explicitSelectionMode || (schema.type === "array" || Array.isArray(value) ? "multiple" : "single");
+  const isMultiple = schema.type === "array" || Array.isArray(value);
+  const minimumCount = isMultiple === true
+    ? (typeof schema.minItems === "number" ? schema.minItems : (required === true ? 1 : 0))
+    : (required === true ? 1 : 0);
+  const maximumCount = isMultiple === true
+    ? (typeof schema.maxItems === "number" ? schema.maxItems : undefined)
+    : 1;
 
   const selectedIds = useMemo<string[]>(() =>
   {
-    if (selectionMode === "single")
+    if (isMultiple === false)
     {
       return typeof value === "string" && value.length > 0 ? [ value ] : [];
     }
@@ -39,11 +37,11 @@ export function ImagePickerWidget(props: ImagePickerWidgetPropsType): ReactEleme
       return value.filter((item): item is string => typeof item === "string" && item.length > 0);
     }
     return [];
-  }, [ selectionMode, value ]);
+  }, [ isMultiple, value ]);
 
   function handleChange(nextIds: string[]): void
   {
-    if (selectionMode === "single")
+    if (isMultiple === false)
     {
       onChange(nextIds.length > 0 ? nextIds[0] : undefined);
       return;
@@ -58,7 +56,7 @@ export function ImagePickerWidget(props: ImagePickerWidgetPropsType): ReactEleme
       description={schema.description}
       required={required}
       disabled={disabled === true || readonly === true}
-      selectionMode={selectionMode}
+      constraints={{ countRange: { minimum: minimumCount, maximum: maximumCount } }}
       value={selectedIds}
       onChange={handleChange}
       onBlur={id && onBlur ? () => onBlur(id, value) : undefined}

@@ -1,9 +1,8 @@
 import { ReactElement, useCallback, useMemo, useState } from "react";
-import { Box, Button, Group, Stack, Tabs, Text } from "@mantine/core";
+import { Box, Button, Flex, Group, Stack, Tabs, Text } from "@mantine/core";
 import { IconClock } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
-import { ImagePickerSelectionModeType } from "types";
 import { useImageSummariesByIds } from "app/hooks";
 import ActionLink from "../ActionLink/ActionLink.tsx";
 import { EntityIcons } from "../AppIcons/AppIcons.ts";
@@ -11,14 +10,18 @@ import Common from "../Common/Common.ts";
 import FlexScrollArea from "../FlexScrollArea/FlexScrollArea.tsx";
 import ImageThumbnailStrip from "../ImageThumbnailStrip/ImageThumbnailStrip.tsx";
 import ModalActions from "../ModalActions/ModalActions.tsx";
-import { CollectionsPickerTab, RecentImagesPickerTab } from "./components";
-import style from "./ImagePicker.module.scss";
+import {
+  CollectionsPickerTab,
+  ImagePickerConstraintBadges,
+  PickerOverlayPanel,
+  RecentImagesPickerTab
+} from "./components";
+import { type ImagePickerConstraintsType, isSingleImageSelection } from "./ImagePickerUtils.ts";
 
 
 type ImagePickerPropsType = {
-  readonly selectionMode: ImagePickerSelectionModeType;
   readonly initialSelectedIds: readonly string[];
-  readonly withTags?: readonly string[];
+  readonly constraints?: ImagePickerConstraintsType;
   readonly onCancel: () => void;
   readonly onConfirm: (imageIds: string[]) => void;
 };
@@ -28,9 +31,8 @@ type ImagePickerTabType = "recent" | "collections";
 const MAX_FOOTER_STACK_THUMBS = 3;
 
 export default function ImagePicker({
-  selectionMode,
   initialSelectedIds,
-  withTags,
+  constraints,
   onCancel,
   onConfirm
 }: ImagePickerPropsType): ReactElement
@@ -39,6 +41,14 @@ export default function ImagePicker({
   const [ activeTab, setActiveTab ] = useState<ImagePickerTabType>("recent");
   const [ hasVisitedCollections, setHasVisitedCollections ] = useState<boolean>(false);
   const [ draftIds, setDraftIds ] = useState<string[]>(() => [ ...initialSelectedIds ]);
+
+  const countRange = constraints?.countRange;
+  const maximumCount = countRange?.maximum;
+  const isSingle = isSingleImageSelection(countRange);
+  const effectiveMinimumCount = countRange?.minimum !== undefined ? countRange.minimum : 1;
+  const isSelectionValid =
+    draftIds.length >= effectiveMinimumCount &&
+    (maximumCount === undefined || draftIds.length <= maximumCount);
 
   const footerPreviewIds = useMemo<string[]>(
     () => draftIds.slice(0, MAX_FOOTER_STACK_THUMBS),
@@ -52,36 +62,44 @@ export default function ImagePicker({
 
   const handleToggle = useCallback((imageId: string): void =>
   {
-    setDraftIds((previousIds) =>
+    setDraftIds(previousIds =>
     {
-      if (selectionMode === "single")
+      if (isSingle === true)
       {
         return previousIds.length === 1 && previousIds[0] === imageId ? [] : [ imageId ];
       }
       if (previousIds.includes(imageId) === true)
       {
-        return previousIds.filter((id) => id !== imageId);
+        return previousIds.filter(id => id !== imageId);
+      }
+      if (maximumCount !== undefined && previousIds.length >= maximumCount)
+      {
+        return previousIds;
       }
       return [ ...previousIds, imageId ];
     });
-  }, [ selectionMode ]);
+  }, [ isSingle, maximumCount ]);
 
   const handleSelectMany = useCallback((imageIds: readonly string[]): void =>
   {
-    if (selectionMode !== "multiple")
+    if (isSingle === true)
     {
       return;
     }
-    setDraftIds((previousIds) =>
+    setDraftIds(previousIds =>
     {
       const nextSet = new Set(previousIds);
       for (const imageId of imageIds)
       {
+        if (maximumCount !== undefined && nextSet.size >= maximumCount)
+        {
+          break;
+        }
         nextSet.add(imageId);
       }
       return Array.from(nextSet);
     });
-  }, [ selectionMode ]);
+  }, [ isSingle, maximumCount ]);
 
   const handleClear = useCallback((): void =>
   {
@@ -90,87 +108,82 @@ export default function ImagePicker({
 
   const handleConfirm = useCallback((): void =>
   {
-    if (draftIds.length === 0)
+    if (isSelectionValid === false)
     {
       return;
     }
     onConfirm(draftIds);
-  }, [ draftIds, onConfirm ]);
-
-  function renderTabPanel(tab: ImagePickerTabType, content: ReactElement): ReactElement
-  {
-    const isHidden = activeTab !== tab;
-    return (
-      <div
-        className={`${style.pickerTabPanel}${isHidden === true ? ` ${style.pickerTabPanelHidden}` : ""}`}
-        inert={isHidden}
-        aria-hidden={isHidden || undefined}
-      >
-        {content}
-      </div>
-    );
-  }
+  }, [ isSelectionValid, draftIds, onConfirm ]);
 
   const CollectionsIcon = EntityIcons.collections;
+  const selectedCountLabel = maximumCount !== undefined
+    ? t("imagePicker.selectedCountWithMax", { count: draftIds.length, max: maximumCount })
+    : t("imagePicker.selectedCount", { count: draftIds.length });
 
   return (
-    <Box className={style.pickerRoot}>
-      <Stack gap="xs" className={style.pickerHeader}>
-        <Tabs
-          value={activeTab}
-          onChange={(nextValue) =>
-          {
-            if (nextValue === "recent" || nextValue === "collections")
+    <Flex direction="column" flex={1} mih={0} h="100%">
+      <Stack gap="xs" flex="0 0 auto">
+        <Group justify="space-between" align="center" gap="sm" wrap="wrap">
+          <Tabs
+            flex={1}
+            value={activeTab}
+            onChange={nextValue =>
             {
-              setActiveTab(nextValue);
-              if (nextValue === "collections")
+              if (nextValue === "recent" || nextValue === "collections")
               {
-                setHasVisitedCollections(true);
+                setActiveTab(nextValue);
+                if (nextValue === "collections")
+                {
+                  setHasVisitedCollections(true);
+                }
               }
-            }
-          }}
-        >
-          <Tabs.List>
-            <Tabs.Tab
-              value="recent"
-              leftSection={<IconClock size={Common.IconSmallSize} stroke={Common.IconStrokeSize}/>}
-            >
-              {t("imagePicker.tabRecent")}
-            </Tabs.Tab>
-            <Tabs.Tab
-              value="collections"
-              leftSection={<CollectionsIcon size={Common.IconSmallSize} stroke={Common.IconStrokeSize}/>}
-            >
-              {t("field.collections")}
-            </Tabs.Tab>
-          </Tabs.List>
-        </Tabs>
+            }}
+          >
+            <Tabs.List>
+              <Tabs.Tab
+                value="recent"
+                leftSection={<IconClock size={Common.IconSmallSize} stroke={Common.IconStrokeSize}/>}
+              >
+                {t("imagePicker.tabRecent")}
+              </Tabs.Tab>
+              <Tabs.Tab
+                value="collections"
+                leftSection={<CollectionsIcon size={Common.IconSmallSize} stroke={Common.IconStrokeSize}/>}
+              >
+                {t("field.collections")}
+              </Tabs.Tab>
+            </Tabs.List>
+          </Tabs>
+          <ImagePickerConstraintBadges
+            constraints={constraints}
+            size="sm"
+            withFormatsPrefix={true}
+          />
+        </Group>
       </Stack>
 
-      <Box className={style.pickerTabPanels}>
-        {renderTabPanel(
-          "recent",
+      <Box pos="relative" flex={1} mih={0}>
+        <PickerOverlayPanel isHidden={activeTab !== "recent"}>
           <FlexScrollArea offsetScrollbars="present" isContentFlex>
-            <Box className={style.pickerTabContent}>
+            <Flex direction="column" flex={1} w="100%" mih={0} pt="md">
               <RecentImagesPickerTab
-                selectionMode={selectionMode}
                 selectedIds={draftIds}
-                withTags={withTags}
+                constraints={constraints}
                 onToggle={handleToggle}
               />
-            </Box>
+            </Flex>
           </FlexScrollArea>
-        )}
-        {hasVisitedCollections === true && renderTabPanel(
-          "collections",
-          <CollectionsPickerTab
-            isActive={activeTab === "collections"}
-            selectionMode={selectionMode}
-            selectedIds={draftIds}
-            withTags={withTags}
-            onToggle={handleToggle}
-            onSelectMany={handleSelectMany}
-          />
+        </PickerOverlayPanel>
+        {hasVisitedCollections === true && (
+          <PickerOverlayPanel isHidden={activeTab !== "collections"}>
+            <CollectionsPickerTab
+              isActive={activeTab === "collections"}
+              selectedIds={draftIds}
+              constraints={constraints}
+              onToggle={handleToggle}
+              onSelectMany={handleSelectMany}
+            />
+          </PickerOverlayPanel>
         )}
       </Box>
 
@@ -188,7 +201,7 @@ export default function ImagePicker({
               />
             )}
             <Text size="sm" fw={500} c={draftIds.length > 0 ? undefined : "dimmed"}>
-              {t("imagePicker.selectedCount", { count: draftIds.length })}
+              {selectedCountLabel}
             </Text>
             {draftIds.length > 0 && (
               <ActionLink onClick={handleClear}>
@@ -201,10 +214,10 @@ export default function ImagePicker({
         <Button variant="subtle" onClick={onCancel}>
           {t("button.cancel")}
         </Button>
-        <Button disabled={draftIds.length === 0} onClick={handleConfirm}>
+        <Button disabled={isSelectionValid === false} onClick={handleConfirm}>
           {t("button.confirm")}
         </Button>
       </ModalActions>
-    </Box>
+    </Flex>
   );
 }

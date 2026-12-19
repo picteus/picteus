@@ -1,5 +1,42 @@
-import { SearchFilter, SearchSortingProperty } from "@picteus/ws-client";
+import { ImageFormat, SearchFilter, SearchSortingProperty } from "@picteus/ws-client";
+import { type TFunction } from "i18next";
 
+
+export type ImagePickerCountRangeType =
+  {
+    readonly minimum?: number;
+    readonly maximum?: number;
+  };
+
+export type ImagePickerConstraintsType =
+  {
+    readonly countRange?: ImagePickerCountRangeType;
+    readonly withTags?: readonly string[];
+    readonly acceptedFormats?: readonly ImageFormat[];
+  };
+
+export type ImagePickerEmptyStateType =
+  {
+    readonly title: string;
+    readonly description: string;
+  };
+
+export function isSingleImageSelection(countRange?: ImagePickerCountRangeType): boolean
+{
+  return countRange?.maximum === 1;
+}
+
+export function isMaximumSelectionReached(
+  countRange: ImagePickerCountRangeType | undefined,
+  selectedCount: number
+): boolean
+{
+  if (isSingleImageSelection(countRange) === true)
+  {
+    return false;
+  }
+  return countRange?.maximum !== undefined && selectedCount >= countRange.maximum;
+}
 
 export function normalizeTagsKey(withTags?: readonly string[]): string
 {
@@ -10,46 +47,164 @@ export function normalizeTagsKey(withTags?: readonly string[]): string
   return [ ...withTags ].sort().join(",");
 }
 
-export function buildSearchFilterWithTags(
+export function normalizeFormatsKey(acceptedFormats?: readonly ImageFormat[]): string
+{
+  if (!acceptedFormats || acceptedFormats.length === 0)
+  {
+    return "";
+  }
+  return [ ...acceptedFormats ].sort().join(",");
+}
+
+export function buildPickerConstraintsKey(constraints?: ImagePickerConstraintsType): string
+{
+  const tagsKey = normalizeTagsKey(constraints?.withTags);
+  const formatsKey = normalizeFormatsKey(constraints?.acceptedFormats);
+  if (tagsKey.length === 0 && formatsKey.length === 0)
+  {
+    return "";
+  }
+  return `${tagsKey}|${formatsKey}`;
+}
+
+export function formatAcceptedFormatsList(acceptedFormats?: readonly ImageFormat[]): string | undefined
+{
+  if (acceptedFormats === undefined || acceptedFormats.length === 0)
+  {
+    return undefined;
+  }
+  return acceptedFormats.map(format => format.toUpperCase()).join(", ");
+}
+
+export function formatCountRangeHint(
+  countRange: ImagePickerCountRangeType | undefined,
+  translate: TFunction
+): string | undefined
+{
+  const effectiveMinimum = countRange?.minimum !== undefined && countRange.minimum > 0 ? countRange.minimum : 0;
+  const maximumCount = countRange?.maximum;
+  if (maximumCount !== undefined)
+  {
+    if (effectiveMinimum === maximumCount)
+    {
+      return translate("imagePicker.constraintExactCount", { count: maximumCount });
+    }
+    if (effectiveMinimum > 0)
+    {
+      return translate("imagePicker.constraintRangeCount", { min: effectiveMinimum, max: maximumCount });
+    }
+    return translate("imagePicker.constraintMaximumCount", { max: maximumCount });
+  }
+  if (effectiveMinimum > 0)
+  {
+    return translate("imagePicker.constraintMinimumCount", { min: effectiveMinimum });
+  }
+  return undefined;
+}
+
+export function resolveEmptyStateForConstraints(
+  constraints: ImagePickerConstraintsType | undefined,
+  scope: "library" | "collection",
+  translate: TFunction
+): ImagePickerEmptyStateType | undefined
+{
+  const withTags = constraints?.withTags;
+  const hasTagFilter = withTags !== undefined && withTags.length > 0;
+  const formatsLabel = formatAcceptedFormatsList(constraints?.acceptedFormats);
+  const hasFormatFilter = formatsLabel !== undefined;
+  if (hasTagFilter === false && hasFormatFilter === false)
+  {
+    return undefined;
+  }
+
+  const title = translate("imagePicker.emptyMatchingConstraintsTitle");
+  if (hasTagFilter === true && hasFormatFilter === true)
+  {
+    const key = scope === "collection"
+      ? "imagePicker.emptyCollectionMatchingTagsAndFormatsDescription"
+      : "imagePicker.emptyMatchingTagsAndFormatsDescription";
+    return {
+      title,
+      description: translate(key, { tags: withTags.join(", "), formats: formatsLabel })
+    };
+  }
+  if (hasTagFilter === true)
+  {
+    const key = scope === "collection"
+      ? "imagePicker.emptyCollectionMatchingTagsDescription"
+      : "imagePicker.emptyMatchingTagsDescription";
+    return {
+      title,
+      description: translate(key, { tags: withTags.join(", ") })
+    };
+  }
+  const key = scope === "collection"
+    ? "imagePicker.emptyCollectionMatchingFormatsDescription"
+    : "imagePicker.emptyMatchingFormatsDescription";
+  return {
+    title,
+    description: translate(key, { formats: formatsLabel })
+  };
+}
+
+function mergeConstraintValues<T>(
+  existingValues: readonly T[] | undefined,
+  requiredValues: readonly T[]
+): T[]
+{
+  if (existingValues !== undefined && existingValues.length > 0)
+  {
+    const intersection = existingValues.filter(value => requiredValues.includes(value));
+    return intersection.length > 0 ? intersection : [ ...requiredValues ];
+  }
+  return [ ...requiredValues ];
+}
+
+export function buildSearchFilterWithConstraints(
   baseFilter: SearchFilter | undefined,
-  withTags?: readonly string[]
+  constraints?: ImagePickerConstraintsType
 ): SearchFilter | undefined
 {
-  if (!withTags || withTags.length === 0)
+  const withTags = constraints?.withTags;
+  const acceptedFormats = constraints?.acceptedFormats;
+  const hasTags = withTags !== undefined && withTags.length > 0;
+  const hasFormats = acceptedFormats !== undefined && acceptedFormats.length > 0;
+  if (hasTags === false && hasFormats === false)
   {
     return baseFilter;
   }
 
-  const existingTags = baseFilter?.criteria?.tags?.values;
-  let mergedTagValues: string[];
-  if (existingTags !== undefined && existingTags.length > 0)
-  {
-    const intersection = existingTags.filter((tag) => withTags.includes(tag));
-    mergedTagValues = intersection.length > 0 ? intersection : [ ...withTags ];
-  }
-  else
-  {
-    mergedTagValues = [ ...withTags ];
-  }
+  const nextTagsCriteria = hasTags === true
+    ? {
+      ...baseFilter?.criteria?.tags,
+      values: mergeConstraintValues(baseFilter?.criteria?.tags?.values, withTags)
+    }
+    : baseFilter?.criteria?.tags;
+
+  const nextFormats = hasFormats === true
+    ? mergeConstraintValues(baseFilter?.criteria?.formats, acceptedFormats)
+    : baseFilter?.criteria?.formats;
 
   return {
     ...baseFilter,
-    criteria: {
-      ...baseFilter?.criteria,
-      tags: {
-        values: mergedTagValues
+    criteria:
+      {
+        ...baseFilter?.criteria,
+        ...(nextTagsCriteria !== undefined ? { tags: nextTagsCriteria } : undefined),
+        ...(nextFormats !== undefined ? { formats: nextFormats } : undefined)
       }
-    }
   };
 }
 
-export function buildLibraryNewestFirstSearchFilter(withTags?: readonly string[]): SearchFilter
+export function buildLibraryNewestFirstSearchFilter(constraints?: ImagePickerConstraintsType): SearchFilter
 {
-  const baseFilter: SearchFilter = {
-    sorting: {
-      property: SearchSortingProperty.ImportDate,
-      isAscending: false
-    }
-  };
-  return buildSearchFilterWithTags(baseFilter, withTags) ?? baseFilter;
+  const baseFilter: SearchFilter =
+    {
+      sorting:
+        {
+          property: SearchSortingProperty.ImportDate,
+          isAscending: false
+        }
+    };
+  return buildSearchFilterWithConstraints(baseFilter, constraints) ?? baseFilter;
 }

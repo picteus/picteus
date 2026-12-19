@@ -1,0 +1,59 @@
+.imageGrid
+{
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(142px, 1fr));
+  gap: var(--mantine-spacing-sm);
+}
+
+.imageTile
+{
+  aspect-ratio: 1 / 1;
+  border: 2px solid transparent;
+  overflow: hidden;
+  transition: border-color 120ms ease, transform 120ms ease;
+
+  &:hover
+  {
+    border-color: var(--mantine-color-blue-light-color);
+  }
+
+  &:focus-visible
+  {
+    outline: 2px solid var(--mantine-color-blue-filled);
+    outline-offset: 2px;
+  }
+}
+
+.imageTileSelected
+{
+  border-color: var(--mantine-color-blue-filled);
+  box-shadow: 0 0 0 1px var(--mantine-color-blue-filled);
+
+  &:hover
+  {
+    border-color: var(--mantine-color-blue-filled);
+  }
+}
+
+.imageTileDisabled
+{
+  cursor: not-allowed;
+
+  &:hover
+  {
+    border-color: transparent;
+  }
+}
+
+.checkIndicator
+{
+  border: 1.5px solid var(--mantine-color-default-border);
+  background-color: color-mix(in srgb, var(--mantine-color-body) 85%, transparent);
+  pointer-events: none;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+
+.checkIndicatorSelected
+{
+  border-color: var(--mantine-color-blue-filled);
+}

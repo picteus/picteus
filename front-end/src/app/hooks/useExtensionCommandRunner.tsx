@@ -3,11 +3,11 @@ import { randomId } from "@mantine/hooks";
 
 import { SearchFilter } from "@picteus/ws-client";
 
-import { ImagePickerSelectionModeType, UiCommandType } from "types";
+import { UiCommandType } from "types";
 import { ToastService } from "utils";
 import { useActionModalContext } from "app/context";
 import { ExtensionsService, StorageService } from "app/services";
-import { CommandForm, CommandModalHeader } from "app/components";
+import { CommandForm, CommandModalHeader, type ImagePickerCountRangeType } from "app/components";
 
 
 export default function useExtensionCommandRunner(): (
@@ -16,7 +16,7 @@ export default function useExtensionCommandRunner(): (
   searchFilter?: SearchFilter,
   onRunning?: () => void,
   onCompleted?: (wasAborted: boolean) => void,
-  imageSelectionMode?: ImagePickerSelectionModeType
+  imageCountRange?: ImagePickerCountRangeType
 ) => Promise<void>
 {
   const { addModal, removeModal } = useActionModalContext();
@@ -75,13 +75,13 @@ export default function useExtensionCommandRunner(): (
     searchFilter?: SearchFilter,
     onRunning?: () => void,
     onCompleted?: (wasAborted: boolean) => void,
-    imageSelectionMode?: ImagePickerSelectionModeType
+    imageCountRange?: ImagePickerCountRangeType
   ): Promise<void> =>
   {
     console.debug(`Triggering command '${command.id}' of extension '${extensionId}'`);
     const form = command.form;
     const hasNoParameters = form === undefined || form.parameters === undefined;
-    const needsImageSelection = searchFilter === undefined && imageSelectionMode !== undefined;
+    const needsImageSelection = searchFilter === undefined && imageCountRange !== undefined;
 
     let hasCompletedBeenCalled = false;
     const handleOnCompleted = (wasAborted: boolean): void =>
@@ -136,7 +136,7 @@ export default function useExtensionCommandRunner(): (
         <CommandForm
           extensionId={extensionId}
           searchFilter={searchFilter}
-          imageSelectionMode={needsImageSelection === true ? imageSelectionMode : undefined}
+          imageCountRange={needsImageSelection === true ? imageCountRange : undefined}
           command={command}
           onSend={(targetExtensionId, commandId, commandParameters, selectedSearchFilter) =>
             void handleOnSendCommand(

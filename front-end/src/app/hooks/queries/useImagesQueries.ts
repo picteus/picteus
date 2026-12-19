@@ -4,6 +4,7 @@ import {
   ExtensionImageEmbeddings,
   Image,
   ImageDistance,
+  ImageFormat,
   ImageSummary,
   SearchFilter,
   SearchImageSummaryResult,
@@ -121,6 +122,7 @@ export type UseImageSummariesByIdsOptionsType =
   {
     readonly scope: string;
     readonly withTags?: readonly string[];
+    readonly acceptedFormats?: readonly ImageFormat[];
     readonly keepPreviousData?: boolean;
   };
 
@@ -154,22 +156,33 @@ function orderSummariesByIds(
 
 export function useImageSummariesByIds(
   ids: readonly string[],
-  { scope, withTags, keepPreviousData = false }: UseImageSummariesByIdsOptionsType
+  { scope, withTags, acceptedFormats, keepPreviousData = false }: UseImageSummariesByIdsOptionsType
 ): UseImageSummariesByIdsResultType
 {
   const tagsKey = withTags !== undefined && withTags.length > 0 ? [ ...withTags ].sort().join(",") : "";
-  const cacheKey = tagsKey.length > 0 ? `${ids.join(",")}|${tagsKey}` : ids.join(",");
+  const formatsKey = acceptedFormats !== undefined && acceptedFormats.length > 0 ? [ ...acceptedFormats ].sort().join(",") : "";
+  const constraintSuffix = tagsKey.length > 0 || formatsKey.length > 0 ? `|${tagsKey}|${formatsKey}` : "";
+  const cacheKey = `${ids.join(",")}${constraintSuffix}`;
 
   const { data, isLoading } = useQuery<SearchImageSummaryResult, Error>({
     queryKey: queryKeys.images.pickerSummaries(scope, cacheKey),
     queryFn: (): Promise<SearchImageSummaryResult> =>
     {
+      const hasTags = withTags !== undefined && withTags.length > 0;
+      const hasFormats = acceptedFormats !== undefined && acceptedFormats.length > 0;
       const filter: SearchFilter = {
         origin: {
           kind: SearchOriginNature.Images,
           ids: [ ...ids ]
         },
-        ...(withTags !== undefined && withTags.length > 0 ? { criteria: { tags: { values: [ ...withTags ] } } } : undefined)
+        ...(hasTags === true || hasFormats === true
+          ? {
+            criteria: {
+              ...(hasTags === true ? { tags: { values: [ ...withTags ] } } : undefined),
+              ...(hasFormats === true ? { formats: [ ...acceptedFormats ] } : undefined)
+            }
+          }
+          : undefined)
       };
       return ImageService.searchSummaries({
         filter,
@@ -177,7 +190,7 @@ export function useImageSummariesByIds(
       });
     },
     enabled: ids.length > 0,
-    placeholderData: keepPreviousData === true ? (previousData) => previousData : undefined
+    placeholderData: keepPreviousData === true ? previousData => previousData : undefined
   });
 
   const summaries = useMemo<ImageSummary[]>(

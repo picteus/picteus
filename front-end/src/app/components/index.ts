@@ -126,5 +126,9 @@ export {
 } from "./EligibleTagsInstructionSection/EligibleTagsInstructionSection.tsx";
 export { default as CaptionModelModal } from "./CaptionModelModal/CaptionModelModal.tsx";
 export { default as ImagePicker } from "./ImagePicker/ImagePicker.tsx";
+export {
+  type ImagePickerConstraintsType,
+  type ImagePickerCountRangeType
+} from "./ImagePicker/ImagePickerUtils.ts";
 export { default as ImagePickerField } from "./ImagePickerField/ImagePickerField.tsx";
 export * from "../../generated/ViewKit.tsx";

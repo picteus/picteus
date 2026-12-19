@@ -119,7 +119,7 @@ export default function ExtensionCommandsTab({
     readyEntry: UiExtensionCommandType
   ): void =>
   {
-    const selectionMode = item.entity === CommandEntity.Image ? "single" : "multiple";
+    const imageCountRange = item.entity === CommandEntity.Image ? { minimum: 1, maximum: 1 } : { minimum: 1 };
     setRunningImageCommandId(item.command.id);
     void commandRunner(
       manifest.id,
@@ -130,7 +130,7 @@ export default function ExtensionCommandsTab({
       {
         setRunningImageCommandId(null);
       },
-      selectionMode
+      imageCountRange
     ).catch(() =>
     {
       setRunningImageCommandId(null);

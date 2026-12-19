@@ -1,15 +1,21 @@
-import { ReactElement, useCallback, useEffect, useMemo, useRef } from "react";
+import { ReactElement, ReactNode, useCallback, useEffect, useMemo, useRef } from "react";
 import { ActionIcon, Badge, Box, Button, Group, Input, Paper, Text, Tooltip } from "@mantine/core";
 import { randomId } from "@mantine/hooks";
 import { IconX } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
-import { ImagePickerSelectionModeType } from "types";
 import { useActionModalContext, useModalContext } from "app/context";
 import { useImageSummariesByIds } from "app/hooks";
 import { EntityIcons } from "../AppIcons/AppIcons.ts";
 import Common from "../Common/Common.ts";
 import ImagePicker from "../ImagePicker/ImagePicker.tsx";
+import { ImagePickerConstraintBadges } from "../ImagePicker/components";
+import {
+  formatAcceptedFormatsList,
+  formatCountRangeHint,
+  type ImagePickerConstraintsType,
+  isSingleImageSelection
+} from "../ImagePicker/ImagePickerUtils.ts";
 import ImageThumbnail from "../ImageThumbnail/ImageThumbnail.tsx";
 import style from "./ImagePickerField.module.scss";
 
@@ -20,9 +26,8 @@ type ImagePickerFieldPropsType = {
   readonly description?: string;
   readonly required?: boolean;
   readonly disabled?: boolean;
-  readonly selectionMode: ImagePickerSelectionModeType;
+  readonly constraints?: ImagePickerConstraintsType;
   readonly value: readonly string[];
-  readonly withTags?: readonly string[];
   readonly pickerTitle?: string;
   readonly onChange: (imageIds: string[]) => void;
   readonly onBlur?: () => void;
@@ -39,9 +44,8 @@ export default function ImagePickerField({
   description,
   required = false,
   disabled = false,
-  selectionMode,
+  constraints,
   value,
-  withTags,
   pickerTitle,
   onChange,
   onBlur,
@@ -57,6 +61,11 @@ export default function ImagePickerField({
   const fallbackModalIdRef = useRef<string | null>(null);
   const ImageIcon = EntityIcons.image;
 
+  const countRange = constraints?.countRange;
+  const isSingle = isSingleImageSelection(countRange);
+  const countRangeHint = formatCountRangeHint(countRange, t);
+  const formatsLabel = formatAcceptedFormatsList(constraints?.acceptedFormats);
+
   const visibleIds = useMemo<string[]>(
     () => value.slice(0, MAX_VISIBLE_MINI_THUMBS),
     [ value ]
@@ -66,7 +75,7 @@ export default function ImagePickerField({
     scope: "fieldSelected"
   });
 
-  const closePicker = useCallback((): void =>
+  const dismissPicker = useCallback((): void =>
   {
     if (closeOverlayRef.current !== null)
     {
@@ -80,8 +89,13 @@ export default function ImagePickerField({
       fallbackModalIdRef.current = null;
       removeModal(modalIdToRemove);
     }
+  }, [ removeModal ]);
+
+  const closePicker = useCallback((): void =>
+  {
+    dismissPicker();
     onBlur?.();
-  }, [ removeModal, onBlur ]);
+  }, [ dismissPicker, onBlur ]);
 
   const openPicker = useCallback((): void =>
   {
@@ -104,16 +118,15 @@ export default function ImagePickerField({
     };
 
     const resolvedTitle = pickerTitle ?? label ?? (
-      selectionMode === "single"
+      isSingle === true
         ? t("imagePicker.defaultTitleSingle")
         : t("imagePicker.defaultTitleMultiple")
     );
 
     const pickerContent = (
       <ImagePicker
-        selectionMode={selectionMode}
         initialSelectedIds={value}
-        withTags={withTags}
+        constraints={constraints}
         onCancel={handleCancel}
         onConfirm={handleConfirm}
       />
@@ -144,26 +157,29 @@ export default function ImagePickerField({
         onBlur?.();
       }
     });
-  }, [ disabled, onFocus, closePicker, onChange, selectionMode, value, withTags, pickerTitle, openModalOverlay, addModal, label, t, onBlur ]);
+  }, [
+    disabled,
+    onFocus,
+    closePicker,
+    onChange,
+    isSingle,
+    constraints,
+    value,
+    pickerTitle,
+    openModalOverlay,
+    addModal,
+    label,
+    t,
+    onBlur
+  ]);
 
   useEffect(() =>
   {
     return (): void =>
     {
-      if (closeOverlayRef.current !== null)
-      {
-        const closeOverlay = closeOverlayRef.current;
-        closeOverlayRef.current = null;
-        closeOverlay();
-      }
-      if (fallbackModalIdRef.current !== null)
-      {
-        const modalIdToRemove = fallbackModalIdRef.current;
-        fallbackModalIdRef.current = null;
-        removeModal(modalIdToRemove);
-      }
+      dismissPicker();
     };
-  }, [ removeModal ]);
+  }, [ dismissPicker ]);
 
   const handleRemoveImage = useCallback((imageId: string): void =>
   {
@@ -171,7 +187,7 @@ export default function ImagePickerField({
     {
       return;
     }
-    onChange(value.filter((id) => id !== imageId));
+    onChange(value.filter(currentId => currentId !== imageId));
   }, [ disabled, onChange, value ]);
 
   const handleClearAll = useCallback((): void =>
@@ -184,22 +200,40 @@ export default function ImagePickerField({
   }, [ disabled, onChange ]);
 
   const overflowCount = Math.max(0, value.length - MAX_VISIBLE_MINI_THUMBS);
+  const hasConstraintBadges = countRangeHint !== undefined || formatsLabel !== undefined;
+  const constraintBadges = hasConstraintBadges === true
+    ? <ImagePickerConstraintBadges constraints={constraints} size="xs" isInline={true}/>
+    : undefined;
+
+  const labelNode: ReactNode = label !== undefined ? (
+    constraintBadges !== undefined ? (
+      <Group gap="xs" align="center" display="inline-flex">
+        <span>{label}</span>
+        {constraintBadges}
+      </Group>
+    ) : label
+  ) : undefined;
 
   return (
     <Input.Wrapper
       id={id}
-      label={label}
+      label={labelNode}
       description={description}
       required={required}
       mb="sm"
     >
       <Paper withBorder radius="sm" p="sm" mt={label !== undefined || description !== undefined ? 4 : 0}>
+        {label === undefined && constraintBadges !== undefined && (
+          <Box mb="xs">
+            {constraintBadges}
+          </Box>
+        )}
         {value.length === 0 ? (
           <Group justify="space-between" align="center" gap="sm" wrap="wrap" mih={MINI_THUMB_HEIGHT}>
             <Group gap="xs" align="center">
               <ImageIcon size={Common.IconMediumSize} stroke={Common.IconStrokeSize} color="var(--mantine-color-dimmed)"/>
               <Text size="sm" c="dimmed">
-                {selectionMode === "single"
+                {isSingle === true
                   ? t("imagePicker.emptyFieldSingle")
                   : t("imagePicker.emptyFieldMultiple")}
               </Text>
@@ -211,7 +245,7 @@ export default function ImagePickerField({
               leftSection={<ImageIcon size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
               onClick={openPicker}
             >
-              {selectionMode === "single"
+              {isSingle === true
                 ? t("imagePicker.pickSingle")
                 : t("imagePicker.pickMultiple")}
             </Button>
@@ -219,7 +253,7 @@ export default function ImagePickerField({
         ) : (
           <Group justify="space-between" align="center" gap="sm" wrap="wrap" mih={MINI_THUMB_HEIGHT}>
             <Group gap="xs" align="center" wrap="wrap">
-              {visibleSummaries.map((summary) => (
+              {visibleSummaries.map(summary => (
                 <Tooltip key={summary.id} label={summary.name} openDelay={300}>
                   <Box className={style.miniThumbWrap}>
                     <ImageThumbnail

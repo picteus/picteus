@@ -275,7 +275,6 @@ export default {
     recentFallbackCaption: "Nothing opened yet, so here is your whole library, newest first.",
     emptyLibraryTitle: "No images yet",
     emptyLibraryDescription: "Add images to a repository and they will show up here.",
-    emptyMatchingTagsTitle: "No matching images",
     emptyMatchingTagsDescription: "No images match the required tag(s): {{tags}}.",
     noCollectionsTitle: "No collections yet",
     noCollectionsDescription: "Make one in Explore and it shows up here.",
