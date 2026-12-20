@@ -181,6 +181,8 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
 
   private readonly pendingLifecyclePromises: Set<Promise<void>> = new Set<Promise<void>>();
 
+  private isActive: boolean = false;
+
   private pollerTimer?: NodeJS.Timeout;
 
   private activePollPromise?: Promise<void>;
@@ -192,23 +194,18 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
 
   async onModuleInit(): Promise<void>
   {
+    this.isActive = true;
     await this.recoverJobsOnStartup();
     this.registerLifecycleListeners();
-    this.pollerTimer = Timers.setInterval(() =>
-    {
-      void this.pollDueJobs();
-    }, GenerationService.timings.pollTickIntervalMilliseconds);
+    await this.startPollerIfNeeded();
     logger.debug("The initializing of a GenerationService is over");
   }
 
   async onModuleDestroy(): Promise<void>
   {
     logger.debug("Destroying a GenerationService");
-    if (this.pollerTimer !== undefined)
-    {
-      Timers.clearInterval(this.pollerTimer);
-      this.pollerTimer = undefined;
-    }
+    this.isActive = false;
+    this.stopPoller();
     while (this.offListeners.length > 0)
     {
       const offListener = this.offListeners.pop();
@@ -319,6 +316,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
   {
     const skip = options.skip ?? 0;
     const take = options.take ?? GenerationService.defaultListTake;
+    logger.info(`Listing the generation jobs${options.status === undefined ? "" : ` with status '${options.status}'`}${options.extensionId === undefined ? "" : ` for the extension with id '${options.extensionId}'`}${options.aiModelTechnicalId === undefined ? "" : ` for the AI model '${options.aiModelTechnicalId}'`}${options.modality === undefined ? "" : ` with modality '${options.modality}'`}${options.outputAssetId === undefined ? "" : ` with output asset id '${options.outputAssetId}'`}${options.outputAssetKind === undefined ? "" : ` with output asset kind '${options.outputAssetKind}'`} with a range of [${skip}, ${take}]`);
     parametersChecker.checkNumber("skip", skip, 0);
     parametersChecker.checkNumber("take", take, 1, GenerationService.maximumListTake);
     parametersChecker.checkEnum("status", options.status, GenerationJobStatus, true);
@@ -368,12 +366,14 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
 
   async get(id: string): Promise<GenerationJob>
   {
+    logger.info(`Getting the generation job with id '${id}'`);
     const job = await this.findJobOrThrow(id);
     return this.toDto(job);
   }
 
   async cancel(id: string): Promise<GenerationJob>
   {
+    logger.info(`Cancelling the generation job with id '${id}'`);
     const job = await this.findJobOrThrow(id);
     const currentStatus = job.status as GenerationJobStatus;
     if (GenerationService.terminalJobStatuses.has(currentStatus) === true)
@@ -405,12 +405,17 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
     this.emitJobEvent(GenerationEventAction.Updated, updatedJob);
     this.emitCancelChannel(updatedJob);
     this.startCancellationGraceTimer(id);
+    if (currentStatus === GenerationJobStatus.Polling)
+    {
+      await this.stopPollerIfIdle();
+    }
 
     return this.toDto(updatedJob);
   }
 
   async retry(id: string): Promise<GenerationJob>
   {
+    logger.info(`Retrying the generation job with id '${id}'`);
     const persistedJob = await this.findJobOrThrow(id);
     const currentStatus = persistedJob.status as GenerationJobStatus;
     if (currentStatus !== GenerationJobStatus.Failed && currentStatus !== GenerationJobStatus.Cancelled)
@@ -435,6 +440,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
 
   async delete(id: string): Promise<void>
   {
+    logger.info(`Deleting the generation job with id '${id}'`);
     const job = await this.findJobOrThrow(id);
     const currentStatus = job.status as GenerationJobStatus;
     if (GenerationService.terminalJobStatuses.has(currentStatus) === false)
@@ -448,6 +454,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
 
   async submit(id: string, callerExtensionId: string | undefined, submit: GenerationJobSubmit): Promise<void>
   {
+    logger.info(`Submitting the generation job with id '${id}'${callerExtensionId === undefined ? "" : ` for the extension with id '${callerExtensionId}'`} with provider job id '${submit.providerJobId}'`);
     const job = await this.findJobOrThrow(id);
     this.checkJobOwnership(callerExtensionId, job.extensionId);
     if (job.executionMode !== GenerationExecutionMode.Asynchronous)
@@ -501,10 +508,12 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
     });
     this.releaseSlot(id);
     this.emitJobEvent(GenerationEventAction.Updated, updatedJob);
+    this.startPoller();
   }
 
   async report(id: string, callerExtensionId: string | undefined, report: GenerationJobReport): Promise<void>
   {
+    logger.info(`Reporting '${report.kind}' for the generation job with id '${id}'${callerExtensionId === undefined ? "" : ` for the extension with id '${callerExtensionId}'`}`);
     const job = await this.findJobOrThrow(id);
     this.checkJobOwnership(callerExtensionId, job.extensionId);
 
@@ -579,6 +588,10 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
       }
     });
     this.emitJobEvent(GenerationEventAction.Updated, updatedJob, report.outputAssets);
+    if ((job.status as GenerationJobStatus) === GenerationJobStatus.Polling)
+    {
+      await this.stopPollerIfIdle();
+    }
   }
 
   private async handleFailedReport(job: PersistedGenerationJob, report: GenerationJobFailedReport): Promise<void>
@@ -655,7 +668,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
     this.offListeners.push(
       this.notifierService.on(EventEntity.Extension, action, state, async (_event: string, value: object) =>
       {
-        if (this.pollerTimer === undefined)
+        if (this.isActive === false)
         {
           return;
         }
@@ -668,7 +681,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
           }
           catch (error: unknown)
           {
-            if (this.pollerTimer !== undefined)
+            if (this.isActive === true)
             {
               logger.warn(`Failed to handle extension lifecycle event '${action}' for extension '${id}'. Reason: '${error instanceof Error ? error.message : String(error)}'`);
             }
@@ -714,6 +727,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
         where: { id: { in: pollingJobs.map(job => job.id) } },
         data: { nextPollDate: new Date() }
       });
+      this.startPoller();
       void this.pollDueJobs();
     }
   }
@@ -762,7 +776,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
 
   private async scheduleQueuedJob(jobId: string, extensionId: string): Promise<void>
   {
-    if (this.pollerTimer === undefined || this.queuedJobIds.has(jobId) === true)
+    if (this.isActive === false || this.queuedJobIds.has(jobId) === true)
     {
       return;
     }
@@ -834,16 +848,69 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
     catch (error: unknown)
     {
       this.queuedJobIds.delete(jobId);
-      if (this.pollerTimer !== undefined)
+      if (this.isActive === true)
       {
         logger.warn(`Could not schedule generation job '${jobId}' for extension '${extensionId}'. Reason: '${error instanceof Error ? error.message : String(error)}'`);
       }
     }
   }
 
+  private startPoller(): void
+  {
+    if (this.isActive === false || this.pollerTimer !== undefined)
+    {
+      return;
+    }
+    logger.debug("Starting the generation job poller");
+    this.pollerTimer = Timers.setInterval(() =>
+    {
+      void this.pollDueJobs();
+    }, GenerationService.timings.pollTickIntervalMilliseconds);
+  }
+
+  private stopPoller(): void
+  {
+    if (this.pollerTimer !== undefined)
+    {
+      logger.debug("Stopping the generation job poller");
+      Timers.clearInterval(this.pollerTimer);
+      this.pollerTimer = undefined;
+    }
+  }
+
+  private async startPollerIfNeeded(): Promise<void>
+  {
+    if (this.isActive === false || this.pollerTimer !== undefined)
+    {
+      return;
+    }
+    const pollingCount = await this.regularDatabaseService.generationJob.count({
+      where: { status: GenerationJobStatus.Polling }
+    });
+    if (pollingCount > 0)
+    {
+      this.startPoller();
+    }
+  }
+
+  private async stopPollerIfIdle(): Promise<void>
+  {
+    if (this.pollerTimer === undefined)
+    {
+      return;
+    }
+    const pollingCount = await this.regularDatabaseService.generationJob.count({
+      where: { status: GenerationJobStatus.Polling }
+    });
+    if (pollingCount === 0)
+    {
+      this.stopPoller();
+    }
+  }
+
   private async pollDueJobs(): Promise<void>
   {
-    if (this.pollerTimer === undefined || this.activePollPromise !== undefined)
+    if (this.isActive === false || this.activePollPromise !== undefined)
     {
       return;
     }
@@ -879,16 +946,22 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
     }
     catch (error: unknown)
     {
-      if (this.pollerTimer !== undefined)
+      if (this.isActive === true)
       {
         logger.error(`Could not query due polling generation jobs. Reason: '${error instanceof Error ? error.message : String(error)}'`);
       }
       return;
     }
 
+    if (dueJobs.length === 0)
+    {
+      await this.stopPollerIfIdle();
+      return;
+    }
+
     for (const job of dueJobs)
     {
-      if (this.pollerTimer === undefined)
+      if (this.isActive === false)
       {
         return;
       }
@@ -966,6 +1039,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
       }
     });
     this.emitJobEvent(GenerationEventAction.Updated, updatedJob);
+    await this.stopPollerIfIdle();
     return updatedJob;
   }
 
