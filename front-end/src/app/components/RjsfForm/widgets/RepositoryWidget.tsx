@@ -74,9 +74,16 @@ export default function RepositoryWidget(props: WidgetProps): ReactElement
         scrollbars: "y",
         styles: {
           content: {
+            display: "block",
             minWidth: 0,
             width: "100%"
           }
+        }
+      }}
+      styles={{
+        option: {
+          minWidth: 0,
+          overflow: "hidden"
         }
       }}
       mb="md"

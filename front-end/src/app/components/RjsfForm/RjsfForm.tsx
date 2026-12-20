@@ -396,6 +396,7 @@ export default function RjsfForm({
       file: FilePickerWidget,
       directory: DirectoryPickerWidget,
       range: RangeWidget,
+      aspectRatio: SelectWidget,
       Select: SelectWidget
     };
 
