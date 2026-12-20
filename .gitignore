@@ -14,6 +14,7 @@ dist
 .geminiignore
 AGENTS.md
 CLAUDE.md
+GEMINI.md
 .env
 .venv
 .cache

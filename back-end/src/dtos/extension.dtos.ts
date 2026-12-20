@@ -317,8 +317,8 @@ export class ManifestExtensionCommand
   )
   @Type(() => ManifestExtensionCommandSpecification)
   @IsArray()
-  @ValidateNested({ each: true })
   @ArrayMinSize(1)
+  @ValidateNested({ each: true })
   @IsDefined()
   @NotEquals(null)
   @Expose()
@@ -2437,7 +2437,7 @@ export class AiModelImageGenerationSpecification
     }
   )
   @IsArray()
-  @MinLength(1)
+  @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => AiModelGenerationInputSlot)
   @IsOptional()
@@ -2774,6 +2774,7 @@ export class EligibleTagsInstruction extends QuestionInstruction
     }
   )
   @IsArray()
+  @ArrayMinSize(1)
   @IsString({ each: true })
   @MinLength(1, { each: true })
   @MaxLength(FieldLengths.l64, { each: true })
