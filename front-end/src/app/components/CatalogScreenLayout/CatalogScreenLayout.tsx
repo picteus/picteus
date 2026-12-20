@@ -5,7 +5,10 @@ import { IconProps } from "@tabler/icons-react";
 import Container from "../Container/Container.tsx";
 import EmptyResults from "../EmptyResults/EmptyResults.tsx";
 import LoadingView from "../LoadingView/LoadingView.tsx";
-import { EdgeScrollArea } from "./components";
+import { CatalogPagination, type CatalogPaginationType, EdgeScrollArea } from "./components";
+
+
+export type { CatalogPaginationType };
 
 
 export type CatalogEmptyStateType = {
@@ -34,6 +37,7 @@ type CatalogScreenLayoutPropsType = {
   readonly emptyFallback?: ReactElement;
   readonly filteredEmptyState: CatalogFilteredEmptyStateType;
   readonly emptyScopeFallback: ReactElement | undefined;
+  readonly pagination?: CatalogPaginationType;
   readonly children: ReactNode;
 };
 
@@ -49,6 +53,7 @@ export default function CatalogScreenLayout({
   emptyFallback,
   filteredEmptyState,
   emptyScopeFallback,
+  pagination,
   children
 }: CatalogScreenLayoutPropsType): ReactElement
 {
@@ -113,6 +118,11 @@ export default function CatalogScreenLayout({
     );
   }
 
+  const shouldShowPagination = pagination !== undefined
+    && isLoading === false
+    && visibleCount > 0
+    && pagination.totalCount > pagination.pageSize;
+
   return (
     <Container>
       <Stack gap="lg" h="100%">
@@ -121,6 +131,14 @@ export default function CatalogScreenLayout({
         <EdgeScrollArea>
           {renderContent()}
         </EdgeScrollArea>
+        {shouldShowPagination === true && pagination !== undefined && (
+          <CatalogPagination
+            currentPage={pagination.currentPage}
+            pageSize={pagination.pageSize}
+            totalCount={pagination.totalCount}
+            onPageChange={pagination.onPageChange}
+          />
+        )}
       </Stack>
     </Container>
   );
