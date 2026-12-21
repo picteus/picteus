@@ -65,21 +65,25 @@ export default function GenerationsToolbar({
     {
       value: "createdOn",
       label: t("field.createdOn"),
+      description: t("sort.descriptions.newestFirst"),
       icon: <IconCalendarPlus size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
     },
     {
       value: "model",
       label: t("generation.catalog.sort.model"),
+      description: t("sort.descriptions.alphabetical"),
       icon: <IconLetterCase size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
     },
     {
       value: "duration",
       label: t("generation.catalog.sort.duration"),
+      description: t("generation.catalog.sort.durationDescription"),
       icon: <IconClock size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
     },
     {
       value: "status",
       label: t("field.status"),
+      description: t("generation.catalog.sort.statusDescription"),
       icon: <IconActivity size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
     }
   ], [ t ]);
@@ -99,7 +103,6 @@ export default function GenerationsToolbar({
       isSortAscending={isSortAscending}
       onSortCriterionChange={onSortCriterionChange}
       onSortDirectionToggle={onSortDirectionToggle}
-      sortMenuWidth={180}
     />
   );
 }

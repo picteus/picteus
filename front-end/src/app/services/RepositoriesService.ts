@@ -4,13 +4,16 @@ import {
   ExtensionImageTag,
   Repository,
   RepositoryActivity,
+  RepositoryActivityKind,
   RepositoryApi,
   RepositoryApiRepositoryCreateRequest,
   RepositoryApiRepositoryDeleteRequest,
   RepositoryApiRepositoryGetRequest,
   RepositoryApiRepositorySetModeRequest,
   RepositoryApiRepositorySynchronizeRequest,
-  RepositoryApiRepositoryUpdateRequest
+  RepositoryApiRepositoryUpdateRequest,
+  RepositoryMode,
+  RepositoryState
 } from "@picteus/ws-client";
 
 
@@ -71,6 +74,48 @@ async function getEmbeddingsNames(): Promise<ExtensionIdImageEmbeddingName[]>
   return repositoryApi.repositoryGetEmbeddingsNames();
 }
 
+export type RepositoryDerivedStatusType = "unavailable" | "indexing" | "watching" | "ready" | "disabled";
+
+const STATUS_SORT_ORDER: Readonly<Record<RepositoryDerivedStatusType, number>> = {
+  unavailable: 0,
+  indexing: 1,
+  watching: 2,
+  ready: 3,
+  disabled: 4
+} as const;
+
+function deriveStatus(
+  repository: Repository,
+  activity: RepositoryActivity | undefined
+): RepositoryDerivedStatusType
+{
+  if (repository.available === false)
+  {
+    return "unavailable";
+  }
+  if (repository.mode === RepositoryMode.Disabled)
+  {
+    return "disabled";
+  }
+  if (repository.state === RepositoryState.Indexing || activity?.kind === RepositoryActivityKind.Synchronizing)
+  {
+    return "indexing";
+  }
+  if (repository.mode === RepositoryMode.Watching || activity?.kind === RepositoryActivityKind.Watching)
+  {
+    return "watching";
+  }
+  return "ready";
+}
+
+function getStatusSortRank(
+  repository: Repository,
+  activity: RepositoryActivity | undefined
+): number
+{
+  return STATUS_SORT_ORDER[deriveStatus(repository, activity)];
+}
+
 function isFromExtension(repository: Repository): boolean
 {
   return repository.extensionId !== undefined;
@@ -88,5 +133,7 @@ export default {
   getFeatureNames,
   getTags,
   getEmbeddingsNames,
+  deriveStatus,
+  getStatusSortRank,
   isFromExtension
 };

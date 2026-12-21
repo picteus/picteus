@@ -1,5 +1,5 @@
 import { ReactElement, useMemo } from "react";
-import { IconCalendarPlus, IconLetterCase } from "@tabler/icons-react";
+import { IconActivity, IconCalendarPlus, IconLetterCase } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { CatalogViewModeType, RepositoriesOriginFilterType, RepositoriesSortCriterionType } from "types";
@@ -61,17 +61,26 @@ export default function RepositoriesToolbar({
       {
         value: "name",
         label: t("field.name"),
+        description: t("sort.descriptions.alphabetical"),
         icon: <IconLetterCase size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
       },
       {
         value: "imageCount",
         label: t("field.imageCount"),
+        description: t("repositoryScreen.sort.imageCountDescription"),
         icon: <ImageIcon size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
       },
       {
         value: "createdOn",
         label: t("field.createdOn"),
+        description: t("sort.descriptions.newestFirst"),
         icon: <IconCalendarPlus size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
+      },
+      {
+        value: "status",
+        label: t("field.status"),
+        description: t("repositoryScreen.sort.statusDescription"),
+        icon: <IconActivity size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
       }
     ];
   }, [ t ]);
@@ -92,7 +101,6 @@ export default function RepositoriesToolbar({
       isSortAscending={isSortAscending}
       onSortCriterionChange={onSortCriterionChange}
       onSortDirectionToggle={onSortDirectionToggle}
-      sortMenuWidth={200}
     />
   );
 }

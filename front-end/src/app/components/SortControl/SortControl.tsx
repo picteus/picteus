@@ -1,14 +1,18 @@
 import { ReactElement } from "react";
-import { ActionIcon, Box, Button, Flex, Menu, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Box, Button, Flex, Menu, ScrollArea, Stack, Text, Tooltip } from "@mantine/core";
 import { IconCheck, IconChevronDown, IconSortAscending, IconSortDescending } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import Common from "../Common/Common.ts";
 
 
+const DEFAULT_MENU_WIDTH = 300;
+const MAX_DROPDOWN_HEIGHT = "75vh";
+
 export type SortCriterionOptionType<TCriterion extends string> = {
   readonly value: TCriterion;
   readonly label: string;
+  readonly description?: string;
   readonly icon: ReactElement;
 };
 
@@ -19,6 +23,7 @@ type SortControlPropsType<TCriterion extends string> = {
   readonly onCriterionChange: (criterion: TCriterion) => void;
   readonly onDirectionToggle: () => void;
   readonly menuWidth?: number;
+  readonly menuNote?: string;
 };
 
 export default function SortControl<TCriterion extends string>({
@@ -27,11 +32,19 @@ export default function SortControl<TCriterion extends string>({
   isAscending,
   onCriterionChange,
   onDirectionToggle,
-  menuWidth = 180
+  menuWidth = DEFAULT_MENU_WIDTH,
+  menuNote
 }: SortControlPropsType<TCriterion>): ReactElement
 {
   const [ t ] = useTranslation();
   const activeCriterion = criteria.find(criterion => criterion.value === value) ?? criteria[0];
+  const activeCheckIcon = (
+    <IconCheck
+      size={Common.IconXSmallSize}
+      stroke={Common.IconStrokeSize}
+      color="var(--mantine-color-blue-filled)"
+    />
+  );
 
   return (
     <Flex gap={6} align="center">
@@ -40,7 +53,7 @@ export default function SortControl<TCriterion extends string>({
           <Button
             variant="default"
             leftSection={activeCriterion.icon}
-            rightSection={<IconChevronDown size={16} stroke={Common.IconStrokeSize}/>}
+            rightSection={<IconChevronDown size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
           >
             <Box ta="left">
               <Text component="span" display="block" size="sm" fw={500}>
@@ -65,18 +78,57 @@ export default function SortControl<TCriterion extends string>({
           </Button>
         </Menu.Target>
         <Menu.Dropdown>
-          {criteria.map(criterion => (
-            <Menu.Item
-              key={criterion.value}
-              leftSection={criterion.icon}
-              rightSection={value === criterion.value ? (
-                <IconCheck size={16} stroke={Common.IconStrokeSize}/>
-              ) : undefined}
-              onClick={() => onCriterionChange(criterion.value)}
-            >
-              {criterion.label}
-            </Menu.Item>
-          ))}
+          <ScrollArea.Autosize mah={MAX_DROPDOWN_HEIGHT}>
+            {criteria.map(criterion =>
+            {
+              const isActive = value === criterion.value;
+              if (criterion.description !== undefined)
+              {
+                return (
+                  <Menu.Item
+                    key={criterion.value}
+                    py="xs"
+                    px="sm"
+                    bg={isActive === true ? "light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5))" : undefined}
+                    onClick={() => onCriterionChange(criterion.value)}
+                  >
+                    <Flex align="flex-start" gap="sm">
+                      <Flex pt={2} c="dimmed" display="inline-flex" flex="0 0 auto">
+                        {criterion.icon}
+                      </Flex>
+                      <Stack gap={2} flex={1} miw={0}>
+                        <Text size="sm" fw={isActive === true ? 500 : 400}>
+                          {criterion.label}
+                        </Text>
+                        <Text size="xs" c="dimmed" lh={1.35}>
+                          {criterion.description}
+                        </Text>
+                      </Stack>
+                      <Flex w={Common.IconXSmallSize} pt={2} display="inline-flex" justify="flex-end" flex="0 0 auto">
+                        {isActive === true && activeCheckIcon}
+                      </Flex>
+                    </Flex>
+                  </Menu.Item>
+                );
+              }
+
+              return (
+                <Menu.Item
+                  key={criterion.value}
+                  leftSection={criterion.icon}
+                  rightSection={isActive === true ? activeCheckIcon : undefined}
+                  onClick={() => onCriterionChange(criterion.value)}
+                >
+                  {criterion.label}
+                </Menu.Item>
+              );
+            })}
+            {menuNote !== undefined && (
+              <Text size="xs" c="dimmed" px="sm" pt="xs" pb={6} lh={1.35}>
+                {menuNote}
+              </Text>
+            )}
+          </ScrollArea.Autosize>
         </Menu.Dropdown>
       </Menu>
       <Tooltip label={isAscending === true ? t("sort.ascending") : t("sort.descending")}>

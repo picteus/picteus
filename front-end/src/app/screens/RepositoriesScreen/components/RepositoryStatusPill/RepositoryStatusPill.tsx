@@ -1,59 +1,34 @@
 import { ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 
-import {
-  Repository,
-  RepositoryActivity,
-  RepositoryActivityKind,
-  RepositoryMode,
-  RepositoryState
-} from "@picteus/ws-client";
+import { Repository, RepositoryActivity } from "@picteus/ws-client";
 
+import { RepositoriesService, type RepositoryDerivedStatusType } from "app/services";
 import { StatusPill } from "app/components";
 
 
-type RepositoryStatusPillType = {
-  repository: Repository;
-  activity: RepositoryActivity | undefined;
+const REPOSITORY_STATUS_COLORS: Readonly<Record<RepositoryDerivedStatusType, string>> = {
+  unavailable: "gray",
+  disabled: "gray",
+  indexing: "yellow",
+  watching: "blue",
+  ready: "green"
+} as const;
+
+type RepositoryStatusPillPropsType = {
+  readonly repository: Repository;
+  readonly activity: RepositoryActivity | undefined;
 };
 
-export default function RepositoryStatusPill({ repository, activity }: RepositoryStatusPillType): ReactElement
+export default function RepositoryStatusPill({ repository, activity }: RepositoryStatusPillPropsType): ReactElement
 {
   const [ t ] = useTranslation();
-
-  let color: string;
-  let i18nLabel: string;
-
-  if (repository.available === false)
-  {
-    color = "gray";
-    i18nLabel = "repositoryScreen.status.unavailable";
-  }
-  else if (repository.mode === RepositoryMode.Disabled)
-  {
-    color = "gray";
-    i18nLabel = "repositoryScreen.status.disabled";
-  }
-  else if (repository.state === RepositoryState.Indexing || activity?.kind === RepositoryActivityKind.Synchronizing)
-  {
-    color = "yellow";
-    i18nLabel = "repositoryScreen.status.indexing";
-  }
-  else if (repository.mode === RepositoryMode.Watching || activity?.kind === RepositoryActivityKind.Watching)
-  {
-    color = "blue";
-    i18nLabel = "repositoryScreen.status.watching";
-  }
-  else
-  {
-    color = "green";
-    i18nLabel = "repositoryScreen.status.ready";
-  }
+  const status = RepositoriesService.deriveStatus(repository, activity);
 
   return (
     <StatusPill
-      label={t(i18nLabel)}
-      color={color}
+      label={t(`repositoryScreen.status.${status}`)}
+      color={REPOSITORY_STATUS_COLORS[status]}
     />
   );
 }

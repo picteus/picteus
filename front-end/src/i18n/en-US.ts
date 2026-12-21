@@ -213,7 +213,14 @@ export default {
     sortedBy: "Sorted by",
     sortOrder: "Sort order",
     sortByPlaceholder: "Choose sorting criteria",
-    sortOrderPlaceholder: "Choose sorting order"
+    sortOrderPlaceholder: "Choose sorting order",
+    descriptions: {
+      alphabetical: "A to Z. Reverse: Z to A.",
+      newestFirst: "Newest first. Reverse: oldest first.",
+      largestFirst: "Largest first. Reverse: smallest first.",
+      widestFirst: "Widest first. Reverse: narrowest first.",
+      tallestFirst: "Tallest first. Reverse: shortest first."
+    }
   },
   viewMode: {
     cards: "Cards",
@@ -714,6 +721,10 @@ export default {
     subtitle: "Folders you add, and the ones your extensions fill.",
     addRepository: "Add repository",
     searchPlaceholder: "Search names and comments",
+    sort: {
+      imageCountDescription: "Most images first. Reverse: fewest first.",
+      statusDescription: "Issues first: Unavailable, Indexing, Watching, Ready, Disabled. Reverse: Disabled first."
+    },
     origin: {
       all: "All",
       user: "Added by you",
@@ -912,6 +923,10 @@ export default {
       available_one: "{{count}} extension has an update",
       available_other: "{{count}} extensions have updates",
       updateAll: "Update all"
+    },
+    sort: {
+      statusDescription: "Errors first: Error, Updating, Installing, Starting, Running, Paused. Reverse: Paused first.",
+      categoryNote: "Category is a filter, not a sort: an extension can have several."
     },
     emptyFiltered: {
       title: "No extensions match",
@@ -1240,7 +1255,9 @@ export default {
       },
       sort: {
         model: "Model",
-        duration: "Duration"
+        duration: "Duration",
+        durationDescription: "Longest first. Reverse: shortest first.",
+        statusDescription: "Active first: Running, Polling, Queued, Cancelling, Completed, Failed, Cancelled. Reverse: Cancelled first."
       },
       table: {
         model: "Model",

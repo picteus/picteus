@@ -76,11 +76,13 @@ export default function ExtensionsToolbar({
     {
       value: "name",
       label: t("field.name"),
+      description: t("sort.descriptions.alphabetical"),
       icon: <IconLetterCase size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
     },
     {
       value: "status",
       label: t("field.status"),
+      description: t("extensionsScreen.sort.statusDescription"),
       icon: <IconActivity size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
     }
   ], [ t ]);
@@ -115,6 +117,7 @@ export default function ExtensionsToolbar({
       isSortAscending={isSortAscending}
       onSortCriterionChange={onSortCriterionChange}
       onSortDirectionToggle={onSortDirectionToggle}
+      sortMenuNote={t("extensionsScreen.sort.categoryNote")}
     />
   );
 }

@@ -104,7 +104,13 @@ export default function RepositoriesTable({
             isSortAscending={isSortAscending}
             onSort={onSort}
           />
-          <TableHeaderCell>{t("field.state")}</TableHeaderCell>
+          <SortableTableHeader
+            criterion="status"
+            label={t("field.status")}
+            activeCriterion={sortCriterion}
+            isSortAscending={isSortAscending}
+            onSort={onSort}
+          />
           <TableHeaderCell/>
         </>
       )}

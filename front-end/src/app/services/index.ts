@@ -1,5 +1,8 @@
 export { default as ImageService } from "./ImageService.ts";
-export { default as RepositoriesService } from "./RepositoriesService.ts";
+export {
+  default as RepositoriesService,
+  type RepositoryDerivedStatusType
+} from "./RepositoriesService.ts";
 export { default as StorageService } from "./StorageService.ts";
 export { default as ApplicationService } from "./ApplicationService.ts";
 export {

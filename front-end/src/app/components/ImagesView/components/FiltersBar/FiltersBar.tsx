@@ -1,14 +1,19 @@
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
-import { Box, Button, Flex, Menu, Text, Tooltip } from "@mantine/core";
+import React, {
+  forwardRef,
+  type ReactElement,
+  useCallback,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useRef
+} from "react";
+import { Box, Flex } from "@mantine/core";
 import {
   IconArrowsHorizontal,
   IconArrowsVertical,
   IconCalendarPlus,
   IconCalendarTime,
-  IconChevronDown,
   IconLetterCase,
-  IconSortAscending,
-  IconSortDescending,
   IconWeight
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -18,7 +23,7 @@ import { SearchFeatures, SearchFilter, SearchProperties, SearchSortingProperty }
 import { FilterOrCollectionId, LocalFiltersType } from "types";
 import { useInterceptedState } from "app/hooks";
 import { FiltersService } from "app/services";
-import { Common } from "app/components";
+import { Common, SortControl, type SortCriterionOptionType } from "app/components";
 import { SearchFilters } from "./components";
 
 
@@ -35,16 +40,27 @@ type FiltersBarType = {
   children?: React.ReactNode;
 };
 
-const SORT_ICONS: Record<string, React.ReactNode> = {
-  [SearchSortingProperty.Name]: <IconLetterCase size={Common.IconXSmallSize}/>,
-  [SearchSortingProperty.CreationDate]: <IconCalendarPlus size={Common.IconXSmallSize}/>,
-  [SearchSortingProperty.ModificationDate]: <IconCalendarTime size={Common.IconXSmallSize}/>,
-  [SearchSortingProperty.ImportDate]: <IconCalendarPlus size={Common.IconXSmallSize}/>,
-  [SearchSortingProperty.UpdateDate]: <IconCalendarTime size={Common.IconXSmallSize}/>,
-  [SearchSortingProperty.BinarySize]: <IconWeight size={Common.IconXSmallSize}/>,
-  [SearchSortingProperty.Width]: <IconArrowsHorizontal size={Common.IconXSmallSize}/>,
-  [SearchSortingProperty.Height]: <IconArrowsVertical size={Common.IconXSmallSize}/>
+const SORT_ICONS: Record<SearchSortingProperty, ReactElement> = {
+  [SearchSortingProperty.Name]: <IconLetterCase size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>,
+  [SearchSortingProperty.CreationDate]: <IconCalendarPlus size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>,
+  [SearchSortingProperty.ModificationDate]: <IconCalendarTime size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>,
+  [SearchSortingProperty.ImportDate]: <IconCalendarPlus size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>,
+  [SearchSortingProperty.UpdateDate]: <IconCalendarTime size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>,
+  [SearchSortingProperty.BinarySize]: <IconWeight size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>,
+  [SearchSortingProperty.Width]: <IconArrowsHorizontal size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>,
+  [SearchSortingProperty.Height]: <IconArrowsVertical size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
 };
+
+const SORT_DESCRIPTION_KEYS: Readonly<Record<SearchSortingProperty, string>> = {
+  [SearchSortingProperty.Name]: "sort.descriptions.alphabetical",
+  [SearchSortingProperty.CreationDate]: "sort.descriptions.newestFirst",
+  [SearchSortingProperty.ModificationDate]: "sort.descriptions.newestFirst",
+  [SearchSortingProperty.ImportDate]: "sort.descriptions.newestFirst",
+  [SearchSortingProperty.UpdateDate]: "sort.descriptions.newestFirst",
+  [SearchSortingProperty.BinarySize]: "sort.descriptions.largestFirst",
+  [SearchSortingProperty.Width]: "sort.descriptions.widestFirst",
+  [SearchSortingProperty.Height]: "sort.descriptions.tallestFirst"
+} as const;
 
 export const FiltersBar = forwardRef<FiltersBarRef, FiltersBarType>(({
   lockedRepositoryId,
@@ -56,7 +72,6 @@ export const FiltersBar = forwardRef<FiltersBarRef, FiltersBarType>(({
 {
   const [ t ] = useTranslation();
   const [ filters, setFilters ] = useInterceptedState<LocalFiltersType | undefined>("filter" in initialFilterOrCollectionId ? FiltersService.searchFilterToLocalFilters(initialFilterOrCollectionId.filter) : undefined);
-  const [ sortingMenuOpened, setSortingMenuOpened ] = useState<boolean>(false);
   const isProgrammaticUpdateRef = useRef<boolean>(true);
 
   const effectiveFilters = useMemo<LocalFiltersType | undefined>(
@@ -111,41 +126,33 @@ export const FiltersBar = forwardRef<FiltersBarRef, FiltersBarType>(({
     onClearAll();
   }
 
-  const toggleSortOrder = () =>
+  function handleToggleSortOrder(): void
   {
     onFilterChangeWrapper("sortOrder", filters?.sortOrder === "1" ? "-1" : "1");
-  };
+  }
 
-  const sortWidth = 160;
+  const sortCriteria = useMemo<readonly SortCriterionOptionType<SearchSortingProperty>[]>(
+    () => FiltersService.sortByOptions.map(option => ({
+      value: option.value,
+      label: option.label,
+      description: t(SORT_DESCRIPTION_KEYS[option.value]),
+      icon: SORT_ICONS[option.value]
+    })),
+    [ t ]
+  );
+
+  const activeSortBy = filters?.sortBy ?? SearchSortingProperty.ModificationDate;
+
   return (
     <Flex gap="xs" align="end">
       {children}
-      <Button.Group>
-        <Menu shadow="md" width={sortWidth} position="bottom" trigger="click-hover" opened={sortingMenuOpened}
-              onChange={setSortingMenuOpened}>
-          <Menu.Target>
-            <Button variant="default" w={sortWidth}
-                    leftSection={filters?.sortBy ? SORT_ICONS[filters.sortBy] : null}
-                    rightSection={<IconChevronDown size={14}/>}>
-              {FiltersService.sortByOptions.find(option => option.value === filters?.sortBy)?.label}
-            </Button>
-          </Menu.Target>
-          <Menu.Dropdown style={{ maxHeight: "75%", overflowY: "auto" }}>
-            {FiltersService.sortByOptions.map((option) => (
-              <Menu.Item key={option.value}
-                         leftSection={filters?.sortBy ? SORT_ICONS[option.value] : null}
-                         onClick={() => onFilterChangeWrapper("sortBy", option.value)}>
-                <Text size="sm">{option.label}</Text>
-              </Menu.Item>
-            ))}
-          </Menu.Dropdown>
-        </Menu>
-        <Tooltip label={filters?.sortOrder === "1" ? t("sort.ascending") : t("sort.descending")}>
-          <Button variant="default" px="xs" onClick={toggleSortOrder}>
-            {filters?.sortOrder === "1" ? <IconSortAscending size={16}/> : <IconSortDescending size={16}/>}
-          </Button>
-        </Tooltip>
-      </Button.Group>
+      <SortControl
+        criteria={sortCriteria}
+        value={activeSortBy}
+        isAscending={filters?.sortOrder === "1"}
+        onCriterionChange={criterion => onFilterChangeWrapper("sortBy", criterion)}
+        onDirectionToggle={handleToggleSortOrder}
+      />
       {filters?.images === undefined && <Box flex={1} miw={0}>
         <SearchFilters
           filters={effectiveFilters}

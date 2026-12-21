@@ -70,8 +70,8 @@ function RepositoriesScreenContent(): ReactElement
   } = useCatalogViewSettings<RepositoriesViewSettingsType, RepositoriesSortCriterionType>({
     load: StorageService.getRepositoriesViewSettings,
     save: StorageService.setRepositoriesViewSettings,
-    // A new criterion starts with its natural direction: A to Z for the name, most first for counts and dates
-    getDefaultAscending: criterion => criterion === "name"
+    // A new criterion starts with its natural direction: A to Z for name, issues first for status, most/newest first for counts and dates
+    getDefaultAscending: criterion => criterion === "name" || criterion === "status"
   });
 
   useEffect(() =>
@@ -133,10 +133,21 @@ function RepositoriesScreenContent(): ReactElement
             return direction * (repositoryA.creationDate - repositoryB.creationDate);
           case "imageCount":
             return direction * ((imageCounts[repositoryA.id] ?? -1) - (imageCounts[repositoryB.id] ?? -1));
+          case "status":
+          {
+            const statusDelta =
+              RepositoriesService.getStatusSortRank(repositoryA, activitiesByRepositoryId.get(repositoryA.id))
+              - RepositoriesService.getStatusSortRank(repositoryB, activitiesByRepositoryId.get(repositoryB.id));
+            if (statusDelta !== 0)
+            {
+              return direction * statusDelta;
+            }
+            return repositoryA.name.localeCompare(repositoryB.name);
+          }
         }
       });
     },
-    [ repositories, viewSettings, imageCounts ]
+    [ repositories, viewSettings, imageCounts, activitiesByRepositoryId ]
   );
 
   const firstLaunchSlot = (isLoading === false && originCounts.user === 0) ? (

@@ -270,7 +270,7 @@ export type ViewTabDataType = {
 
 export type CatalogViewModeType = "cards" | "list";
 
-export type RepositoriesSortCriterionType = "name" | "imageCount" | "createdOn";
+export type RepositoriesSortCriterionType = "name" | "imageCount" | "createdOn" | "status";
 
 export type RepositoriesOriginFilterType = "all" | "user" | "extensions";
 

@@ -26,6 +26,7 @@ type CatalogToolbarPropsType<TSegment extends string, TSort extends string> = {
   readonly onSortCriterionChange: (criterion: TSort) => void;
   readonly onSortDirectionToggle: () => void;
   readonly sortMenuWidth?: number;
+  readonly sortMenuNote?: string;
   readonly gap?: MantineSpacing;
 };
 
@@ -45,6 +46,7 @@ export default function CatalogToolbar<TSegment extends string, TSort extends st
   onSortCriterionChange,
   onSortDirectionToggle,
   sortMenuWidth,
+  sortMenuNote,
   gap = "sm"
 }: CatalogToolbarPropsType<TSegment, TSort>): ReactElement
 {
@@ -71,6 +73,7 @@ export default function CatalogToolbar<TSegment extends string, TSort extends st
           onCriterionChange={onSortCriterionChange}
           onDirectionToggle={onSortDirectionToggle}
           menuWidth={sortMenuWidth}
+          menuNote={sortMenuNote}
         />
       </Flex>
     </Flex>
