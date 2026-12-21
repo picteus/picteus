@@ -1389,7 +1389,7 @@ export class ExtensionService
 
   private async installOrUpdateBuiltInExtensions(): Promise<void>
   {
-    logger.info(`Installing or updating the built-in extensions'`);
+    logger.info("Installing or updating the built-in extensions");
     const manifestPathArchives = await this.extensionRegistry.listPrebuiltExtensionArchivePaths(true);
     if (manifestPathArchives.length === 0)
     {
