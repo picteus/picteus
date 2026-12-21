@@ -35,7 +35,8 @@ The schema defines the following core entities:
 | `Settings` | Global application configuration parameters stored as typed key-value records. |
 | `ApiSecret` | Programmatic API access secrets, storing token hashes, expiration dates, comments, and security scopes. |
 | `ExtensionSettings` | Per-extension persistent user configuration JSON payloads, capability instructions — captions, eligible tags, and embeddings —, and extension version tracking metadata. |
-| `AiModel` | AI models declared by extensions, storing technical identifiers, display names, optional comments, supported modalities, and creation timestamps. Each `(extensionId, technicalId)` pair is unique. |
+| `AiModel` | AI models declared by extensions, storing technical identifiers, display names, optional comments, supported modalities, modality-specific JSON specifications — such as image generation contracts —, and creation timestamps. Each `(extensionId, technicalId)` pair is unique. |
+| `GenerationJob` | AI image generation jobs, storing target extension and model identifiers, modality, execution mode, lifecycle status, progress snapshots, prompts, input slots, validated parameters, asynchronous provider polling handles and opaque state, output asset references, usage metrics, error details, and lifecycle timestamps. |
 | `Repository` | Physical image storage repositories, storing filesystem path URLs, extension associations, operating modes, availability, state, and modification dates. Repository URLs and extension associations are unique. |
 | `Collection` | User-defined image collections, storing collection names, descriptions, and dynamic JSON search query filters. |
 | `Image` | Core image records, capturing file properties — width, height, byte size, format, URL, creation/modification timestamps —, repository relationships, and parent/child precedence links for transformed images. Image URLs and internal identifiers are unique. |

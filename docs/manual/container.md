@@ -96,11 +96,18 @@ The container behavior can be tuned at startup via environment variables transmi
 | Environment variable | Default value | Description |
 |:---|:---|:---|
 | `filesMountPath` | *(none, required)* | Absolute host path mapped to `/app/files`. Used to resolve host filesystem paths in image repositories. |
+| `host` | `0.0.0.0` | Network interface address the internal servers bind to. |
+| `allowedOrigins` | `""` | Comma-separated list of extra allowed origins for CORS and WebSockets (`--allowedOrigins`). |
 | `apiServerPort` | `3001` | TCP port number for the back-end REST API HTTP server. |
 | `webServerPort` | `2999` | TCP port number for the web server serving the front-end user interface. |
 | `vectorDatabasePort` | `3002` | TCP port number for the embedded Chroma vector database HTTP server. |
-| `useSsl` | `true` | Enables or disables SSL / TLS on the back-end server (`true` or `false`). |
+| `useSsl` | `false` | Enables or disables SSL / TLS on the back-end and web servers (`true` or `false`). |
+| `useThrottling` | `false` | Enables or disables request throttling on the back-end server (`true` or `false`). |
 | `requiresApiKeys` | `false` | When set to `true`, forces callers to authenticate with a valid API key. |
+| `logsDirectoryPath` | `""` | Optional directory path inside the container where the back-end writes log files (`--logsDirectoryPath`). |
+| `unpackedExtensionsDirectoryPath` | `""` | Optional directory path inside the container containing unpacked extensions (`--unpackedExtensionsDirectoryPath`). |
+| `execArgv` | `""` | Optional additional Node.js runtime flags passed to `node` before `main.js` — e.g. `--inspect=0.0.0.0:9229` or `--max-old-space-size=4096`. |
+| `extraCliArguments` | `""` | Optional additional CLI argument fragment appended verbatim to the back-end `run` command. |
 
 If you customize port numbers via environment variables, update the corresponding container port publishing arguments (`-p <host_port>:<container_port>`) accordingly.
 

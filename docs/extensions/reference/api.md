@@ -26,9 +26,68 @@ For the full functional description of all available endpoints and services, see
 
 ---
 
-## Available API clients and capabilities
+## High-level `ApiHelper` facade
 
-The `PicteusExtension` base class exposes preconfigured getters for all back-end API clients:
+For the most common extension operations — downloading resized images, attaching tags, captions, recipes, or embeddings, provisioning an extension repository, storing generated images with embedded application metadata, publishing health reports, and declaring AI models — prefer the extension-scoped `ApiHelper` exposed by `this.getApiHelper()` in TypeScript and `self.get_api_helper()` in Python.
+
+`ApiHelper` automatically injects `extensionId`, deduplicates tags, skips no-op writes for empty `ensure*` arrays, serializes `GenerationRecipe` and `UiContainer` features, and — in Python — offloads every synchronous `picteus_ws_client` HTTP call through `run_in_executor` so the `asyncio` event loop never blocks.
+
+`ApiHelper` is composed of four domain sub-helpers:
+
+### `images` sub-helper (`ImagesApiHelper`)
+
+| Method (TypeScript) | Method (Python) | Behavior |
+|:---|:---|:---|
+| `images.get(imageId)` | `await images.get(image_id)` | Fetches the `Image` DTO. |
+| `images.downloadBlob(imageId, options?)` | — | Downloads the image as a `Blob`. Passing `edge` defaults `width`/`height` to that edge, `resizeRender` to `Outbox`, and `stripMetadata` to `true`. |
+| `images.downloadBytes(imageId, options?)` | `await images.download_bytes(image_id, ...)` | Downloads the image as a `Buffer` (TypeScript) or `bytes` (Python), supporting `edge`. |
+| `images.downloadBase64(imageId, options?)` | `await images.download_base64(image_id, ...)` | Downloads the image and returns `{ base64, mimeType }` (`DownloadedImageBase64`). |
+| `images.getTags(imageId)` | `await images.get_tags(image_id)` | Lists tags owned by this extension on the image. |
+| `images.setTags(imageId, tags)` / `ensureTags(imageId, tags)` | `await images.set_tags(image_id, tags)` / `ensure_tags(image_id, tags)` | Replaces or merges deduplicated tags for this extension (`ensure*` is a no-op when empty). |
+| `images.setSelfTag(imageId, isEnabled)` | `await images.set_self_tag(image_id, is_enabled)` | Sets `[extensionId]` when enabled or `[]` when disabled. |
+| `images.getFeatures(imageId)` | `await images.get_features(image_id)` | Lists features owned by this extension on the image. |
+| `images.setFeatures(imageId, features)` / `ensureFeatures(imageId, features)` | `await images.set_features(image_id, features)` / `ensure_features(image_id, features)` | Replaces or merges structured `ImageFeature` items for this extension. |
+| `images.setCaptions(imageId, captions)` / `ensureCaptions(imageId, captions)` | `await images.set_captions(image_id, captions)` / `ensure_captions(image_id, captions)` | Writes `ImageFeatureType.Caption` string features from `{ modelTechnicalId, value }` inputs, skipping empty values. |
+| `images.setRecipe(imageId, recipe, options?)` / `ensureRecipe(imageId, recipe, options?)` | `await images.set_recipe(image_id, recipe, ...)` / `ensure_recipe(image_id, recipe, ...)` | Serializes a `GenerationRecipe` JSON feature, optional ViewKit `UiContainer` UI feature, and any `extraFeatures`. |
+| `images.ensureEmbeddings(imageId, embeddings)` | `await images.ensure_embeddings(image_id, embeddings)` | Upserts `ImageEmbedding` vectors for this extension. |
+| `images.getMetadata(imageId)` / `getMetadataJson(imageId)` | `await images.get_metadata(image_id)` / `get_metadata_json(image_id)` | Fetches `ImageMetadata` or parses `metadata.all` into a JSON object (`undefined` / `None` when absent). |
+| `images.getApplicationMetadata(imageId)` | `await images.get_application_metadata(image_id)` | Fetches the `ApplicationMetadata` embedded on the image. |
+
+### `repositories` sub-helper (`RepositoriesApiHelper`)
+
+| Method (TypeScript) | Method (Python) | Behavior |
+|:---|:---|:---|
+| `repositories.get(repositoryId)` | `await repositories.get(repository_id)` | Fetches a `Repository` by ID. |
+| `repositories.ensureExtensionRepository(options?)` | `await repositories.ensure_extension_repository(...)` | Ensures the extension's repository — defaulting `name` to `manifest.name` and `comment` to `The <name> repository` — and caches it in memory unless `shouldForceRefresh` / `should_force_refresh` is set. |
+| `repositories.resolveSourceImageLocation(imageIdOrImage)` | `await repositories.resolve_source_image_location(image_id_or_image)` | Resolves `SourceImageLocation` (`repository`, `repositoryId`, `relativeDirectoryPath`, `nameWithoutExtension`) for storing derived images beside a source image. |
+| `repositories.storeImage(options)` | `await repositories.store_image(...)` | Stores image bytes into a repository — wrapping `recipe` or `applicationMetadataValue` into `ApplicationMetadata` — and optionally attaches tags, self-tag, JSON/UI recipe features, and `extraFeatures`. Errors from the back-end propagate directly without silent fallback. |
+
+### `extension` sub-helper (`ExtensionApiHelper`)
+
+| Method (TypeScript) | Method (Python) | Behavior |
+|:---|:---|:---|
+| `extension.setReport(diagnostics, information?)` | `await extension.set_report(diagnostics, information=None)` | Publishes an extension health report; accepts either a plain Markdown string or an `Information` object. |
+| `extension.addDiagnostics(diagnostics)` / `addDiagnostic(diagnostic)` | `await extension.add_diagnostics(diagnostics)` / `add_diagnostic(diagnostic)` | Appends keyed runtime diagnostics. |
+| `extension.deleteDiagnostics(key?)` | `await extension.delete_diagnostics(key=None)` | Deletes keyed diagnostics or all execution diagnostics when `key` is omitted. |
+| `extension.setAiModels(models, options?)` | `await extension.set_ai_models(models, ...)` | Registers declared AI models and clears the `ExtensionDiagnosticKey.AiModels` (`"aiModels"`) diagnostic by default. |
+| `extension.declareAiModels(loader, options?)` | `await extension.declare_ai_models(loader, ...)` | Runs an async model-discovery loader, calls `setAiModels` on success, or records a keyed `ExtensionDiagnosticKey.AiModels` error diagnostic on failure while preserving previously declared models. |
+
+### `generation` sub-helper (`GenerationApiHelper`)
+
+| Method (TypeScript) | Method (Python) | Behavior |
+|:---|:---|:---|
+| `generation.getSlotImageIds(request, role)` | `generation.get_slot_image_ids(request, role)` | Returns image identifiers assigned to input slots matching the given `GenerationInputSlotRole`. |
+| `generation.getPrimarySourceImageId(request)` | `generation.get_primary_source_image_id(request)` | Returns the first `source` slot image ID, or the first non-`mask` image ID when no `source` slot is populated. |
+| `generation.resolveTargetRepositoryId(request, options?)` | `await generation.resolve_target_repository_id(request, ...)` | Resolves the output repository ID in priority order: `request.targetRepositoryId`, source image's repository when `shouldPreferSourceRepository` / `should_prefer_source_repository` is enabled, `fallbackRepositoryId` / `fallback_repository_id`, or the extension's repository via `ensureExtensionRepository`. |
+| `generation.downloadSlotImages(request, role, options?)` | `await generation.download_slot_images(request, role, ...)` | Downloads all images in slots matching `role` as `DownloadedSlotImage[]`. |
+| `generation.buildRecipe(request, options)` | `generation.build_recipe(request, ...)` | Builds a schema v2 `GenerationRecipe` populated with `software`, `jobId`, deduplicated `inputAssets`, and either a `textual` or `instructions` prompt. |
+| `GenerationApiHelper.pollUntil(check, options?)` | `await GenerationApiHelper.poll_until(check, ...)` | Static helper that polls an async check with exponential backoff — 1.5x up to `maximumIntervalMilliseconds` — and respects timeouts and `signal` / `cancel_event`, throwing `GenerationError` with `Timeout` or `Cancelled`. |
+
+---
+
+## Available raw OpenAPI clients and capabilities
+
+When you need an endpoint that is not wrapped by `ApiHelper` — such as complex image search queries, collections, API secrets, image attachments, or Chrome extension installation — `PicteusExtension` continues to expose preconfigured getters for all back-end OpenAPI clients:
 
 | API getter (TypeScript) | API getter (Python) | Capabilities & scope |
 |:---|:---|:---|
@@ -36,6 +95,7 @@ The `PicteusExtension` base class exposes preconfigured getters for all back-end
 | `this.getRepositoryApi()` | `self.get_repository_api()` | **Repositories**: list registered image repositories and store newly created or processed image blobs into specific repositories with optional parent image linkage. |
 | `this.getCollectionApi()` | `self.get_collection_api()` | **Collections**: query, create, inspect, and organize user collections of images. |
 | `this.getExtensionApi()` | `self.get_extension_api()` | **Extensions**: manage extension-related state and query user settings stored on the server. |
+| `this.getGenerationApi()` | `self.get_generation_api()` | **Generations**: inspect generation jobs or submit/report asynchronous job status directly when not using the SDK generation hooks. |
 | `this.getApiSecretApi()` | `self.get_api_secret_api()` | **API Secrets**: securely retrieve encrypted API keys and external access tokens configured in the UI. |
 | `this.getImageAttachmentApi()` | `self.get_image_attachment_api()` | **Attachments**: upload, download, and manage arbitrary binary attachment files associated with images. |
 | `this.getMiscellaneousApi()` | `self.get_miscellaneous_api()` | **System & Diagnostics**: query system health, runtime parameters, and server utility endpoints. |
@@ -82,103 +142,104 @@ for summary in summaries.items:
 ```
 ````
 
-### 2. Downloading blobs and ingesting transformed images
+### 2. Downloading, resizing, and ingesting transformed images with `ApiHelper`
 
 ````carousel
 ```typescript
-// TypeScript example: downloading, resizing, and storing a new image
-import { ImageFormat, ImageResizeRender } from "@picteus/extension-sdk";
+// TypeScript example: downloading, resizing, and storing a derived image
+import { ImageFormat } from "@picteus/extension-sdk";
 
-// 1. Download image as a processed JPEG blob
-const imageBlob: Blob = await this.getImageApi().imageDownload({
-  id: sourceImageId,
+const apiHelper = this.getApiHelper();
+
+// 1. Download image bytes resized within a 1024px bounding box (Outbox, metadata stripped)
+const imageBytes: Buffer = await apiHelper.images.downloadBytes(sourceImageId, {
   format: ImageFormat.Jpeg,
-  width: 1024,
-  height: 1024,
-  resizeRender: ImageResizeRender.Inbox,
-  stripMetadata: true
+  edge: 1_024
 });
 
-// 2. Ingest the new image into the repository, linked to the parent
-const newImage = await this.getRepositoryApi().repositoryStoreImage({
-  id: repositoryId,
+// 2. Store the derived image into the repository with lineage and self-tag
+const newImage = await apiHelper.repositories.storeImage({
+  repositoryId,
   parentId: sourceImageId,
-  body: imageBlob
+  bytes: imageBytes,
+  withSelfTag: true
 });
 
 this.logger.info(`Stored new converted image with ID: ${newImage.id}`);
 ```
 <!-- slide -->
 ```python
-# Python example: downloading, resizing, and storing a new image
-from picteus_ws_client import ImageFormat, ImageResizeRender
+# Python example: downloading, resizing, and storing a derived image
+from picteus_ws_client import ImageFormat
 
-# 1. Download image bytes
-image_bytes: bytearray = self.get_image_api().image_download(
-    id=source_image_id,
+api_helper = self.get_api_helper()
+
+# 1. Download image bytes resized within a 1024px bounding box (Outbox, metadata stripped)
+image_bytes: bytes = await api_helper.images.download_bytes(
+    source_image_id,
     format=ImageFormat.JPEG,
-    width=1024,
-    height=1024,
-    resize_render=ImageResizeRender.INBOX,
-    strip_metadata=True
+    edge=1024
 )
 
-# 2. Ingest the new image into the repository, linked to the parent
-new_image = self.get_repository_api().repository_store_image(
-    id=repository_id,
+# 2. Store the derived image into the repository with lineage and self-tag
+new_image = await api_helper.repositories.store_image(
+    repository_id=repository_id,
     parent_id=source_image_id,
-    body=image_bytes
+    bytes_data=image_bytes,
+    with_self_tag=True
 )
 
 self.logger.info(f"Stored new converted image with ID: {new_image.id}")
 ```
 ````
 
-### 3. Setting tags and custom extracted features
+### 3. Setting tags, captions, and structured features with `ApiHelper`
 
 ````carousel
 ```typescript
-// TypeScript example: updating tags and features
+// TypeScript example: updating tags, captions, and structured features
 import { ImageFeatureType, ImageFeatureFormat } from "@picteus/extension-sdk";
 
-// Attach tags to an image
-await this.getImageApi().imageSetTags({
-  id: imageId,
-  extensionId: this.extensionId,
-  requestBody: ["nature", "landscape", "sunset"]
-});
+const imagesHelper = this.getApiHelper().images;
 
-// Attach structured features
-await this.getImageApi().imageSetFeatures({
-  id: imageId,
-  extensionId: this.extensionId,
-  imageFeature: [
-    {
-      type: ImageFeatureType.Other,
-      format: ImageFeatureFormat.String,
-      name: "dominantColor",
-      value: "#FF5733"
-    }
-  ]
-});
+// Attach deduplicated tags to an image
+await imagesHelper.setTags(imageId, [ "nature", "landscape", "sunset" ]);
+
+// Attach caption features produced by AI models
+await imagesHelper.ensureCaptions(imageId, [
+  { modelTechnicalId: "vision-model", value: "A golden sunset over mountain peaks." }
+]);
+
+// Attach custom structured features
+await imagesHelper.setFeatures(imageId, [
+  {
+    type: ImageFeatureType.Other,
+    format: ImageFeatureFormat.String,
+    name: "dominantColor",
+    value: "#FF5733"
+  }
+]);
 ```
 <!-- slide -->
 ```python
-# Python example: updating tags and features
+# Python example: updating tags, captions, and structured features
 from picteus_ws_client import ImageFeature, ImageFeatureType, ImageFeatureFormat, ImageFeatureValue
 
-# Attach tags to an image
-self.get_image_api().image_set_tags(
-    id=image_id,
-    extension_id=self.extension_id,
-    request_body=["nature", "landscape", "sunset"]
+images_helper = self.get_api_helper().images
+
+# Attach deduplicated tags to an image
+await images_helper.set_tags(image_id, ["nature", "landscape", "sunset"])
+
+# Attach caption features produced by AI models
+await images_helper.ensure_captions(
+    image_id,
+    [{"modelTechnicalId": "vision-model", "value": "A golden sunset over mountain peaks."}]
 )
 
-# Attach structured features
-self.get_image_api().image_set_features(
-    id=image_id,
-    extension_id=self.extension_id,
-    image_feature=[
+# Attach custom structured features
+await images_helper.set_features(
+    image_id,
+    [
         ImageFeature(
             type=ImageFeatureType.OTHER,
             format=ImageFeatureFormat.STRING,
@@ -187,5 +248,156 @@ self.get_image_api().image_set_features(
         )
     ]
 )
+```
+````
+
+### 4. Publishing health reports and declaring AI models with `ApiHelper`
+
+````carousel
+```typescript
+// TypeScript example: reporting health and declaring dynamic AI models
+import { AiModelModality, DiagnosticConcern } from "@picteus/extension-sdk";
+
+const extensionHelper = this.getApiHelper().extension;
+
+// Publish a clean health report from onAssess
+await extensionHelper.setReport([], "Connected to the **Provider** API.");
+
+// Discover and declare AI models from onDeclareAiModels (records keyed "aiModels" diagnostic on failure)
+await extensionHelper.declareAiModels(
+  async () =>
+  {
+    const remoteModels = await client.listModels();
+    return remoteModels.map((model) => ({
+      technicalId: model.id,
+      name: model.name,
+      modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
+    }));
+  },
+  {
+    classifyConcern: (error: unknown) =>
+      isAuthError(error) ? DiagnosticConcern.Authentication : DiagnosticConcern.Connectivity
+  }
+);
+```
+<!-- slide -->
+```python
+# Python example: reporting health and declaring dynamic AI models
+from picteus_ws_client import AiModel, AiModelModality, DiagnosticConcern
+
+extension_helper = self.get_api_helper().extension
+
+# Publish a clean health report from on_assess
+await extension_helper.set_report([], "Connected to the **Provider** API.")
+
+# Discover and declare AI models from on_declare_ai_models
+async def load_models() -> list[AiModel]:
+    remote_models = await client.list_models()
+    return [
+        AiModel(
+            technicalId=model.id,
+            name=model.name,
+            modalities=[AiModelModality.IMAGE_DOT_CAPTIONS, AiModelModality.IMAGE_DOT_ELIGIBLE_TAGS]
+        )
+        for model in remote_models
+    ]
+
+await extension_helper.declare_ai_models(
+    load_models,
+    classify_concern=lambda error: DiagnosticConcern.AUTHENTICATION if is_auth_error(error) else DiagnosticConcern.CONNECTIVITY
+)
+```
+````
+
+### 5. Handling an image generation request with `ApiHelper`
+
+````carousel
+```typescript
+// TypeScript example: synchronous image generation handler using ApiHelper.generation
+import {
+  Communicator,
+  GenerationInputSlotRole,
+  ImageGenerationContext,
+  ImageGenerationRequest,
+  ImageGenerationResult
+} from "@picteus/extension-sdk";
+
+protected async onGenerateImage(
+  _communicator: Communicator,
+  request: ImageGenerationRequest,
+  context: ImageGenerationContext
+): Promise<ImageGenerationResult>
+{
+  const apiHelper = this.getApiHelper();
+  const sourceImages = await apiHelper.generation.downloadSlotImages(request, GenerationInputSlotRole.Source);
+  const targetRepositoryId = await apiHelper.generation.resolveTargetRepositoryId(request, {
+    shouldPreferSourceRepository: true
+  });
+
+  await context.reportProgress({ percentage: 25, message: "Generating image" });
+  const generatedBytes: Buffer = await providerClient.generate({
+    prompt: request.prompt,
+    sourceBytes: sourceImages[0]?.bytes,
+    signal: context.signal
+  });
+
+  const recipe = apiHelper.generation.buildRecipe(request, {
+    modelTags: [ request.aiModel.technicalId ]
+  });
+  const storedImage = await apiHelper.repositories.storeImage({
+    repositoryId: targetRepositoryId,
+    parentId: apiHelper.generation.getPrimarySourceImageId(request),
+    bytes: generatedBytes,
+    recipe,
+    withSelfTag: true
+  });
+
+  return { outputImageIds: [ storedImage.id ] };
+}
+```
+<!-- slide -->
+```python
+# Python example: synchronous image generation handler using ApiHelper.generation
+from picteus_extension_sdk import (
+    Communicator,
+    ImageGenerationContext,
+    ImageGenerationRequest,
+    ImageGenerationResult
+)
+from picteus_ws_client import GenerationInputSlotRole
+
+async def on_generate_image(
+    self,
+    communicator: Communicator,
+    request: ImageGenerationRequest,
+    context: ImageGenerationContext
+) -> ImageGenerationResult:
+    api_helper = self.get_api_helper()
+    source_images = await api_helper.generation.download_slot_images(request, GenerationInputSlotRole.SOURCE)
+    target_repository_id = await api_helper.generation.resolve_target_repository_id(
+        request,
+        should_prefer_source_repository=True
+    )
+
+    await context.report_progress(percentage=25, message="Generating image")
+    generated_bytes: bytes = await provider_client.generate(
+        prompt=request.get("prompt"),
+        source_bytes=source_images[0].bytes_data if source_images else None,
+        cancel_event=context.cancel_event
+    )
+
+    recipe = api_helper.generation.build_recipe(
+        request,
+        model_tags=[request["aiModel"].technicalId]
+    )
+    stored_image = await api_helper.repositories.store_image(
+        repository_id=target_repository_id,
+        parent_id=api_helper.generation.get_primary_source_image_id(request),
+        bytes_data=generated_bytes,
+        recipe=recipe,
+        with_self_tag=True
+    )
+
+    return {"outputImageIds": [stored_image.id]}
 ```
 ````

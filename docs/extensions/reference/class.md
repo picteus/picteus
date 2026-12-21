@@ -52,7 +52,7 @@ The base class provides several lifecycle methods that your implementation class
 | `onInitialize(): Promise<boolean>` | `async on_initialize(self) -> bool` | Called at process startup before socket connection. Return `true` to establish the WebSocket connection, or `false` for standalone jobs. |
 | `onUpgrade(communicator: Communicator, versions: Versions): Promise<void>` | `async on_upgrade(self, communicator: Communicator, versions: Versions) -> None` | Triggered when the extension version is installed or upgraded (`versions.previous` vs `versions.current`). |
 | `onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>` | `async on_setup(self, communicator: Communicator, value: SettingsValue, reason: SetupReason) -> None` | Called on startup when the server sends `extension.ready` (`SetupReason.Start` / `SetupReason.START`) and whenever the user updates extension settings (`SetupReason.Settings` / `SetupReason.SETTINGS`), receiving the settings directly without calling `getSettings()`. |
-| `onDeclareAiModels(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_declare_ai_models(self, communicator: Communicator, value: SettingsValue) -> None` | Called automatically by the back-end after `onSetup` succeeds on startup (`SetupReason.Start` / `SetupReason.START`) and on demand via `PUT /extension/{id}/declareAiModels` for extensions declaring at least one AI model capability — `image.features` with `caption: true`, `image.tags` with `eligibleTags: true`, `image.embeddings`, or `text.embeddings`. Use it to discover and register available AI models via `extensionSetAiModels` / `extension_set_ai_models`. When settings change (`SetupReason.Settings` / `SetupReason.SETTINGS`), it is the extension's responsibility in `onSetup` to invoke `onDeclareAiModels` whenever a model-affecting setting changed. |
+| `onDeclareAiModels(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_declare_ai_models(self, communicator: Communicator, value: SettingsValue) -> None` | Called automatically by the back-end after `onSetup` succeeds on startup (`SetupReason.Start` / `SetupReason.START`) and on demand via `PUT /extension/{id}/declareAiModels` for extensions declaring at least one AI model capability — `image.features` with `caption: true`, `image.tags` with `eligibleTags: true`, `image.embeddings`, `text.embeddings`, or `image.generation`. Use it to discover and register available AI models via `extensionSetAiModels` / `extension_set_ai_models`. When settings change (`SetupReason.Settings` / `SetupReason.SETTINGS`), it is the extension's responsibility in `onSetup` to invoke `onDeclareAiModels` whenever a model-affecting setting changed. |
 | `onAssess(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_assess(self, communicator: Communicator, value: SettingsValue) -> None` | Triggered on demand when the server sends `extension.assess` (via `PUT /extension/{id}/assess`) to re-evaluate the extension's configuration and publish a fresh report via `setReport`. |
 | `onTerminate(): Promise<void>` | `async on_terminate(self) -> None` | Called when the process receives `SIGTERM`. Use for resource cleanup — closing database handles, releasing child processes. |
 
@@ -121,6 +121,19 @@ The base class implements `onEvent` / `on_event`, which automatically dispatches
 | `onComputeImageEmbeddings(communicator, imageId, embeddings)` | `on_compute_image_embeddings(self, communicator, image_id, embeddings)` | Triggered on `image.computeEmbeddings` to compute image vectors for the requested AI models. `embeddings` contains `ComputeImageEmbedding` entries with an `aiModel`. |
 | `onComputeTextEmbeddings(communicator, text, aiModel?)` | `on_compute_text_embeddings(self, communicator, text, ai_model=None)` | Triggered on `text.computeEmbeddings` to compute text embeddings for the selected AI model — returns `number[]` / `list[float]`. |
 
+### Image generation handlers
+
+Extensions declaring the `image.generation` capability and subscribing to `image.generate` implement either the synchronous hook or the asynchronous submit/poll hooks depending on each model's declared `executionMode`. The SDK automatically forwards progress, submission handoffs, output image IDs, and errors to the `/generation` endpoints:
+
+| Method (TypeScript) | Method (Python) | Description |
+|:---|:---|:---|
+| `onGenerateImage(communicator, request, context)` | `on_generate_image(self, communicator, request, context)` | Triggered on `image.generate` in `"execute"` mode for `synchronous` models. Receives `ImageGenerationContext` — exposing `signal` (TypeScript `AbortSignal`) or `cancel_event` (Python `asyncio.Event`) and `reportProgress` / `report_progress` — and returns `ImageGenerationResult` (`outputImageIds` and optional `usage`). |
+| `onSubmitImageGeneration(communicator, request)` | `on_submit_image_generation(self, communicator, request)` | Triggered on `image.generate` in `"submit"` mode for `asynchronous` models. Returns `ImageGenerationSubmitResult` with `status: "submitted"` (`providerJobId`, optional `providerState`, `pollIntervalMilliseconds`, `progress`) or `status: "completed"` (`outputImageIds`, optional `usage`). |
+| `onPollImageGeneration(communicator, request, providerJobId, providerState?)` | `on_poll_image_generation(self, communicator, request, provider_job_id, provider_state=None)` | Triggered on `image.generate.poll` by the back-end poller. Returns `ImageGenerationPollResult` with `status: "pending"`, `"completed"`, or `"failed"`. |
+| `onCancelImageGeneration(communicator, jobId, providerJobId?, providerState?)` | `on_cancel_image_generation(self, communicator, job_id, provider_job_id=None, provider_state=None)` | Triggered on `image.generate.cancel`. Synchronous models may rely on `context.signal` / `context.cancel_event` without overriding this method; asynchronous models declaring `supportsCancel: true` should override it to cancel the remote provider job. |
+
+See [Image generation](../../manual/generation.md) for the end-to-end job lifecycle and [`GenerationApiHelper`](./api.md#generation-sub-helper-generationapihelper) for slot, repository, recipe, and polling utilities.
+
 ### Command execution handlers
 
 | Method (TypeScript) | Method (Python) | Description |
@@ -134,6 +147,7 @@ The base class implements `onEvent` / `on_event`, which automatically dispatches
 
 The base class provides several static and instance helper methods to simplify common operations:
 
+- `this.getApiHelper()` / `self.get_api_helper()`: returns the lazily instantiated extension-scoped [`ApiHelper`](./api.md#high-level-apihelper-facade) exposing `images`, `repositories`, `extension`, and `generation` sub-helpers for common back-end REST operations ;
 - `PicteusExtension.getManifest()` / `PicteusExtension.get_manifest()`: reads and parses the current `manifest.json` ;
 - `PicteusExtension.getSdkVersion()` / `PicteusExtension.get_sdk_version()`: returns the SDK version string ;
 - `PicteusExtension.getExtensionHomeDirectoryPath()` / `PicteusExtension.get_extension_home_directory_path()`: returns the extension's working root path ;
@@ -146,8 +160,12 @@ The base class provides several static and instance helper methods to simplify c
 
 ## Error handling
 
-The SDK provides specific error types that your extension can throw to communicate issues back to the application:
+The SDK defines a structured error hierarchy rooted at `PicteusError` — separated into host-originated errors (`HostError`) and extension-originated errors (`ExtensionError`):
 
-- **`CommandError`**: if an error occurs during `onImagesCommand` or `onProcessCommand`, throw a `CommandError`. The SDK will catch it and display an error toast notification to the user in the UI automatically ;
-- **`InstructionReturnedError`**: thrown when an intent launched via `communicator.launchIntent` is canceled by the user (`reason: InstructionReturnedErrorCause.Cancel`) or rejected due to a back-end error (`reason: InstructionReturnedErrorCause.Error`) ;
-- **`ApiCallError`**: thrown when a REST API call to the back-end returns an HTTP status $\ge 400$.
+- **`HostError`** — errors originating from Picteus host interactions:
+  - **`ApiCallError`**: thrown when a back-end REST API call returns an HTTP status $\ge 400$, exposing structured `details` (`status`, `code`, `message`) ;
+  - **`InstructionReturnedError`**: thrown when an intent launched via `communicator.launchIntent` / `communicator.launch_intent` is canceled by the user (`reason: InstructionReturnedErrorCause.Cancel` / `CANCEL`) or rejected due to a back-end error (`reason: InstructionReturnedErrorCause.Error` / `ERROR`).
+- **`ExtensionError`** — errors thrown by extension code, accepting optional declarative `diagnostic` (`ExtensionErrorDiagnostic`) and `toast` (`ExtensionErrorToast`) options processed automatically by the SDK on lifecycle and command channels:
+  - **`CommandError`**: subclass of `ExtensionError` defaulting `toast` to `{ type: "error" }`. Throw it during `onImagesCommand` or `onProcessCommand` so the SDK displays an error toast notification to the user automatically ;
+  - **`GenerationError`**: subclass of `ExtensionError` carrying a normalized `code: GenerationErrorCode` (`invalidParameters`, `authentication`, `quota`, `safetyFilter`, `providerError`, `timeout`, `extensionDisconnected`, `cancelled`, `internal`). When thrown inside an image generation hook, the SDK reports that normalized error code directly on the generation job ;
+  - **`CallbackNotImplementedError`**: thrown by default base-class domain handlers when an extension subscribes to an event without overriding the corresponding method.

@@ -32,11 +32,11 @@ The manifest schema validates an extension's `manifest.json` file. It defines th
 requirements, event instructions, capabilities, commands, settings, user-interface declarations, and other contracts
 with Picteus.
 
-The current extension manifest contract is version 6:
+The current extension manifest contract is version 7:
 
 - [GitHub source:
-  `manifest-v6.schema.json`](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v6.schema.json);
-- [Published manifest schema](https://picteus.github.io/picteus/jsonschema/manifest-v6.schema.json);
+  `manifest-v7.schema.json`](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v7.schema.json);
+- [Published manifest schema](https://picteus.github.io/picteus/jsonschema/manifest-v7.schema.json);
 - [Manifest reference](../extensions/reference/manifest.md).
 
 Add this top-level property to a manifest to enable schema-aware editor support. The snippet shows the property only,
@@ -44,7 +44,7 @@ not a complete manifest:
 
 ```json
 {
-  "$schema": "https://picteus.github.io/picteus/jsonschema/manifest-v6.schema.json"
+  "$schema": "https://picteus.github.io/picteus/jsonschema/manifest-v7.schema.json"
 }
 ```
 
@@ -54,7 +54,8 @@ Previous manifest schema versions remain available for compatibility:
 - [Manifest version 2 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v2.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/manifest-v2.schema.json);
 - [Manifest version 3 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v3.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/manifest-v3.schema.json);
 - [Manifest version 4 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v4.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/manifest-v4.schema.json);
-- [Manifest version 5 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v5.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/manifest-v5.schema.json).
+- [Manifest version 5 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v5.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/manifest-v5.schema.json);
+- [Manifest version 6 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v6.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/manifest-v6.schema.json).
 
 ## Generation recipe schema
 
@@ -85,10 +86,16 @@ The ViewKit schema defines declarative user-interface structures used to render 
 It provides a normalized representation for groups, layouts, visual elements, and the values or controls presented
 around an image feature.
 
-The ViewKit schema version is 2:
+The current ViewKit schema version is 4:
 
-- [ViewKit version 2 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v2.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v2.schema.json).
+- [ViewKit version 4 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v4.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v4.schema.json);
 - [Generated ViewKit model reference](../extensions/reference/viewkit/models-reference.md).
+
+Previous ViewKit schema versions remain available for compatibility:
+
+- [ViewKit version 1 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v1.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v1.schema.json);
+- [ViewKit version 2 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v2.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v2.schema.json);
+- [ViewKit version 3 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v3.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v3.schema.json).
 
 See the [ViewKit overview](../extensions/reference/viewkit/index.md) for the visual grammar and extension usage.
 

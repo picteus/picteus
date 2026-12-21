@@ -4,31 +4,31 @@
 
 ## Prerequisites
 
-- Node.js v22.7.1+ with npm (tested) or pnpm or yarn for building the application's components and the extensions.
-- Python v3.11+ for building the Python extensions.
-- The back-end module requires Java v17+, which should be accessible as a first Java runtime through the `PATH`, when generating the OpenAPI client code.
-- When building the container image, a Docker-like application should be up and running.
+- Node.js v22.17.1+ with npm — using npm workspaces — for installing dependencies and building the application's components and extensions ;
+- Python v3.11+ for building the Python extensions ;
+- Java v17+, accessible as the first Java runtime through the `PATH`, when generating the OpenAPI client code for the back-end module ;
+- a Docker-compatible runtime, when building the container image.
 
 ## Compiling and building
 
-The following commands will install dependencies and build the components. They should be run from the root `package.json` file.
+The repository uses npm workspaces — `shared/*`, `back-end`, `front-end`, `electron`, `extensions`, and `skills` — backed by a single root `package-lock.json`. The `docs`, `extensions/sdk/typescript`, and `extensions/instances/*` directories remain standalone packages. Run the following commands from the repository root:
 
-- Run the traditional `npm run install` script for resolving the hereby package dependencies.
-- Run the `npm run prerequisites` script for resolving all submodules' dependencies: do not run individually the `npm install` script on every module, because it will not properly install the "back-end" and "electron" components since the  `prerequisites` npm script resorts to the `--install-links` option, which installed the "shared/back-end" module dependencies.
-- Run the `npm run build` script for building all artifacts.
+- Run `npm install` — or `npm ci` for a clean reproducible install — to install dependencies and link all internal workspaces into the root `node_modules` directory ;
+- Run `npm run prerequisites` to create the `build` symlink, build the `shared/*` workspaces — including TypeSpec code generation —, generate and package the OpenAPI clients, and build the extension SDKs ;
+- Run `npm run build` to build all components and extension bundles.
 
 Most of the artifact files are located under the `build` directory, which is a symbolic link pointing to the `electron/build` directory.
 
 ## Cleaning
 
-The following commands enable cleaning up the project. They should be run from the root `package.json` file.
+The following commands enable cleaning up the project. They should be run from the root `package.json` file:
 
-- Run the `npm run clean` script for cleaning all artifacts coming from compilation and previous builds.
+- Run the `npm run clean` script for cleaning all artifacts coming from compilation and previous builds across all workspaces and the root directory ;
 - Run the `npm run reset` script for resetting the state of the project's files to their git initial state — in particular, this deletes the `node_modules` directories.
 
 ## Versions
 
-The versions of the various components are specified through the root `package.json` file via the `config.applicationVersion`, `config.apiVersion` and `config.sdkVersion` properties:
+The versions of the various components are specified through the root `package.json` file via the `config` properties:
 - `config.applicationVersion`: the version of the Electron application ;
 - `config.backEndVersion`: the version of the back-end application ;
 - `config.frontEndVersion`: the version of the front-end application ;
@@ -45,7 +45,7 @@ All the commands specified in that section should be run from the `back-end` sub
 
 #### Build
 
-- To build the back-end from scratch, run the following command from the root folder: `npm run back-end:prerequisites && npm run back-end:build`.
+- After running `npm install` and `npm run shared:build` from the root folder, run `npm run back-end:prerequisites && npm run back-end:build` from the root folder to generate the OpenAPI clients and build the back-end ;
 - To recompile it after having changed its code, run the `npm run build` script.
 
 #### Run
@@ -72,9 +72,9 @@ You may access to the SwaggerUI relative the OpenAPI specifications, captured th
 
 #### API web services client library publication
 
-To publish a new version of the API web services client library, run the `npm run wsClient:publish` script, after having built the libraries via the previous `openApi:generateAndPackage` script:
+To publish a new version of the API web services client libraries — [`@picteus/ws-client`](https://www.npmjs.com/package/@picteus/ws-client) on npm and [`picteus-ws-client`](https://pypi.org/project/picteus-ws-client/) on PyPI —, run the `npm run wsClient:publish` script after having built the libraries via the previous `openApi:generateAndPackage` script:
 - for publishing the Node.js package on npm, use the `npm login --scope=@koppasoft` command to log in first ;
-- for publishing the Python package on PyPi, declare an API token at https://pypi.org/manage/account/token/ beforehand.
+- for publishing the Python package on PyPI, declare an API token at https://pypi.org/manage/account/token/ beforehand.
 
 ### Extensions
 
@@ -85,15 +85,20 @@ The SDKs and extensions and scripts are located in the `extensions` directory an
 For building the SDKs and extensions:
 - run the `npm run sdk:build` script to build the SDKs ;
 - run the `npm run instances:build` script to build the extensions ;
-- run the `npm run build` script to build both.
+- run the `npm run build` script to build both ;
+- run the `npm run schemas` script to regenerate `docs/static/jsonschema/manifest-v7.schema.json` and `docs/static/jsonschema/recipe-v2.schema.json` from `back-end/openapi.json`.
+
+For running SDK automated tests:
+- TypeScript SDK: run `npm test` from `extensions/sdk/typescript` ;
+- Python SDK: run `python3 -m unittest discover -s tests` from `extensions/sdk/python` using the SDK virtual environment.
 
 When a new version should be applied to all extensions, run the `npm run incrementVersion` script to increment their minor version.
 
 ### SDKs publication
 
-To publish a new version of the SDKs, run the `npm run sdk:publish` script, after having built the SDKs via the `sdk:public:build` script:
+To publish a new version of the SDKs — [`@picteus/extension-sdk`](https://www.npmjs.com/package/@picteus/extension-sdk) on npm and [`picteus-extension-sdk`](https://pypi.org/project/picteus-extension-sdk) on PyPI —, run the `npm run sdk:publish` script after having built the SDKs via the `sdk:public:build` script:
 - for publishing the Node.js SDK package on npm, use the `npm login --scope=@koppasoft` command to log in first ;
-- for publishing the Python SDK package on PyPi, declare an API token at https://pypi.org/manage/account/token/ beforehand.
+- for publishing the Python SDK package on PyPI, declare an API token at https://pypi.org/manage/account/token/ beforehand.
 
 ### Front-end (web)
 
@@ -103,8 +108,9 @@ All the commands specified in that section should be run from the `front-end` su
 
 #### Build
 
-- To build the front-end component from scratch, run the following command from the root folder: `npm run front-end:prerequisites && npm run front-end:build`.
-- To recompile it after having changed its code, run the `npm run build` script.
+- After running `npm install` and `npm run prerequisites` from the root folder, run `npm run front-end:build` from the root folder — or `npm run build` from the `front-end` directory ;
+- To recompile it after having changed its code, run the `npm run build` script ;
+- To lint the front-end code, run `npm run lint` — from either the `front-end` directory or the root folder.
 
 #### Run
 
@@ -116,10 +122,10 @@ Its source-code and scripts are located under the `shared` directory. It compris
 - `shared/core`: core TypeScript utilities and shared data structures ;
 - `shared/back-end`: Node.js code shared between the "back-end" and "electron" modules ;
 - `shared/front-end`: front-end components and utilities shared with the "electron" module ;
-- `shared/specification-factory`: TypeSpec grammar specifications and multi-language code generation factory for ViewKit schemas, React component views, and SDK models.
+- `shared/specification-factory`: TypeSpec grammar specifications and multi-language code generation factory for ViewKit schemas and React views, Intent models and schemas, and extension SDK shared models (`src/sdk/index.tsp`).
 
 - To build all shared submodules, run the `npm run shared:build` script from the root directory.
-- To compile ViewKit grammar and run code generation independently, navigate to `shared/specification-factory` and run `npm run build`.
+- To compile ViewKit, Intents, and SDK grammars and run code generation or tests independently, navigate to `shared/specification-factory` and run `npm run build` or `npm run test`.
 
 ### Electron
 
@@ -147,11 +153,11 @@ Refer to [container.md](../manual/container.md) for running the container.
 
 ## Packaging and distributing
 
+Refer to the [repository secrets](./ci-cd.md#repository-secrets) section of the CI / CD guide for the full definition and usage of the secrets and environment variables required during packaging, distribution, and deployment.
+
+On all OSes, the `PICTEUS_CHROME_EXTENSIONS_TOKEN` environment variable must be set so that the build can access the private GitHub repository containing the Chrome extensions.
+
 The Electron application:
 1. is packaged via the `npm run package` script: this invokes the previously mentioned Electron `package` npm script ;
-2. is distributed via the `npm run distribute` script — which also invokes the previous one —, which signs, zips and notarize the application distribution package on macOS, which should be executed with the following environment variables set, when run on macOS:
-  - `MACOS_APPLICATION_CERTIFICATE_BASE64_CONTENT`: the base64 encoded content of the application certificate. This content is obtained via the `base64 -i <certificate.p12>` command, where `<certificate.p12>` is the path of the "Developer ID Application" certificate file in P12 format ;
-  - `MACOS_APPLICATION_CERTIFICATE_PASSWORD`: the password of the previous certificate ;
-  - `MACOS_NOTARIZE_APPLICATION_PASSWORD`: the [Apple application-specific](https://discussions.apple.com/thread/254805086?sortBy=rank) password related to the `Picteus` entry, used to notarize the application package ;
-  - `PICTEUS_CHROME_EXTENSIONS_TOKEN`: the Personal Access Token (PAT) value for access the private GitHub repository containing the Chrome extensions ;
-3. is deployed via the `npm run deploy` script, which uploads the previously generated application distribution package: the `gcloud login` command should have been run beforehand, with GCP credentials having permissions over the destination GCS bucket, or with the `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE` environment variable set with the contents of a GCP account service key with writing permissions over the GCS bucket.
+2. is distributed via the `npm run distribute` script — which also invokes the previous one —, which signs, zips, and notarizes the application distribution package on macOS. When run on macOS, the `MACOS_APPLICATION_CERTIFICATE_BASE64_CONTENT`, `MACOS_APPLICATION_CERTIFICATE_PASSWORD`, and `MACOS_NOTARIZE_APPLICATION_PASSWORD` environment variables must be set — see [repository secrets](./ci-cd.md#repository-secrets) ;
+3. is deployed via the `npm run deploy` script, which uploads the previously generated application distribution package: the `gcloud login` command should have been run beforehand, with GCP credentials having permissions over the destination GCS bucket, or with the `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE` environment variable set with the contents of a GCP service account key with write permissions over the GCS bucket — matching `GCP_GCS_SERVICE_ACCOUNT_CREDENTIALS` in [repository secrets](./ci-cd.md#repository-secrets).

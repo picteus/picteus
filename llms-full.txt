@@ -30,31 +30,31 @@ This document explains how to build and run the application from the source code
 
 ### Prerequisites
 
-- Node.js v22.7.1+ with npm (tested) or pnpm or yarn for building the application's components and the extensions.
-- Python v3.11+ for building the Python extensions.
-- The back-end module requires Java v17+, which should be accessible as a first Java runtime through the `PATH`, when generating the OpenAPI client code.
-- When building the container image, a Docker-like application should be up and running.
+- Node.js v22.17.1+ with npm — using npm workspaces — for installing dependencies and building the application's components and extensions ;
+- Python v3.11+ for building the Python extensions ;
+- Java v17+, accessible as the first Java runtime through the `PATH`, when generating the OpenAPI client code for the back-end module ;
+- a Docker-compatible runtime, when building the container image.
 
 ### Compiling and building
 
-The following commands will install dependencies and build the components. They should be run from the root `package.json` file.
+The repository uses npm workspaces — `shared/*`, `back-end`, `front-end`, `electron`, `extensions`, and `skills` — backed by a single root `package-lock.json`. The `docs`, `extensions/sdk/typescript`, and `extensions/instances/*` directories remain standalone packages. Run the following commands from the repository root:
 
-- Run the traditional `npm run install` script for resolving the hereby package dependencies.
-- Run the `npm run prerequisites` script for resolving all submodules' dependencies: do not run individually the `npm install` script on every module, because it will not properly install the "back-end" and "electron" components since the  `prerequisites` npm script resorts to the `--install-links` option, which installed the "shared/back-end" module dependencies.
-- Run the `npm run build` script for building all artifacts.
+- Run `npm install` — or `npm ci` for a clean reproducible install — to install dependencies and link all internal workspaces into the root `node_modules` directory ;
+- Run `npm run prerequisites` to create the `build` symlink, build the `shared/*` workspaces — including TypeSpec code generation —, generate and package the OpenAPI clients, and build the extension SDKs ;
+- Run `npm run build` to build all components and extension bundles.
 
 Most of the artifact files are located under the `build` directory, which is a symbolic link pointing to the `electron/build` directory.
 
 ### Cleaning
 
-The following commands enable cleaning up the project. They should be run from the root `package.json` file.
+The following commands enable cleaning up the project. They should be run from the root `package.json` file:
 
-- Run the `npm run clean` script for cleaning all artifacts coming from compilation and previous builds.
+- Run the `npm run clean` script for cleaning all artifacts coming from compilation and previous builds across all workspaces and the root directory ;
 - Run the `npm run reset` script for resetting the state of the project's files to their git initial state — in particular, this deletes the `node_modules` directories.
 
 ### Versions
 
-The versions of the various components are specified through the root `package.json` file via the `config.applicationVersion`, `config.apiVersion` and `config.sdkVersion` properties:
+The versions of the various components are specified through the root `package.json` file via the `config` properties:
 - `config.applicationVersion`: the version of the Electron application ;
 - `config.backEndVersion`: the version of the back-end application ;
 - `config.frontEndVersion`: the version of the front-end application ;
@@ -71,7 +71,7 @@ All the commands specified in that section should be run from the `back-end` sub
 
 ##### Build
 
-- To build the back-end from scratch, run the following command from the root folder: `npm run back-end:prerequisites && npm run back-end:build`.
+- After running `npm install` and `npm run shared:build` from the root folder, run `npm run back-end:prerequisites && npm run back-end:build` from the root folder to generate the OpenAPI clients and build the back-end ;
 - To recompile it after having changed its code, run the `npm run build` script.
 
 ##### Run
@@ -98,9 +98,9 @@ You may access to the SwaggerUI relative the OpenAPI specifications, captured th
 
 ##### API web services client library publication
 
-To publish a new version of the API web services client library, run the `npm run wsClient:publish` script, after having built the libraries via the previous `openApi:generateAndPackage` script:
+To publish a new version of the API web services client libraries — [`@picteus/ws-client`](https://www.npmjs.com/package/@picteus/ws-client) on npm and [`picteus-ws-client`](https://pypi.org/project/picteus-ws-client/) on PyPI —, run the `npm run wsClient:publish` script after having built the libraries via the previous `openApi:generateAndPackage` script:
 - for publishing the Node.js package on npm, use the `npm login --scope=@koppasoft` command to log in first ;
-- for publishing the Python package on PyPi, declare an API token at https://pypi.org/manage/account/token/ beforehand.
+- for publishing the Python package on PyPI, declare an API token at https://pypi.org/manage/account/token/ beforehand.
 
 #### Extensions
 
@@ -111,15 +111,20 @@ The SDKs and extensions and scripts are located in the `extensions` directory an
 For building the SDKs and extensions:
 - run the `npm run sdk:build` script to build the SDKs ;
 - run the `npm run instances:build` script to build the extensions ;
-- run the `npm run build` script to build both.
+- run the `npm run build` script to build both ;
+- run the `npm run schemas` script to regenerate `docs/static/jsonschema/manifest-v7.schema.json` and `docs/static/jsonschema/recipe-v2.schema.json` from `back-end/openapi.json`.
+
+For running SDK automated tests:
+- TypeScript SDK: run `npm test` from `extensions/sdk/typescript` ;
+- Python SDK: run `python3 -m unittest discover -s tests` from `extensions/sdk/python` using the SDK virtual environment.
 
 When a new version should be applied to all extensions, run the `npm run incrementVersion` script to increment their minor version.
 
 #### SDKs publication
 
-To publish a new version of the SDKs, run the `npm run sdk:publish` script, after having built the SDKs via the `sdk:public:build` script:
+To publish a new version of the SDKs — [`@picteus/extension-sdk`](https://www.npmjs.com/package/@picteus/extension-sdk) on npm and [`picteus-extension-sdk`](https://pypi.org/project/picteus-extension-sdk) on PyPI —, run the `npm run sdk:publish` script after having built the SDKs via the `sdk:public:build` script:
 - for publishing the Node.js SDK package on npm, use the `npm login --scope=@koppasoft` command to log in first ;
-- for publishing the Python SDK package on PyPi, declare an API token at https://pypi.org/manage/account/token/ beforehand.
+- for publishing the Python SDK package on PyPI, declare an API token at https://pypi.org/manage/account/token/ beforehand.
 
 #### Front-end (web)
 
@@ -129,8 +134,9 @@ All the commands specified in that section should be run from the `front-end` su
 
 ##### Build
 
-- To build the front-end component from scratch, run the following command from the root folder: `npm run front-end:prerequisites && npm run front-end:build`.
-- To recompile it after having changed its code, run the `npm run build` script.
+- After running `npm install` and `npm run prerequisites` from the root folder, run `npm run front-end:build` from the root folder — or `npm run build` from the `front-end` directory ;
+- To recompile it after having changed its code, run the `npm run build` script ;
+- To lint the front-end code, run `npm run lint` — from either the `front-end` directory or the root folder.
 
 ##### Run
 
@@ -142,10 +148,10 @@ Its source-code and scripts are located under the `shared` directory. It compris
 - `shared/core`: core TypeScript utilities and shared data structures ;
 - `shared/back-end`: Node.js code shared between the "back-end" and "electron" modules ;
 - `shared/front-end`: front-end components and utilities shared with the "electron" module ;
-- `shared/specification-factory`: TypeSpec grammar specifications and multi-language code generation factory for ViewKit schemas, React component views, and SDK models.
+- `shared/specification-factory`: TypeSpec grammar specifications and multi-language code generation factory for ViewKit schemas and React views, Intent models and schemas, and extension SDK shared models (`src/sdk/index.tsp`).
 
 - To build all shared submodules, run the `npm run shared:build` script from the root directory.
-- To compile ViewKit grammar and run code generation independently, navigate to `shared/specification-factory` and run `npm run build`.
+- To compile ViewKit, Intents, and SDK grammars and run code generation or tests independently, navigate to `shared/specification-factory` and run `npm run build` or `npm run test`.
 
 #### Electron
 
@@ -173,14 +179,14 @@ Refer to [container.md](../manual/container.md) for running the container.
 
 ### Packaging and distributing
 
+Refer to the [repository secrets](./ci-cd.md#repository-secrets) section of the CI / CD guide for the full definition and usage of the secrets and environment variables required during packaging, distribution, and deployment.
+
+On all OSes, the `PICTEUS_CHROME_EXTENSIONS_TOKEN` environment variable must be set so that the build can access the private GitHub repository containing the Chrome extensions.
+
 The Electron application:
 1. is packaged via the `npm run package` script: this invokes the previously mentioned Electron `package` npm script ;
-2. is distributed via the `npm run distribute` script — which also invokes the previous one —, which signs, zips and notarize the application distribution package on macOS, which should be executed with the following environment variables set, when run on macOS:
-  - `MACOS_APPLICATION_CERTIFICATE_BASE64_CONTENT`: the base64 encoded content of the application certificate. This content is obtained via the `base64 -i <certificate.p12>` command, where `<certificate.p12>` is the path of the "Developer ID Application" certificate file in P12 format ;
-  - `MACOS_APPLICATION_CERTIFICATE_PASSWORD`: the password of the previous certificate ;
-  - `MACOS_NOTARIZE_APPLICATION_PASSWORD`: the [Apple application-specific](https://discussions.apple.com/thread/254805086?sortBy=rank) password related to the `Picteus` entry, used to notarize the application package ;
-  - `PICTEUS_CHROME_EXTENSIONS_TOKEN`: the Personal Access Token (PAT) value for access the private GitHub repository containing the Chrome extensions ;
-3. is deployed via the `npm run deploy` script, which uploads the previously generated application distribution package: the `gcloud login` command should have been run beforehand, with GCP credentials having permissions over the destination GCS bucket, or with the `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE` environment variable set with the contents of a GCP account service key with writing permissions over the GCS bucket.
+2. is distributed via the `npm run distribute` script — which also invokes the previous one —, which signs, zips, and notarizes the application distribution package on macOS. When run on macOS, the `MACOS_APPLICATION_CERTIFICATE_BASE64_CONTENT`, `MACOS_APPLICATION_CERTIFICATE_PASSWORD`, and `MACOS_NOTARIZE_APPLICATION_PASSWORD` environment variables must be set — see [repository secrets](./ci-cd.md#repository-secrets) ;
+3. is deployed via the `npm run deploy` script, which uploads the previously generated application distribution package: the `gcloud login` command should have been run beforehand, with GCP credentials having permissions over the destination GCS bucket, or with the `CLOUDSDK_AUTH_CREDENTIAL_FILE_OVERRIDE` environment variable set with the contents of a GCP service account key with write permissions over the GCS bucket — matching `GCP_GCS_SERVICE_ACCOUNT_CREDENTIALS` in [repository secrets](./ci-cd.md#repository-secrets).
 
 ---
 
@@ -192,36 +198,66 @@ This document provides information about the automated CI / CD pipelines and scr
 
 ### CI / CD npm scripts
 
-The root [`package.json`](file:///Users/edouardmercier/wok/KoppaSoft-workspace/picteus/package.json) file defines dedicated npm scripts for automating the build, validation, packaging, and deployment pipelines across all application components.
+The root `package.json` file defines dedicated npm scripts for automating the build, validation, packaging, and deployment pipelines across all application components.
 
 All CI/CD automation scripts adhere to a unified naming convention using the `:ci` suffix (formatted as `<action>:<component>:ci`). These scripts should be used to automate pipeline workflows in continuous integration environments and avoid reliance on interactive or platform-specific local developer configurations:
 
 #### 1. Back-end pipeline
 
-- **`npm run prerequisites:back-end:ci`**: prepares the build workspace, compiles shared core and back-end libraries, builds extension SDKs, and resolves back-end dependencies with link bindings ;
+- **`npm run install:back-end:ci`**: installs only the back-end workspace subset — `@picteus/specification-factory`, `@picteus/shared-core`, `@picteus/shared-back-end`, `@picteus/back-end`, and `@picteus/extension` — from the root `package-lock.json` via scoped `npm ci` ;
+- **`npm run prerequisites:back-end:ci`**: initializes the `build/` symlink, compiles `@picteus/specification-factory`, `@picteus/shared-core`, and `@picteus/shared-back-end`, generates and packages the OpenAPI clients, and builds the extension SDKs ;
 - **`npm run build:back-end:ci`**: generates the Prisma ORM client artifacts and compiles the back-end TypeScript source code ;
 - **`npm run test:back-end:ci`**: runs the back-end automated test suite in non-interactive CI mode.
 
 #### 2. Electron desktop pipeline
 
-- **`npm run prerequisites:electron:ci`**: installs and links all subproject dependencies across the repository ;
-- **`npm run build:electron:ci`**: builds all submodules and compiles the Electron desktop application ;
+- **`npm run prerequisites:electron:ci`**: runs `npm run prerequisites` — after `npm ci` has installed all workspaces at the root — to initialize the `build/` symlink, build the `shared/*` workspaces, generate and package the OpenAPI clients, and build the extension SDKs ;
+- **`npm run build:electron:ci`**: builds the back-end, extensions, front-end, and Electron desktop application ;
 - **`npm run distribute:electron:ci`**: packages, signs, and notarizes the desktop distribution bundle for the target operating system ;
 - **`npm run deploy:electron:ci`**: uploads and releases the signed distribution package to cloud storage.
 
 #### 3. Docker container pipeline
 
-- **`npm run prerequisites:docker:ci`**: builds shared libraries, extension runtimes, and the front-end web distribution required for embedding inside the container ;
+- **`npm run prerequisites:docker:ci`**: initializes the `build/` symlink, builds the `shared/*` workspaces, generates the OpenAPI clients, builds the extensions, and builds the front-end web distribution required for embedding inside the container ;
 - **`npm run build:docker:ci`**: executes the container image build via Docker ;
 - **`npm run deploy:docker:ci`**: pushes the tagged container image to Docker Hub.
+
+#### 4. OpenAPI client libraries pipeline
+
+- **`npm run install:ws-client:ci`**: installs only the `@picteus/back-end` workspace from the root `package-lock.json` via scoped `npm ci` ;
+- **`npm run build:ws-client:ci`**: generates and packages the TypeScript and Python OpenAPI client libraries ;
+- **`npm run publish:ws-client:ci`**: publishes [`@picteus/ws-client`](https://www.npmjs.com/package/@picteus/ws-client) on npm and [`picteus-ws-client`](https://pypi.org/project/picteus-ws-client/) on PyPI.
+
+#### 5. SDKs pipeline
+
+- **`npm run install:sdk:ci`**: installs only the `@picteus/specification-factory`, `@picteus/back-end`, and `@picteus/extension` workspaces from the root `package-lock.json` via scoped `npm ci` ;
+- **`npm run prerequisites:sdk:ci`**: builds the specification factory — generating the TypeSpec models — and generates and packages the OpenAPI client libraries ;
+- **`npm run build:sdk:ci`**: stages, renames, and builds the public TypeScript and Python SDKs into `tmp/publicsdk/` ;
+- **`npm run publish:sdk:ci`**: publishes [`@picteus/extension-sdk`](https://www.npmjs.com/package/@picteus/extension-sdk) on npm and [`picteus-extension-sdk`](https://pypi.org/project/picteus-extension-sdk) on PyPI from `tmp/publicsdk/`.
 
 ---
 
 ### GitHub Actions
 
 The repository defines automated CI workflows using GitHub Actions:
-- **Back-end CI** ([`.github/workflows/back-end.yml`](file:///Users/edouardmercier/wok/KoppaSoft-workspace/picteus/.github/workflows/back-end.yml)): validates dependencies, builds, and executes unit tests on pull requests and commits to the `master` branch ;
-- **Electron CI** ([`.github/workflows/electron.yml`](file:///Users/edouardmercier/wok/KoppaSoft-workspace/picteus/.github/workflows/electron.yml)): builds, codesigns, notarizes, and deploys multi-platform desktop releases.
+- **Back-end CI** via `.github/workflows/back-end.yml`: installs scoped back-end workspace dependencies, builds prerequisites and source code, and executes unit tests on pull requests and commits to the `master` branch ;
+- **Electron CI** via `.github/workflows/electron.yml`: installs all workspace dependencies via `npm ci`, then builds, codesigns, notarizes, and deploys multi-platform desktop releases ;
+- **OpenAPI Client Libraries CI** via `.github/workflows/ws-client.yml`: triggered manually via `workflow_dispatch`, installs scoped `@picteus/back-end` workspace dependencies, generates and packages the OpenAPI client libraries via `openApi:generateAndPackage`, and publishes [`@picteus/ws-client`](https://www.npmjs.com/package/@picteus/ws-client) on npm and [`picteus-ws-client`](https://pypi.org/project/picteus-ws-client/) on PyPI via `wsClient:publish` — requiring the `NODE_AUTH_TOKEN` and `TWINE_PASSWORD` repository secrets ;
+- **SDKs CI** via `.github/workflows/sdk.yml`: triggered manually via `workflow_dispatch`, installs scoped `@picteus/specification-factory`, `@picteus/back-end`, and `@picteus/extension` workspace dependencies, generates the TypeSpec models and OpenAPI clients, builds the public SDKs via `sdk:public:build`, and publishes [`@picteus/extension-sdk`](https://www.npmjs.com/package/@picteus/extension-sdk) on npm and [`picteus-extension-sdk`](https://pypi.org/project/picteus-extension-sdk) on PyPI via `sdk:publish` — requiring the `NODE_AUTH_TOKEN` and `TWINE_PASSWORD` repository secrets.
+
+#### Repository secrets
+
+The following GitHub Actions repository secrets must be configured for the workflows above — note that the built-in `GITHUB_TOKEN` is provisioned automatically by GitHub Actions and does not need manual setup. When running the corresponding npm scripts locally outside GitHub Actions, the matching environment variable must be defined in the local environment — using the same name as the secret unless a different runtime variable is noted below:
+
+| Secret | Workflow | Definition & usage |
+| --- | --- | --- |
+| `PICTEUS_CHROME_EXTENSIONS_TOKEN` | `electron.yml` | GitHub personal access token — PAT — with read access to the private GitHub repository containing the Chrome extensions. Required on all OSes to configure Git authentication before building the Electron application. |
+| `MACOS_APPLICATION_CERTIFICATE_BASE64_CONTENT` | `electron.yml` | Base64-encoded content of the macOS "Developer ID Application" certificate in `.p12` format — obtained via `base64 -i <certificate.p12>`. Imported into a temporary keychain to code-sign macOS builds. |
+| `MACOS_APPLICATION_CERTIFICATE_PASSWORD` | `electron.yml` | Password unlocking the `.p12` application certificate above, used when importing the certificate into the macOS keychain for code-signing. |
+| `MACOS_NOTARIZE_APPLICATION_PASSWORD` | `electron.yml` | [Apple application-specific password](https://discussions.apple.com/thread/254805086?sortBy=rank) associated with the `Picteus` entry, used by `notarytool` to notarize the macOS distribution archive. |
+| `GCP_GCS_SERVICE_ACCOUNT_CREDENTIALS` | `electron.yml` | JSON key of a Google Cloud Platform service account with write permissions on the destination Google Cloud Storage bucket, used to authenticate `gcloud` when deploying release artifacts and update feeds. |
+| `NODE_AUTH_TOKEN` | `ws-client.yml`, `sdk.yml` | npm access token with publish permissions for the `@picteus` scope, mapped to `NODE_AUTH_TOKEN` to publish [`@picteus/ws-client`](https://www.npmjs.com/package/@picteus/ws-client) and [`@picteus/extension-sdk`](https://www.npmjs.com/package/@picteus/extension-sdk) on npm. |
+| `TWINE_PASSWORD` | `ws-client.yml`, `sdk.yml` | PyPI API token — created at `https://pypi.org/manage/account/token/` —, passed alongside `TWINE_USERNAME=__token__` to `twine upload` to publish [`picteus-ws-client`](https://pypi.org/project/picteus-ws-client/) and [`picteus-extension-sdk`](https://pypi.org/project/picteus-extension-sdk) on PyPI. |
 
 #### Simulating workflows locally with `act`
 
@@ -235,10 +271,18 @@ You can simulate the GitHub Actions execution locally using [act](https://github
   ```bash
   act --workflows .github/workflows/electron.yml --container-architecture linux/amd64 -P macos-26=catthehacker/ubuntu:act-latest
   ```
+- **OpenAPI Client Libraries CI workflow**:
+  ```bash
+  act workflow_dispatch --workflows .github/workflows/ws-client.yml --container-architecture linux/amd64 -s NODE_AUTH_TOKEN="<npm-token>" -s TWINE_PASSWORD="<pypi-token>"
+  ```
+- **SDKs CI workflow**:
+  ```bash
+  act workflow_dispatch --workflows .github/workflows/sdk.yml --container-architecture linux/amd64 -s NODE_AUTH_TOKEN="<npm-token>" -s TWINE_PASSWORD="<pypi-token>"
+  ```
 
-##### Useful `act` execution flags:
+##### Useful `act` execution flags
 - Use `--bind` to avoid copying the workspace to the container on every run, which saves time when handling many dependencies ;
-- For the back-end workflow, pass `--env skip="true"` to bypass dependency reinstallation steps when already cached.
+- For the back-end workflow, pass `--env skip="true"` to bypass the `prerequisites:back-end:ci` step when prerequisite artifacts are already built.
 
 ---
 
@@ -316,7 +360,7 @@ You may start your unpacked extension — supposedly already installed — from 
 
 | Symptom                                  | Cause & solution                                                                                                                                                                                                             |
 |:-----------------------------------------|:-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| **Extension does not start or load**     | The `manifest.json` does not strictly validate against `manifest-v6.schema.json`. Check for missing required fields (`categories`, `runtimes`, `instructions`, `settings`), regex mismatches on IDs, or invalid JSON syntax. |
+| **Extension does not start or load**     | The `manifest.json` does not strictly validate against `manifest-v7.schema.json`. Check for missing required fields (`categories`, `runtimes`, `instructions`, `settings`), regex mismatches on IDs, or invalid JSON syntax. |
 | **Command button does not appear in UI** | Ensure the command `id` is properly declared under `instructions[].commands` with a valid `on.entity` (`"Process"`, `"Images"`, or `"Image"`), and verify `events` contains `process.runCommand` or `image.runCommand`.      |
 | **Event hook method is not triggered**   | Verify that the corresponding event name (e.g. `image.created`, `image.computeTags`) is explicitly listed in `instructions[].events` in `manifest.json`.                                                                     |
 
@@ -350,9 +394,68 @@ For the full functional description of all available endpoints and services, see
 
 ---
 
-### Available API clients and capabilities
+### High-level `ApiHelper` facade
 
-The `PicteusExtension` base class exposes preconfigured getters for all back-end API clients:
+For the most common extension operations — downloading resized images, attaching tags, captions, recipes, or embeddings, provisioning an extension repository, storing generated images with embedded application metadata, publishing health reports, and declaring AI models — prefer the extension-scoped `ApiHelper` exposed by `this.getApiHelper()` in TypeScript and `self.get_api_helper()` in Python.
+
+`ApiHelper` automatically injects `extensionId`, deduplicates tags, skips no-op writes for empty `ensure*` arrays, serializes `GenerationRecipe` and `UiContainer` features, and — in Python — offloads every synchronous `picteus_ws_client` HTTP call through `run_in_executor` so the `asyncio` event loop never blocks.
+
+`ApiHelper` is composed of four domain sub-helpers:
+
+#### `images` sub-helper (`ImagesApiHelper`)
+
+| Method (TypeScript) | Method (Python) | Behavior |
+|:---|:---|:---|
+| `images.get(imageId)` | `await images.get(image_id)` | Fetches the `Image` DTO. |
+| `images.downloadBlob(imageId, options?)` | — | Downloads the image as a `Blob`. Passing `edge` defaults `width`/`height` to that edge, `resizeRender` to `Outbox`, and `stripMetadata` to `true`. |
+| `images.downloadBytes(imageId, options?)` | `await images.download_bytes(image_id, ...)` | Downloads the image as a `Buffer` (TypeScript) or `bytes` (Python), supporting `edge`. |
+| `images.downloadBase64(imageId, options?)` | `await images.download_base64(image_id, ...)` | Downloads the image and returns `{ base64, mimeType }` (`DownloadedImageBase64`). |
+| `images.getTags(imageId)` | `await images.get_tags(image_id)` | Lists tags owned by this extension on the image. |
+| `images.setTags(imageId, tags)` / `ensureTags(imageId, tags)` | `await images.set_tags(image_id, tags)` / `ensure_tags(image_id, tags)` | Replaces or merges deduplicated tags for this extension (`ensure*` is a no-op when empty). |
+| `images.setSelfTag(imageId, isEnabled)` | `await images.set_self_tag(image_id, is_enabled)` | Sets `[extensionId]` when enabled or `[]` when disabled. |
+| `images.getFeatures(imageId)` | `await images.get_features(image_id)` | Lists features owned by this extension on the image. |
+| `images.setFeatures(imageId, features)` / `ensureFeatures(imageId, features)` | `await images.set_features(image_id, features)` / `ensure_features(image_id, features)` | Replaces or merges structured `ImageFeature` items for this extension. |
+| `images.setCaptions(imageId, captions)` / `ensureCaptions(imageId, captions)` | `await images.set_captions(image_id, captions)` / `ensure_captions(image_id, captions)` | Writes `ImageFeatureType.Caption` string features from `{ modelTechnicalId, value }` inputs, skipping empty values. |
+| `images.setRecipe(imageId, recipe, options?)` / `ensureRecipe(imageId, recipe, options?)` | `await images.set_recipe(image_id, recipe, ...)` / `ensure_recipe(image_id, recipe, ...)` | Serializes a `GenerationRecipe` JSON feature, optional ViewKit `UiContainer` UI feature, and any `extraFeatures`. |
+| `images.ensureEmbeddings(imageId, embeddings)` | `await images.ensure_embeddings(image_id, embeddings)` | Upserts `ImageEmbedding` vectors for this extension. |
+| `images.getMetadata(imageId)` / `getMetadataJson(imageId)` | `await images.get_metadata(image_id)` / `get_metadata_json(image_id)` | Fetches `ImageMetadata` or parses `metadata.all` into a JSON object (`undefined` / `None` when absent). |
+| `images.getApplicationMetadata(imageId)` | `await images.get_application_metadata(image_id)` | Fetches the `ApplicationMetadata` embedded on the image. |
+
+#### `repositories` sub-helper (`RepositoriesApiHelper`)
+
+| Method (TypeScript) | Method (Python) | Behavior |
+|:---|:---|:---|
+| `repositories.get(repositoryId)` | `await repositories.get(repository_id)` | Fetches a `Repository` by ID. |
+| `repositories.ensureExtensionRepository(options?)` | `await repositories.ensure_extension_repository(...)` | Ensures the extension's repository — defaulting `name` to `manifest.name` and `comment` to `The <name> repository` — and caches it in memory unless `shouldForceRefresh` / `should_force_refresh` is set. |
+| `repositories.resolveSourceImageLocation(imageIdOrImage)` | `await repositories.resolve_source_image_location(image_id_or_image)` | Resolves `SourceImageLocation` (`repository`, `repositoryId`, `relativeDirectoryPath`, `nameWithoutExtension`) for storing derived images beside a source image. |
+| `repositories.storeImage(options)` | `await repositories.store_image(...)` | Stores image bytes into a repository — wrapping `recipe` or `applicationMetadataValue` into `ApplicationMetadata` — and optionally attaches tags, self-tag, JSON/UI recipe features, and `extraFeatures`. Errors from the back-end propagate directly without silent fallback. |
+
+#### `extension` sub-helper (`ExtensionApiHelper`)
+
+| Method (TypeScript) | Method (Python) | Behavior |
+|:---|:---|:---|
+| `extension.setReport(diagnostics, information?)` | `await extension.set_report(diagnostics, information=None)` | Publishes an extension health report; accepts either a plain Markdown string or an `Information` object. |
+| `extension.addDiagnostics(diagnostics)` / `addDiagnostic(diagnostic)` | `await extension.add_diagnostics(diagnostics)` / `add_diagnostic(diagnostic)` | Appends keyed runtime diagnostics. |
+| `extension.deleteDiagnostics(key?)` | `await extension.delete_diagnostics(key=None)` | Deletes keyed diagnostics or all execution diagnostics when `key` is omitted. |
+| `extension.setAiModels(models, options?)` | `await extension.set_ai_models(models, ...)` | Registers declared AI models and clears the `ExtensionDiagnosticKey.AiModels` (`"aiModels"`) diagnostic by default. |
+| `extension.declareAiModels(loader, options?)` | `await extension.declare_ai_models(loader, ...)` | Runs an async model-discovery loader, calls `setAiModels` on success, or records a keyed `ExtensionDiagnosticKey.AiModels` error diagnostic on failure while preserving previously declared models. |
+
+#### `generation` sub-helper (`GenerationApiHelper`)
+
+| Method (TypeScript) | Method (Python) | Behavior |
+|:---|:---|:---|
+| `generation.getSlotImageIds(request, role)` | `generation.get_slot_image_ids(request, role)` | Returns image identifiers assigned to input slots matching the given `GenerationInputSlotRole`. |
+| `generation.getPrimarySourceImageId(request)` | `generation.get_primary_source_image_id(request)` | Returns the first `source` slot image ID, or the first non-`mask` image ID when no `source` slot is populated. |
+| `generation.resolveTargetRepositoryId(request, options?)` | `await generation.resolve_target_repository_id(request, ...)` | Resolves the output repository ID in priority order: `request.targetRepositoryId`, source image's repository when `shouldPreferSourceRepository` / `should_prefer_source_repository` is enabled, `fallbackRepositoryId` / `fallback_repository_id`, or the extension's repository via `ensureExtensionRepository`. |
+| `generation.downloadSlotImages(request, role, options?)` | `await generation.download_slot_images(request, role, ...)` | Downloads all images in slots matching `role` as `DownloadedSlotImage[]`. |
+| `generation.buildRecipe(request, options)` | `generation.build_recipe(request, ...)` | Builds a schema v2 `GenerationRecipe` populated with `software`, `jobId`, deduplicated `inputAssets`, and either a `textual` or `instructions` prompt. |
+| `GenerationApiHelper.pollUntil(check, options?)` | `await GenerationApiHelper.poll_until(check, ...)` | Static helper that polls an async check with exponential backoff — 1.5x up to `maximumIntervalMilliseconds` — and respects timeouts and `signal` / `cancel_event`, throwing `GenerationError` with `Timeout` or `Cancelled`. |
+
+---
+
+### Available raw OpenAPI clients and capabilities
+
+When you need an endpoint that is not wrapped by `ApiHelper` — such as complex image search queries, collections, API secrets, image attachments, or Chrome extension installation — `PicteusExtension` continues to expose preconfigured getters for all back-end OpenAPI clients:
 
 | API getter (TypeScript) | API getter (Python) | Capabilities & scope |
 |:---|:---|:---|
@@ -360,6 +463,7 @@ The `PicteusExtension` base class exposes preconfigured getters for all back-end
 | `this.getRepositoryApi()` | `self.get_repository_api()` | **Repositories**: list registered image repositories and store newly created or processed image blobs into specific repositories with optional parent image linkage. |
 | `this.getCollectionApi()` | `self.get_collection_api()` | **Collections**: query, create, inspect, and organize user collections of images. |
 | `this.getExtensionApi()` | `self.get_extension_api()` | **Extensions**: manage extension-related state and query user settings stored on the server. |
+| `this.getGenerationApi()` | `self.get_generation_api()` | **Generations**: inspect generation jobs or submit/report asynchronous job status directly when not using the SDK generation hooks. |
 | `this.getApiSecretApi()` | `self.get_api_secret_api()` | **API Secrets**: securely retrieve encrypted API keys and external access tokens configured in the UI. |
 | `this.getImageAttachmentApi()` | `self.get_image_attachment_api()` | **Attachments**: upload, download, and manage arbitrary binary attachment files associated with images. |
 | `this.getMiscellaneousApi()` | `self.get_miscellaneous_api()` | **System & Diagnostics**: query system health, runtime parameters, and server utility endpoints. |
@@ -406,103 +510,104 @@ for summary in summaries.items:
 ```
 ````
 
-#### 2. Downloading blobs and ingesting transformed images
+#### 2. Downloading, resizing, and ingesting transformed images with `ApiHelper`
 
 ````carousel
 ```typescript
-// TypeScript example: downloading, resizing, and storing a new image
-import { ImageFormat, ImageResizeRender } from "@picteus/extension-sdk";
+// TypeScript example: downloading, resizing, and storing a derived image
+import { ImageFormat } from "@picteus/extension-sdk";
 
-// 1. Download image as a processed JPEG blob
-const imageBlob: Blob = await this.getImageApi().imageDownload({
-  id: sourceImageId,
+const apiHelper = this.getApiHelper();
+
+// 1. Download image bytes resized within a 1024px bounding box (Outbox, metadata stripped)
+const imageBytes: Buffer = await apiHelper.images.downloadBytes(sourceImageId, {
   format: ImageFormat.Jpeg,
-  width: 1024,
-  height: 1024,
-  resizeRender: ImageResizeRender.Inbox,
-  stripMetadata: true
+  edge: 1_024
 });
 
-// 2. Ingest the new image into the repository, linked to the parent
-const newImage = await this.getRepositoryApi().repositoryStoreImage({
-  id: repositoryId,
+// 2. Store the derived image into the repository with lineage and self-tag
+const newImage = await apiHelper.repositories.storeImage({
+  repositoryId,
   parentId: sourceImageId,
-  body: imageBlob
+  bytes: imageBytes,
+  withSelfTag: true
 });
 
 this.logger.info(`Stored new converted image with ID: ${newImage.id}`);
 ```
 <!-- slide -->
 ```python
-# Python example: downloading, resizing, and storing a new image
-from picteus_ws_client import ImageFormat, ImageResizeRender
+# Python example: downloading, resizing, and storing a derived image
+from picteus_ws_client import ImageFormat
 
-# 1. Download image bytes
-image_bytes: bytearray = self.get_image_api().image_download(
-    id=source_image_id,
+api_helper = self.get_api_helper()
+
+# 1. Download image bytes resized within a 1024px bounding box (Outbox, metadata stripped)
+image_bytes: bytes = await api_helper.images.download_bytes(
+    source_image_id,
     format=ImageFormat.JPEG,
-    width=1024,
-    height=1024,
-    resize_render=ImageResizeRender.INBOX,
-    strip_metadata=True
+    edge=1024
 )
 
-# 2. Ingest the new image into the repository, linked to the parent
-new_image = self.get_repository_api().repository_store_image(
-    id=repository_id,
+# 2. Store the derived image into the repository with lineage and self-tag
+new_image = await api_helper.repositories.store_image(
+    repository_id=repository_id,
     parent_id=source_image_id,
-    body=image_bytes
+    bytes_data=image_bytes,
+    with_self_tag=True
 )
 
 self.logger.info(f"Stored new converted image with ID: {new_image.id}")
 ```
 ````
 
-#### 3. Setting tags and custom extracted features
+#### 3. Setting tags, captions, and structured features with `ApiHelper`
 
 ````carousel
 ```typescript
-// TypeScript example: updating tags and features
+// TypeScript example: updating tags, captions, and structured features
 import { ImageFeatureType, ImageFeatureFormat } from "@picteus/extension-sdk";
 
-// Attach tags to an image
-await this.getImageApi().imageSetTags({
-  id: imageId,
-  extensionId: this.extensionId,
-  requestBody: ["nature", "landscape", "sunset"]
-});
+const imagesHelper = this.getApiHelper().images;
 
-// Attach structured features
-await this.getImageApi().imageSetFeatures({
-  id: imageId,
-  extensionId: this.extensionId,
-  imageFeature: [
-    {
-      type: ImageFeatureType.Other,
-      format: ImageFeatureFormat.String,
-      name: "dominantColor",
-      value: "#FF5733"
-    }
-  ]
-});
+// Attach deduplicated tags to an image
+await imagesHelper.setTags(imageId, [ "nature", "landscape", "sunset" ]);
+
+// Attach caption features produced by AI models
+await imagesHelper.ensureCaptions(imageId, [
+  { modelTechnicalId: "vision-model", value: "A golden sunset over mountain peaks." }
+]);
+
+// Attach custom structured features
+await imagesHelper.setFeatures(imageId, [
+  {
+    type: ImageFeatureType.Other,
+    format: ImageFeatureFormat.String,
+    name: "dominantColor",
+    value: "#FF5733"
+  }
+]);
 ```
 <!-- slide -->
 ```python
-# Python example: updating tags and features
+# Python example: updating tags, captions, and structured features
 from picteus_ws_client import ImageFeature, ImageFeatureType, ImageFeatureFormat, ImageFeatureValue
 
-# Attach tags to an image
-self.get_image_api().image_set_tags(
-    id=image_id,
-    extension_id=self.extension_id,
-    request_body=["nature", "landscape", "sunset"]
+images_helper = self.get_api_helper().images
+
+# Attach deduplicated tags to an image
+await images_helper.set_tags(image_id, ["nature", "landscape", "sunset"])
+
+# Attach caption features produced by AI models
+await images_helper.ensure_captions(
+    image_id,
+    [{"modelTechnicalId": "vision-model", "value": "A golden sunset over mountain peaks."}]
 )
 
-# Attach structured features
-self.get_image_api().image_set_features(
-    id=image_id,
-    extension_id=self.extension_id,
-    image_feature=[
+# Attach custom structured features
+await images_helper.set_features(
+    image_id,
+    [
         ImageFeature(
             type=ImageFeatureType.OTHER,
             format=ImageFeatureFormat.STRING,
@@ -511,6 +616,157 @@ self.get_image_api().image_set_features(
         )
     ]
 )
+```
+````
+
+#### 4. Publishing health reports and declaring AI models with `ApiHelper`
+
+````carousel
+```typescript
+// TypeScript example: reporting health and declaring dynamic AI models
+import { AiModelModality, DiagnosticConcern } from "@picteus/extension-sdk";
+
+const extensionHelper = this.getApiHelper().extension;
+
+// Publish a clean health report from onAssess
+await extensionHelper.setReport([], "Connected to the **Provider** API.");
+
+// Discover and declare AI models from onDeclareAiModels (records keyed "aiModels" diagnostic on failure)
+await extensionHelper.declareAiModels(
+  async () =>
+  {
+    const remoteModels = await client.listModels();
+    return remoteModels.map((model) => ({
+      technicalId: model.id,
+      name: model.name,
+      modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
+    }));
+  },
+  {
+    classifyConcern: (error: unknown) =>
+      isAuthError(error) ? DiagnosticConcern.Authentication : DiagnosticConcern.Connectivity
+  }
+);
+```
+<!-- slide -->
+```python
+# Python example: reporting health and declaring dynamic AI models
+from picteus_ws_client import AiModel, AiModelModality, DiagnosticConcern
+
+extension_helper = self.get_api_helper().extension
+
+# Publish a clean health report from on_assess
+await extension_helper.set_report([], "Connected to the **Provider** API.")
+
+# Discover and declare AI models from on_declare_ai_models
+async def load_models() -> list[AiModel]:
+    remote_models = await client.list_models()
+    return [
+        AiModel(
+            technicalId=model.id,
+            name=model.name,
+            modalities=[AiModelModality.IMAGE_DOT_CAPTIONS, AiModelModality.IMAGE_DOT_ELIGIBLE_TAGS]
+        )
+        for model in remote_models
+    ]
+
+await extension_helper.declare_ai_models(
+    load_models,
+    classify_concern=lambda error: DiagnosticConcern.AUTHENTICATION if is_auth_error(error) else DiagnosticConcern.CONNECTIVITY
+)
+```
+````
+
+#### 5. Handling an image generation request with `ApiHelper`
+
+````carousel
+```typescript
+// TypeScript example: synchronous image generation handler using ApiHelper.generation
+import {
+  Communicator,
+  GenerationInputSlotRole,
+  ImageGenerationContext,
+  ImageGenerationRequest,
+  ImageGenerationResult
+} from "@picteus/extension-sdk";
+
+protected async onGenerateImage(
+  _communicator: Communicator,
+  request: ImageGenerationRequest,
+  context: ImageGenerationContext
+): Promise<ImageGenerationResult>
+{
+  const apiHelper = this.getApiHelper();
+  const sourceImages = await apiHelper.generation.downloadSlotImages(request, GenerationInputSlotRole.Source);
+  const targetRepositoryId = await apiHelper.generation.resolveTargetRepositoryId(request, {
+    shouldPreferSourceRepository: true
+  });
+
+  await context.reportProgress({ percentage: 25, message: "Generating image" });
+  const generatedBytes: Buffer = await providerClient.generate({
+    prompt: request.prompt,
+    sourceBytes: sourceImages[0]?.bytes,
+    signal: context.signal
+  });
+
+  const recipe = apiHelper.generation.buildRecipe(request, {
+    modelTags: [ request.aiModel.technicalId ]
+  });
+  const storedImage = await apiHelper.repositories.storeImage({
+    repositoryId: targetRepositoryId,
+    parentId: apiHelper.generation.getPrimarySourceImageId(request),
+    bytes: generatedBytes,
+    recipe,
+    withSelfTag: true
+  });
+
+  return { outputImageIds: [ storedImage.id ] };
+}
+```
+<!-- slide -->
+```python
+# Python example: synchronous image generation handler using ApiHelper.generation
+from picteus_extension_sdk import (
+    Communicator,
+    ImageGenerationContext,
+    ImageGenerationRequest,
+    ImageGenerationResult
+)
+from picteus_ws_client import GenerationInputSlotRole
+
+async def on_generate_image(
+    self,
+    communicator: Communicator,
+    request: ImageGenerationRequest,
+    context: ImageGenerationContext
+) -> ImageGenerationResult:
+    api_helper = self.get_api_helper()
+    source_images = await api_helper.generation.download_slot_images(request, GenerationInputSlotRole.SOURCE)
+    target_repository_id = await api_helper.generation.resolve_target_repository_id(
+        request,
+        should_prefer_source_repository=True
+    )
+
+    await context.report_progress(percentage=25, message="Generating image")
+    generated_bytes: bytes = await provider_client.generate(
+        prompt=request.get("prompt"),
+        source_bytes=source_images[0].bytes_data if source_images else None,
+        cancel_event=context.cancel_event
+    )
+
+    recipe = api_helper.generation.build_recipe(
+        request,
+        model_tags=[request["aiModel"].technicalId]
+    )
+    stored_image = await api_helper.repositories.store_image(
+        repository_id=target_repository_id,
+        parent_id=api_helper.generation.get_primary_source_image_id(request),
+        bytes_data=generated_bytes,
+        recipe=recipe,
+        with_self_tag=True
+    )
+
+    return {"outputImageIds": [stored_image.id]}
 ```
 ````
 
@@ -570,7 +826,7 @@ The base class provides several lifecycle methods that your implementation class
 | `onInitialize(): Promise<boolean>` | `async on_initialize(self) -> bool` | Called at process startup before socket connection. Return `true` to establish the WebSocket connection, or `false` for standalone jobs. |
 | `onUpgrade(communicator: Communicator, versions: Versions): Promise<void>` | `async on_upgrade(self, communicator: Communicator, versions: Versions) -> None` | Triggered when the extension version is installed or upgraded (`versions.previous` vs `versions.current`). |
 | `onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>` | `async on_setup(self, communicator: Communicator, value: SettingsValue, reason: SetupReason) -> None` | Called on startup when the server sends `extension.ready` (`SetupReason.Start` / `SetupReason.START`) and whenever the user updates extension settings (`SetupReason.Settings` / `SetupReason.SETTINGS`), receiving the settings directly without calling `getSettings()`. |
-| `onDeclareAiModels(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_declare_ai_models(self, communicator: Communicator, value: SettingsValue) -> None` | Called automatically by the back-end after `onSetup` succeeds on startup (`SetupReason.Start` / `SetupReason.START`) and on demand via `PUT /extension/{id}/declareAiModels` for extensions declaring at least one AI model capability — `image.features` with `caption: true`, `image.tags` with `eligibleTags: true`, `image.embeddings`, or `text.embeddings`. Use it to discover and register available AI models via `extensionSetAiModels` / `extension_set_ai_models`. When settings change (`SetupReason.Settings` / `SetupReason.SETTINGS`), it is the extension's responsibility in `onSetup` to invoke `onDeclareAiModels` whenever a model-affecting setting changed. |
+| `onDeclareAiModels(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_declare_ai_models(self, communicator: Communicator, value: SettingsValue) -> None` | Called automatically by the back-end after `onSetup` succeeds on startup (`SetupReason.Start` / `SetupReason.START`) and on demand via `PUT /extension/{id}/declareAiModels` for extensions declaring at least one AI model capability — `image.features` with `caption: true`, `image.tags` with `eligibleTags: true`, `image.embeddings`, `text.embeddings`, or `image.generation`. Use it to discover and register available AI models via `extensionSetAiModels` / `extension_set_ai_models`. When settings change (`SetupReason.Settings` / `SetupReason.SETTINGS`), it is the extension's responsibility in `onSetup` to invoke `onDeclareAiModels` whenever a model-affecting setting changed. |
 | `onAssess(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_assess(self, communicator: Communicator, value: SettingsValue) -> None` | Triggered on demand when the server sends `extension.assess` (via `PUT /extension/{id}/assess`) to re-evaluate the extension's configuration and publish a fresh report via `setReport`. |
 | `onTerminate(): Promise<void>` | `async on_terminate(self) -> None` | Called when the process receives `SIGTERM`. Use for resource cleanup — closing database handles, releasing child processes. |
 
@@ -639,6 +895,19 @@ The base class implements `onEvent` / `on_event`, which automatically dispatches
 | `onComputeImageEmbeddings(communicator, imageId, embeddings)` | `on_compute_image_embeddings(self, communicator, image_id, embeddings)` | Triggered on `image.computeEmbeddings` to compute image vectors for the requested AI models. `embeddings` contains `ComputeImageEmbedding` entries with an `aiModel`. |
 | `onComputeTextEmbeddings(communicator, text, aiModel?)` | `on_compute_text_embeddings(self, communicator, text, ai_model=None)` | Triggered on `text.computeEmbeddings` to compute text embeddings for the selected AI model — returns `number[]` / `list[float]`. |
 
+#### Image generation handlers
+
+Extensions declaring the `image.generation` capability and subscribing to `image.generate` implement either the synchronous hook or the asynchronous submit/poll hooks depending on each model's declared `executionMode`. The SDK automatically forwards progress, submission handoffs, output image IDs, and errors to the `/generation` endpoints:
+
+| Method (TypeScript) | Method (Python) | Description |
+|:---|:---|:---|
+| `onGenerateImage(communicator, request, context)` | `on_generate_image(self, communicator, request, context)` | Triggered on `image.generate` in `"execute"` mode for `synchronous` models. Receives `ImageGenerationContext` — exposing `signal` (TypeScript `AbortSignal`) or `cancel_event` (Python `asyncio.Event`) and `reportProgress` / `report_progress` — and returns `ImageGenerationResult` (`outputImageIds` and optional `usage`). |
+| `onSubmitImageGeneration(communicator, request)` | `on_submit_image_generation(self, communicator, request)` | Triggered on `image.generate` in `"submit"` mode for `asynchronous` models. Returns `ImageGenerationSubmitResult` with `status: "submitted"` (`providerJobId`, optional `providerState`, `pollIntervalMilliseconds`, `progress`) or `status: "completed"` (`outputImageIds`, optional `usage`). |
+| `onPollImageGeneration(communicator, request, providerJobId, providerState?)` | `on_poll_image_generation(self, communicator, request, provider_job_id, provider_state=None)` | Triggered on `image.generate.poll` by the back-end poller. Returns `ImageGenerationPollResult` with `status: "pending"`, `"completed"`, or `"failed"`. |
+| `onCancelImageGeneration(communicator, jobId, providerJobId?, providerState?)` | `on_cancel_image_generation(self, communicator, job_id, provider_job_id=None, provider_state=None)` | Triggered on `image.generate.cancel`. Synchronous models may rely on `context.signal` / `context.cancel_event` without overriding this method; asynchronous models declaring `supportsCancel: true` should override it to cancel the remote provider job. |
+
+See [Image generation](../../manual/generation.md) for the end-to-end job lifecycle and [`GenerationApiHelper`](./api.md#generation-sub-helper-generationapihelper) for slot, repository, recipe, and polling utilities.
+
 #### Command execution handlers
 
 | Method (TypeScript) | Method (Python) | Description |
@@ -652,6 +921,7 @@ The base class implements `onEvent` / `on_event`, which automatically dispatches
 
 The base class provides several static and instance helper methods to simplify common operations:
 
+- `this.getApiHelper()` / `self.get_api_helper()`: returns the lazily instantiated extension-scoped [`ApiHelper`](./api.md#high-level-apihelper-facade) exposing `images`, `repositories`, `extension`, and `generation` sub-helpers for common back-end REST operations ;
 - `PicteusExtension.getManifest()` / `PicteusExtension.get_manifest()`: reads and parses the current `manifest.json` ;
 - `PicteusExtension.getSdkVersion()` / `PicteusExtension.get_sdk_version()`: returns the SDK version string ;
 - `PicteusExtension.getExtensionHomeDirectoryPath()` / `PicteusExtension.get_extension_home_directory_path()`: returns the extension's working root path ;
@@ -664,11 +934,15 @@ The base class provides several static and instance helper methods to simplify c
 
 ### Error handling
 
-The SDK provides specific error types that your extension can throw to communicate issues back to the application:
+The SDK defines a structured error hierarchy rooted at `PicteusError` — separated into host-originated errors (`HostError`) and extension-originated errors (`ExtensionError`):
 
-- **`CommandError`**: if an error occurs during `onImagesCommand` or `onProcessCommand`, throw a `CommandError`. The SDK will catch it and display an error toast notification to the user in the UI automatically ;
-- **`InstructionReturnedError`**: thrown when an intent launched via `communicator.launchIntent` is canceled by the user (`reason: InstructionReturnedErrorCause.Cancel`) or rejected due to a back-end error (`reason: InstructionReturnedErrorCause.Error`) ;
-- **`ApiCallError`**: thrown when a REST API call to the back-end returns an HTTP status $\ge 400$.
+- **`HostError`** — errors originating from Picteus host interactions:
+  - **`ApiCallError`**: thrown when a back-end REST API call returns an HTTP status $\ge 400$, exposing structured `details` (`status`, `code`, `message`) ;
+  - **`InstructionReturnedError`**: thrown when an intent launched via `communicator.launchIntent` / `communicator.launch_intent` is canceled by the user (`reason: InstructionReturnedErrorCause.Cancel` / `CANCEL`) or rejected due to a back-end error (`reason: InstructionReturnedErrorCause.Error` / `ERROR`).
+- **`ExtensionError`** — errors thrown by extension code, accepting optional declarative `diagnostic` (`ExtensionErrorDiagnostic`) and `toast` (`ExtensionErrorToast`) options processed automatically by the SDK on lifecycle and command channels:
+  - **`CommandError`**: subclass of `ExtensionError` defaulting `toast` to `{ type: "error" }`. Throw it during `onImagesCommand` or `onProcessCommand` so the SDK displays an error toast notification to the user automatically ;
+  - **`GenerationError`**: subclass of `ExtensionError` carrying a normalized `code: GenerationErrorCode` (`invalidParameters`, `authentication`, `quota`, `safetyFilter`, `providerError`, `timeout`, `extensionDisconnected`, `cancelled`, `internal`). When thrown inside an image generation hook, the SDK reports that normalized error code directly on the generation job ;
+  - **`CallbackNotImplementedError`**: thrown by default base-class domain handlers when an extension subscribes to an event without overriding the corresponding method.
 
 ---
 
@@ -1747,7 +2021,7 @@ The extension identifier declared through the `id` property must be unique with 
 > [!CAUTION]
 > **Strict JSON Schema compliance required**
 > : the `manifest.json` file is strictly validated against the Picteus manifest schema, accessible online
-at https://picteus.github.io/picteus/jsonschema/manifest-v6.schema.json, which should be specified through the `$schema`
+at https://picteus.github.io/picteus/jsonschema/manifest-v7.schema.json, which should be specified through the `$schema`
 property. If any property fails validation — invalid types, missing required fields, illegal characters, or incorrect
 regex patterns —, **the server will reject the manifest and the extension will not start.**
 
@@ -1759,7 +2033,7 @@ Here is an overview of the manifest structure:
 
 ```json
 {
-  "$schema": "https://picteus.github.io/picteus/jsonschema/manifest-v6.schema.json",
+  "$schema": "https://picteus.github.io/picteus/jsonschema/manifest-v7.schema.json",
   "id": "my-extension",
   "version": "1.0.0",
   "name": "My Extension Name",
@@ -1863,10 +2137,9 @@ Here is an overview of the manifest structure:
 - **`runtimes`** *(required, array)*: execution environments (`"node"` or `"python"`) ;
 - **`instructions`** *(required, array)*: execution directives:
   - **`execution`**: defines how the back-end starts the extension process (`executable` with `${node}` for Node.js or `${venvPython}` for Python virtual environments, and `arguments` such as `["./dist/main.js"]` or `["./main.py"]`) ;
-  - **`events`**: subscribed event topics (`process.started`, `process.runCommand`, `extension.settings`, `image.created`, `image.updated`, `image.tags.updated`, `image.features.updated`, `image.embeddings.updated`, `image.deleted`, `image.computeFeatures`, `image.computeEmbeddings`, `image.computeTags`, `image.runCommand`, `text.computeEmbeddings`) ;
-  - **`capabilities`**: declared feature capabilities (`image.features`, `image.embeddings`, `image.tags`,
-    `text.embeddings`). An `image.features` capability may carry `{ "details": { "caption": true } }` to indicate it supports AI caption computation (`onComputeImageCaptions`), and an `image.tags` capability may carry `{ "details": { "eligibleTags": true } }` to indicate it supports AI eligible-tags computation (`onComputeImageEligibleTags`) ;
-  - **`throttlingPolicies`**: rate limits defining `durationInMilliseconds` and `maximumCount` for specified events ;
+  - **`events`**: subscribed event topics (`process.started`, `process.runCommand`, `extension.settings`, `image.created`, `image.updated`, `image.tags.updated`, `image.features.updated`, `image.embeddings.updated`, `image.deleted`, `image.computeFeatures`, `image.computeEmbeddings`, `image.computeTags`, `image.runCommand`, `image.generate`, `text.computeEmbeddings`) ;
+  - **`capabilities`**: declared feature capabilities (`image.features`, `image.embeddings`, `image.tags`, `image.generation`, `text.embeddings`). An `image.features` capability may carry `{ "details": { "caption": true } }` to indicate it supports AI caption computation (`onComputeImageCaptions`), an `image.tags` capability may carry `{ "details": { "eligibleTags": true } }` to indicate it supports AI eligible-tags computation (`onComputeImageEligibleTags`), and `image.generation` marks the extension as providing generative AI models — see [Image generation](../../manual/generation.md) ;
+  - **`throttlingPolicies`**: rate limits defining `durationInMilliseconds` (up to `60000`) and `maximumCount` (up to `1024`) for specified events ;
   - **`commands`**: action commands registered in the UI:
     - `id`: identifier sent to `onImagesCommand` or `onProcessCommand` ;
     - `on`: scope where the command appears (`entity`: `"Process"`, `"Images"`, or `"Image"`, optional `withTags` filter) ;
@@ -2178,7 +2451,7 @@ For TypeScript extensions, the `package.json` file is **mandatory**. It must:
     "build": "tsc"
   },
   "dependencies": {
-    "@picteus/extension-sdk": "0.21.0"
+    "@picteus/extension-sdk": "0.24.0"
   },
   "devDependencies": {
     "typescript": "5.9.2",
@@ -2278,7 +2551,7 @@ my-py-extension/
 For Python extensions, the `requirements.txt` file is **mandatory**. It lists all Python package dependencies required by the extension (including `picteus-extension-sdk`):
 
 ```text
-picteus-extension-sdk == 0.21.0
+picteus-extension-sdk == 0.24.0
 ```
 
 ##### 3. `main.py`
@@ -3731,11 +4004,18 @@ The container behavior can be tuned at startup via environment variables transmi
 | Environment variable | Default value | Description |
 |:---|:---|:---|
 | `filesMountPath` | *(none, required)* | Absolute host path mapped to `/app/files`. Used to resolve host filesystem paths in image repositories. |
+| `host` | `0.0.0.0` | Network interface address the internal servers bind to. |
+| `allowedOrigins` | `""` | Comma-separated list of extra allowed origins for CORS and WebSockets (`--allowedOrigins`). |
 | `apiServerPort` | `3001` | TCP port number for the back-end REST API HTTP server. |
 | `webServerPort` | `2999` | TCP port number for the web server serving the front-end user interface. |
 | `vectorDatabasePort` | `3002` | TCP port number for the embedded Chroma vector database HTTP server. |
-| `useSsl` | `true` | Enables or disables SSL / TLS on the back-end server (`true` or `false`). |
+| `useSsl` | `false` | Enables or disables SSL / TLS on the back-end and web servers (`true` or `false`). |
+| `useThrottling` | `false` | Enables or disables request throttling on the back-end server (`true` or `false`). |
 | `requiresApiKeys` | `false` | When set to `true`, forces callers to authenticate with a valid API key. |
+| `logsDirectoryPath` | `""` | Optional directory path inside the container where the back-end writes log files (`--logsDirectoryPath`). |
+| `unpackedExtensionsDirectoryPath` | `""` | Optional directory path inside the container containing unpacked extensions (`--unpackedExtensionsDirectoryPath`). |
+| `execArgv` | `""` | Optional additional Node.js runtime flags passed to `node` before `main.js` — e.g. `--inspect=0.0.0.0:9229` or `--max-old-space-size=4096`. |
+| `extraCliArguments` | `""` | Optional additional CLI argument fragment appended verbatim to the back-end `run` command. |
 
 If you customize port numbers via environment variables, update the corresponding container port publishing arguments (`-p <host_port>:<container_port>`) accordingly.
 
@@ -3827,7 +4107,8 @@ The schema defines the following core entities:
 | `Settings` | Global application configuration parameters stored as typed key-value records. |
 | `ApiSecret` | Programmatic API access secrets, storing token hashes, expiration dates, comments, and security scopes. |
 | `ExtensionSettings` | Per-extension persistent user configuration JSON payloads, capability instructions — captions, eligible tags, and embeddings —, and extension version tracking metadata. |
-| `AiModel` | AI models declared by extensions, storing technical identifiers, display names, optional comments, supported modalities, and creation timestamps. Each `(extensionId, technicalId)` pair is unique. |
+| `AiModel` | AI models declared by extensions, storing technical identifiers, display names, optional comments, supported modalities, modality-specific JSON specifications — such as image generation contracts —, and creation timestamps. Each `(extensionId, technicalId)` pair is unique. |
+| `GenerationJob` | AI image generation jobs, storing target extension and model identifiers, modality, execution mode, lifecycle status, progress snapshots, prompts, input slots, validated parameters, asynchronous provider polling handles and opaque state, output asset references, usage metrics, error details, and lifecycle timestamps. |
 | `Repository` | Physical image storage repositories, storing filesystem path URLs, extension associations, operating modes, availability, state, and modification dates. Repository URLs and extension associations are unique. |
 | `Collection` | User-defined image collections, storing collection names, descriptions, and dynamic JSON search query filters. |
 | `Image` | Core image records, capturing file properties — width, height, byte size, format, URL, creation/modification timestamps —, repository relationships, and parent/child precedence links for transformed images. Image URLs and internal identifiers are unique. |
@@ -4922,6 +5203,119 @@ class MyPythonExtension(PicteusExtension):
 
 ---
 
+## Image generation
+
+Picteus provides a unified image generation framework that orchestrates AI image creation and transformation jobs across
+installed extensions. Instead of binding the interface to a single provider or local runtime, extensions declare
+generative AI models and their technical specifications, and the Picteus back-end validates requests, persists jobs,
+schedules execution, tracks progress, and handles cancellation and recovery.
+
+---
+
+### Generative modalities and model specifications
+
+An extension participates in image generation by declaring the `image.generation` capability in its `manifest.json` and
+registering AI models with one or more generation modalities:
+
+- `image.generation` — text-to-image synthesis;
+- `image.editing` — prompt-guided editing of existing images;
+- `image.inpainting` — masked regional regeneration;
+- `image.outpainting` — canvas expansion beyond existing borders;
+- `image.upscaling` — resolution enhancement;
+- `image.backgroundRemoval` — subject isolation and background removal.
+
+Each generative AI model must also publish an `AiModelImageGenerationSpecification` under
+`specifications.imageGeneration`, describing its contract so the back-end can validate incoming requests and the
+front-end can render model-specific controls:
+
+| Property | Purpose |
+|:---|:---|
+| `executionMode` | Declares whether the extension runs jobs in `synchronous` or `asynchronous` mode. |
+| `supportsCancel` | Indicates whether the extension supports cooperative or remote cancellation of in-flight jobs. |
+| `prompt` | Specifies whether a textual prompt is required and its optional `maximumLength`. |
+| `inputSlots` | Declares typed input media slots — each with an `id`, display `label`, semantic `role` (`source`, `reference`, `mask`, `style`, `character`, `control`, `lighting`, `background`, `other`), accepted media formats, and `minimumCount` / `maximumCount` bounds. |
+| `output` | Lists supported output `ImageFormat` values and the `maximumCount` of images produced per job. |
+| `parameters` | Defines model-specific parameters using the shared JSON Schema form contract. |
+
+---
+
+### Execution modes
+
+Generative models operate in one of two execution modes:
+
+- **synchronous (`synchronous`)**: the back-end dispatches an `image.generate` event in `"execute"` mode. The extension
+  runs the generation, optionally reports intermediate progress, stores output images into a repository, and reports
+  completion or failure;
+- **asynchronous (`asynchronous`)**: the back-end dispatches an `image.generate` event in `"submit"` mode. The
+  extension submits the task to a remote provider and calls `PUT /generation/{id}/submit` with a `providerJobId` and
+  optional opaque `providerState` — up to 16 KB serialized —, releasing its execution slot. The back-end poller then
+  periodically dispatches `image.generate.poll` events until the extension reports completion or failure.
+
+---
+
+### Job lifecycle and resilience
+
+Every generation request is persisted in the `GenerationJob` SQLite table and moves through well-defined states:
+
+| Status | Meaning |
+|:---|:---|
+| `queued` | Validated and persisted, waiting for an available execution slot on the owning extension. |
+| `running` | Dispatched to the extension and actively executing or submitting. |
+| `polling` | Submitted to a remote provider and monitored periodically by the back-end poller. |
+| `cancelling` | Cancellation has been requested and forwarded to the extension while awaiting confirmation. |
+| `completed` | Finished successfully; `outputAssets` references the stored images and optional `usage` metrics are recorded. |
+| `failed` | Terminated with a normalized `GenerationErrorCode` and human-readable message. |
+| `cancelled` | Terminated after user cancellation or a cooperative cancellation report. |
+
+Failure causes are categorized with normalized `GenerationErrorCode` values: `invalidParameters`, `authentication`,
+`quota`, `safetyFilter`, `providerError`, `timeout`, `extensionDisconnected`, `cancelled`, and `internal`.
+
+The back-end enforces lifecycle guarantees across restarts, disconnections, and retries:
+
+- **dispatch on reconnect**: queued jobs for an offline extension wait in `queued` state and are dispatched automatically
+  when the extension connects;
+- **polling resilience**: asynchronous `polling` jobs survive back-end restarts and extension disconnects — polling
+  resumes automatically when the extension reconnects, up to a default maximum polling duration of 30 minutes;
+- **crash recovery**: if the back-end restarts while jobs are in `running` or `cancelling` state, startup recovery
+  transitions them to `failed` — with `extensionDisconnected` — or `cancelled`;
+- **disconnect handling**: if an extension disconnects while running a job, `running` jobs fail with
+  `extensionDisconnected`, while `polling` jobs remain intact for resumption; uninstalling an extension fails all of its
+  non-terminal jobs;
+- **cooperative cancellation**: cancelling a `queued` job — or a job whose extension is offline or whose model does not
+  set `supportsCancel` — transitions it to `cancelled` immediately; otherwise, the back-end transitions the job to
+  `cancelling`, sends `image.generate.cancel`, and forces `cancelled` if the extension does not finalize within the
+  15-second grace period;
+- **retry and cleanup**: `failed` and `cancelled` jobs can be retried, which clones their original parameters into a
+  fresh `queued` job. Terminal jobs — `completed`, `failed`, or `cancelled` — can be deleted from job history without
+  deleting their stored output images.
+
+---
+
+### Output provenance and real-time updates
+
+Generated images are stored into the caller's `targetRepositoryId` or a repository chosen by the extension — typically
+the source image's repository or the extension's dedicated repository. Extensions record generation provenance as a
+[generation recipe](recipe.md) and, when supported by the image format, embed it in the file's
+[application metadata](application-metadata.md) along with parent image lineage.
+
+Every job creation, state transition, progress update, and deletion emits `generation.created`, `generation.updated`,
+and `generation.deleted` Socket.IO events so the front-end updates active jobs, history, and newly produced assets in
+real time.
+
+---
+
+### Related documentation
+
+- [Web services API — Generations](webservicesapi/generations.md) — HTTP endpoints, query filters, and scopes;
+- [Image generation recipes](recipe.md) — structured provenance format attached to generated images;
+- [Databases](databases.md) — `GenerationJob` and `AiModel` persistence in SQLite;
+- [Extension class reference](../extensions/reference/class.md#image-generation-handlers) — SDK hooks for implementing
+  synchronous and asynchronous image generation;
+- [Extension API reference](../extensions/reference/api.md#generation-sub-helper-generationapihelper) —
+  `GenerationApiHelper` utilities for input slots, target repositories, recipes, and polling.
+
+---
+
 ## Image generation recipes
 
 An image generation recipe records the instructions and context used to create an AI-generated image. The shared
@@ -5069,11 +5463,11 @@ The manifest schema validates an extension's `manifest.json` file. It defines th
 requirements, event instructions, capabilities, commands, settings, user-interface declarations, and other contracts
 with Picteus.
 
-The current extension manifest contract is version 6:
+The current extension manifest contract is version 7:
 
 - [GitHub source:
-  `manifest-v6.schema.json`](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v6.schema.json);
-- [Published manifest schema](https://picteus.github.io/picteus/jsonschema/manifest-v6.schema.json);
+  `manifest-v7.schema.json`](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v7.schema.json);
+- [Published manifest schema](https://picteus.github.io/picteus/jsonschema/manifest-v7.schema.json);
 - [Manifest reference](../extensions/reference/manifest.md).
 
 Add this top-level property to a manifest to enable schema-aware editor support. The snippet shows the property only,
@@ -5081,7 +5475,7 @@ not a complete manifest:
 
 ```json
 {
-  "$schema": "https://picteus.github.io/picteus/jsonschema/manifest-v6.schema.json"
+  "$schema": "https://picteus.github.io/picteus/jsonschema/manifest-v7.schema.json"
 }
 ```
 
@@ -5091,7 +5485,8 @@ Previous manifest schema versions remain available for compatibility:
 - [Manifest version 2 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v2.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/manifest-v2.schema.json);
 - [Manifest version 3 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v3.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/manifest-v3.schema.json);
 - [Manifest version 4 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v4.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/manifest-v4.schema.json);
-- [Manifest version 5 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v5.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/manifest-v5.schema.json).
+- [Manifest version 5 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v5.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/manifest-v5.schema.json);
+- [Manifest version 6 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/manifest-v6.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/manifest-v6.schema.json).
 
 ### Generation recipe schema
 
@@ -5122,10 +5517,16 @@ The ViewKit schema defines declarative user-interface structures used to render 
 It provides a normalized representation for groups, layouts, visual elements, and the values or controls presented
 around an image feature.
 
-The ViewKit schema version is 2:
+The current ViewKit schema version is 4:
 
-- [ViewKit version 2 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v2.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v2.schema.json).
+- [ViewKit version 4 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v4.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v4.schema.json);
 - [Generated ViewKit model reference](../extensions/reference/viewkit/models-reference.md).
+
+Previous ViewKit schema versions remain available for compatibility:
+
+- [ViewKit version 1 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v1.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v1.schema.json);
+- [ViewKit version 2 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v2.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v2.schema.json);
+- [ViewKit version 3 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v3.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v3.schema.json).
 
 See the [ViewKit overview](../extensions/reference/viewkit/index.md) for the visual grammar and extension usage.
 
@@ -5224,7 +5625,7 @@ An extension capable of computing tags declares the `image.tags` capability in i
 
 ```json title="manifest.json"
 {
-  "$schema": "https://picteus.github.io/picteus/jsonschema/manifest-v6.schema.json",
+  "$schema": "https://picteus.github.io/picteus/jsonschema/manifest-v7.schema.json",
   "id": "my-tagger-extension",
   "name": "Vision AI Tagger",
   "instructions": [
@@ -5696,7 +6097,7 @@ See the [extensions documentation](../../extensions/guide.md) for extension auth
 
 ### AI models and capability instructions
 
-Extensions that declare at least one AI model capability — captions, eligible tags, image embeddings, or text embeddings — register their available AI models and supported modalities via `PUT /extension/{id}/setAiModels`. `PUT /extension/{id}/declareAiModels` asks an enabled, connected extension with AI model capabilities to re-declare its models; it dispatches the `extension.declareAiModels` event asynchronously and returns `204 No Content` without waiting for completion. When `setAiModels` changes the stored model set or prunes instructions referencing removed models, the back-end emits an `extension.aiModels` Socket.IO event carrying `{ id }`. Extension API keys receive `extension:aimodels:write` scoped to their own extension identifier; listing AI models requires `extension:aimodels:read`, and triggering declaration requires `extension:manage`. See [lifecycle methods to override](../../extensions/reference/class.md#lifecycle-methods-to-override) for the `onDeclareAiModels` / `on_declare_ai_models` hook behavior.
+Extensions that declare at least one AI model capability — captions, eligible tags, image embeddings, text embeddings, or image generation (`image.generation`) — register their available AI models and supported modalities via `PUT /extension/{id}/setAiModels`. Models declaring a generation modality (`image.generation`, `image.editing`, `image.inpainting`, `image.outpainting`, `image.upscaling`, or `image.backgroundRemoval`) must include an `imageGeneration` entry under `specifications` — up to 64 KB serialized — describing their execution mode, prompt rules, typed input slots, output constraints, and parameter schema; see [Image generation](../generation.md). `PUT /extension/{id}/declareAiModels` asks an enabled, connected extension with AI model capabilities to re-declare its models; it dispatches the `extension.declareAiModels` event asynchronously and returns `204 No Content` without waiting for completion. When `setAiModels` changes the stored model set or prunes instructions referencing removed models, the back-end emits an `extension.aiModels` Socket.IO event carrying `{ id }`. Extension API keys receive `extension:aimodels:write` scoped to their own extension identifier; listing AI models requires `extension:aimodels:read`, and triggering declaration requires `extension:manage`. See [lifecycle methods to override](../../extensions/reference/class.md#lifecycle-methods-to-override) for the `onDeclareAiModels` / `on_declare_ai_models` hook behavior.
 
 For an extension that supports captions, eligible tags, or embeddings, the corresponding instruction endpoints get or replace its configured model instructions. Instructions include the selected model and whether it is enabled and should run automatically during image indexing. Caption and eligible-tag instructions also include their question; eligible-tag instructions include the candidate tags.
 
@@ -5726,6 +6127,55 @@ Picteus provides two special web services for extending the application runtime:
 - `PUT /extension/{id}/update` updates an installed extension.
 
 These services enable the application runtime to be augmented with new capabilities, integrations, processing workflows, and user-interface features without modifying the Picteus core. By allowing extensions to be installed and updated through the back-end API, they provide deep flexibility for adapting the application to different tools, automation requirements, and domain-specific workflows.
+
+---
+
+## Generations
+
+Generation endpoints create, inspect, cancel, retry, delete, and report status for AI image generation jobs. All schemas
+and security requirements are defined in [`back-end/openapi.json`](https://github.com/picteus/picteus/blob/main/back-end/openapi.json).
+
+### Endpoint summary
+
+| Method | Endpoint | Permission | Purpose |
+|:---|:---|:---|:---|
+| `POST` | `/generation` | `generation:write` | Validates the request against the declared AI model specification, persists a queued job, and schedules dispatch. |
+| `GET` | `/generation/list` | `generation:read` | Lists generation jobs ordered by creation date descending, with optional filtering and pagination. |
+| `GET` | `/generation/{id}` | `generation:read` | Gets a single generation job by identifier. |
+| `PUT` | `/generation/{id}/cancel` | `generation:write` | Cancels a `queued`, `running`, or `polling` generation job. |
+| `POST` | `/generation/{id}/retry` | `generation:write` | Clones a `failed` or `cancelled` generation job into a new `queued` job. |
+| `DELETE` | `/generation/{id}` | `generation:write` | Deletes a terminal (`completed`, `failed`, or `cancelled`) generation job record without removing stored assets. |
+| `PUT` | `/generation/{id}/submit` | `generation:report` | Hands off an asynchronous provider task identifier and optional opaque state to the back-end poller. |
+| `PUT` | `/generation/{id}/report` | `generation:report` | Reports progress, completion with output assets, or failure for a generation job. |
+
+### Listing and filtering jobs
+
+`GET /generation/list` supports filtering by `status`, `extensionId`, `aiModelTechnicalId`, `modality`, `outputAssetId`,
+and `outputAssetKind`, along with pagination via `skip` and `take` — defaulting to 50 items, with a maximum of 200.
+
+### Extension submission and status reporting
+
+Extension API keys automatically receive `generation:read` and `generation:report` scopes. Both `PUT /generation/{id}/submit`
+and `PUT /generation/{id}/report` enforce extension ownership so an extension can only update its own jobs:
+
+- **`PUT /generation/{id}/submit`**: valid only for `asynchronous` jobs. Persists `providerJobId`, optional
+  `providerState` — up to 16 KB serialized —, optional `pollIntervalMilliseconds`, and optional `progress`, transitions
+  the job to `polling`, and releases the extension's execution slot. Resubmitting the same `providerJobId` while already
+  `polling` is idempotent;
+- **`PUT /generation/{id}/report`**: accepts a discriminated payload keyed by `kind`:
+  - `progress`: updates `progress`, optional `providerState`, and optional `pollIntervalMilliseconds`, rescheduling the
+    next poll when the job is `polling`;
+  - `completed`: verifies that every asset referenced in `outputAssets` exists, records optional `usage` metrics, and
+    transitions the job to `completed`;
+  - `failed`: records a normalized `GenerationJobError` and transitions the job to `failed` — or to `cancelled` when the
+    error code is `cancelled`.
+
+Extensions using the official SDKs do not need to call `submit` or `report` directly; the SDK's generation handler wraps
+those endpoints behind high-level lifecycle hooks.
+
+For conceptual details on modalities, model specifications, and job lifecycle guarantees, see
+[Image generation](../generation.md). Complete request and response schemas are available in the
+[generated API reference](reference/picteus).
 
 ---
 
@@ -5886,6 +6336,7 @@ The web services API provides a rich programmatic interface for interacting with
 - **Repository & collection management**: creating, scanning, and organizing storage repositories and user-defined collections ;
 - **Attachment management**: linking and retrieving arbitrary binary files associated with images ;
 - **Extension lifecycle & execution**: serving as the foundational backbone for Picteus extensions to run commands, subscribe to events, and manage persistent settings ;
+- **Image generation orchestration**: creating, monitoring, cancelling, retrying, and reporting synchronous and asynchronous AI image generation jobs across extensions ;
 - **Extension marketplace**: listing, inspecting, installing, and updating prebuilt extensions available to the Picteus installation ;
 - **Security & access control**: issuing and managing scoped API keys with fine-grained permissions.
 
@@ -5927,6 +6378,7 @@ The API routes are organized into functional resource controllers:
 | `/collection` | `CollectionController` | User-defined collection management. See [Collections](collections.md). |
 | `/imageAttachment` | `ImageAttachmentController` | Binary attachment creation and download. See [Image attachments](image-attachments.md). |
 | `/extension` | `ExtensionController` | Extension installation, lifecycle, configuration, and command execution. See [Extensions](extensions.md). |
+| `/generation` | `GenerationController` | AI image generation job creation, listing, cancellation, retry, deletion, and extension reporting. See [Generations](generations.md). |
 | `/marketplace` | `MarketplaceController` | Lists, inspects, installs, and updates prebuilt extensions. See [Marketplace](marketplace.md). |
 | `/apiSecret` | `ApiSecretController` | Scoped API secret management. See [API secrets](api-secrets.md). |
 | `/settings` | `SettingsController` | Global application settings. See [Settings](settings.md). |
@@ -6842,6 +7294,166 @@ Analyzes the extension and updates it.
 
 <StatusCodes
   {...require("./extension-update.StatusCodes.json")}
+>
+
+---
+
+## Cancels a generation job
+
+Cancels a queued, running, or polling generation job.
+
+  Request
+
+<ParamsDetails
+  {...require("./generation-cancel.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./generation-cancel.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./generation-cancel.StatusCodes.json")}
+>
+
+---
+
+## Creates a new generation job
+
+Validates the request against the declared AI model specifications, persists a queued generation job, and schedules dispatch to the owning extension.
+
+  Request
+
+<ParamsDetails
+  {...require("./generation-create.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./generation-create.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./generation-create.StatusCodes.json")}
+>
+
+---
+
+## Deletes a terminal generation job
+
+Deletes a completed, failed, or cancelled generation job record from history without deleting stored assets.
+
+  Request
+
+<ParamsDetails
+  {...require("./generation-delete.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./generation-delete.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./generation-delete.StatusCodes.json")}
+>
+
+---
+
+## Gets a generation job
+
+Returns a single generation job by its identifier.
+
+  Request
+
+<ParamsDetails
+  {...require("./generation-get.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./generation-get.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./generation-get.StatusCodes.json")}
+>
+
+---
+
+## Lists generation jobs
+
+Returns a paginated list of persisted generation jobs ordered by creation date descending.
+
+  Request
+
+<ParamsDetails
+  {...require("./generation-list.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./generation-list.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./generation-list.StatusCodes.json")}
+>
+
+---
+
+## Reports progress, completion, or failure for a generation job
+
+This is an unified extension status-reporting callback accepting a discriminated GenerationJobReport payload.
+
+  Request
+
+<ParamsDetails
+  {...require("./generation-report.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./generation-report.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./generation-report.StatusCodes.json")}
+>
+
+---
+
+## Retries a failed or cancelled generation job
+
+Clones a failed or cancelled generation job into a fresh queued job.
+
+  Request
+
+<ParamsDetails
+  {...require("./generation-retry.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./generation-retry.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./generation-retry.StatusCodes.json")}
+>
+
+---
+
+## Submits an asynchronous generation job to back-end polling
+
+Extension callback handing off an asynchronous provider task handle and opaque state to the back-end poller.
+
+  Request
+
+<ParamsDetails
+  {...require("./generation-submit.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./generation-submit.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./generation-submit.StatusCodes.json")}
 >
 
 ---
@@ -7794,9 +8406,9 @@ Deletes a repository along with all the images attached to it.
 
 ---
 
-## Ensures a repository attached to an extension exists
+## Ensures a repository exists
 
-Ensures that a repository with type 'file' attached to the provided extension exists, and if not, creates it.
+Ensures that a repository with type 'file' and with the provided identifier exists, and if not, creates it.
 
   Request
 
@@ -8054,6 +8666,26 @@ Updates the name and comment of a repository.
 
 ---
 
+## Starts or stops watching a repository
+
+Starts or stops listening to the repository back-end images changes.
+
+  Request
+
+<ParamsDetails
+  {...require("./repository-watch.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./repository-watch.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./repository-watch.StatusCodes.json")}
+>
+
+---
+
 ## AiModel
 
 An AI model declared by an extension
@@ -8064,12 +8696,72 @@ An AI model declared by an extension
 
 ---
 
+## AiModelGenerationImageInputAsset
+
+Image asset constraints for a generative AI model input slot
+
+<Schema
+  {...require("./aimodelgenerationimageinputasset.Schema.json")}
+>
+
+---
+
+## AiModelGenerationInputSlot
+
+A typed input media slot declared by a generative AI model
+
+<Schema
+  {...require("./aimodelgenerationinputslot.Schema.json")}
+>
+
+---
+
+## AiModelGenerationPromptSpecification
+
+Prompt configuration for a generative AI model
+
+<Schema
+  {...require("./aimodelgenerationpromptspecification.Schema.json")}
+>
+
+---
+
+## AiModelImageGenerationOutputSpecification
+
+Output configuration for an image generation AI model
+
+<Schema
+  {...require("./aimodelimagegenerationoutputspecification.Schema.json")}
+>
+
+---
+
+## AiModelImageGenerationSpecification
+
+Image generation specification and parameter schema for an AI model
+
+<Schema
+  {...require("./aimodelimagegenerationspecification.Schema.json")}
+>
+
+---
+
 ## AiModelModality
 
 The task modalities the AI model is compatible with
 
 <Schema
   {...require("./aimodelmodality.Schema.json")}
+>
+
+---
+
+## AiModelSpecifications
+
+Modality-specific technical specifications declared for an AI model
+
+<Schema
+  {...require("./aimodelspecifications.Schema.json")}
 >
 
 ---
@@ -8144,6 +8836,16 @@ The application overall settings
 
 ---
 
+## AssetKind
+
+Media kind accepted by the input slot
+
+<Schema
+  {...require("./assetkind.Schema.json")}
+>
+
+---
+
 ## CaptionInstruction
 
 An instruction for computing captions with an AI model
@@ -8210,6 +8912,16 @@ Contains the definition of all the application constants
 
 <Schema
   {...require("./constantsregistry.Schema.json")}
+>
+
+---
+
+## CreateGenerationJob
+
+Request payload to enqueue a new AI generation job
+
+<Schema
+  {...require("./creategenerationjob.Schema.json")}
 >
 
 ---
@@ -8494,6 +9206,166 @@ The state of the extension
 
 ---
 
+## GenerationAssetReference
+
+Typed reference to a media asset consumed or produced by a generation job
+
+<Schema
+  {...require("./generationassetreference.Schema.json")}
+>
+
+---
+
+## GenerationErrorCode
+
+Normalized generation error category
+
+<Schema
+  {...require("./generationerrorcode.Schema.json")}
+>
+
+---
+
+## GenerationExecutionMode
+
+Execution model used by the extension for this model
+
+<Schema
+  {...require("./generationexecutionmode.Schema.json")}
+>
+
+---
+
+## GenerationInputSlotRole
+
+Semantic role of the input slot
+
+<Schema
+  {...require("./generationinputslotrole.Schema.json")}
+>
+
+---
+
+## GenerationJob
+
+A generation job
+
+<Schema
+  {...require("./generationjob.Schema.json")}
+>
+
+---
+
+## GenerationJobCompletedReport
+
+Completion report submitted by an extension with stored output media asset references
+
+<Schema
+  {...require("./generationjobcompletedreport.Schema.json")}
+>
+
+---
+
+## GenerationJobError
+
+Structured terminal error details of a failed or cancelled generation job
+
+<Schema
+  {...require("./generationjoberror.Schema.json")}
+>
+
+---
+
+## GenerationJobFailedReport
+
+Failure report submitted by an extension
+
+<Schema
+  {...require("./generationjobfailedreport.Schema.json")}
+>
+
+---
+
+## GenerationJobInputSlot
+
+Input media assets assigned to a declared model input slot
+
+<Schema
+  {...require("./generationjobinputslot.Schema.json")}
+>
+
+---
+
+## GenerationJobProgress
+
+Structured progress snapshot of an active generation job
+
+<Schema
+  {...require("./generationjobprogress.Schema.json")}
+>
+
+---
+
+## GenerationJobProgressReport
+
+Intermediate progress report submitted by an extension
+
+<Schema
+  {...require("./generationjobprogressreport.Schema.json")}
+>
+
+---
+
+## GenerationJobReportKind
+
+Report discriminator
+
+<Schema
+  {...require("./generationjobreportkind.Schema.json")}
+>
+
+---
+
+## GenerationJobSearchResult
+
+Paginated list of generation jobs
+
+<Schema
+  {...require("./generationjobsearchresult.Schema.json")}
+>
+
+---
+
+## GenerationJobStatus
+
+Current lifecycle state of the generation job
+
+<Schema
+  {...require("./generationjobstatus.Schema.json")}
+>
+
+---
+
+## GenerationJobSubmit
+
+Submission handshake payload transitioning an asynchronous generation job to polling
+
+<Schema
+  {...require("./generationjobsubmit.Schema.json")}
+>
+
+---
+
+## GenerationJobUsage
+
+Optional provider-reported execution, token, credit, and cost telemetry
+
+<Schema
+  {...require("./generationjobusage.Schema.json")}
+>
+
+---
+
 ## GenerationRecipe
 
 The image generation recipe
@@ -8546,7 +9418,7 @@ The vectorial distance with a reference image, or given an embedding
 
 ## ImageEmbedding
 
-A vectorial representation of an image, i.e. an image embedding vector, plus an identifier for that representation
+A vectorial representation of an image, i.e. an image embedding vector, plus a name for that representation
 
 <Schema
   {...require("./imageembedding.Schema.json")}
@@ -8798,6 +9670,16 @@ A capability to compute features, optionally captions
 
 <Schema
   {...require("./manifestimagefeaturescapability.Schema.json")}
+>
+
+---
+
+## ManifestImageGenerationCapability
+
+A capability to generate or transform images using AI models
+
+<Schema
+  {...require("./manifestimagegenerationcapability.Schema.json")}
 >
 
 ---
@@ -9397,12 +10279,13 @@ The user manual explains the conceptual entities that make up Picteus and how to
 - [Features](manual/features.md) — work with structured image features and validation;
 - [Image generation recipes](manual/recipe.md) — capture structured generation provenance for AI-generated images;
 - [Embeddings](manual/embedding.md) — use vector embeddings and similarity search;
+- [Image generation](manual/generation.md) — orchestrate AI image creation and transformation jobs across extensions;
 - [Schemas](manual/schemas.md) — locate the OpenAPI and JSON Schema contracts used across Picteus;
 - [Container](manual/container.md) — run Picteus in its containerized environment and access its exposed services.
 
 ### Guidance
 
-Start with [Facets](manual/facets.md) to understand the conceptual entities and data model. Use [Application metadata](manual/application-metadata.md), [Tags](manual/tags.md), [Features](manual/features.md), and [Embeddings](manual/embedding.md) for the corresponding data mechanisms, and consult [Databases](manual/databases.md) when storage or maintenance details matter.
+Start with [Facets](manual/facets.md) to understand the conceptual entities and data model. Use [Application metadata](manual/application-metadata.md), [Tags](manual/tags.md), [Features](manual/features.md), and [Embeddings](manual/embedding.md) for the corresponding data mechanisms, [Image generation](manual/generation.md) for AI image generation and transformation workflows, and consult [Databases](manual/databases.md) when storage or maintenance details matter.
 
 The [Web services API](manual/webservicesapi/index.md) is the entry point for programmatic access. Its overview contains conventions shared by all services, while its domain documentation describes the available endpoint groups. Use [Container](manual/container.md) for deployment-specific instructions.
 
@@ -9730,7 +10613,7 @@ Refer to [Accessing front-end logs via Chromium Developer Tools](traces.md#acces
 If the issue specifically relates to an extension failing to install, start, or respond to events:
 
 - **Manifest validation**: ensure that `manifest.json` complies strictly with the [
-  `manifest-v6.schema.json`](https://picteus.github.io/picteus/jsonschema/manifest-v6.schema.json) contract. Refer
+  `manifest-v7.schema.json`](https://picteus.github.io/picteus/jsonschema/manifest-v7.schema.json) contract. Refer
   to [Manifest](../extensions/reference/manifest.md) for schema details ;
 - **Troubleshooting checklist**: consult the [Extension troubleshooting checklist](../extensions/guide.md#troubleshooting-checklist) for common symptoms — such as missing command buttons or unhandled event hooks ;
 - **Debugging unpacked extensions**: run the extension in debug mode from your IDE as an unpacked extension. Refer to [Unpacked extensions](../extensions/unpacked.md) for development workflows.
