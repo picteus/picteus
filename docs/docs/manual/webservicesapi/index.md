@@ -15,6 +15,7 @@ The web services API provides a rich programmatic interface for interacting with
 - **Repository & collection management**: creating, scanning, and organizing storage repositories and user-defined collections ;
 - **Attachment management**: linking and retrieving arbitrary binary files associated with images ;
 - **Extension lifecycle & execution**: serving as the foundational backbone for Picteus extensions to run commands, subscribe to events, and manage persistent settings ;
+- **Image generation orchestration**: creating, monitoring, cancelling, retrying, and reporting synchronous and asynchronous AI image generation jobs across extensions ;
 - **Extension marketplace**: listing, inspecting, installing, and updating prebuilt extensions available to the Picteus installation ;
 - **Security & access control**: issuing and managing scoped API keys with fine-grained permissions.
 
@@ -56,6 +57,7 @@ The API routes are organized into functional resource controllers:
 | `/collection` | `CollectionController` | User-defined collection management. See [Collections](collections.md). |
 | `/imageAttachment` | `ImageAttachmentController` | Binary attachment creation and download. See [Image attachments](image-attachments.md). |
 | `/extension` | `ExtensionController` | Extension installation, lifecycle, configuration, and command execution. See [Extensions](extensions.md). |
+| `/generation` | `GenerationController` | AI image generation job creation, listing, cancellation, retry, deletion, and extension reporting. See [Generations](generations.md). |
 | `/marketplace` | `MarketplaceController` | Lists, inspects, installs, and updates prebuilt extensions. See [Marketplace](marketplace.md). |
 | `/apiSecret` | `ApiSecretController` | Scoped API secret management. See [API secrets](api-secrets.md). |
 | `/settings` | `SettingsController` | Global application settings. See [Settings](settings.md). |

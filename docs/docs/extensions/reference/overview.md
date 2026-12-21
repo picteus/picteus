@@ -175,7 +175,7 @@ For TypeScript extensions, the `package.json` file is **mandatory**. It must:
     "build": "tsc"
   },
   "dependencies": {
-    "@picteus/extension-sdk": "0.21.0"
+    "@picteus/extension-sdk": "0.24.0"
   },
   "devDependencies": {
     "typescript": "5.9.2",
@@ -275,7 +275,7 @@ my-py-extension/
 For Python extensions, the `requirements.txt` file is **mandatory**. It lists all Python package dependencies required by the extension (including `picteus-extension-sdk`):
 
 ```text
-picteus-extension-sdk == 0.21.0
+picteus-extension-sdk == 0.24.0
 ```
 
 #### 3. `main.py`

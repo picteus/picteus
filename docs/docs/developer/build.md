@@ -85,7 +85,12 @@ The SDKs and extensions and scripts are located in the `extensions` directory an
 For building the SDKs and extensions:
 - run the `npm run sdk:build` script to build the SDKs ;
 - run the `npm run instances:build` script to build the extensions ;
-- run the `npm run build` script to build both.
+- run the `npm run build` script to build both ;
+- run the `npm run schemas` script to regenerate `docs/static/jsonschema/manifest-v7.schema.json` and `docs/static/jsonschema/recipe-v2.schema.json` from `back-end/openapi.json`.
+
+For running SDK automated tests:
+- TypeScript SDK: run `npm test` from `extensions/sdk/typescript` ;
+- Python SDK: run `python3 -m unittest discover -s tests` from `extensions/sdk/python` using the SDK virtual environment.
 
 When a new version should be applied to all extensions, run the `npm run incrementVersion` script to increment their minor version.
 
@@ -117,10 +122,10 @@ Its source-code and scripts are located under the `shared` directory. It compris
 - `shared/core`: core TypeScript utilities and shared data structures ;
 - `shared/back-end`: Node.js code shared between the "back-end" and "electron" modules ;
 - `shared/front-end`: front-end components and utilities shared with the "electron" module ;
-- `shared/specification-factory`: TypeSpec grammar specifications and multi-language code generation factory for ViewKit schemas, React component views, and SDK models.
+- `shared/specification-factory`: TypeSpec grammar specifications and multi-language code generation factory for ViewKit schemas and React views, Intent models and schemas, and extension SDK shared models (`src/sdk/index.tsp`).
 
 - To build all shared submodules, run the `npm run shared:build` script from the root directory.
-- To compile ViewKit grammar and run code generation independently, navigate to `shared/specification-factory` and run `npm run build`.
+- To compile ViewKit, Intents, and SDK grammars and run code generation or tests independently, navigate to `shared/specification-factory` and run `npm run build` or `npm run test`.
 
 ### Electron
 

@@ -12,11 +12,12 @@ The user manual explains the conceptual entities that make up Picteus and how to
 - [Features](manual/features.md) — work with structured image features and validation;
 - [Image generation recipes](manual/recipe.md) — capture structured generation provenance for AI-generated images;
 - [Embeddings](manual/embedding.md) — use vector embeddings and similarity search;
+- [Image generation](manual/generation.md) — orchestrate AI image creation and transformation jobs across extensions;
 - [Schemas](manual/schemas.md) — locate the OpenAPI and JSON Schema contracts used across Picteus;
 - [Container](manual/container.md) — run Picteus in its containerized environment and access its exposed services.
 
 ## Guidance
 
-Start with [Facets](manual/facets.md) to understand the conceptual entities and data model. Use [Application metadata](manual/application-metadata.md), [Tags](manual/tags.md), [Features](manual/features.md), and [Embeddings](manual/embedding.md) for the corresponding data mechanisms, and consult [Databases](manual/databases.md) when storage or maintenance details matter.
+Start with [Facets](manual/facets.md) to understand the conceptual entities and data model. Use [Application metadata](manual/application-metadata.md), [Tags](manual/tags.md), [Features](manual/features.md), and [Embeddings](manual/embedding.md) for the corresponding data mechanisms, [Image generation](manual/generation.md) for AI image generation and transformation workflows, and consult [Databases](manual/databases.md) when storage or maintenance details matter.
 
 The [Web services API](manual/webservicesapi/index.md) is the entry point for programmatic access. Its overview contains conventions shared by all services, while its domain documentation describes the available endpoint groups. Use [Container](manual/container.md) for deployment-specific instructions.

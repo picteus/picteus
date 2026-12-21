@@ -32,7 +32,7 @@ For the most common extension operations — downloading resized images, attachi
 
 `ApiHelper` automatically injects `extensionId`, deduplicates tags, skips no-op writes for empty `ensure*` arrays, serializes `GenerationRecipe` and `UiContainer` features, and — in Python — offloads every synchronous `picteus_ws_client` HTTP call through `run_in_executor` so the `asyncio` event loop never blocks.
 
-`ApiHelper` is composed of three domain sub-helpers:
+`ApiHelper` is composed of four domain sub-helpers:
 
 ### `images` sub-helper (`ImagesApiHelper`)
 
@@ -72,6 +72,17 @@ For the most common extension operations — downloading resized images, attachi
 | `extension.setAiModels(models, options?)` | `await extension.set_ai_models(models, ...)` | Registers declared AI models and clears the `ExtensionDiagnosticKey.AiModels` (`"aiModels"`) diagnostic by default. |
 | `extension.declareAiModels(loader, options?)` | `await extension.declare_ai_models(loader, ...)` | Runs an async model-discovery loader, calls `setAiModels` on success, or records a keyed `ExtensionDiagnosticKey.AiModels` error diagnostic on failure while preserving previously declared models. |
 
+### `generation` sub-helper (`GenerationApiHelper`)
+
+| Method (TypeScript) | Method (Python) | Behavior |
+|:---|:---|:---|
+| `generation.getSlotImageIds(request, role)` | `generation.get_slot_image_ids(request, role)` | Returns image identifiers assigned to input slots matching the given `GenerationInputSlotRole`. |
+| `generation.getPrimarySourceImageId(request)` | `generation.get_primary_source_image_id(request)` | Returns the first `source` slot image ID, or the first non-`mask` image ID when no `source` slot is populated. |
+| `generation.resolveTargetRepositoryId(request, options?)` | `await generation.resolve_target_repository_id(request, ...)` | Resolves the output repository ID in priority order: `request.targetRepositoryId`, source image's repository when `shouldPreferSourceRepository` / `should_prefer_source_repository` is enabled, `fallbackRepositoryId` / `fallback_repository_id`, or the extension's repository via `ensureExtensionRepository`. |
+| `generation.downloadSlotImages(request, role, options?)` | `await generation.download_slot_images(request, role, ...)` | Downloads all images in slots matching `role` as `DownloadedSlotImage[]`. |
+| `generation.buildRecipe(request, options)` | `generation.build_recipe(request, ...)` | Builds a schema v2 `GenerationRecipe` populated with `software`, `jobId`, deduplicated `inputAssets`, and either a `textual` or `instructions` prompt. |
+| `GenerationApiHelper.pollUntil(check, options?)` | `await GenerationApiHelper.poll_until(check, ...)` | Static helper that polls an async check with exponential backoff — 1.5x up to `maximumIntervalMilliseconds` — and respects timeouts and `signal` / `cancel_event`, throwing `GenerationError` with `Timeout` or `Cancelled`. |
+
 ---
 
 ## Available raw OpenAPI clients and capabilities
@@ -84,6 +95,7 @@ When you need an endpoint that is not wrapped by `ApiHelper` — such as complex
 | `this.getRepositoryApi()` | `self.get_repository_api()` | **Repositories**: list registered image repositories and store newly created or processed image blobs into specific repositories with optional parent image linkage. |
 | `this.getCollectionApi()` | `self.get_collection_api()` | **Collections**: query, create, inspect, and organize user collections of images. |
 | `this.getExtensionApi()` | `self.get_extension_api()` | **Extensions**: manage extension-related state and query user settings stored on the server. |
+| `this.getGenerationApi()` | `self.get_generation_api()` | **Generations**: inspect generation jobs or submit/report asynchronous job status directly when not using the SDK generation hooks. |
 | `this.getApiSecretApi()` | `self.get_api_secret_api()` | **API Secrets**: securely retrieve encrypted API keys and external access tokens configured in the UI. |
 | `this.getImageAttachmentApi()` | `self.get_image_attachment_api()` | **Attachments**: upload, download, and manage arbitrary binary attachment files associated with images. |
 | `this.getMiscellaneousApi()` | `self.get_miscellaneous_api()` | **System & Diagnostics**: query system health, runtime parameters, and server utility endpoints. |
@@ -294,5 +306,98 @@ await extension_helper.declare_ai_models(
     load_models,
     classify_concern=lambda error: DiagnosticConcern.AUTHENTICATION if is_auth_error(error) else DiagnosticConcern.CONNECTIVITY
 )
+```
+````
+
+### 5. Handling an image generation request with `ApiHelper`
+
+````carousel
+```typescript
+// TypeScript example: synchronous image generation handler using ApiHelper.generation
+import {
+  Communicator,
+  GenerationInputSlotRole,
+  ImageGenerationContext,
+  ImageGenerationRequest,
+  ImageGenerationResult
+} from "@picteus/extension-sdk";
+
+protected async onGenerateImage(
+  _communicator: Communicator,
+  request: ImageGenerationRequest,
+  context: ImageGenerationContext
+): Promise<ImageGenerationResult>
+{
+  const apiHelper = this.getApiHelper();
+  const sourceImages = await apiHelper.generation.downloadSlotImages(request, GenerationInputSlotRole.Source);
+  const targetRepositoryId = await apiHelper.generation.resolveTargetRepositoryId(request, {
+    shouldPreferSourceRepository: true
+  });
+
+  await context.reportProgress({ percentage: 25, message: "Generating image" });
+  const generatedBytes: Buffer = await providerClient.generate({
+    prompt: request.prompt,
+    sourceBytes: sourceImages[0]?.bytes,
+    signal: context.signal
+  });
+
+  const recipe = apiHelper.generation.buildRecipe(request, {
+    modelTags: [ request.aiModel.technicalId ]
+  });
+  const storedImage = await apiHelper.repositories.storeImage({
+    repositoryId: targetRepositoryId,
+    parentId: apiHelper.generation.getPrimarySourceImageId(request),
+    bytes: generatedBytes,
+    recipe,
+    withSelfTag: true
+  });
+
+  return { outputImageIds: [ storedImage.id ] };
+}
+```
+<!-- slide -->
+```python
+# Python example: synchronous image generation handler using ApiHelper.generation
+from picteus_extension_sdk import (
+    Communicator,
+    ImageGenerationContext,
+    ImageGenerationRequest,
+    ImageGenerationResult
+)
+from picteus_ws_client import GenerationInputSlotRole
+
+async def on_generate_image(
+    self,
+    communicator: Communicator,
+    request: ImageGenerationRequest,
+    context: ImageGenerationContext
+) -> ImageGenerationResult:
+    api_helper = self.get_api_helper()
+    source_images = await api_helper.generation.download_slot_images(request, GenerationInputSlotRole.SOURCE)
+    target_repository_id = await api_helper.generation.resolve_target_repository_id(
+        request,
+        should_prefer_source_repository=True
+    )
+
+    await context.report_progress(percentage=25, message="Generating image")
+    generated_bytes: bytes = await provider_client.generate(
+        prompt=request.get("prompt"),
+        source_bytes=source_images[0].bytes_data if source_images else None,
+        cancel_event=context.cancel_event
+    )
+
+    recipe = api_helper.generation.build_recipe(
+        request,
+        model_tags=[request["aiModel"].technicalId]
+    )
+    stored_image = await api_helper.repositories.store_image(
+        repository_id=target_repository_id,
+        parent_id=api_helper.generation.get_primary_source_image_id(request),
+        bytes_data=generated_bytes,
+        recipe=recipe,
+        with_self_tag=True
+    )
+
+    return {"outputImageIds": [stored_image.id]}
 ```
 ````

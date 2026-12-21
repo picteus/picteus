@@ -31,6 +31,7 @@ const sidebars: SidebarsConfig =
           "manual/webservicesapi/repositories",
           "manual/webservicesapi/collections",
           "manual/webservicesapi/extensions",
+          "manual/webservicesapi/generations",
           "manual/webservicesapi/marketplace",
           "manual/webservicesapi/image-attachments",
           "manual/webservicesapi/api-secrets",
@@ -55,6 +56,7 @@ const sidebars: SidebarsConfig =
       "manual/features",
       "manual/recipe",
       "manual/embedding",
+      "manual/generation",
       "manual/schemas",
       "manual/container"
     ],
