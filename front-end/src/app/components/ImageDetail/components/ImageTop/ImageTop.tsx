@@ -1,6 +1,6 @@
 import React, { ReactElement, useMemo } from "react";
-import { Badge, Box, CloseButton, Divider, Group, Stack, Text } from "@mantine/core";
-import { IconSparkles } from "@tabler/icons-react";
+import { ActionIcon, Badge, Box, CloseButton, Divider, Group, Stack, Text, Tooltip } from "@mantine/core";
+import { IconAdjustmentsHorizontal, IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { Image, ImageFeatureType } from "@picteus/ws-client";
@@ -9,7 +9,8 @@ import { ViewMode } from "types";
 import { capitalizeText } from "utils";
 import { useExtensions } from "app/hooks";
 import { Common, CopyText, ExtensionBadge, ImageSubtitle } from "app/components";
-import { ImageCardsSettings, ImageCommandsBar } from "..";
+import { useImagePanelCustomizationContext } from "../../context/ImagePanelCustomizationContext.tsx";
+import { ImageCommandsBar } from "..";
 
 import style from "./ImageTop.module.scss";
 
@@ -35,6 +36,7 @@ export default function ImageTop({
 {
   const [ t ] = useTranslation();
   const { data: extensions = [] } = useExtensions();
+  const { isDrawerOpened, openDrawer } = useImagePanelCustomizationContext();
 
   const recipeExtensions = useMemo<RecipeExtensionType[]>(() =>
   {
@@ -95,7 +97,25 @@ export default function ImageTop({
             </CopyText>
           </Box>
           <Group gap="xs" align="center" wrap="nowrap">
-            <ImageCardsSettings/>
+            {isDrawerOpened === false && (
+              <Tooltip
+                label={t("imageDetail.settings.title")}
+                position="bottom"
+                withArrow
+              >
+                <ActionIcon
+                  variant="subtle"
+                  color="gray"
+                  size="lg"
+                  onClick={() =>
+                  {
+                    openDrawer("cards");
+                  }}
+                >
+                  <IconAdjustmentsHorizontal size={Common.IconSmallSize}/>
+                </ActionIcon>
+              </Tooltip>
+            )}
             {onClose !== undefined && (
               <CloseButton size="lg" variant="subtle" onClick={onClose}/>
             )}

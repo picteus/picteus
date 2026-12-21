@@ -10,7 +10,7 @@ import { useImageAllEmbeddings, useOpenBrowser } from "app/hooks";
 import { StorageService } from "app/services";
 import { CodeViewer, CopyText, Markdown, UiElementViewProvider } from "app/components";
 
-import { useImageDataSectionsContext } from "../../context/ImageDataSectionsContext.tsx";
+import { useImagePanelCustomizationContext } from "../../context/ImagePanelCustomizationContext.tsx";
 import {
   builtInSectionIds,
   computeRecipeFeatureContainers,
@@ -44,7 +44,7 @@ export default function ImageData({ image, viewMode }: ImageDataType): ReactElem
   const [ t ] = useTranslation();
   const openBrowser = useOpenBrowser();
   const { data: embeddings = [] } = useImageAllEmbeddings(image.id);
-  const { sections, hideSection } = useImageDataSectionsContext();
+  const { sections, hideSection } = useImagePanelCustomizationContext();
   const [ accordionValue, setAccordionValue ] = useState<string[]>(StorageService.getImageDetailTraits(Object.values(defaultOrderSectionIds)));
 
   useEffect(() =>

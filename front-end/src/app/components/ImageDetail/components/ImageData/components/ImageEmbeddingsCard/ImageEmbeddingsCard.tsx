@@ -10,9 +10,10 @@ import { useActionModalContext } from "app/context";
 import { useAiModels, useClosestImages } from "app/hooks";
 import { ClosestEmbeddingsImages, Common, UiContainerView } from "app/components";
 
+import { useImagePanelCustomizationContext } from "../../../../context/ImagePanelCustomizationContext.tsx";
 import ImageDataCard from "../ImageDataCard/ImageDataCard.tsx";
 import ExtensionItemHeader from "../ExtensionItemHeader/ExtensionItemHeader.tsx";
-import { computeEmbeddingModelUiContainer } from "../../ImageDataComputer.ts";
+import { builtInSectionIds, computeEmbeddingModelUiContainer } from "../../ImageDataComputer.ts";
 
 
 type EmbeddingModelSectionPropsType =
@@ -67,6 +68,14 @@ export default function ImageEmbeddingsCard({
   const [ t ] = useTranslation();
   const { addModal } = useActionModalContext();
   const { data: aiModels = [] } = useAiModels();
+  const { sortAndFilterSectionExtensions } = useImagePanelCustomizationContext();
+
+  const visibleEmbeddings = useMemo<ExtensionImageEmbeddings[]>(() =>
+  {
+    const entries = embeddings.map(extensionEmbeddings => [ extensionEmbeddings.id, extensionEmbeddings ] as const);
+    return sortAndFilterSectionExtensions(builtInSectionIds.embeddings, entries)
+      .map(([ , extensionEmbeddings ]) => extensionEmbeddings);
+  }, [ embeddings, sortAndFilterSectionExtensions ]);
 
   const handleExploreSimilar = useCallback((extensionId: string, modelId: string): void =>
   {
@@ -85,8 +94,8 @@ export default function ImageEmbeddingsCard({
     });
   }, [ addModal, image, t, viewMode ]);
 
-  const totalEmbeddingsCount = useMemo(() => embeddings.reduce((accumulated, extensionEmbeddings) => accumulated + extensionEmbeddings.embeddings.length, 0),
-    [ embeddings ]
+  const totalEmbeddingsCount = useMemo(() => visibleEmbeddings.reduce((accumulated, extensionEmbeddings) => accumulated + extensionEmbeddings.embeddings.length, 0),
+    [ visibleEmbeddings ]
   );
 
   if (totalEmbeddingsCount === 0)
@@ -105,7 +114,7 @@ export default function ImageEmbeddingsCard({
       onHide={onHide}
     >
       <Stack gap="md">
-        {embeddings.map((extensionEmbeddings, extensionIndex) =>
+        {visibleEmbeddings.map((extensionEmbeddings, extensionIndex) =>
         {
           return (
             <Box key={extensionEmbeddings.id}>
@@ -119,7 +128,7 @@ export default function ImageEmbeddingsCard({
                       <ExtensionItemHeader
                         extensionId={extensionEmbeddings.id}
                         name={modelDisplayName?.name}
-                        hasSingleExtension={embeddings.length === 1}
+                        hasSingleExtension={visibleEmbeddings.length === 1}
                         rightSection={(
                           <Anchor
                             size="sm"

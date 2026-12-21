@@ -7,4 +7,4 @@ export { default as ImageRatio } from "./ImageRatio/ImageRatio.tsx";
 export { default as ImageItemWrapper } from "./ImageItemWrapper/ImageItemWrapper.tsx";
 export { default as ImageItemsGallery } from "./ImageItemsGallery/ImageItemsGallery.tsx";
 export { default as ImageCommandsBar } from "./ImageCommandsBar/ImageCommandsBar.tsx";
-export { ImageCardsSettings } from "./ImageData/components";
+export { default as ImagePanelCustomizeDrawer } from "./ImagePanelCustomizeDrawer/ImagePanelCustomizeDrawer.tsx";

@@ -1,0 +1,79 @@
+.header
+{
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.footer
+{
+  border-top: 1px solid var(--mantine-color-default-border);
+  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-7));
+}
+
+.draggableRow
+{
+  border-radius: var(--mantine-radius-sm);
+  cursor: grab;
+  user-select: none;
+  transition: background-color 120ms ease, opacity 120ms ease;
+
+  &:hover
+  {
+    background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+  }
+}
+
+.expandedCardRow
+{
+  background-color: light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6));
+}
+
+.extensionRow
+{
+  border-radius: var(--mantine-radius-xs);
+  cursor: grab;
+  user-select: none;
+  transition: background-color 120ms ease, opacity 120ms ease;
+
+  &:hover
+  {
+    background-color: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5));
+  }
+
+  &:hover .extensionMoveActions,
+  &:focus-within .extensionMoveActions
+  {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.extensionMoveActions
+{
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.dragging
+{
+  opacity: 0.35;
+}
+
+.dragOver
+{
+  background-color: var(--mantine-color-blue-light);
+  box-shadow: inset 0 0 0 1px var(--mantine-color-blue-filled);
+}
+
+.gripIcon
+{
+  color: var(--mantine-color-dimmed);
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+}
+
+.dimmedItem
+{
+  opacity: 0.5;
+}

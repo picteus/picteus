@@ -9,6 +9,7 @@ import ExtensionItemHeader from "../ExtensionItemHeader/ExtensionItemHeader.tsx"
 
 export type ImageFeatureCardType =
   {
+    readonly sectionId: string;
     readonly title: string;
     readonly featureContainers: ImageFeatureContainerType[];
     readonly isOpened?: boolean;
@@ -18,6 +19,7 @@ export type ImageFeatureCardType =
   };
 
 export default function ImageFeatureCard({
+  sectionId,
   title,
   featureContainers,
   isOpened,
@@ -28,6 +30,7 @@ export default function ImageFeatureCard({
 {
   return (
     <ExtensionGroupedCard
+      sectionId={sectionId}
       title={title}
       items={featureContainers}
       getExtensionId={(feature) => feature.extensionId}

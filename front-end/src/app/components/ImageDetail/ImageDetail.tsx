@@ -9,8 +9,8 @@ import { ToastService } from "utils";
 import { useSocketEvent, useSocketEvents } from "app/context";
 import { useImageNavigation } from "app/hooks";
 import { EventService, StorageService } from "app/services";
-import { ImageData, ImageTop, ImageVisual } from "./components";
-import { ImageDataSectionsProvider } from "./context/ImageDataSectionsContext.tsx";
+import { ImageData, ImagePanelCustomizeDrawer, ImageTop, ImageVisual } from "./components";
+import { ImagePanelCustomizationProvider } from "./context/ImagePanelCustomizationContext.tsx";
 
 import style from "./ImageDetail.module.scss";
 
@@ -150,14 +150,15 @@ export default function ImageDetail({
       </Separator>
       <Panel id="right" defaultSize={`${panelSizes[1]}%`} minSize="25%" className={style.right}>
         {imageData && (
-          <ImageDataSectionsProvider image={imageData}>
+          <ImagePanelCustomizationProvider image={imageData}>
             <div className={style.rightTop}>
               <ImageTop image={imageData} viewMode={viewMode} onClose={onClose}/>
             </div>
             <div className={style.rightBottom}>
               <ImageData image={imageData} viewMode={viewMode}/>
             </div>
-          </ImageDataSectionsProvider>
+            <ImagePanelCustomizeDrawer/>
+          </ImagePanelCustomizationProvider>
         )}
       </Panel>
     </ResizableGroup>

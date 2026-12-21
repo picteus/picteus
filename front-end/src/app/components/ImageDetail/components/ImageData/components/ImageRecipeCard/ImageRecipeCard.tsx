@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import { ExtensionImageFeature } from "@picteus/ws-client";
 
 import { ViewMode } from "types";
-import { computeRecipeFeatureContainers } from "../../ImageDataComputer.ts";
+import { builtInSectionIds, computeRecipeFeatureContainers } from "../../ImageDataComputer.ts";
 import ImageFeatureCard from "../ImageFeatureCard/ImageFeatureCard.tsx";
 
 
@@ -38,6 +38,7 @@ export default function ImageRecipeCard({
 
   return (
     <ImageFeatureCard
+      sectionId={builtInSectionIds.recipe}
       title={t("imageDetail.recipe")}
       featureContainers={featureContainers}
       isOpened={isOpened}

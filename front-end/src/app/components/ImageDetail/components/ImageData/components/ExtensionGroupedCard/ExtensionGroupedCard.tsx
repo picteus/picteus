@@ -3,11 +3,13 @@ import { Box, Divider, Flex, Stack, Tooltip } from "@mantine/core";
 
 import { useExtensions } from "app/hooks";
 import { ExtensionBadge, ExtensionIcon } from "app/components";
+import { useImagePanelCustomizationContext } from "../../../../context/ImagePanelCustomizationContext.tsx";
 import ImageDataCard from "../ImageDataCard/ImageDataCard.tsx";
 
 
 type ExtensionGroupedCardPropsType<T> =
   {
+    readonly sectionId: string;
     readonly title: string;
     readonly items: readonly T[];
     readonly getExtensionId: (item: T) => string;
@@ -19,6 +21,7 @@ type ExtensionGroupedCardPropsType<T> =
   };
 
 export default function ExtensionGroupedCard<T>({
+  sectionId,
   title,
   items,
   getExtensionId,
@@ -30,6 +33,7 @@ export default function ExtensionGroupedCard<T>({
 }: ExtensionGroupedCardPropsType<T>): ReactElement | null
 {
   const { data: extensions = [] } = useExtensions();
+  const { sortAndFilterSectionExtensions } = useImagePanelCustomizationContext();
 
   const resolvedEntries = useMemo((): readonly (readonly [ string, readonly T[] ])[] =>
     {
@@ -51,9 +55,9 @@ export default function ExtensionGroupedCard<T>({
         extensionItems.push(item);
       }
 
-      return Array.from(map.entries());
+      return sortAndFilterSectionExtensions(sectionId, Array.from(map.entries()));
     },
-    [ items, getExtensionId ]
+    [ items, getExtensionId, sectionId, sortAndFilterSectionExtensions ]
   );
 
   if (resolvedEntries.length === 0)

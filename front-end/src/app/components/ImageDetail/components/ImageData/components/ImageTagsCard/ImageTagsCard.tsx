@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { ExtensionImageTag } from "@picteus/ws-client";
 
 import { ImageTag } from "app/components";
+import { builtInSectionIds } from "../../ImageDataComputer.ts";
 import ExtensionGroupedCard from "../ExtensionGroupedCard/ExtensionGroupedCard.tsx";
 
 
@@ -27,6 +28,7 @@ export default function ImageTagsCard({
 
   return (
     <ExtensionGroupedCard
+      sectionId={builtInSectionIds.tags}
       title={t("imageDetail.tags")}
       items={tags}
       getExtensionId={(tag) => tag.id}

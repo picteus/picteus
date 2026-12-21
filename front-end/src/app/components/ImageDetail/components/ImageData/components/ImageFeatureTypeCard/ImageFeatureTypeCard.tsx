@@ -219,6 +219,7 @@ export default function ImageFeatureTypeCard({
 
   return (
     <ImageFeatureCard
+      sectionId={`feature:${type}`}
       title={t(`imageDetail.type.${type}`)}
       featureContainers={featureContainers}
       isOpened={isOpened}

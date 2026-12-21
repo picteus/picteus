@@ -30,7 +30,10 @@ export const StorageKeys =
     FOLDER_PICKER_LAST_LOCATION: "extensionPickerLastLocation",
     GENERATIONS_VIEW_SETTINGS: "generationsViewSettings",
     IMAGE_DELETE_SHOULD_DELETE_FILE: "imageDeleteShouldDeleteFile",
+    IMAGE_DETAIL_COMMANDS_ORDER: "imageDetailCommandsOrder",
     IMAGE_DETAIL_HIDDEN_SECTIONS: "imageDetailHiddenSections",
+    IMAGE_DETAIL_SECTION_EXTENSIONS_ORDER: "imageDetailSectionExtensionsOrder",
+    IMAGE_DETAIL_SECTION_HIDDEN_EXTENSIONS: "imageDetailSectionHiddenExtensions",
     IMAGE_DETAIL_SECTIONS_ORDER: "imageDetailSectionsOrder",
     IMAGE_DETAIL_TRAITS: "imageDetailTraits",
     MAIN_TAB: "mainTab",
@@ -346,6 +349,36 @@ function setImageDetailSectionsOrder(sectionsOrder: string[]): void
   setJson(StorageKeys.IMAGE_DETAIL_SECTIONS_ORDER, sectionsOrder);
 }
 
+function getImageDetailCommandsOrder(): string[]
+{
+  return getJson<string[]>(StorageKeys.IMAGE_DETAIL_COMMANDS_ORDER, []);
+}
+
+function setImageDetailCommandsOrder(commandsOrder: string[]): void
+{
+  setJson(StorageKeys.IMAGE_DETAIL_COMMANDS_ORDER, commandsOrder);
+}
+
+function getImageDetailSectionExtensionsOrder(): Record<string, string[]>
+{
+  return getJson<Record<string, string[]>>(StorageKeys.IMAGE_DETAIL_SECTION_EXTENSIONS_ORDER, {});
+}
+
+function setImageDetailSectionExtensionsOrder(sectionExtensionsOrder: Record<string, string[]>): void
+{
+  setJson(StorageKeys.IMAGE_DETAIL_SECTION_EXTENSIONS_ORDER, sectionExtensionsOrder);
+}
+
+function getImageDetailSectionHiddenExtensions(): Record<string, string[]>
+{
+  return getJson<Record<string, string[]>>(StorageKeys.IMAGE_DETAIL_SECTION_HIDDEN_EXTENSIONS, {});
+}
+
+function setImageDetailSectionHiddenExtensions(sectionHiddenExtensions: Record<string, string[]>): void
+{
+  setJson(StorageKeys.IMAGE_DETAIL_SECTION_HIDDEN_EXTENSIONS, sectionHiddenExtensions);
+}
+
 function getRunCapabilitiesExcludedCapabilityIds(): ManifestCapabilityId[]
 {
   return getJson<ManifestCapabilityId[]>(StorageKeys.RUN_CAPABILITIES_EXCLUDED_CAPABILITY_IDS, []);
@@ -560,6 +593,12 @@ export default {
   setImageDetailHiddenSections,
   getImageDetailSectionsOrder,
   setImageDetailSectionsOrder,
+  getImageDetailCommandsOrder,
+  setImageDetailCommandsOrder,
+  getImageDetailSectionExtensionsOrder,
+  setImageDetailSectionExtensionsOrder,
+  getImageDetailSectionHiddenExtensions,
+  setImageDetailSectionHiddenExtensions,
   getRunCapabilitiesExcludedCapabilityIds,
   setRunCapabilitiesExcludedCapabilityIds,
   getRunCapabilitiesExcludedExtensionIds,

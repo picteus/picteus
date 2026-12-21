@@ -3,7 +3,7 @@ import { useTranslation } from "react-i18next";
 
 import { ExtensionImageFeature } from "@picteus/ws-client";
 
-import { computeRawFeatureContainers } from "../../ImageDataComputer.ts";
+import { builtInSectionIds, computeRawFeatureContainers } from "../../ImageDataComputer.ts";
 import ImageFeatureCard from "../ImageFeatureCard/ImageFeatureCard.tsx";
 
 
@@ -35,6 +35,7 @@ export default function ImageRawFeaturesCard({
 
   return (
     <ImageFeatureCard
+      sectionId={builtInSectionIds.rawFeatures}
       title={t("imageDetail.rawFeatures")}
       featureContainers={rawFeatureContainers}
       isOpened={isOpened}
