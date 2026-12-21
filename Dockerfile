@@ -3,7 +3,7 @@ FROM node:22-slim
 
 LABEL org.opencontainers.image.authors="Édouard Mercier, KoppaSoft"
 LABEL description="An image of the Picteus API back-end server and its front-end web application UI."
-LABEL version="0.19.0"
+LABEL version="0.20.0"
 
 # Installs OpenSSL
 RUN apt-get update -y && apt-get install -y openssl ca-certificates && rm -rf /var/lib/apt/lists/* /tmp/*

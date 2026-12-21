@@ -2,8 +2,8 @@ export const product =
   {
     name: "Picteus",
     technicalId: "picteus",
-    applicationVersion: "0.19.0",
-    apiVersion: "0.27.0",
+    applicationVersion: "0.20.0",
+    apiVersion: "0.28.0",
     author:
       {
         name: "Édouard Mercier",
