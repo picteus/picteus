@@ -1,6 +1,6 @@
 import { ReactElement, useMemo, useState } from "react";
 import { Badge, Box, Button, Checkbox, Divider, Flex, Popover, Stack, Text } from "@mantine/core";
-import { IconAdjustmentsHorizontal } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconArrowUp } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { ExtensionCategory } from "@picteus/ws-client";
@@ -14,10 +14,13 @@ type ExtensionsFiltersPopoverPropsType = {
   readonly installScope: ExtensionsInstallScopeType;
   readonly selectedCategories: ExtensionCategory[];
   readonly selectedStatuses: ExtensionFilterableStatusType[];
+  readonly isFilteringUpdatesOnly: boolean;
   readonly categoryCounts: Record<ExtensionCategory, number>;
   readonly statusCounts: Record<ExtensionFilterableStatusType, number>;
+  readonly updatesAvailableCount: number;
   readonly onToggleCategory: (category: ExtensionCategory) => void;
   readonly onToggleStatus: (status: ExtensionFilterableStatusType) => void;
+  readonly onToggleUpdatesOnly: () => void;
   readonly onClearAll: () => void;
 };
 
@@ -25,18 +28,24 @@ export default function ExtensionsFiltersPopover({
   installScope,
   selectedCategories,
   selectedStatuses,
+  isFilteringUpdatesOnly,
   categoryCounts,
   statusCounts,
+  updatesAvailableCount,
   onToggleCategory,
   onToggleStatus,
+  onToggleUpdatesOnly,
   onClearAll
 }: ExtensionsFiltersPopoverPropsType): ReactElement
 {
   const [ t ] = useTranslation();
   const [ categorySearch, setCategorySearch ] = useState<string>("");
 
-  const activeGroupCount = (selectedCategories.length > 0 ? 1 : 0) + (selectedStatuses.length > 0 ? 1 : 0);
-  const isStatusDisabled = installScope === "notInstalled";
+  const activeGroupCount =
+    (selectedCategories.length > 0 ? 1 : 0)
+    + (selectedStatuses.length > 0 ? 1 : 0)
+    + (isFilteringUpdatesOnly === true ? 1 : 0);
+  const isInstalledOnlyFilterDisabled = installScope === "notInstalled";
 
   const visibleCategories = useMemo<ExtensionCategory[]>(() =>
   {
@@ -72,7 +81,7 @@ export default function ExtensionsFiltersPopover({
               {t("extensionsScreen.filters.categoryHeading")}
             </Text>
             <SearchInput
-              size="xs"
+              size="sm"
               w="100%"
               placeholder={t("extensionsScreen.filters.categorySearchPlaceholder")}
               value={categorySearch}
@@ -85,7 +94,7 @@ export default function ExtensionsFiltersPopover({
                 return (
                   <Flex key={category} justify="space-between" align="center" gap="xs">
                     <Checkbox
-                      size="xs"
+                      size="sm"
                       label={t(`extension.categories.${category}`)}
                       checked={isChecked}
                       onChange={() => onToggleCategory(category)}
@@ -105,12 +114,12 @@ export default function ExtensionsFiltersPopover({
             <Text size="xs" fw={600} tt="uppercase" c="dimmed">
               {t("field.status")}
             </Text>
-            {isStatusDisabled === true && (
+            {isInstalledOnlyFilterDisabled === true && (
               <Text size="xs" c="dimmed">
                 {t("extensionsScreen.filters.statusNotUsedHint")}
               </Text>
             )}
-            <Stack gap={6} style={isStatusDisabled === true ? { opacity: 0.5 } : undefined}>
+            <Stack gap={6} style={isInstalledOnlyFilterDisabled === true ? { opacity: 0.5 } : undefined}>
               {ExtensionsService.filterableExtensionStatuses.map(status =>
               {
                 const isChecked = selectedStatuses.includes(status);
@@ -118,14 +127,14 @@ export default function ExtensionsFiltersPopover({
                 return (
                   <Flex key={status} justify="space-between" align="center" gap="xs">
                     <Checkbox
-                      size="xs"
-                      disabled={isStatusDisabled}
+                      size="sm"
+                      disabled={isInstalledOnlyFilterDisabled}
                       checked={isChecked}
                       onChange={() => onToggleStatus(status)}
                       label={(
                         <Flex align="center" gap={6}>
-                          <Box w={6} h={6} bg={`var(--mantine-color-${color}-filled)`} bdrs={6}/>
-                          <Text size="xs">{t(`extension.status.${status}`)}</Text>
+                          <Box w={8} h={8} bg={`var(--mantine-color-${color}-filled)`} bdrs={8}/>
+                          <Text size="sm">{t(`extension.status.${status}`)}</Text>
                         </Flex>
                       )}
                     />
@@ -140,20 +149,46 @@ export default function ExtensionsFiltersPopover({
 
           <Divider/>
 
-          <Flex justify="space-between" align="flex-end" gap="sm">
-            <Text size="xs" c="dimmed" flex={1}>
+          <Stack gap="xs">
+            <Text size="xs" fw={600} tt="uppercase" c="dimmed">
+              {t("extensionsScreen.filters.updatesHeading")}
+            </Text>
+            <Stack gap={6} style={isInstalledOnlyFilterDisabled === true ? { opacity: 0.5 } : undefined}>
+              <Flex justify="space-between" align="center" gap="xs">
+                <Checkbox
+                  size="sm"
+                  disabled={isInstalledOnlyFilterDisabled}
+                  checked={isFilteringUpdatesOnly}
+                  onChange={onToggleUpdatesOnly}
+                  label={(
+                    <Flex align="center" gap={6}>
+                      <IconArrowUp size={14} stroke={2} color="var(--mantine-color-blue-filled)"/>
+                      <Text size="sm">{t("extensionsScreen.filters.updateAvailable")}</Text>
+                    </Flex>
+                  )}
+                />
+                <Text size="xs" c="dimmed">
+                  {updatesAvailableCount}
+                </Text>
+              </Flex>
+            </Stack>
+          </Stack>
+
+          <Divider/>
+
+          <Stack gap="xs">
+            <Text size="xs" c="dimmed">
               {t("extensionsScreen.filters.footerHint")}
             </Text>
             {activeGroupCount > 0 && (
               <ActionLink
-                size="xs"
+                size="sm"
                 onClick={onClearAll}
-                style={{ flexShrink: 0 }}
               >
                 {t("filters.clearAll")}
               </ActionLink>
             )}
-          </Flex>
+          </Stack>
         </Stack>
       </Popover.Dropdown>
     </Popover>

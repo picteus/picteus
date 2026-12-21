@@ -5,6 +5,8 @@ export {
 } from "./ExtensionsToolbar/ExtensionsToolbar.tsx";
 export { default as ExtensionsFiltersPopover } from "./ExtensionsFiltersPopover/ExtensionsFiltersPopover.tsx";
 export { default as ExtensionsActiveFiltersBar } from "./ExtensionsActiveFiltersBar/ExtensionsActiveFiltersBar.tsx";
+export { default as ExtensionsUpdatesStrip } from "./ExtensionsUpdatesStrip/ExtensionsUpdatesStrip.tsx";
+export { default as UpdateAllExtensionsModal } from "./UpdateAllExtensionsModal/UpdateAllExtensionsModal.tsx";
 export { default as ExtensionActions } from "./ExtensionActions/ExtensionActions.tsx";
 export { default as ExtensionRow } from "./ExtensionRow/ExtensionRow.tsx";
 export { default as ExtensionsTable } from "./ExtensionsTable/ExtensionsTable.tsx";

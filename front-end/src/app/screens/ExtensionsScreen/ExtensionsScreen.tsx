@@ -22,6 +22,7 @@ import {
 import { ToastService } from "utils";
 import { useActionModalContext } from "app/context";
 import {
+  MarketplaceUpdateTargetType,
   useAssessExtension,
   useCatalogViewSettings,
   useExtensionActivities,
@@ -56,7 +57,9 @@ import {
   ExtensionsHeader,
   ExtensionsScopeCountsType,
   ExtensionsTable,
-  ExtensionsToolbar
+  ExtensionsToolbar,
+  ExtensionsUpdatesStrip,
+  UpdateAllExtensionsModal
 } from "./components";
 
 
@@ -111,6 +114,7 @@ function ExtensionsScreenContent(): ReactElement
     installMarketplaceExtension,
     toggleExtensionState,
     updateMarketplaceExtension,
+    updateMarketplaceExtensions,
     openInstallOrUpdateModal,
     uninstallExtension
   } = useExtensionLifecycleActions();
@@ -139,6 +143,7 @@ function ExtensionsScreenContent(): ReactElement
   const [ searchText, setSearchText ] = useState<string>("");
   const [ selectedCategories, setSelectedCategories ] = useState<ExtensionCategory[]>([]);
   const [ selectedStatuses, setSelectedStatuses ] = useState<ExtensionFilterableStatusType[]>([]);
+  const [ isFilteringUpdatesOnly, setIsFilteringUpdatesOnly ] = useState<boolean>(false);
 
   useEffect(() =>
   {
@@ -279,6 +284,8 @@ function ExtensionsScreenContent(): ReactElement
     [ viewSettings.installScope, selectedStatuses ]
   );
 
+  const effectiveFilteringUpdatesOnly = viewSettings.installScope !== "notInstalled" && isFilteringUpdatesOnly === true;
+
   const categoryCounts = useMemo<Record<ExtensionCategory, number>>(() =>
   {
     const counts = {} as Record<ExtensionCategory, number>;
@@ -286,11 +293,16 @@ function ExtensionsScreenContent(): ReactElement
     {
       counts[category] = 0;
     }
-    const statusFilteredItems = effectiveStatuses.length === 0
-      ? scopedSearchItems
-      : scopedSearchItems.filter(item => effectiveStatuses.includes(item.status as ExtensionFilterableStatusType));
+    const statusAndUpdateFilteredItems = scopedSearchItems.filter(item =>
+    {
+      if (effectiveFilteringUpdatesOnly === true && item.availableUpdateVersion === undefined)
+      {
+        return false;
+      }
+      return effectiveStatuses.length === 0 || effectiveStatuses.includes(item.status as ExtensionFilterableStatusType);
+    });
 
-    for (const item of statusFilteredItems)
+    for (const item of statusAndUpdateFilteredItems)
     {
       for (const category of item.manifest.categories)
       {
@@ -301,7 +313,7 @@ function ExtensionsScreenContent(): ReactElement
       }
     }
     return counts;
-  }, [ scopedSearchItems, effectiveStatuses ]);
+  }, [ scopedSearchItems, effectiveStatuses, effectiveFilteringUpdatesOnly ]);
 
   const statusCounts = useMemo<Record<ExtensionFilterableStatusType, number>>(() =>
   {
@@ -311,13 +323,17 @@ function ExtensionsScreenContent(): ReactElement
       paused: 0,
       error: 0
     };
-    const categoryFilteredItems = selectedCategories.length === 0
-      ? scopedSearchItems
-      : scopedSearchItems.filter(item =>
-        item.manifest.categories.some(category => selectedCategories.includes(category))
-      );
+    const categoryAndUpdateFilteredItems = scopedSearchItems.filter(item =>
+    {
+      if (effectiveFilteringUpdatesOnly === true && item.availableUpdateVersion === undefined)
+      {
+        return false;
+      }
+      return selectedCategories.length === 0
+        || item.manifest.categories.some(category => selectedCategories.includes(category));
+    });
 
-    for (const item of categoryFilteredItems)
+    for (const item of categoryAndUpdateFilteredItems)
     {
       if (ExtensionsService.filterableExtensionStatuses.includes(item.status as ExtensionFilterableStatusType))
       {
@@ -325,12 +341,61 @@ function ExtensionsScreenContent(): ReactElement
       }
     }
     return counts;
-  }, [ scopedSearchItems, selectedCategories ]);
+  }, [ scopedSearchItems, selectedCategories, effectiveFilteringUpdatesOnly ]);
+
+  const updatesAvailableCount = useMemo<number>(() =>
+  {
+    let count = 0;
+    for (const item of scopedSearchItems)
+    {
+      if (item.availableUpdateVersion === undefined)
+      {
+        continue;
+      }
+      if (selectedCategories.length > 0 &&
+        item.manifest.categories.some(category => selectedCategories.includes(category)) === false)
+      {
+        continue;
+      }
+      if (effectiveStatuses.length > 0 &&
+        effectiveStatuses.includes(item.status as ExtensionFilterableStatusType) === false)
+      {
+        continue;
+      }
+      count += 1;
+    }
+    return count;
+  }, [ scopedSearchItems, selectedCategories, effectiveStatuses ]);
+
+  const updatableTargets = useMemo<MarketplaceUpdateTargetType[]>(() =>
+  {
+    return allItems
+      .filter((item): item is UnifiedExtensionItemType & {
+        readonly extension: Extension;
+        readonly availableUpdateVersion: string;
+      } => item.extension !== undefined && item.availableUpdateVersion !== undefined)
+      .map(item => ({
+        extension: item.extension,
+        targetVersion: item.availableUpdateVersion
+      }))
+      .sort((firstTarget, secondTarget) =>
+        firstTarget.extension.manifest.name.localeCompare(secondTarget.extension.manifest.name)
+      );
+  }, [ allItems ]);
+
+  const isUpdatingAnyTarget = useMemo<boolean>(
+    () => updatableTargets.some(target => updatingIds.has(target.extension.manifest.id)),
+    [ updatableTargets, updatingIds ]
+  );
 
   const visibleItems = useMemo<UnifiedExtensionItemType[]>(() =>
   {
     const filtered = scopedSearchItems.filter(item =>
     {
+      if (effectiveFilteringUpdatesOnly === true && item.availableUpdateVersion === undefined)
+      {
+        return false;
+      }
       if (selectedCategories.length > 0 &&
         item.manifest.categories.some(category => selectedCategories.includes(category)) === false)
       {
@@ -344,6 +409,7 @@ function ExtensionsScreenContent(): ReactElement
     );
   }, [
     scopedSearchItems,
+    effectiveFilteringUpdatesOnly,
     selectedCategories,
     effectiveStatuses,
     viewSettings.sortCriterion,
@@ -368,10 +434,26 @@ function ExtensionsScreenContent(): ReactElement
     );
   }, []);
 
+  const handleToggleUpdatesOnlyFilter = useCallback((): void =>
+  {
+    setIsFilteringUpdatesOnly(previous => previous === false);
+  }, []);
+
+  const handleToggleUpdatesStripFilter = useCallback((): void =>
+  {
+    const shouldEnable = effectiveFilteringUpdatesOnly === false;
+    setIsFilteringUpdatesOnly(shouldEnable);
+    if (shouldEnable === true && viewSettings.installScope === "notInstalled")
+    {
+      setInstallScope("installed");
+    }
+  }, [ effectiveFilteringUpdatesOnly, setInstallScope, viewSettings.installScope ]);
+
   const handleClearFilters = useCallback((): void =>
   {
     setSelectedCategories([]);
     setSelectedStatuses([]);
+    setIsFilteringUpdatesOnly(false);
   }, []);
 
   const handleClearAllFiltersAndSearch = useCallback((): void =>
@@ -379,6 +461,7 @@ function ExtensionsScreenContent(): ReactElement
     setSearchText("");
     setSelectedCategories([]);
     setSelectedStatuses([]);
+    setIsFilteringUpdatesOnly(false);
   }, []);
 
   const pushStackedExtension = useCallback((
@@ -524,8 +607,31 @@ function ExtensionsScreenContent(): ReactElement
     });
   }, [ addModal, pushStackedExtension, t ]);
 
+  const handleOpenUpdateAllModal = useCallback((): void =>
+  {
+    if (updatableTargets.length === 0)
+    {
+      return;
+    }
+
+    addModal({
+      title: t("updateAllExtensionsModal.title", { count: updatableTargets.length }),
+      size: "s",
+      body: (
+        <UpdateAllExtensionsModal
+          targets={updatableTargets}
+          onConfirmUpdate={() => updateMarketplaceExtensions(updatableTargets)}
+        />
+      )
+    });
+  }, [ addModal, t, updatableTargets, updateMarketplaceExtensions ]);
+
   const isInitialLoading = isLoading === true || isMarketplaceLoading === true;
-  const hasActiveFiltersOrSearch = searchText.trim().length > 0 || selectedCategories.length > 0 || effectiveStatuses.length > 0;
+  const hasActiveFiltersOrSearch =
+    searchText.trim().length > 0
+    || selectedCategories.length > 0
+    || effectiveStatuses.length > 0
+    || effectiveFilteringUpdatesOnly === true;
 
   return (
     <CatalogScreenLayout
@@ -546,10 +652,13 @@ function ExtensionsScreenContent(): ReactElement
             scopeCounts={scopeCounts}
             selectedCategories={selectedCategories}
             selectedStatuses={selectedStatuses}
+            isFilteringUpdatesOnly={isFilteringUpdatesOnly}
             categoryCounts={categoryCounts}
             statusCounts={statusCounts}
+            updatesAvailableCount={updatesAvailableCount}
             onToggleCategory={handleToggleCategory}
             onToggleStatus={handleToggleStatus}
+            onToggleUpdatesOnly={handleToggleUpdatesOnlyFilter}
             onClearFilters={handleClearFilters}
             viewMode={viewSettings.viewMode}
             onViewModeChange={setViewMode}
@@ -558,14 +667,22 @@ function ExtensionsScreenContent(): ReactElement
             onSortCriterionChange={setSortCriterion}
             onSortDirectionToggle={toggleSortDirection}
           />
+          <ExtensionsUpdatesStrip
+            updatesCount={updatableTargets.length}
+            isUpdating={isUpdatingAnyTarget}
+            onToggleUpdatesFilter={handleToggleUpdatesStripFilter}
+            onUpdateAll={handleOpenUpdateAllModal}
+          />
           <ExtensionsActiveFiltersBar
             installScope={viewSettings.installScope}
             selectedCategories={selectedCategories}
             selectedStatuses={selectedStatuses}
+            isFilteringUpdatesOnly={isFilteringUpdatesOnly}
             shownCount={visibleItems.length}
             totalCount={scopedItems.length}
             onClearCategories={() => setSelectedCategories([])}
             onClearStatuses={() => setSelectedStatuses([])}
+            onClearUpdatesOnly={() => setIsFilteringUpdatesOnly(false)}
             onClearAllFilters={handleClearFilters}
           />
         </Stack>

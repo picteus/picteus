@@ -448,6 +448,20 @@ export default {
     latestBadge: "Latest",
     stopWarning: "{{name}} stops while it updates, so anything it's running right now ends."
   },
+  updateAllExtensionsModal: {
+    title_one: "Update {{count}} extension",
+    title_other: "Update {{count}} extensions",
+    versionTransition: "{{currentVersion}} → {{targetVersion}}",
+    consequences_one:
+      "Any running processes will be stopped while the new version and its runtime dependencies are installed, then the extension will be restarted. Your saved settings and existing computed data will be preserved.",
+    consequences_other:
+      "Any running processes will be stopped while the new versions and their runtime dependencies are installed, then the extensions will be restarted. Your saved settings and existing computed data will be preserved.",
+    confirm: "Update all",
+    success_one: "The extension has been updated.",
+    success_other: "{{count}} extensions have been updated.",
+    partialFailure: "{{succeeded}} of {{total}} extensions were updated. Failed: {{failedNames}}.",
+    error: "The extensions could not be updated."
+  },
   createExtensionModal: {
     success: "The extension has been successfully generated",
     error: "An error occurred while generating the extension",
@@ -842,7 +856,6 @@ export default {
     byAuthorVersion: "By {{author}} • v{{version}}",
     versionOnly: "v{{version}}",
     updateTitleWithName: "Update {{name}}",
-    updateToVersion: "Update to {{version}}",
     menu: {
       updateFromFileOrLink: "Update from file or link…"
     },
@@ -883,13 +896,22 @@ export default {
     filters: {
       categoryHeading: "Category",
       categorySearchPlaceholder: "Filter categories",
+      updatesHeading: "Updates",
+      updateAvailable: "Update available",
       statusNotUsedHint: "Not used for extensions that are not installed. Your Status choice comes back when you switch to Installed.",
       footerHint: "Shows extensions in any ticked category AND with any ticked status. Counts show what you would get.",
       clearFilters: "Clear filters",
       categoryPill: "Category: {{values}}",
       statusPill: "Status: {{values}}",
       statusPillNotUsed: "Status: {{values}} • not used here",
+      updatesOnlyPill: "Updates available",
+      updatesOnlyPillNotUsed: "Updates available • not used here",
       resultsCounter: "{{shown}} of {{total}}"
+    },
+    updatesStrip: {
+      available_one: "{{count}} extension has an update",
+      available_other: "{{count}} extensions have updates",
+      updateAll: "Update all"
     },
     emptyFiltered: {
       title: "No extensions match",

@@ -42,7 +42,10 @@ export {
   type UseCatalogViewSettingsOptionsType,
   type UseCatalogViewSettingsResultType
 } from "./useCatalogViewSettings.ts";
-export { default as useExtensionLifecycleActions } from "./useExtensionLifecycleActions.tsx";
+export {
+  default as useExtensionLifecycleActions,
+  type MarketplaceUpdateTargetType
+} from "./useExtensionLifecycleActions.tsx";
 export {
   default as useRepositoryLifecycleActions,
   type UseRepositoryLifecycleActionsResultType

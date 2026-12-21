@@ -55,6 +55,12 @@ export type OpenInstallOrUpdateModalOptionsType =
     readonly onSuccess?: (extension: Extension) => void;
   };
 
+export type MarketplaceUpdateTargetType =
+  {
+    readonly extension: Extension;
+    readonly targetVersion: string;
+  };
+
 export type UseExtensionLifecycleActionsResultType =
   {
     readonly installingIds: ReadonlySet<string>;
@@ -64,6 +70,7 @@ export type UseExtensionLifecycleActionsResultType =
     readonly installMarketplaceExtension: (manifest: Manifest) => void;
     readonly toggleExtensionState: (extension: Extension) => Promise<void>;
     readonly updateMarketplaceExtension: (extension: Extension, targetVersion: string) => void;
+    readonly updateMarketplaceExtensions: (targets: readonly MarketplaceUpdateTargetType[]) => Promise<void>;
     readonly openInstallOrUpdateModal: (extension?: Extension, options?: OpenInstallOrUpdateModalOptionsType) => void;
     readonly uninstallExtension: (extension: Extension, onAfterUninstall?: () => void) => void;
   };
@@ -154,6 +161,59 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
     });
   }, [ addModal, updateMarketplaceMutateAsync, t ]);
 
+  const updateMarketplaceExtensions = useCallback(async (
+    targets: readonly MarketplaceUpdateTargetType[]
+  ): Promise<void> =>
+  {
+    if (targets.length === 0)
+    {
+      return;
+    }
+
+    let succeededCount = 0;
+    const failedNames: string[] = [];
+    let firstError: unknown;
+
+    // We update each extension sequentially so runtime dependencies and process restarts do not contend
+    for (const target of targets)
+    {
+      const id = target.extension.manifest.id;
+      await runTracked(setUpdatingIds, id, async () =>
+      {
+        try
+        {
+          await updateMarketplaceMutateAsync({ id });
+          succeededCount += 1;
+        }
+        catch (error)
+        {
+          if (firstError === undefined)
+          {
+            firstError = error;
+          }
+          failedNames.push(target.extension.manifest.name);
+        }
+      });
+    }
+
+    if (failedNames.length === 0)
+    {
+      ToastService.success(t("updateAllExtensionsModal.success", { count: succeededCount }));
+      return;
+    }
+
+    if (succeededCount === 0)
+    {
+      throw firstError;
+    }
+
+    ToastService.failure(t("updateAllExtensionsModal.partialFailure", {
+      succeeded: succeededCount,
+      total: targets.length,
+      failedNames: failedNames.join(", ")
+    }));
+  }, [ updateMarketplaceMutateAsync, t ]);
+
   const openInstallOrUpdateModal = useCallback((
     extension?: Extension,
     options?: OpenInstallOrUpdateModalOptionsType
@@ -224,6 +284,7 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
     installMarketplaceExtension,
     toggleExtensionState,
     updateMarketplaceExtension,
+    updateMarketplaceExtensions,
     openInstallOrUpdateModal,
     uninstallExtension
   };

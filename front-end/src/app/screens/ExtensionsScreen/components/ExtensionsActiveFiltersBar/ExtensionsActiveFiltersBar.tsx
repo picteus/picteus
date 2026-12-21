@@ -13,10 +13,12 @@ type ExtensionsActiveFiltersBarPropsType = {
   readonly installScope: ExtensionsInstallScopeType;
   readonly selectedCategories: ExtensionCategory[];
   readonly selectedStatuses: ExtensionFilterableStatusType[];
+  readonly isFilteringUpdatesOnly: boolean;
   readonly shownCount: number;
   readonly totalCount: number;
   readonly onClearCategories: () => void;
   readonly onClearStatuses: () => void;
+  readonly onClearUpdatesOnly: () => void;
   readonly onClearAllFilters: () => void;
 };
 
@@ -24,10 +26,12 @@ export default function ExtensionsActiveFiltersBar({
   installScope,
   selectedCategories,
   selectedStatuses,
+  isFilteringUpdatesOnly,
   shownCount,
   totalCount,
   onClearCategories,
   onClearStatuses,
+  onClearUpdatesOnly,
   onClearAllFilters
 }: ExtensionsActiveFiltersBarPropsType): ReactElement | null
 {
@@ -35,7 +39,7 @@ export default function ExtensionsActiveFiltersBar({
   const hasCategories = selectedCategories.length > 0;
   const hasStatuses = selectedStatuses.length > 0;
 
-  if (hasCategories === false && hasStatuses === false)
+  if (hasCategories === false && hasStatuses === false && isFilteringUpdatesOnly === false)
   {
     return null;
   }
@@ -70,6 +74,17 @@ export default function ExtensionsActiveFiltersBar({
             {isStatusUnused === true
               ? t("extensionsScreen.filters.statusPillNotUsed", { values: statusLabels })
               : t("extensionsScreen.filters.statusPill", { values: statusLabels })}
+          </Pill>
+        )}
+        {isFilteringUpdatesOnly === true && (
+          <Pill
+            withRemoveButton
+            onRemove={onClearUpdatesOnly}
+            style={isStatusUnused === true ? { opacity: 0.6 } : undefined}
+          >
+            {isStatusUnused === true
+              ? t("extensionsScreen.filters.updatesOnlyPillNotUsed")
+              : t("extensionsScreen.filters.updatesOnlyPill")}
           </Pill>
         )}
         <ActionLink

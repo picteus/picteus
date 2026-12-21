@@ -95,7 +95,7 @@ export default function ExtensionMenu({
               leftSection={<IconArrowUpCircle size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
               onClick={() => onMarketplaceUpdate(extension, item.availableUpdateVersion!)}
             >
-              {t("extension.updateToVersion", { version: item.availableUpdateVersion })}
+              {t("button.update")}
             </Menu.Item>
           )}
           <Menu.Item

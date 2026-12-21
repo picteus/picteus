@@ -24,10 +24,13 @@ type ExtensionsToolbarPropsType = {
   readonly scopeCounts: ExtensionsScopeCountsType;
   readonly selectedCategories: ExtensionCategory[];
   readonly selectedStatuses: ExtensionFilterableStatusType[];
+  readonly isFilteringUpdatesOnly: boolean;
   readonly categoryCounts: Record<ExtensionCategory, number>;
   readonly statusCounts: Record<ExtensionFilterableStatusType, number>;
+  readonly updatesAvailableCount: number;
   readonly onToggleCategory: (category: ExtensionCategory) => void;
   readonly onToggleStatus: (status: ExtensionFilterableStatusType) => void;
+  readonly onToggleUpdatesOnly: () => void;
   readonly onClearFilters: () => void;
   readonly viewMode: CatalogViewModeType;
   readonly onViewModeChange: (viewMode: CatalogViewModeType) => void;
@@ -45,10 +48,13 @@ export default function ExtensionsToolbar({
   scopeCounts,
   selectedCategories,
   selectedStatuses,
+  isFilteringUpdatesOnly,
   categoryCounts,
   statusCounts,
+  updatesAvailableCount,
   onToggleCategory,
   onToggleStatus,
+  onToggleUpdatesOnly,
   onClearFilters,
   viewMode,
   onViewModeChange,
@@ -92,10 +98,13 @@ export default function ExtensionsToolbar({
           installScope={installScope}
           selectedCategories={selectedCategories}
           selectedStatuses={selectedStatuses}
+          isFilteringUpdatesOnly={isFilteringUpdatesOnly}
           categoryCounts={categoryCounts}
           statusCounts={statusCounts}
+          updatesAvailableCount={updatesAvailableCount}
           onToggleCategory={onToggleCategory}
           onToggleStatus={onToggleStatus}
+          onToggleUpdatesOnly={onToggleUpdatesOnly}
           onClearAll={onClearFilters}
         />
       )}

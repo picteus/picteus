@@ -101,7 +101,7 @@ export default function MarketplaceUpdateModal({
           disabled={isSubmitting}
           onClick={() => void handleSubmit()}
         >
-          {t("extension.updateToVersion", { version: targetVersion })}
+          {t("button.update")}
         </Button>
       </ModalActions>
     </Stack>
