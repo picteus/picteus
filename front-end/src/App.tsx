@@ -1,15 +1,5 @@
 import { useEffect, useState } from "react";
-import {
-  Alert,
-  Button,
-  Code,
-  Container,
-  createTheme,
-  DataList,
-  localStorageColorSchemeManager,
-  MantineProvider,
-  Text
-} from "@mantine/core";
+import { Alert, Button, Code, Container, localStorageColorSchemeManager, MantineProvider, Text } from "@mantine/core";
 import { ErrorBoundary } from "react-error-boundary";
 import { useTranslation } from "react-i18next";
 import { Configuration, DefaultConfig } from "@picteus/ws-client";
@@ -19,6 +9,7 @@ import { WindowContainer } from "app/layout";
 import { SplashScreen } from "app/screens";
 import { EventService, NotificationService, StorageService } from "./app/services";
 import Initializer from "./Initializer.tsx";
+import theme from "./theme/theme.ts";
 import "i18n/i18n.ts";
 import "react-toastify/dist/ReactToastify.css";
 import "@mantine/core/styles.css";
@@ -26,22 +17,6 @@ import "@mantine/spotlight/styles.css";
 import "assets/style/style.scss";
 import "assets/style/override.scss";
 
-
-const theme = createTheme({
-  fontFamily: "Roboto, sans-serif",
-  components: {
-    DataList: DataList.extend({
-      styles: (_theme, props) => ({
-        itemLabel: props.orientation === "vertical"
-          ? undefined
-          : { width: "var(--data-list-label-width)", flexShrink: 0 },
-        itemValue: props.orientation === "vertical"
-          ? { minWidth: 0, width: "100%" }
-          : { flex: 1, minWidth: 0 }
-      })
-    })
-  }
-});
 
 DefaultConfig.config = new Configuration({
   basePath: BASE_PATH,
