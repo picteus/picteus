@@ -247,6 +247,7 @@ function RepositoriesScreenContent(): ReactElement
           onClear: () => handleOnSearchTextChange("")
         }}
         emptyScopeFallback={firstLaunchSlot}
+        hasStickyHeader={viewSettings.viewMode === "list"}
       >
         <Stack gap="lg">
           {firstLaunchSlot}

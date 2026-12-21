@@ -716,6 +716,7 @@ function ExtensionsScreenContent(): ReactElement
           />
         ) : undefined
       }
+      hasStickyHeader={viewSettings.viewMode === "list"}
     >
       {viewSettings.viewMode === "cards" ? (
         <ExtensionsGrid

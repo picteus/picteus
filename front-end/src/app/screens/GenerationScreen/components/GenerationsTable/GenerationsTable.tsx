@@ -1,9 +1,8 @@
 import { type ReactElement } from "react";
-import { Table } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import { GenerationsSortCriterionType } from "types";
-import { SortableTableHeader, TableHeaderCell } from "app/components";
+import { SortableTableHeader, StandardTable, TableHeaderCell } from "app/components";
 import {
   GenerationJobRow,
   type GenerationJobsCollectionPropsType,
@@ -44,9 +43,10 @@ export default function GenerationsTable({
   const [ t ] = useTranslation();
 
   return (
-    <Table stickyHeader highlightOnHover horizontalSpacing={12} styles={{ thead: { zIndex: 1 } }}>
-      <Table.Thead>
-        <Table.Tr>
+    <StandardTable
+      isScrollable={false}
+      header={(
+        <>
           <SortableTableHeader
             criterion="model"
             label={t("generation.catalog.table.model")}
@@ -85,26 +85,25 @@ export default function GenerationsTable({
             miw={STATUS_COLUMN_WIDTH}
           />
           <TableHeaderCell ta="right" w={ACTIONS_COLUMN_WIDTH} miw={ACTIONS_COLUMN_WIDTH}/>
-        </Table.Tr>
-      </Table.Thead>
-      <Table.Tbody>
-        {jobs.map(job => (
-          <GenerationJobRow
-            key={job.id}
-            job={job}
-            extension={extensionsById.get(job.extensionId)}
-            extensionName={resolveExtensionDisplayName(job.extensionId, extensionsById)}
-            outputSummaries={resolveJobOutputSummaries(job, outputSummariesById)}
-            hasGenerationModels={hasGenerationModels}
-            onRerun={onRerun}
-            onOpenImageDetail={onOpenImageDetail}
-            onOpenInDesk={onOpenInDesk}
-            onCancel={onCancel}
-            onRetry={onRetry}
-            onDelete={onDelete}
-          />
-        ))}
-      </Table.Tbody>
-    </Table>
+        </>
+      )}
+    >
+      {jobs.map(job => (
+        <GenerationJobRow
+          key={job.id}
+          job={job}
+          extension={extensionsById.get(job.extensionId)}
+          extensionName={resolveExtensionDisplayName(job.extensionId, extensionsById)}
+          outputSummaries={resolveJobOutputSummaries(job, outputSummariesById)}
+          hasGenerationModels={hasGenerationModels}
+          onRerun={onRerun}
+          onOpenImageDetail={onOpenImageDetail}
+          onOpenInDesk={onOpenInDesk}
+          onCancel={onCancel}
+          onRetry={onRetry}
+          onDelete={onDelete}
+        />
+      ))}
+    </StandardTable>
   );
 }

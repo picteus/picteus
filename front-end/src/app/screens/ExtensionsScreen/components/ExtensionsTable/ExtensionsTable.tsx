@@ -1,12 +1,11 @@
 import { ReactElement } from "react";
-import { Table } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import { Extension, Manifest } from "@picteus/ws-client";
 
 import { ExtensionsSortCriterionType } from "types";
 import { UnifiedExtensionItemType } from "app/services";
-import { SortableTableHeader, TableHeaderCell } from "app/components";
+import { SortableTableHeader, StandardTable, TableHeaderCell } from "app/components";
 import ExtensionRow from "../ExtensionRow/ExtensionRow.tsx";
 
 
@@ -53,9 +52,10 @@ export default function ExtensionsTable({
   const [ t ] = useTranslation();
 
   return (
-    <Table highlightOnHover horizontalSpacing={12}>
-      <Table.Thead>
-        <Table.Tr>
+    <StandardTable
+      isScrollable={false}
+      header={(
+        <>
           <SortableTableHeader
             criterion="name"
             label={t("field.extension")}
@@ -72,29 +72,28 @@ export default function ExtensionsTable({
             onSort={onSort}
           />
           <TableHeaderCell ta="right">{t("field.enabled")}</TableHeaderCell>
-        </Table.Tr>
-      </Table.Thead>
-      <Table.Tbody>
-        {items.map(item => (
-          <ExtensionRow
-            key={item.id}
-            item={item}
-            isToggling={togglingIds.has(item.id)}
-            isInstalling={installingIds.has(item.id)}
-            isUpdating={updatingIds.has(item.id)}
-            isUninstalling={uninstallingIds.has(item.id)}
-            onOpen={onOpen}
-            onToggleState={onToggleState}
-            onInstall={onInstall}
-            onMarketplaceUpdate={onMarketplaceUpdate}
-            onManualUpdate={onManualUpdate}
-            onSettings={onSettings}
-            onAssess={onAssess}
-            onSynchronize={onSynchronize}
-            onUninstall={onUninstall}
-          />
-        ))}
-      </Table.Tbody>
-    </Table>
+        </>
+      )}
+    >
+      {items.map(item => (
+        <ExtensionRow
+          key={item.id}
+          item={item}
+          isToggling={togglingIds.has(item.id)}
+          isInstalling={installingIds.has(item.id)}
+          isUpdating={updatingIds.has(item.id)}
+          isUninstalling={uninstallingIds.has(item.id)}
+          onOpen={onOpen}
+          onToggleState={onToggleState}
+          onInstall={onInstall}
+          onMarketplaceUpdate={onMarketplaceUpdate}
+          onManualUpdate={onManualUpdate}
+          onSettings={onSettings}
+          onAssess={onAssess}
+          onSynchronize={onSynchronize}
+          onUninstall={onUninstall}
+        />
+      ))}
+    </StandardTable>
   );
 }

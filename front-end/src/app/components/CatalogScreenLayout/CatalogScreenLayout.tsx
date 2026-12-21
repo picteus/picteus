@@ -5,10 +5,8 @@ import { IconProps } from "@tabler/icons-react";
 import Container from "../Container/Container.tsx";
 import EmptyResults from "../EmptyResults/EmptyResults.tsx";
 import LoadingView from "../LoadingView/LoadingView.tsx";
-import { CatalogPagination, type CatalogPaginationType, EdgeScrollArea } from "./components";
-
-
-export type { CatalogPaginationType };
+import PaginationBar, { type PaginationBarType } from "../PaginationBar/PaginationBar.tsx";
+import { EdgeScrollArea } from "./components";
 
 
 export type CatalogEmptyStateType = {
@@ -37,7 +35,7 @@ type CatalogScreenLayoutPropsType = {
   readonly emptyFallback?: ReactElement;
   readonly filteredEmptyState: CatalogFilteredEmptyStateType;
   readonly emptyScopeFallback: ReactElement | undefined;
-  readonly pagination?: CatalogPaginationType;
+  readonly pagination?: PaginationBarType;
   readonly hasStickyHeader?: boolean;
   readonly children: ReactNode;
 };
@@ -120,11 +118,6 @@ export default function CatalogScreenLayout({
     );
   }
 
-  const shouldShowPagination = pagination !== undefined
-    && isLoading === false
-    && visibleCount > 0
-    && (pagination.onPageSizeChange !== undefined || pagination.totalCount > pagination.pageSize);
-
   return (
     <Container>
       <Stack gap="lg" h="100%">
@@ -133,15 +126,8 @@ export default function CatalogScreenLayout({
         <EdgeScrollArea hasTopBleed={hasStickyHeader === false}>
           {renderContent()}
         </EdgeScrollArea>
-        {shouldShowPagination === true && pagination !== undefined && (
-          <CatalogPagination
-            currentPage={pagination.currentPage}
-            pageSize={pagination.pageSize}
-            pageSizeOptions={pagination.pageSizeOptions}
-            totalCount={pagination.totalCount}
-            onPageChange={pagination.onPageChange}
-            onPageSizeChange={pagination.onPageSizeChange}
-          />
+        {isLoading === false && visibleCount > 0 && pagination !== undefined && (
+          <PaginationBar {...pagination}/>
         )}
       </Stack>
     </Container>

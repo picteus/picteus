@@ -17,7 +17,8 @@ import {
   FormatedDate,
   NoValue,
   RefreshButton,
-  StandardTable
+  StandardTable,
+  TableHeaderCell
 } from "app/components";
 import { AddOrUpdateCollection, CollectionActions, CollectionDetail, CollectionTop } from "./components";
 
@@ -94,8 +95,17 @@ export default function CollectionsScreen()
   {
     return (
       <StandardTable
-        head={[ "field.name", "field.comment", "field.createdOn", "field.modifiedOn", "" ]}
-        loading={isLoading || isFetching}
+        header={(
+          <>
+            <TableHeaderCell>{t("field.name")}</TableHeaderCell>
+            <TableHeaderCell>{t("field.comment")}</TableHeaderCell>
+            <TableHeaderCell>{t("field.createdOn")}</TableHeaderCell>
+            <TableHeaderCell>{t("field.modifiedOn")}</TableHeaderCell>
+            <TableHeaderCell/>
+          </>
+        )}
+        isLoading={isLoading || isFetching}
+        isEmpty={collections.length === 0}
         emptyResults={
           <EmptyResults
             icon={IconListSearch}

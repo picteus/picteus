@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 const DEFAULT_PAGE_SIZE_OPTIONS: readonly number[] = [ 10, 15, 20, 50, 100 ];
 const RESULTS_PER_PAGE_KEY = "pagination.resultsPerPage";
 
-export type CatalogPaginationType = {
+export type PaginationBarType = {
   readonly currentPage: number;
   readonly pageSize: number;
   readonly pageSizeOptions?: readonly number[];
@@ -15,16 +15,16 @@ export type CatalogPaginationType = {
   readonly onPageSizeChange?: (pageSize: number) => void;
 };
 
-type CatalogPaginationPropsType = CatalogPaginationType;
+type PaginationBarPropsType = PaginationBarType;
 
-export default function CatalogPagination({
+export default function PaginationBar({
   currentPage,
   pageSize,
   pageSizeOptions = DEFAULT_PAGE_SIZE_OPTIONS,
   totalCount,
   onPageChange,
   onPageSizeChange
-}: CatalogPaginationPropsType): ReactElement
+}: PaginationBarPropsType): ReactElement | null
 {
   const [ t ] = useTranslation();
 
@@ -40,6 +40,11 @@ export default function CatalogPagination({
     })),
     [ pageSizeOptions, t ]
   );
+
+  if (onPageSizeChange === undefined && totalCount <= pageSize)
+  {
+    return null;
+  }
 
   function handlePageSizeSelect(selectedValue: string | null): void
   {

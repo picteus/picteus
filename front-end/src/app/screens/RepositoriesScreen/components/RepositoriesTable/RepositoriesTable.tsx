@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { Repository, RepositoryActivity } from "@picteus/ws-client";
 
 import { RepositoriesSortCriterionType } from "types";
-import { FormatedDate, RepositoryIdentity, SortableTableHeader, TableHeaderCell } from "app/components";
+import { FormatedDate, RepositoryIdentity, SortableTableHeader, StandardTable, TableHeaderCell } from "app/components";
 import { RepositoryMenu, RepositoryPreviews, RepositoryStatusPill } from "..";
 
 
@@ -78,9 +78,10 @@ export default function RepositoriesTable({
   );
 
   return (
-    <Table highlightOnHover horizontalSpacing={12}>
-      <Table.Thead>
-        <Table.Tr>
+    <StandardTable
+      isScrollable={false}
+      header={(
+        <>
           <SortableTableHeader
             criterion="name"
             label={t("field.name")}
@@ -105,9 +106,10 @@ export default function RepositoriesTable({
           />
           <TableHeaderCell>{t("field.state")}</TableHeaderCell>
           <TableHeaderCell/>
-        </Table.Tr>
-      </Table.Thead>
-      <Table.Tbody>{renderedRows}</Table.Tbody>
-    </Table>
+        </>
+      )}
+    >
+      {renderedRows}
+    </StandardTable>
   );
 }

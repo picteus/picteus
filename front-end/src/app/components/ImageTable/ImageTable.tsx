@@ -1,19 +1,22 @@
-import React, { RefObject, useCallback, useEffect } from "react";
+import React, { ReactElement, RefObject, useCallback, useEffect } from "react";
 import { Table, Text } from "@mantine/core";
 import { useIntersection } from "@mantine/hooks";
 import { useTranslation } from "react-i18next";
 
 import { ImageItemMode, ImageOrSummary, ImageWithCaption } from "types";
 import { useContainerDimensions, useImageDetailModal } from "app/hooks";
-import { FormatedDate, ImageItem } from "app/components";
+import FormatedDate from "../FormatedDate/FormatedDate.tsx";
+import ImageItem from "../ImageItem/ImageItem.tsx";
+import StandardTable from "../StandardTable/StandardTable.tsx";
+import TableHeaderCell from "../TableHeaderCell/TableHeaderCell.tsx";
 import { ImageDimensions, ImageWeight } from "../ImageDetail/components";
 
 
-type ImageTableType = {
-  images: ImageOrSummary[];
-  loadMore: () => void;
-  containerRef: RefObject<HTMLElement>;
-  imageItemMode?: ImageItemMode;
+type ImageTablePropsType = {
+  readonly images: ImageOrSummary[];
+  readonly loadMore: () => void;
+  readonly containerRef: RefObject<HTMLElement>;
+  readonly imageItemMode?: ImageItemMode;
 };
 
 export default function ImageTable({
@@ -21,7 +24,7 @@ export default function ImageTable({
   loadMore,
   containerRef,
   imageItemMode
-}: ImageTableType)
+}: ImageTablePropsType): ReactElement | null
 {
   const edge = 160;
   const { width: containerWidth } = useContainerDimensions(containerRef);
@@ -85,19 +88,21 @@ export default function ImageTable({
 
   return (
     <>
-      <Table highlightOnHover striped>
-        <Table.Thead>
-          <Table.Tr>
-            <Table.Th/>
-            <Table.Th>{t("field.name")}</Table.Th>
-            <Table.Th>{t("field.format")}</Table.Th>
-            <Table.Th>{t("field.dimensions")}</Table.Th>
-            <Table.Th>{t("field.size")}</Table.Th>
-            <Table.Th>{t("field.modifiedOn")}</Table.Th>
-          </Table.Tr>
-        </Table.Thead>
-        <Table.Tbody>{rows}</Table.Tbody>
-      </Table>
+      <StandardTable
+        isScrollable={false}
+        header={(
+          <>
+            <TableHeaderCell/>
+            <TableHeaderCell>{t("field.name")}</TableHeaderCell>
+            <TableHeaderCell>{t("field.format")}</TableHeaderCell>
+            <TableHeaderCell>{t("field.dimensions")}</TableHeaderCell>
+            <TableHeaderCell>{t("field.size")}</TableHeaderCell>
+            <TableHeaderCell>{t("field.modifiedOn")}</TableHeaderCell>
+          </>
+        )}
+      >
+        {rows}
+      </StandardTable>
       <div ref={ref} style={{ width: "100%", height: 20 }}/>
     </>
   );

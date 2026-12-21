@@ -19,7 +19,8 @@ import {
   ExtensionIcon,
   FormatedDate,
   StackableScreen,
-  StandardTable
+  StandardTable,
+  TableHeaderCell
 } from "app/components";
 
 
@@ -36,9 +37,9 @@ function ActivityContent(): ReactElement
   const [ imageIllustrationUrls, setImageIllustrationUrls ] = useState<Record<string, string>>({});
   const [ isDeleting, setIsDeleting ] = useState<boolean>(false);
   const imageIllustrationUrlPromises = useRef<Map<string, Promise<string | undefined>>>(new Map());
-  const [ pagination, setPagination ] = useState({ currentPage: 1, take: StorageService.getActivityLogsBatchSize() });
-  const startIndex = (pagination.currentPage - 1) * pagination.take;
-  const endIndex = startIndex + pagination.take;
+  const [ pagination, setPagination ] = useState({ currentPage: 1, pageSize: StorageService.getActivityLogsBatchSize() });
+  const startIndex = (pagination.currentPage - 1) * pagination.pageSize;
+  const endIndex = startIndex + pagination.pageSize;
   const paginatedRows = useMemo(() => rows.slice(startIndex, endIndex), [ endIndex, rows, startIndex ]);
 
   const load = useCallback(async (isReplace: boolean): Promise<void> =>
@@ -198,9 +199,10 @@ function ActivityContent(): ReactElement
     });
   }
 
-  function handleOnTakeChange(newTake: number): void
+  function handleOnPageSizeChange(newPageSize: number): void
   {
-    StorageService.setActivityLogsBatchSize(newTake);
+    StorageService.setActivityLogsBatchSize(newPageSize);
+    setPagination({ currentPage: 1, pageSize: newPageSize });
   }
 
   const handleEntityVisualClick = useCallback(async (imageId: string): Promise<void> =>
@@ -270,13 +272,22 @@ function ActivityContent(): ReactElement
   {
     return (
       <StandardTable
-        head={[ "field.date", "field.extension", "field.logLevel", "", "field.message" ]}
-        withPagination={{
-          value: pagination,
-          setValue: setPagination,
+        header={(
+          <>
+            <TableHeaderCell>{t("field.date")}</TableHeaderCell>
+            <TableHeaderCell>{t("field.extension")}</TableHeaderCell>
+            <TableHeaderCell>{t("field.logLevel")}</TableHeaderCell>
+            <TableHeaderCell/>
+            <TableHeaderCell>{t("field.message")}</TableHeaderCell>
+          </>
+        )}
+        isEmpty={rows.length === 0}
+        pagination={{
+          currentPage: pagination.currentPage,
+          pageSize: pagination.pageSize,
           totalCount: rows.length,
-          onPaginationChange: handleOnPaginationChange,
-          onTake: handleOnTakeChange
+          onPageChange: handleOnPaginationChange,
+          onPageSizeChange: handleOnPageSizeChange
         }}
         emptyResults={
           <EmptyResults

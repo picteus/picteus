@@ -77,6 +77,7 @@ export { default as DetailList, type DetailListItemType } from "./DetailList/Det
 export { default as ContentTitle } from "./ContentTitle/ContentTitle.tsx";
 export { default as ContentIcon } from "./ContentIcon/ContentIcon.tsx";
 export { default as StandardTable } from "./StandardTable/StandardTable.tsx";
+export { default as PaginationBar, type PaginationBarType } from "./PaginationBar/PaginationBar.tsx";
 export { default as Drawer } from "./Drawer/Drawer.tsx";
 export { default as OverlayPanel } from "./OverlayPanel/OverlayPanel.tsx";
 export {
