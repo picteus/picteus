@@ -1,6 +1,6 @@
 # ImageFormat
 
-> A filter used by the search which will limit the result entities to those having one of the provided image formats
+> Accepted image formats for this input slot
 
 <Schema
   {...require("./imageformat.Schema.json")}

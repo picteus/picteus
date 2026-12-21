@@ -1,8 +1,8 @@
 {
-  "version": "0.11.0",
-  "name": "v0.11.0",
+  "version": "0.20.0",
+  "name": "v0.20.0",
+  "pub_date": "2026-12-21T19:08:29.269Z",
   "notes": "",
-  "pub_date": "2026-08-31T11:11:34.557Z",
-  "url": "https://github.com/picteus/picteus/releases/download/v0.11.0/Picteus-v0.11.0-darwin-arm64.zip",
-  "sha512": "w4ivx+jMzV6uAOa6nZUDD2VxVXU+Dr1vhh0oLh8+To8DGxA416VEtJhtklpPDNgj7hzEgnJQKy+SXb0yEW9W1g=="
+  "url": "https://github.com/picteus/picteus/releases/download/v0.20.0/Picteus-v0.20.0-darwin-arm64.zip",
+  "sha512": "PBG7nVQ6+15ngGQy7BZC+HvhmKPYqA17y964JJhzsVSsvkEmq7I1Rfcsf9y91TRdefg2oLtEZ34PeNZIakVEyw=="
 }

@@ -8406,9 +8406,9 @@ Deletes a repository along with all the images attached to it.
 
 ---
 
-## Ensures a repository exists
+## Ensures a repository attached to an extension exists
 
-Ensures that a repository with type 'file' and with the provided identifier exists, and if not, creates it.
+Ensures that a repository with type 'file' attached to the provided extension exists, and if not, creates it.
 
   Request
 
@@ -8662,26 +8662,6 @@ Updates the name and comment of a repository.
 
 <StatusCodes
   {...require("./repository-update.StatusCodes.json")}
->
-
----
-
-## Starts or stops watching a repository
-
-Starts or stops listening to the repository back-end images changes.
-
-  Request
-
-<ParamsDetails
-  {...require("./repository-watch.ParamsDetails.json")}
->
-
-<RequestSchema
-  {...require("./repository-watch.RequestSchema.json")}
->
-
-<StatusCodes
-  {...require("./repository-watch.StatusCodes.json")}
 >
 
 ---
@@ -9418,7 +9398,7 @@ The vectorial distance with a reference image, or given an embedding
 
 ## ImageEmbedding
 
-A vectorial representation of an image, i.e. an image embedding vector, plus a name for that representation
+A vectorial representation of an image, i.e. an image embedding vector, plus an identifier for that representation
 
 <Schema
   {...require("./imageembedding.Schema.json")}
@@ -9468,7 +9448,7 @@ All the possible types for an image feature.
 
 ## ImageFormat
 
-A filter used by the search which will limit the result entities to those having one of the provided image formats
+Accepted image formats for this input slot
 
 <Schema
   {...require("./imageformat.Schema.json")}
