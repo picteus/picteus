@@ -38,6 +38,7 @@ type CatalogScreenLayoutPropsType = {
   readonly filteredEmptyState: CatalogFilteredEmptyStateType;
   readonly emptyScopeFallback: ReactElement | undefined;
   readonly pagination?: CatalogPaginationType;
+  readonly hasStickyHeader?: boolean;
   readonly children: ReactNode;
 };
 
@@ -54,6 +55,7 @@ export default function CatalogScreenLayout({
   filteredEmptyState,
   emptyScopeFallback,
   pagination,
+  hasStickyHeader = false,
   children
 }: CatalogScreenLayoutPropsType): ReactElement
 {
@@ -121,22 +123,24 @@ export default function CatalogScreenLayout({
   const shouldShowPagination = pagination !== undefined
     && isLoading === false
     && visibleCount > 0
-    && pagination.totalCount > pagination.pageSize;
+    && (pagination.onPageSizeChange !== undefined || pagination.totalCount > pagination.pageSize);
 
   return (
     <Container>
       <Stack gap="lg" h="100%">
         {header}
         {toolbar}
-        <EdgeScrollArea>
+        <EdgeScrollArea hasTopBleed={hasStickyHeader === false}>
           {renderContent()}
         </EdgeScrollArea>
         {shouldShowPagination === true && pagination !== undefined && (
           <CatalogPagination
             currentPage={pagination.currentPage}
             pageSize={pagination.pageSize}
+            pageSizeOptions={pagination.pageSizeOptions}
             totalCount={pagination.totalCount}
             onPageChange={pagination.onPageChange}
+            onPageSizeChange={pagination.onPageSizeChange}
           />
         )}
       </Stack>

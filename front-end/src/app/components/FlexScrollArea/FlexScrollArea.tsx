@@ -40,6 +40,7 @@ export default function FlexScrollArea({
       type="auto"
       scrollbars={scrollbars}
       offsetScrollbars={offsetScrollbars}
+      overscrollBehavior="none"
       viewportRef={viewportRef}
       onScrollPositionChange={onScrollPositionChange}
       styles={{

@@ -1,5 +1,5 @@
 import { ReactElement } from "react";
-import { ActionIcon, Button, Flex, Menu, Tooltip } from "@mantine/core";
+import { ActionIcon, Box, Button, Flex, Menu, Text, Tooltip } from "@mantine/core";
 import { IconCheck, IconChevronDown, IconSortAscending, IconSortDescending } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
@@ -42,7 +42,26 @@ export default function SortControl<TCriterion extends string>({
             leftSection={activeCriterion.icon}
             rightSection={<IconChevronDown size={16} stroke={Common.IconStrokeSize}/>}
           >
-            {activeCriterion.label}
+            <Box ta="left">
+              <Text component="span" display="block" size="sm" fw={500}>
+                {activeCriterion.label}
+              </Text>
+              {/* Zero-height sizers reserve the widest criterion label width without shifting on selection change */}
+              {criteria.map(criterion => (
+                <Text
+                  key={criterion.value}
+                  component="span"
+                  display="block"
+                  size="sm"
+                  fw={500}
+                  h={0}
+                  lh={0}
+                  opacity={0}
+                >
+                  {criterion.label}
+                </Text>
+              ))}
+            </Box>
           </Button>
         </Menu.Target>
         <Menu.Dropdown>

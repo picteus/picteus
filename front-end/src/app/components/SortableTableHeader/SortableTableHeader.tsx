@@ -1,5 +1,5 @@
-import { ReactElement } from "react";
-import { Flex, Text, UnstyledButton } from "@mantine/core";
+import { CSSProperties, ReactElement } from "react";
+import { Flex, StyleProp, Text, UnstyledButton } from "@mantine/core";
 import { IconArrowDown, IconArrowUp, IconSelector } from "@tabler/icons-react";
 
 import TableHeaderCell from "../TableHeaderCell/TableHeaderCell.tsx";
@@ -11,6 +11,8 @@ type SortableTableHeaderPropsType<TCriterion extends string> = {
   readonly activeCriterion: TCriterion;
   readonly isSortAscending: boolean;
   readonly onSort: (criterion: TCriterion) => void;
+  readonly w?: StyleProp<CSSProperties["width"]>;
+  readonly miw?: StyleProp<CSSProperties["minWidth"]>;
 };
 
 export default function SortableTableHeader<TCriterion extends string>({
@@ -18,15 +20,17 @@ export default function SortableTableHeader<TCriterion extends string>({
   label,
   activeCriterion,
   isSortAscending,
-  onSort
+  onSort,
+  w,
+  miw
 }: SortableTableHeaderPropsType<TCriterion>): ReactElement
 {
   const isActive = activeCriterion === criterion;
 
   return (
-    <TableHeaderCell>
+    <TableHeaderCell w={w} miw={miw}>
       <UnstyledButton display="flex" onClick={() => onSort(criterion)}>
-        <Flex gap={4} align="center">
+        <Flex gap={4} align="center" wrap="nowrap">
           <Text fz={13} fw={500} c={isActive === true ? "var(--mantine-color-text)" : "dimmed"}>
             {label}
           </Text>

@@ -7,17 +7,19 @@ import FlexScrollArea from "../../../FlexScrollArea/FlexScrollArea.tsx";
 
 type EdgeScrollAreaPropsType = {
   readonly children: ReactNode;
+  readonly hasTopBleed: boolean;
 };
 
 export default function EdgeScrollArea({
-  children
+  children,
+  hasTopBleed
 }: EdgeScrollAreaPropsType): ReactElement
 {
   const margin = 6;
 
   return (
     <FlexScrollArea
-      mt={-margin}
+      mt={hasTopBleed === true ? -margin : undefined}
       ml={-margin}
       mb={-margin}
       mr={`-${variables.contentPaddingHorizontal}`}
@@ -26,7 +28,7 @@ export default function EdgeScrollArea({
       <Flex
         direction="column"
         flex={1}
-        pt={margin}
+        pt={hasTopBleed === true ? margin : undefined}
         pl={margin}
         pb={margin}
         pr={variables.contentPaddingHorizontal}
