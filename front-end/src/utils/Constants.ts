@@ -5,6 +5,7 @@ export const API_KEY = urlSearchParams.get("apiKey") || "";
 export const ROUTES = {
   home: "/",
   desk: "/desk",
+  generation: "/generation",
   collections: "/collections",
   repositories: "/repositories",
   repository: "/repository/:id",

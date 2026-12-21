@@ -1,6 +1,13 @@
 import { type ReactElement } from "react";
 import { Badge, Tooltip } from "@mantine/core";
-import { IconFileTypography, IconPuzzle, IconTag, IconTextScan2, IconVectorTriangle } from "@tabler/icons-react";
+import {
+  IconFileTypography,
+  IconPuzzle,
+  IconSparkles,
+  IconTag,
+  IconTextScan2,
+  IconVectorTriangle
+} from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { ManifestCapability, ManifestCapabilityId } from "@picteus/ws-client";
 
@@ -33,6 +40,10 @@ const capabilityConfigMap: Record<
   [ManifestCapabilityId.TextEmbeddings]: {
     translationKey: "textEmbeddings",
     icon: IconFileTypography
+  },
+  [ManifestCapabilityId.ImageGeneration]: {
+    translationKey: "imageGeneration",
+    icon: IconSparkles
   }
 };
 

@@ -8,6 +8,7 @@ import {
   IconPhoto,
   IconPhotoMinus,
   IconSettings,
+  IconSparkles,
   IconStack2,
   IconTerminal2
 } from "@tabler/icons-react";
@@ -24,6 +25,7 @@ export const EntityIcons = {
   extension: IconBox,
   extensions: IconBox,
   desk: IconStack2,
+  generation: IconSparkles,
   activity: IconActivity,
   settings: IconSettings
 } as const;
@@ -31,6 +33,7 @@ export const EntityIcons = {
 export const ScreenIcons = {
   explorer: IconPhotoMinus,
   desk: IconStack2,
+  generation: IconSparkles,
   repositories: IconFolders,
   collections: IconBooks,
   extensions: IconBox,

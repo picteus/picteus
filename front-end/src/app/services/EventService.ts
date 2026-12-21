@@ -1,6 +1,6 @@
 import i18n from "i18n/i18n.ts";
 
-import { ImageSummary } from "@picteus/ws-client";
+import { AssetKind, GenerationAssetReference, GenerationJobStatus, ImageSummary } from "@picteus/ws-client";
 import {
   isActionIntent,
   isDialogIntent,
@@ -25,6 +25,7 @@ import {
 import { createBatchQueue } from "utils";
 import { ImageService } from "app/services";
 import { Common } from "app/components";
+import GenerationService from "./GenerationService.ts";
 import { createBatchedIndexedDbStore, deleteDatabase } from "./IndexDbService.ts";
 
 
@@ -103,6 +104,10 @@ function computeEventExtensionId(event: SocketEventType): string | undefined
   {
     return computeEventEntityId<string>(event);
   }
+  if (event.channel.startsWith(ChannelEnum.GENERATION_PREFIX) && typeof event.value["extensionId"] === "string")
+  {
+    return event.value["extensionId"];
+  }
   return undefined;
 }
 
@@ -110,10 +115,14 @@ function computeLog(event: SocketEventType): LogType
 {
   const { id, milliseconds, channel, value } = event;
   const entityId = computeEventEntityId<string | number>(event);
-  let type: "image" | "repository" | "collection" | "extension" | "unknown";
+  let type: LogType["type"];
   if (channel.startsWith(ChannelEnum.EXTENSION_PREFIX))
   {
     type = "extension";
+  }
+  else if (channel.startsWith(ChannelEnum.GENERATION_PREFIX))
+  {
+    type = "generation";
   }
   else if (channel.startsWith(ChannelEnum.IMAGE_PREFIX))
   {
@@ -132,16 +141,21 @@ function computeLog(event: SocketEventType): LogType
     type = "unknown";
   }
 
-  let extensionId: string;
-  if (channel.startsWith(ChannelEnum.EXTENSION_PREFIX))
-  {
-    extensionId = entityId as string;
-  }
+  const extensionId = computeEventExtensionId(event);
 
-  let entity: LogEntityType;
+  let entity: LogEntityType | undefined;
   if ((type === "image" || type === "repository" || type === "collection") && entityId !== undefined)
   {
     entity = { type, id: entityId };
+  }
+  else if (type === "generation" && Array.isArray(value.outputAssets) === true)
+  {
+    const firstImageAsset = (value.outputAssets as GenerationAssetReference[])
+      .find(asset => asset.kind === AssetKind.Image);
+    if (firstImageAsset !== undefined)
+    {
+      entity = { type: "image", id: firstImageAsset.id };
+    }
   }
 
   if (channel === ChannelEnum.EXTENSION_LOG)
@@ -213,6 +227,26 @@ function computeLog(event: SocketEventType): LogType
       milliseconds,
       text: i18n.t(i18nMnemonic, { id: entityId, type: intentType }),
       level,
+      entityId,
+      extensionId,
+      entity
+    };
+  }
+
+  if (channel === ChannelEnum.GENERATION_UPDATED && typeof value.status === "string")
+  {
+    const status = value.status as GenerationJobStatus;
+    const statusPresentation = GenerationService.getJobStatusPresentation(status);
+    const generationLevel = status === GenerationJobStatus.Failed ? "error" : level;
+    return {
+      type,
+      id,
+      milliseconds,
+      text: i18n.t("eventInformation.generation.updatedWithStatus", {
+        id: entityId,
+        status: i18n.t(statusPresentation.labelKey).toLowerCase()
+      }),
+      level: generationLevel,
       entityId,
       extensionId,
       entity

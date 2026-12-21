@@ -10,24 +10,40 @@ import {
 } from "react";
 import { useNavigate } from "react-router-dom";
 import { ActionIcon, getDefaultZIndex, Group, Kbd, Text, Tooltip, useMantineColorScheme } from "@mantine/core";
-import { randomId } from "@mantine/hooks";
+import { type HotkeyItem, randomId, useHotkeys } from "@mantine/hooks";
 import { spotlight, Spotlight } from "@mantine/spotlight";
-import { IconChevronRight, IconHistory, IconMoon, IconRestore, IconSearch, IconSun } from "@tabler/icons-react";
+import {
+  IconChevronRight,
+  IconHistory,
+  IconMoon,
+  IconRestore,
+  IconSearch,
+  IconSparkles,
+  IconSun
+} from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { type ImageSummary, type Manifest } from "@picteus/ws-client";
 
 import type { ProcessCommandType } from "types";
 import { computeDeskRoute, ROUTES } from "utils";
-import { ImageService, StorageService } from "app/services";
+import { GenerationService, ImageService, StorageService } from "app/services";
 import { useActionModalContext, useDeskTabsContext } from "app/context";
-import { useExtensions, useImageSummariesByIds, useMarketplaceExtensions, useProcessCommands } from "app/hooks";
+import {
+  useAiModels,
+  useExtensions,
+  useImageGenerationModal,
+  useImageSummariesByIds,
+  useMarketplaceExtensions,
+  useProcessCommands
+} from "app/hooks";
 import {
   ALL_APP_SCREENS,
   Common,
   createOpenExtensionNavigationState,
   ExtensionIcon,
-  ProcessCommand
+  ProcessCommand,
+  ShortcutBadge
 } from "app/components";
 
 import {
@@ -55,6 +71,8 @@ import style from "./UniversalActionCenter.module.scss";
 
 
 const TOOLTIP_Z_INDEX = getDefaultZIndex("max") + 1;
+const GENERATE_IMAGE_ACTION_ID = "generate-image";
+const GENERATE_IMAGE_SHORTCUT = "mod+shift+g";
 
 type RecentImageItemType =
   {
@@ -67,7 +85,11 @@ type ActionItemType =
   {
     readonly id: string;
     readonly label: string;
+    readonly description?: string;
     readonly icon: ReactElement;
+    readonly shortcut?: string;
+    readonly isDisabled?: boolean;
+    readonly keywords?: readonly string[];
     readonly execute: () => void;
   };
 
@@ -81,6 +103,13 @@ type ExtensionSpotlightItemType =
 type FrequentActionItemType =
   | {
     readonly section: "jumpTo";
+    readonly entryKey: string;
+    readonly frecencyScore: number;
+    readonly lastUsedAt: number;
+    readonly action: ActionItemType;
+  }
+  | {
+    readonly section: "create";
     readonly entryKey: string;
     readonly frecencyScore: number;
     readonly lastUsedAt: number;
@@ -122,9 +151,11 @@ export default function UniversalActionCenter(): ReactElement
   const navigate = useNavigate();
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const { commands } = useProcessCommands();
+  const { data: aiModels = [] } = useAiModels();
   const { data: extensions = [] } = useExtensions();
   const { data: marketplaceExtensions = [] } = useMarketplaceExtensions();
   const { modals } = useActionModalContext();
+  const openImageGenerationModal = useImageGenerationModal();
   const { addTab } = useDeskTabsContext();
   const actionsListRef = useRef<HTMLDivElement>(null);
   const [ isOpened, setIsOpened ] = useState<boolean>(false);
@@ -141,8 +172,31 @@ export default function UniversalActionCenter(): ReactElement
     getLastUsedAt
   } = useActionCenterUsage();
   const hasOpenModal = modals.length > 0;
+  const hasGenerationModels = useMemo<boolean>(
+    () => GenerationService.filterGenerationModels(aiModels).length > 0,
+    [ aiModels ]
+  );
   const isDark = colorScheme === "dark";
   const iconSize = 18;
+
+  const hotkeys = useMemo<HotkeyItem[]>(() =>
+  {
+    if (hasGenerationModels === false || hasOpenModal === true)
+    {
+      return [];
+    }
+    return [
+      [
+        GENERATE_IMAGE_SHORTCUT,
+        (): void =>
+        {
+          openImageGenerationModal();
+        }
+      ]
+    ];
+  }, [ hasGenerationModels, hasOpenModal, openImageGenerationModal ]);
+
+  useHotkeys(hotkeys);
 
   useEffect(() =>
   {
@@ -245,6 +299,30 @@ export default function UniversalActionCenter(): ReactElement
     });
   }, [ navigate, recordUsage, t ]);
 
+  const createActions = useMemo<ActionItemType[]>(() =>
+  {
+    return [
+      {
+        id: GENERATE_IMAGE_ACTION_ID,
+        label: t("actionsCenter.generateImage"),
+        description: hasGenerationModels === false ? t("generation.noModelsTitle") : undefined,
+        icon: <IconSparkles size={iconSize} stroke={Common.IconStrokeSize}/>,
+        shortcut: hasGenerationModels === true ? GENERATE_IMAGE_SHORTCUT : undefined,
+        isDisabled: hasGenerationModels === false,
+        keywords: [ "generate", "create", "image", "ai" ],
+        execute: (): void =>
+        {
+          if (hasGenerationModels === false)
+          {
+            return;
+          }
+          recordUsage("create", GENERATE_IMAGE_ACTION_ID);
+          openImageGenerationModal();
+        }
+      }
+    ];
+  }, [ hasGenerationModels, openImageGenerationModal, recordUsage, t ]);
+
   const toggleActions = useMemo<ActionItemType[]>(() =>
   {
     return [
@@ -274,6 +352,20 @@ export default function UniversalActionCenter(): ReactElement
       getSecondaryTexts: action => [ action.id ]
     });
   }, [ screenActions, query, usageSnapshot, snapshotNowMs ]);
+
+  const filteredCreateActions = useMemo<ActionItemType[]>(() =>
+  {
+    return rankActionCenterItems({
+      section: "create",
+      items: createActions,
+      query,
+      usage: usageSnapshot,
+      nowMs: snapshotNowMs,
+      getId: action => action.id,
+      getPrimaryText: action => action.label,
+      getSecondaryTexts: action => [ action.id, ...(action.keywords ?? []) ]
+    });
+  }, [ createActions, query, usageSnapshot, snapshotNowMs ]);
 
   const filteredExtensions = useMemo<ExtensionSpotlightItemType[]>(() =>
   {
@@ -403,6 +495,26 @@ export default function UniversalActionCenter(): ReactElement
       }
     }
 
+    for (const action of filteredCreateActions)
+    {
+      if (action.isDisabled === true)
+      {
+        continue;
+      }
+      const entryKey = computeActionCenterEntryKey("create", action.id);
+      const frecencyScore = getFrecencyScore(entryKey);
+      if (frecencyScore >= MIN_FREQUENT_SCORE)
+      {
+        candidates.push({
+          section: "create",
+          entryKey,
+          frecencyScore,
+          lastUsedAt: getLastUsedAt(entryKey),
+          action
+        });
+      }
+    }
+
     for (const command of filteredCommands)
     {
       const entryKey = computeActionCenterEntryKey("commands", command.id);
@@ -485,6 +597,7 @@ export default function UniversalActionCenter(): ReactElement
     activeScope,
     hasQuery,
     filteredScreenActions,
+    filteredCreateActions,
     filteredCommands,
     filteredRecentImages,
     filteredExtensions,
@@ -511,6 +624,17 @@ export default function UniversalActionCenter(): ReactElement
       action => frequentEntryKeys.has(computeActionCenterEntryKey("jumpTo", action.id)) === false
     );
   }, [ filteredScreenActions, frequentEntryKeys, shouldDeduplicateFrequent ]);
+
+  const displayedCreateActions = useMemo<ActionItemType[]>(() =>
+  {
+    if (shouldDeduplicateFrequent === false)
+    {
+      return filteredCreateActions;
+    }
+    return filteredCreateActions.filter(
+      action => frequentEntryKeys.has(computeActionCenterEntryKey("create", action.id)) === false
+    );
+  }, [ filteredCreateActions, frequentEntryKeys, shouldDeduplicateFrequent ]);
 
   const remainingCommands = useMemo<ProcessCommandType[]>(() =>
   {
@@ -570,6 +694,7 @@ export default function UniversalActionCenter(): ReactElement
   {
     const allCount =
       filteredScreenActions.length +
+      filteredCreateActions.length +
       filteredCommands.length +
       filteredRecentImages.length +
       filteredExtensions.length +
@@ -578,6 +703,7 @@ export default function UniversalActionCenter(): ReactElement
     return {
       all: allCount,
       jumpTo: filteredScreenActions.length,
+      create: filteredCreateActions.length,
       commands: filteredCommands.length,
       recentImages: filteredRecentImages.length,
       extensions: filteredExtensions.length,
@@ -585,6 +711,7 @@ export default function UniversalActionCenter(): ReactElement
     };
   }, [
     filteredScreenActions.length,
+    filteredCreateActions.length,
     filteredCommands.length,
     filteredRecentImages.length,
     filteredExtensions.length,
@@ -662,13 +789,18 @@ export default function UniversalActionCenter(): ReactElement
     switch (frequentItem.section)
     {
       case "jumpTo":
+      case "create":
       case "quickToggles":
         return (
           <Spotlight.Action
             key={`frequent-${frequentItem.entryKey}`}
             onClick={frequentItem.action.execute}
             leftSection={frequentItem.action.icon}
-            rightSection={badge}
+            rightSection={
+              frequentItem.action.shortcut !== undefined
+                ? <ShortcutBadge combo={frequentItem.action.shortcut} size="xs"/>
+                : badge
+            }
             label={frequentItem.action.label}
           />
         );
@@ -784,6 +916,31 @@ export default function UniversalActionCenter(): ReactElement
                 onClick={navAction.execute}
                 leftSection={navAction.icon}
                 label={navAction.label}
+                highlightQuery={hasQuery}
+              />
+            ))}
+          </ActionCenterSectionGroup>
+        )}
+
+        {isSectionVisible("create") === true && displayedCreateActions.length > 0 && (
+          <ActionCenterSectionGroup
+            icon={ACTION_CENTER_SCOPE_ICONS.create}
+            label={t("actionsCenter.sections.create")}
+          >
+            {displayedCreateActions.map(createAction => (
+              <Spotlight.Action
+                key={createAction.id}
+                disabled={createAction.isDisabled === true}
+                closeSpotlightOnTrigger={createAction.isDisabled !== true}
+                onClick={createAction.execute}
+                leftSection={createAction.icon}
+                rightSection={
+                  createAction.shortcut !== undefined
+                    ? <ShortcutBadge combo={createAction.shortcut} size="xs"/>
+                    : undefined
+                }
+                label={createAction.label}
+                description={createAction.description}
                 highlightQuery={hasQuery}
               />
             ))}

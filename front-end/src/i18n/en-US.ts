@@ -54,6 +54,7 @@ export default {
     desk: "Desk",
     imageCommands: "Image commands",
     repositories: "Repositories",
+    generation: "Generation",
     collections: "Collections",
     extensions: "Extensions",
     activity: "Activity",
@@ -66,12 +67,14 @@ export default {
     sections: {
       frequent: "Frequent",
       jumpTo: "Jump to",
+      create: "Create",
       quickToggles: "Quick toggles",
       recentImages: "Recent images"
     },
     scopes: {
       quickToggles: "Toggles"
     },
+    generateImage: "Generate image",
     switchToLight: "Switch to light mode",
     switchToDark: "Switch to dark mode",
     noResults: "No results found",
@@ -275,13 +278,25 @@ export default {
     recentFallbackCaption: "Nothing opened yet, so here is your whole library, newest first.",
     emptyLibraryTitle: "No images yet",
     emptyLibraryDescription: "Add images to a repository and they will show up here.",
+    emptyMatchingConstraintsTitle: "No matching images",
     emptyMatchingTagsDescription: "No images match the required tag(s): {{tags}}.",
+    emptyMatchingFormatsDescription: "No images match the accepted format(s): {{formats}}.",
+    emptyMatchingTagsAndFormatsDescription: "No images match the required tag(s) ({{tags}}) and accepted format(s) ({{formats}}).",
     noCollectionsTitle: "No collections yet",
     noCollectionsDescription: "Make one in Explore and it shows up here.",
     emptyCollectionTitle: "No images in this collection",
     emptyCollectionDescription: "Add images to this collection in Explore and they will show up here.",
     emptyCollectionMatchingTagsDescription: "No images in this collection match the required tag(s): {{tags}}.",
+    emptyCollectionMatchingFormatsDescription: "No images in this collection match the accepted format(s): {{formats}}.",
+    emptyCollectionMatchingTagsAndFormatsDescription: "No images in this collection match the required tag(s) ({{tags}}) and accepted format(s) ({{formats}}).",
     selectedCount: "{{count}} selected",
+    selectedCountWithMax: "{{count}} / {{max}} selected",
+    constraintExactCount_one: "1 image",
+    constraintExactCount_other: "{{count}} images",
+    constraintRangeCount: "{{min}}–{{max}} images",
+    constraintMinimumCount: "At least {{min}}",
+    constraintMaximumCount: "Up to {{max}}",
+    constraintFormats: "Formats: {{formats}}",
     clear: "Clear",
     emptyFieldSingle: "No image selected",
     emptyFieldMultiple: "No images selected",
@@ -904,6 +919,8 @@ export default {
         stopped: "The extension '{{id}}' was disconnected"
       },
       error: "An error occurred in the extension",
+      report: "The extension '{{id}}' updated its report",
+      aiModels: "The extension '{{id}}' updated its AI models",
       information: "The extension '{{id}}' updated its status information",
       diagnostics: "The extension '{{id}}' updated its diagnostics",
       info: "The extension sent an informational message",
@@ -948,6 +965,12 @@ export default {
       features: { updated: "The image features have been updated" },
       embeddings: { updated: "The image embeddings have been updated" },
       deleted: "The image '{{id}}' has been deleted"
+    },
+    generation: {
+      created: "The generation job '{{id}}' has been created",
+      updated: "The generation job '{{id}}' has been updated",
+      updatedWithStatus: "The generation job '{{id}}' is now {{status}}",
+      deleted: "The generation job '{{id}}' has been deleted"
     }
   },
   notifications: {
@@ -1043,6 +1066,7 @@ export default {
   commands: {
     coreFeatures: "Core features",
     extensionsCommands: "Extensions commands",
+    generate: "Generate from image",
     closestImages: "Closest images",
     synchronize: "Synchronize",
     pin: "Pin",
@@ -1104,6 +1128,149 @@ export default {
     textEmbeddings: {
       label: "Text Embeddings",
       description: "Computes vector embeddings from text prompts for semantic search."
+    },
+    imageGeneration: {
+      label: "Image Generation",
+      description: "Generates, edits, or transforms images using AI models."
+    }
+  },
+  generation: {
+    title: "Generation Studio",
+    subtitle: "Generate and edit images using installed AI extensions",
+    noModelsTitle: "No image generation models available",
+    noModelsDescription: "Install and configure an extension with the image generation capability to start generating images.",
+    openExtensionsAction: "Open extensions",
+    composer: {
+      modelLabel: "Model",
+      modelPlaceholder: "Select an AI model",
+      modelSearchPlaceholder: "Search models or extensions…",
+      noModelsFound: "No matching models",
+      unavailableModelWarning: "The original model \"{{modelName}}\" is no longer available. Another available model has been selected.",
+      modalityLabel: "Modality",
+      promptLabel: "Prompt",
+      promptPlaceholder: "Describe the image you want to generate…",
+      outputCountLabel: "Output count",
+      outputFormatLabel: "Output format",
+      outputFormatPlaceholder: "Model default",
+      targetRepositoryLabel: "Target repository",
+      targetRepositoryPlaceholder: "Extension default repository",
+      parametersTitle: "Model parameters",
+      generateButton: "Generate",
+      slotCountHint: "{{min}}–{{max}} images",
+      slotCountExactHint_one: "1 image required",
+      slotCountExactHint_other: "{{count}} images required",
+      slotCountUpToHint_one: "Up to 1 image",
+      slotCountUpToHint_other: "Up to {{count}} images"
+    },
+    modalities: {
+      generation: "Generate",
+      editing: "Edit",
+      inpainting: "Inpaint",
+      outpainting: "Outpaint",
+      upscaling: "Upscale",
+      backgroundRemoval: "Remove background"
+    },
+    status: {
+      queued: "Queued",
+      running: "Running",
+      polling: "Polling",
+      cancelling: "Cancelling",
+      completed: "Completed",
+      failed: "Failed",
+      cancelled: "Cancelled"
+    },
+    errors: {
+      invalidParameters: "Invalid parameters",
+      authentication: "Authentication error",
+      quota: "Quota or rate limit exceeded",
+      safetyFilter: "Blocked by safety filter",
+      providerError: "Provider error",
+      timeout: "Timed out",
+      extensionDisconnected: "Extension disconnected",
+      cancelled: "Cancelled",
+      internal: "Internal error",
+      submitFailed: "Could not start the generation job"
+    },
+    stage: {
+      inProgressFallback: "Generating image…",
+      cancelledMessage: "This generation job was cancelled.",
+      noOutputImages: "The job completed without returning any image assets."
+    },
+    catalog: {
+      jobsCount_zero: "No generations",
+      jobsCount_one: "1 generation",
+      jobsCount_other: "{{count}} generations",
+      newGenerationAction: "New generation",
+      searchPlaceholder: "Search models, extensions, or prompts…",
+      openImageDetailTooltip: "Open image details",
+      clearFilters: "Clear filters",
+      usageDurationSeconds: "{{seconds}} s",
+      usageDurationMinutes: "{{minutes}}m {{seconds}}s",
+      usageTokens: "{{input}} in / {{output}} out tokens",
+      usageCredits: "{{credits}} credits",
+      usageCost: "{{cost}} {{currency}}",
+      scope: {
+        all: "All",
+        active: "Active",
+        completed: "Completed",
+        failed: "Failed",
+        cancelled: "Cancelled"
+      },
+      sort: {
+        model: "Model",
+        duration: "Duration"
+      },
+      table: {
+        model: "Model",
+        outputs: "Outputs",
+        usage: "Usage"
+      },
+      menu: {
+        rerun: "Re-run with parameters",
+        openInDesk: "Open in Desk",
+        cancel: "Cancel"
+      },
+      empty: {
+        title: "No generations yet",
+        description: "Start a new generation to create or edit images with your installed AI extensions."
+      },
+      emptyFiltered: {
+        title: "No matching generations",
+        description: "Try adjusting your search query or status filter."
+      },
+      deleteConfirm: {
+        title: "Delete generation job",
+        message: "This removes the generation job from history. Generated images remain in their repository.",
+        question: "Delete the generation job run with \"{{modelName}}\"?"
+      }
+    },
+    modal: {
+      newTitle: "New generation",
+      rerunTitle: "Re-run generation",
+      title: "Generate from image",
+      title_one: "Generate from image",
+      title_other: "Generate from {{count}} images",
+      noCompatibleModelsTitle: "No compatible AI model available",
+      noCompatibleModelsDescription_one: "No installed image generation model accepts this image as input.",
+      noCompatibleModelsDescription_other: "No installed image generation model accepts {{count}} images in a single input slot.",
+      openInDesk_one: "Open in Desk",
+      openInDesk_other: "Open {{count}} images in Desk"
+    },
+    deskTab: {
+      title_one: "Generated Image",
+      title_other: "Generated Images",
+      subtitle_one: "1 generated image",
+      subtitle_other: "{{count}} generated images",
+      detailsModel: "Model",
+      detailsModality: "Modality",
+      detailsPrompt: "Prompt",
+      detailsOutputCount: "Output count",
+      detailsOutputFormat: "Output format",
+      detailsTargetRepository: "Target repository",
+      detailsInputSlot: "Input slot ({{slotId}})",
+      detailsInputImages_one: "1 image",
+      detailsInputImages_other: "{{count}} images",
+      detailsParameters: "Parameters"
     }
   },
   extensionIntent: {

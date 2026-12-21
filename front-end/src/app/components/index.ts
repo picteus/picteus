@@ -58,6 +58,7 @@ export { default as CollectionIcon } from "./CollectionIcon/CollectionIcon.tsx";
 export { default as CollectionLabel } from "./CollectionLabel/CollectionLabel.tsx";
 export { default as RepositoryIcon } from "./RepositoryIcon/RepositoryIcon.tsx";
 export { default as RepositoryIdentity } from "./RepositoryIdentity/RepositoryIdentity.tsx";
+export { default as RepositorySelect } from "./RepositorySelect/RepositorySelect.tsx";
 export { default as RepositoryModalTitle } from "./RepositoryModalTitle/RepositoryModalTitle.tsx";
 export { default as ExtensionIcon } from "./ExtensionIcon/ExtensionIcon.tsx";
 export { default as ExtensionBadge } from "./ExtensionBadge/ExtensionBadge.tsx";
@@ -131,4 +132,6 @@ export {
   type ImagePickerCountRangeType
 } from "./ImagePicker/ImagePickerUtils.ts";
 export { default as ImagePickerField } from "./ImagePickerField/ImagePickerField.tsx";
+export { default as GenerationStatusPill } from "./GenerationStatusPill/GenerationStatusPill.tsx";
+export { default as ImageGenerationModal } from "./ImageGenerationModal/ImageGenerationModal.tsx";
 export * from "../../generated/ViewKit.tsx";

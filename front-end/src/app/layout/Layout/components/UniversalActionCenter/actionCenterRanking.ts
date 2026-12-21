@@ -1,4 +1,4 @@
-import { type Icon, IconCompass, IconLayoutGrid, IconToggleLeft } from "@tabler/icons-react";
+import { type Icon, IconCompass, IconLayoutGrid, IconSparkles, IconToggleLeft } from "@tabler/icons-react";
 
 import type { ActionCenterUsageDataType, ActionCenterUsageEntryType } from "types";
 import { EntityIcons } from "app/components";
@@ -6,6 +6,7 @@ import { EntityIcons } from "app/components";
 
 export type ActionCenterSectionScopeType =
   | "jumpTo"
+  | "create"
   | "commands"
   | "recentImages"
   | "extensions"
@@ -16,6 +17,7 @@ export type ActionCenterScopeType = "all" | ActionCenterSectionScopeType;
 export const ACTION_CENTER_SCOPES: readonly ActionCenterScopeType[] = [
   "all",
   "jumpTo",
+  "create",
   "commands",
   "recentImages",
   "extensions",
@@ -26,6 +28,7 @@ export const ACTION_CENTER_SCOPE_ICONS: Readonly<Record<ActionCenterScopeType, I
   {
     all: IconLayoutGrid,
     jumpTo: IconCompass,
+    create: IconSparkles,
     commands: EntityIcons.commands,
     recentImages: EntityIcons.image,
     extensions: EntityIcons.extensions,
@@ -36,6 +39,7 @@ export const ACTION_CENTER_SCOPE_LABEL_KEYS: Readonly<Record<ActionCenterScopeTy
   {
     all: "field.all",
     jumpTo: "actionsCenter.sections.jumpTo",
+    create: "actionsCenter.sections.create",
     commands: "field.commands",
     recentImages: "field.images",
     extensions: "field.extensions",

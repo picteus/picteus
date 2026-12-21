@@ -36,6 +36,13 @@
     --action-description-color: var(--mantine-color-dimmed);
     --action-description-opacity: 1;
   }
+
+  &:disabled
+  {
+    opacity: 0.5;
+    cursor: not-allowed;
+    background-color: transparent;
+  }
 }
 
 .actionSection

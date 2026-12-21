@@ -245,6 +245,22 @@ export function SocketCacheSync(): null
           }
         }
       }
+      else if (channel.startsWith(ChannelEnum.GENERATION_PREFIX))
+      {
+        const jobId = EventService.computeEventEntityId<string>(event);
+        queueInvalidate(queryKeys.generations.lists);
+        if (jobId)
+        {
+          if (channel === ChannelEnum.GENERATION_DELETED)
+          {
+            queueRemove(queryKeys.generations.detail(jobId));
+          }
+          else
+          {
+            queueInvalidate(queryKeys.generations.detail(jobId));
+          }
+        }
+      }
     }
 
     // We remove deleted entity entries before running invalidations so broad prefixes do not refetch removed queries

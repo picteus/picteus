@@ -3,6 +3,7 @@ const collections = "collections";
 const extensions = "extensions";
 const marketplace = "marketplace";
 const images = "images";
+const generations = "generations";
 
 const detail = "detail";
 const summaries = "summaries";
@@ -50,5 +51,11 @@ export const queryKeys =
       pickerSummaries: (scope: string, key: string) => [ images, pickerSummaries, scope, key ] as const,
       allCommandSummaries: [ images, commandSummaries ] as const,
       commandSummaries: (filterKey: string) => [ images, commandSummaries, filterKey ] as const
+    },
+    generations: {
+      all: [ generations ] as const,
+      lists: [ generations, "list" ] as const,
+      list: (filterKey: string) => [ generations, "list", filterKey ] as const,
+      detail: (jobId: string) => [ generations, detail, jobId ] as const
     }
   } as const;

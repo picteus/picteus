@@ -24,6 +24,16 @@ export {
 } from "./useProcessCommands.tsx";
 export { default as useProcessCommand, type UseProcessCommandResultType } from "./useProcessCommand.tsx";
 export { default as useImageDetailModal } from "./useImageDetailModal.tsx";
+export {
+  default as useImageGenerationModal,
+  type OpenImageGenerationModalFunctionType,
+  type OpenImageGenerationModalParametersType
+} from "./useImageGenerationModal.tsx";
+export {
+  default as useOpenGeneratedImagesInDesk,
+  type OpenGeneratedImagesInDeskFunctionType,
+  type OpenGeneratedImagesInDeskParametersType
+} from "./useOpenGeneratedImagesInDesk.ts";
 export { default as useModalSubmit, type UseModalSubmitResultType } from "./useModalSubmit.tsx";
 export { default as useRepositoryUnavailableEvent } from "./useRepositoryUnavailableEvent.tsx";
 export {

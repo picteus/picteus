@@ -20,8 +20,15 @@ import { CommandEntity, Manifest, SearchOriginNature, SearchSortingProperty } fr
 import { ImageItemMode, UiCommandType } from "types";
 import { ToastService } from "utils";
 import { useActionModalContext, useImagesSelectedContext } from "app/context";
-import { useConfirmAction, useExtensionCommandRunner, useExtensionCommands, useRunCapabilities } from "app/hooks";
-import { ImageService, StorageService } from "app/services";
+import {
+  useAiModels,
+  useConfirmAction,
+  useExtensionCommandRunner,
+  useExtensionCommands,
+  useImageGenerationModal,
+  useRunCapabilities
+} from "app/hooks";
+import { GenerationService, ImageService, StorageService } from "app/services";
 import {
   Common,
   computeIcon,
@@ -55,10 +62,12 @@ export default function SelectedImages({ onProcessing }: SelectedImagesType)
   const { ref: containerRef, height: containerHeight } = useElementSize();
   const { selectedImages, clearSelectedImages } = useImagesSelectedContext();
   const extensionsImageCommands = useExtensionCommands(commandEntities);
+  const { data: aiModels = [] } = useAiModels();
   const commandRunner = useExtensionCommandRunner();
   const [ selectedAction, setSelectedAction ] = useState<string>();
   const [ isAddingToCollection, setAddingToCollection ] = useState<boolean>(false);
   const { addModal } = useActionModalContext();
+  const openImageGenerationModal = useImageGenerationModal();
 
   useEffect(() =>
   {
@@ -69,28 +78,40 @@ export default function SelectedImages({ onProcessing }: SelectedImagesType)
     }
   }, []);
 
+  const generateAction = "generate";
   const synchronizeAction = "synchronize";
   const deleteAction = "delete";
+  const hasCompatibleGenerationModels = selectedImages.length > 0
+    && GenerationService.filterCompatibleModelsForSeedImages(aiModels, selectedImages).length > 0;
 
   function computeSelectData()
   {
+    const coreItems = [
+      ...(hasCompatibleGenerationModels === true ? [
+        {
+          value: generateAction,
+          label: t("commands.generate"),
+          subLabel: t("commands.allExtensionsDetails"),
+          icon: computeIcon("generate")
+        }
+      ] : []),
+      {
+        value: synchronizeAction,
+        label: t("commands.synchronize"),
+        subLabel: t("commands.allExtensionsDetails"),
+        icon: computeIcon("synchronize")
+      },
+      {
+        value: deleteAction,
+        label: t("commands.delete"),
+        subLabel: t("commands.noExtensionDetails"),
+        icon: computeIcon("delete")
+      }
+    ];
     return [
       {
         group: t("commands.coreFeatures"),
-        items: [
-          {
-            value: synchronizeAction,
-            label: t("commands.synchronize"),
-            subLabel: t("commands.allExtensionsDetails"),
-            icon: computeIcon("synchronize")
-          },
-          {
-            value: deleteAction,
-            label: t("commands.delete"),
-            subLabel: t("commands.noExtensionDetails"),
-            icon: computeIcon("delete")
-          }
-        ]
+        items: coreItems
       },
       {
         group: t("commands.extensionsCommands"),
@@ -123,7 +144,11 @@ export default function SelectedImages({ onProcessing }: SelectedImagesType)
     {
       return undefined;
     }
-    if (selectedAction === synchronizeAction)
+    if (selectedAction === generateAction)
+    {
+      return computeIcon("generate");
+    }
+    else if (selectedAction === synchronizeAction)
     {
       return computeIcon("synchronize");
     }
@@ -140,7 +165,11 @@ export default function SelectedImages({ onProcessing }: SelectedImagesType)
     StorageService.setSelectedImagesAction(selectedAction);
     const imageIds = selectedImages.map((image) => image.id);
 
-    if (selectedAction === synchronizeAction)
+    if (selectedAction === generateAction)
+    {
+      openImageGenerationModal({ seedImages: selectedImages, isStackable: true });
+    }
+    else if (selectedAction === synchronizeAction)
     {
       searchRunCapabilities({
         filter: {

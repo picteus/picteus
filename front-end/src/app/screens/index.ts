@@ -1,6 +1,7 @@
 export { default as SplashScreen } from "./SplashScreen/SplashScreen.tsx";
 export { default as ExplorerScreen } from "./ExplorerScreen/ExplorerScreen.tsx";
 export { default as DeskScreen } from "./DeskScreen/DeskScreen.tsx";
+export { default as GenerationScreen } from "./GenerationScreen/GenerationScreen.tsx";
 export { default as RepositoriesScreen } from "./RepositoriesScreen/RepositoriesScreen.tsx";
 export { default as RepositoryImagesScreen } from "./RepositoryImagesScreen/RepositoryImagesScreen.tsx";
 export { default as CollectionsScreen } from "./CollectionsScreen/CollectionsScreen.tsx";

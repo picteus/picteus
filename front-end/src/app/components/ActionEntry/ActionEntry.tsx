@@ -1,6 +1,14 @@
 import React, { ReactElement, ReactNode } from "react";
 import { Flex, Menu, Text } from "@mantine/core";
-import { IconCopy, IconDownload, IconExternalLink, IconPin, IconRefresh, IconTrash } from "@tabler/icons-react";
+import {
+  IconCopy,
+  IconDownload,
+  IconExternalLink,
+  IconPin,
+  IconRefresh,
+  IconSparkles,
+  IconTrash
+} from "@tabler/icons-react";
 
 import { Manifest } from "@picteus/ws-client";
 
@@ -8,11 +16,13 @@ import { IconSizeType, UiCommandType } from "types";
 import { CommandIcon, Common, ExtensionIcon } from "app/components";
 
 
-export function computeIcon(action: "synchronize" | "pin" | "open" | "copy" | "download" | "delete", size?: IconSizeType): ReactElement
+export function computeIcon(action: "generate" | "synchronize" | "pin" | "open" | "copy" | "download" | "delete", size?: IconSizeType): ReactElement
 {
   const edge = typeof size === "number" ? size : Common.IconFromStringToNumberSize(size);
   switch (action)
   {
+    case "generate":
+      return <IconSparkles style={{ width: edge, height: edge }}/>;
     case "synchronize":
       return <IconRefresh style={{ width: edge, height: edge }}/>;
     case "pin":

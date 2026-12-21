@@ -17,15 +17,17 @@ import { IconSizeType, ImageCommandIdType, ImageCommandType, ImageOrSummary, Vie
 import { removeFilePrefixFromUrl, ToastService } from "utils";
 import { useActionModalContext, useCommandSocket, useDeskTabsContext } from "app/context";
 import {
+  useAiModels,
   useConfirmAction,
   useExtensionCommandRunner,
   useExtensionCommands,
   useExtensionsWithCapability,
   useFileOrDirectoryPicker,
+  useImageGenerationModal,
   useOpenExplorer,
   useRunCapabilities
 } from "app/hooks";
-import { ImageService, NotificationService, StorageService } from "app/services";
+import { GenerationService, ImageService, NotificationService, StorageService } from "app/services";
 import { ClosestEmbeddingsImages, CommandIcon, Common, computeIcon, ImageThumbnail } from "app/components";
 
 
@@ -104,6 +106,7 @@ export default function useImageCommands({
 {
   const [ t ] = useTranslation();
   const { addModal } = useActionModalContext();
+  const openImageGenerationModal = useImageGenerationModal();
   const confirmAction = useConfirmAction();
   const { runCapabilities } = useRunCapabilities();
   const commandRunner = useExtensionCommandRunner();
@@ -117,6 +120,7 @@ export default function useImageCommands({
 
   const extensionsImageCommands = useExtensionCommands(commandEntities);
   const extensionsWithImageEmbeddingsCapability = useExtensionsWithCapability(ManifestCapabilityId.ImageEmbeddings);
+  const { data: aiModels = [] } = useAiModels();
 
   useEffect(() =>
   {
@@ -159,9 +163,35 @@ export default function useImageCommands({
     return extensionsWithImageEmbeddingsCapability !== undefined && extensionsWithImageEmbeddingsCapability.length > 0;
   }, [ extensionsWithImageEmbeddingsCapability ]);
 
+  const hasCompatibleGenerationModels = useMemo(() =>
+  {
+    return GenerationService.filterCompatibleModelsForSeedImages(aiModels, [ image ]).length > 0;
+  }, [ aiModels, image ]);
+
   const coreCommands = useMemo<ImageCommandType[]>(() =>
   {
     const list: ImageCommandType[] = [];
+
+    if (hasCompatibleGenerationModels === true)
+    {
+      list.push({
+        id: "generate",
+        kind: "core",
+        commandId: "generate",
+        label: t("commands.generate"),
+        subLabel: t("commands.allExtensionsDetails"),
+        isAvailable: true,
+        isLoading: runningCommandId === "generate",
+        icon: (size?: IconSizeType) =>
+        {
+          return computeIcon("generate", size);
+        },
+        execute: () =>
+        {
+          openImageGenerationModal({ seedImages: [ image ] });
+        }
+      });
+    }
 
     if (hasImageEmbeddingsCapability)
     {
@@ -386,7 +416,7 @@ export default function useImageCommands({
     });
 
     return list;
-  }, [ image, viewMode, hasImageEmbeddingsCapability, runningCommandId, addModal, runCapabilities, confirmAction, sendCommand ]);
+  }, [ image, viewMode, hasCompatibleGenerationModels, hasImageEmbeddingsCapability, runningCommandId, addModal, openImageGenerationModal, runCapabilities, confirmAction, sendCommand ]);
 
   const extensionCommands = useMemo<ImageCommandType[]>(() =>
   {

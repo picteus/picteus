@@ -17,6 +17,7 @@ export { default as EventService } from "./EventService.ts";
 export { default as NotificationService, type NotificationsChangeEventType } from "./NotificationService.ts";
 export { default as FiltersService, type WithValueAndLabel } from "./FiltersService.ts";
 export { default as CollectionService } from "./CollectionService.ts";
+export { default as GenerationService } from "./GenerationService.ts";
 export { default as ErrorService, type ApiCallError } from "./ErrorService.ts";
 export {
   default as AiModelInstructionsService,

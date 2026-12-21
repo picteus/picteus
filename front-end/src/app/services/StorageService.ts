@@ -5,6 +5,7 @@ import {
   DeskTabType,
   ExtensionsViewSettingsType,
   FolderTypes,
+  GenerationsViewSettingsType,
   RepositoriesViewSettingsType,
   ViewTabDataType
 } from "types";
@@ -27,6 +28,7 @@ export const StorageKeys =
     EXTENSION_INTENT_SHOW_SHOULD_CONFIRM_REDIRECTION: "extensionIntentShowShouldConfirmRedirection",
     EXTENSIONS_VIEW_SETTINGS: "extensionsViewSettings",
     FOLDER_PICKER_LAST_LOCATION: "extensionPickerLastLocation",
+    GENERATIONS_VIEW_SETTINGS: "generationsViewSettings",
     IMAGE_DELETE_SHOULD_DELETE_FILE: "imageDeleteShouldDeleteFile",
     IMAGE_DETAIL_HIDDEN_SECTIONS: "imageDetailHiddenSections",
     IMAGE_DETAIL_SECTIONS_ORDER: "imageDetailSectionsOrder",
@@ -273,6 +275,25 @@ function getExtensionsViewSettings(): ExtensionsViewSettingsType
 function setExtensionsViewSettings(viewSettings: ExtensionsViewSettingsType): void
 {
   setJson(StorageKeys.EXTENSIONS_VIEW_SETTINGS, viewSettings);
+}
+
+const DEFAULT_GENERATIONS_VIEW_SETTINGS: GenerationsViewSettingsType = {
+  statusScope: "all",
+  viewMode: "cards",
+  sortCriterion: "createdOn",
+  isSortAscending: false,
+  pageSize: 20
+};
+
+function getGenerationsViewSettings(): GenerationsViewSettingsType
+{
+  const storedSettings = getJson<Partial<GenerationsViewSettingsType>>(StorageKeys.GENERATIONS_VIEW_SETTINGS);
+  return { ...DEFAULT_GENERATIONS_VIEW_SETTINGS, ...storedSettings };
+}
+
+function setGenerationsViewSettings(viewSettings: GenerationsViewSettingsType): void
+{
+  setJson(StorageKeys.GENERATIONS_VIEW_SETTINGS, viewSettings);
 }
 
 function getDeskTabs(): DeskTabType[]
@@ -527,6 +548,8 @@ export default {
   setRepositoriesViewSettings,
   getExtensionsViewSettings,
   setExtensionsViewSettings,
+  getGenerationsViewSettings,
+  setGenerationsViewSettings,
   getDeskTabs,
   setDeskTabs,
   getDeskActiveTab,

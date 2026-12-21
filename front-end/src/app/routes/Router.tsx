@@ -15,6 +15,7 @@ import {
   DeskScreen,
   ExplorerScreen,
   ExtensionsScreen,
+  GenerationScreen,
   RepositoriesScreen,
   RepositoryImagesScreen,
   SettingsScreen,
@@ -67,6 +68,7 @@ function RouterContent({}: RouterContentType): ReactElement
       const ComponentMap: Record<string, FunctionComponent> = {
         home: ExplorerScreen,
         desk: DeskScreen,
+        generation: GenerationScreen,
         collections: CollectionsScreen,
         repositories: RepositoriesScreen,
         extensions: ExtensionsScreen,

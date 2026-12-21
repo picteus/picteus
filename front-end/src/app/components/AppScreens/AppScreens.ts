@@ -7,6 +7,7 @@ import { ScreenIcons } from "../AppIcons/AppIcons.ts";
 export type AppScreenIdType =
   | "explorer"
   | "desk"
+  | "generation"
   | "repositories"
   | "collections"
   | "extensions"
@@ -33,6 +34,12 @@ export const APP_SCREENS: Record<AppScreenIdType, AppScreenDescriptorType> = {
     route: ROUTES.desk,
     titleKey: "menu.desk",
     icon: ScreenIcons.desk
+  },
+  generation: {
+    id: "generation",
+    route: ROUTES.generation,
+    titleKey: "menu.generation",
+    icon: ScreenIcons.generation
   },
   repositories: {
     id: "repositories",
@@ -69,6 +76,7 @@ export const APP_SCREENS: Record<AppScreenIdType, AppScreenDescriptorType> = {
 export const PRIMARY_SIDEBAR_SCREENS: readonly AppScreenDescriptorType[] = [
   APP_SCREENS.explorer,
   APP_SCREENS.desk,
+  APP_SCREENS.generation,
   APP_SCREENS.repositories,
   APP_SCREENS.collections,
   APP_SCREENS.extensions

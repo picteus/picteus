@@ -119,7 +119,7 @@ export type LogEntityType = {
 };
 
 export type LogType = WithIdAndMilliseconds & {
-  type: "image" | "repository" | "collection" | "extension" | "unknown";
+  type: "image" | "repository" | "collection" | "extension" | "generation" | "unknown";
   text: string;
   level: string;
   entityId?: string | number;
@@ -205,7 +205,7 @@ export type ExtensionCommandIdType = {
   commandId: string;
 };
 
-export type CoreImageCommandIdType = "synchronize" | "pin" | "delete" | "closestImages" | "open" | "copy" | "download";
+export type CoreImageCommandIdType = "generate" | "synchronize" | "pin" | "delete" | "closestImages" | "open" | "copy" | "download";
 
 export type ImageCommandIdType = CoreImageCommandIdType | ExtensionCommandIdType;
 
@@ -254,7 +254,10 @@ export type ExtensionIntentType = {
   intent: FrontIntent;
 };
 
-export type ImagePickerSelectionModeType = "single" | "multiple";
+export type ImagePickerCountRangeType = {
+  readonly minimum?: number;
+  readonly maximum?: number;
+};
 
 export type FilterOrCollectionId = { filter: SearchFilter } | { collectionId: number };
 
@@ -288,6 +291,18 @@ export type ExtensionsViewSettingsType = {
   viewMode: CatalogViewModeType;
   sortCriterion: ExtensionsSortCriterionType;
   isSortAscending: boolean;
+};
+
+export type GenerationsStatusScopeType = "all" | "active" | "completed" | "failed" | "cancelled";
+
+export type GenerationsSortCriterionType = "createdOn" | "model" | "duration" | "status";
+
+export type GenerationsViewSettingsType = {
+  statusScope: GenerationsStatusScopeType;
+  viewMode: CatalogViewModeType;
+  sortCriterion: GenerationsSortCriterionType;
+  isSortAscending: boolean;
+  pageSize: number;
 };
 
 export type DeskTabImageContentType = {
@@ -386,7 +401,12 @@ export enum ChannelEnum
   IMAGE_TAGS_UPDATED = "image.tags.updated",
   IMAGE_FEATURES_UPDATED = "image.features.updated",
   IMAGE_EMBEDDINGS_UPDATED = "image.embeddings.updated",
-  IMAGE_DELETED = "image.deleted"
+  IMAGE_DELETED = "image.deleted",
+
+  GENERATION_PREFIX = "generation.",
+  GENERATION_CREATED = "generation.created",
+  GENERATION_UPDATED = "generation.updated",
+  GENERATION_DELETED = "generation.deleted"
 }
 
 
