@@ -227,6 +227,11 @@ function searchFilterToLocalFilters(searchFilter: SearchFilter): LocalFiltersTyp
   return localFilters;
 }
 
+function areFiltersEqual(firstFilter: SearchFilter, secondFilter: SearchFilter): boolean
+{
+  return JSON.stringify(SearchFilterFromJSON(firstFilter)) === JSON.stringify(SearchFilterFromJSON(secondFilter));
+}
+
 export default {
   defaultFilter,
   sortByOptions,
@@ -234,5 +239,6 @@ export default {
   searchInOptions,
   formatsOptions,
   localFiltersToSearchFilter,
-  searchFilterToLocalFilters
+  searchFilterToLocalFilters,
+  areFiltersEqual
 };

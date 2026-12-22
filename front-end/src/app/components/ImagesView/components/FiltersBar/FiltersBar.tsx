@@ -1,12 +1,4 @@
-import React, {
-  forwardRef,
-  type ReactElement,
-  useCallback,
-  useEffect,
-  useImperativeHandle,
-  useMemo,
-  useRef
-} from "react";
+import { type ReactElement, type ReactNode, useCallback, useMemo } from "react";
 import { Box, Flex } from "@mantine/core";
 import {
   IconArrowsHorizontal,
@@ -18,27 +10,29 @@ import {
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
-import { SearchFeatures, SearchFilter, SearchProperties, SearchSortingProperty } from "@picteus/ws-client";
+import {
+  type SearchFeatures,
+  type SearchFilter,
+  type SearchProperties,
+  SearchSortingProperty
+} from "@picteus/ws-client";
 
-import { FilterOrCollectionId, LocalFiltersType } from "types";
-import { useInterceptedState } from "app/hooks";
+import { type LocalFiltersType } from "types";
 import { FiltersService } from "app/services";
 import { Common, SortControl, type SortCriterionOptionType } from "app/components";
+
 import { SearchFilters } from "./components";
 
 
-export interface FiltersBarRef
-{
-  setFilter: (filter: SearchFilter) => void;
-}
-
-type FiltersBarType = {
-  lockedRepositoryId?: string;
-  initialFilterOrCollectionId: FilterOrCollectionId;
-  onFilterOrCollectionId: (filterOrCollectionId: FilterOrCollectionId) => void;
-  onClearAll: () => void;
-  children?: React.ReactNode;
+type FiltersBarPropsType = {
+  readonly lockedRepositoryId?: string;
+  readonly filter: SearchFilter | undefined;
+  readonly onFilterChange: (filter: SearchFilter) => void;
+  readonly onClearAll: () => void;
+  readonly children?: ReactNode;
 };
+
+const DEFAULT_SEARCH_IN: ("inName" | "inMetadata" | "inFeatures")[] = [ "inName", "inMetadata", "inFeatures" ];
 
 const SORT_ICONS: Record<SearchSortingProperty, ReactElement> = {
   [SearchSortingProperty.Name]: <IconLetterCase size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>,
@@ -62,36 +56,40 @@ const SORT_DESCRIPTION_KEYS: Readonly<Record<SearchSortingProperty, string>> = {
   [SearchSortingProperty.Height]: "sort.descriptions.tallestFirst"
 } as const;
 
-export const FiltersBar = forwardRef<FiltersBarRef, FiltersBarType>(({
+export default function FiltersBar({
   lockedRepositoryId,
-  initialFilterOrCollectionId,
-  onFilterOrCollectionId,
+  filter,
+  onFilterChange,
   onClearAll,
   children
-}, ref) =>
+}: FiltersBarPropsType): ReactElement
 {
   const [ t ] = useTranslation();
-  const [ filters, setFilters ] = useInterceptedState<LocalFiltersType | undefined>("filter" in initialFilterOrCollectionId ? FiltersService.searchFilterToLocalFilters(initialFilterOrCollectionId.filter) : undefined);
-  const isProgrammaticUpdateRef = useRef<boolean>(true);
 
-  const effectiveFilters = useMemo<LocalFiltersType | undefined>(
-    () => lockedRepositoryId !== undefined && filters !== undefined ? { ...filters, repositories: [ lockedRepositoryId ] } : filters,
-    [ filters, lockedRepositoryId ]
-  );
-
-  useImperativeHandle(ref, (): FiltersBarRef => ({
-    setFilter: (filter: SearchFilter): void =>
-    {
-      isProgrammaticUpdateRef.current = true;
-      setFilters(FiltersService.searchFilterToLocalFilters(filter));
-    }
-  }));
-
-  const onFilterChangeWrapper = useCallback((key: string, value?: string[] | SearchProperties | SearchFeatures | SearchSortingProperty | ("-1" | "1")) =>
+  const effectiveFilters = useMemo<LocalFiltersType | undefined>(() =>
   {
-    setFilters((previousLocalFilters: LocalFiltersType | undefined) =>
+    if (filter === undefined)
     {
-      const updatedLocalFilters = { ...previousLocalFilters, [key]: value };
+      return undefined;
+    }
+    const localFilters = FiltersService.searchFilterToLocalFilters(filter);
+    return lockedRepositoryId !== undefined
+      ? { ...localFilters, repositories: [ lockedRepositoryId ] }
+      : localFilters;
+  }, [ filter, lockedRepositoryId ]);
+
+  const emitUpdatedLocalFilters = useCallback((updatedLocalFilters: LocalFiltersType): void =>
+  {
+    const normalizedLocalFilters = lockedRepositoryId !== undefined
+      ? { ...updatedLocalFilters, repositories: [ lockedRepositoryId ] }
+      : updatedLocalFilters;
+    onFilterChange(FiltersService.localFiltersToSearchFilter(normalizedLocalFilters));
+  }, [ lockedRepositoryId, onFilterChange ]);
+
+  const handleFilterPropertyChange = useCallback(
+    (key: string, value?: string[] | SearchProperties | SearchFeatures | SearchSortingProperty | ("-1" | "1")): void =>
+    {
+      const updatedLocalFilters: LocalFiltersType = { ...effectiveFilters, [key]: value };
       if (key === "searchIn" && value === undefined)
       {
         delete updatedLocalFilters.keyword;
@@ -100,35 +98,24 @@ export const FiltersBar = forwardRef<FiltersBarRef, FiltersBarType>(({
       {
         delete updatedLocalFilters[key];
       }
-      return updatedLocalFilters;
-    });
-  }, [ setFilters ]);
+      emitUpdatedLocalFilters(updatedLocalFilters);
+    },
+    [ effectiveFilters, emitUpdatedLocalFilters ]
+  );
 
-  useEffect(() =>
+  const handleKeywordChange = useCallback((keyword: string): void =>
   {
-    if (isProgrammaticUpdateRef.current)
-    {
-      isProgrammaticUpdateRef.current = false;
-      return;
-    }
-
-    const updatedSearchFilter = effectiveFilters === undefined ? undefined : FiltersService.localFiltersToSearchFilter(effectiveFilters);
-    if (updatedSearchFilter !== undefined)
-    {
-      onFilterOrCollectionId({ filter: updatedSearchFilter });
-    }
-  }, [ effectiveFilters, onFilterOrCollectionId ]);
-
-  function handleOnClearAll()
-  {
-    const clearedFilters = FiltersService.searchFilterToLocalFilters(FiltersService.defaultFilter);
-    setFilters(lockedRepositoryId !== undefined ? { ...clearedFilters, repositories: [ lockedRepositoryId ] } : clearedFilters);
-    onClearAll();
-  }
+    const updatedLocalFilters: LocalFiltersType = {
+      ...effectiveFilters,
+      keyword,
+      searchIn: effectiveFilters?.searchIn ?? (keyword === "" ? undefined : DEFAULT_SEARCH_IN)
+    };
+    emitUpdatedLocalFilters(updatedLocalFilters);
+  }, [ effectiveFilters, emitUpdatedLocalFilters ]);
 
   function handleToggleSortOrder(): void
   {
-    onFilterChangeWrapper("sortOrder", filters?.sortOrder === "1" ? "-1" : "1");
+    handleFilterPropertyChange("sortOrder", effectiveFilters?.sortOrder === "1" ? "-1" : "1");
   }
 
   const sortCriteria = useMemo<readonly SortCriterionOptionType<SearchSortingProperty>[]>(
@@ -141,7 +128,7 @@ export const FiltersBar = forwardRef<FiltersBarRef, FiltersBarType>(({
     [ t ]
   );
 
-  const activeSortBy = filters?.sortBy ?? SearchSortingProperty.ModificationDate;
+  const activeSortBy = effectiveFilters?.sortBy ?? SearchSortingProperty.ModificationDate;
 
   return (
     <Flex gap="xs" align="end">
@@ -149,20 +136,21 @@ export const FiltersBar = forwardRef<FiltersBarRef, FiltersBarType>(({
       <SortControl
         criteria={sortCriteria}
         value={activeSortBy}
-        isAscending={filters?.sortOrder === "1"}
-        onCriterionChange={criterion => onFilterChangeWrapper("sortBy", criterion)}
+        isAscending={effectiveFilters?.sortOrder === "1"}
+        onCriterionChange={criterion => handleFilterPropertyChange("sortBy", criterion)}
         onDirectionToggle={handleToggleSortOrder}
       />
-      {filters?.images === undefined && <Box flex={1} miw={0}>
-        <SearchFilters
-          filters={effectiveFilters}
-          lockedRepositoryId={lockedRepositoryId}
-          setFilters={setFilters}
-          onFilterChange={onFilterChangeWrapper}
-          onClearAll={handleOnClearAll}
-        />
-      </Box>}
+      {effectiveFilters?.images === undefined && (
+        <Box flex={1} miw={0}>
+          <SearchFilters
+            filters={effectiveFilters}
+            lockedRepositoryId={lockedRepositoryId}
+            onKeywordChange={handleKeywordChange}
+            onFilterChange={handleFilterPropertyChange}
+            onClearAll={onClearAll}
+          />
+        </Box>
+      )}
     </Flex>
   );
-});
-FiltersBar.displayName = "FiltersBar";
+}

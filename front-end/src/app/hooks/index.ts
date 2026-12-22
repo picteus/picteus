@@ -14,7 +14,6 @@ export { default as useRunCapabilities } from "./useRunCapabilities.tsx";
 export { default as useAssessExtension } from "./useAssessExtension.ts";
 export { default as useSynchronizeExtension } from "./useSynchronizeExtension.tsx";
 export { default as useImageNavigation } from "./useImageNavigation.tsx";
-export { default as useInterceptedState } from "./useInterceptedState.tsx";
 export { default as useImageDateChanged } from "./useImageDateChanged.tsx";
 export { default as useThrottledAsyncAction } from "./useThrottledAsyncAction.tsx";
 export { default as useImageCommands, type UseImageCommandsResultType } from "./useImageCommands.tsx";

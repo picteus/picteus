@@ -1,23 +1,24 @@
-import React, { ReactElement, ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Flex } from "@mantine/core";
 
-import { SearchRange } from "@picteus/ws-client";
+import { type Collection, type SearchFilter, SearchOriginNature, type SearchRange } from "@picteus/ws-client";
 
 import {
   ChannelEnum,
-  EventInformationType,
-  FilterOrCollectionId,
-  ImageExplorerDataType,
-  ImageWithCaption,
-  ViewMode,
-  ViewTabDataType
+  type EventInformationType,
+  type FilterOrCollectionId,
+  type ImageExplorerDataType,
+  type ImageWithCaption,
+  type ViewMode,
+  type ViewTabDataType
 } from "types";
 import { ToastService } from "utils";
-import { useSocketEvents } from "app/context";
-import { useInterceptedState } from "app/hooks";
-import { EventService, ImageService, StorageService } from "app/services";
+import { useSocketEvent, useSocketEvents } from "app/context";
+import { useCollection, useCollections } from "app/hooks";
+import { EventService, FiltersService, ImageService, StorageService } from "app/services";
 import { Container, EmptyResults } from "app/components";
-import { ControllerBar, ImagesContent, ImagesContentRef } from "./components";
+
+import { ControllerBar, ImagesContent, type ImagesContentRef } from "./components";
 
 import style from "./ImagesView.module.scss";
 
@@ -34,16 +35,51 @@ const REPOSITORY_CHANNELS: readonly ChannelEnum[] = [
   ChannelEnum.REPOSITORY_MODE_WATCHING
 ];
 
-type ImagesViewType = {
-  viewData: ViewTabDataType | { viewMode: ViewMode, images: ImageWithCaption[] };
-  isDefault: boolean;
-  withRefreshButton?: boolean;
-  lockedRepositoryId?: string;
-  withCollectionsBar?: boolean;
-  controlBarChildren?: ReactNode;
-  loader?: ReactNode;
-  onEmptyResults: () => ReactElement<typeof EmptyResults>;
+type ImagesViewDataType = ViewTabDataType | { viewMode: ViewMode; images: ImageWithCaption[] };
+
+type FilterSelectionStateType = {
+  readonly collectionId: number | undefined;
+  readonly filter: SearchFilter | undefined;
 };
+
+type ImagesViewPropsType = {
+  readonly viewData: ImagesViewDataType;
+  readonly isDefault: boolean;
+  readonly withRefreshButton?: boolean;
+  readonly lockedRepositoryId?: string;
+  readonly withCollectionsBar?: boolean;
+  readonly controlBarChildren?: ReactNode;
+  readonly loader?: ReactNode;
+  readonly onEmptyResults: () => ReactElement<typeof EmptyResults>;
+};
+
+function computeSelectionFromViewData(viewData: ImagesViewDataType): FilterSelectionStateType
+{
+  if ("filterOrCollectionId" in viewData)
+  {
+    if ("collectionId" in viewData.filterOrCollectionId)
+    {
+      return {
+        collectionId: viewData.filterOrCollectionId.collectionId,
+        filter: undefined
+      };
+    }
+    return {
+      collectionId: undefined,
+      filter: viewData.filterOrCollectionId.filter
+    };
+  }
+
+  return {
+    collectionId: undefined,
+    filter: {
+      origin: {
+        kind: SearchOriginNature.Images,
+        ids: viewData.images.map(image => image.id)
+      }
+    }
+  };
+}
 
 export default function ImagesView({
   viewData,
@@ -54,26 +90,55 @@ export default function ImagesView({
   controlBarChildren,
   loader,
   onEmptyResults
-}: ImagesViewType)
+}: ImagesViewPropsType): ReactElement
 {
   const imagesContentRef = useRef<ImagesContentRef>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const scrollRootRef = useRef<HTMLDivElement>(null);
-  const [ filterOrCollectionId, setFilterOrCollectionId ] = useInterceptedState<FilterOrCollectionId>("filterOrCollectionId" in viewData ? viewData.filterOrCollectionId : {
-    filter: {
-      origin: {
-        kind: "images",
-        ids: viewData.images.map(image => image.id)
-      }
-    }
-  });
-  const hasFilterOrCollectionId = useMemo<boolean>(() => "filterOrCollectionId" in viewData, [ viewData ]);
-  const [ images, setImages ] = useState<ImageWithCaption[] | undefined>("images" in viewData ? viewData.images : undefined);
-  const [ viewMode, setViewMode ] = useInterceptedState<ViewMode>("mode" in viewData ? viewData.mode : viewData.viewMode);
-  const [ displayRefreshAlert, setDisplayRefreshAlert ] = useState<boolean>(false);
-  const autoReloadImagesViews = useMemo<boolean>(() => StorageService.getAutoReloadImagesViews(), []);
   const isFirstRenderRef = useRef<boolean>(true);
+
+  const [ selection, setSelection ] = useState<FilterSelectionStateType>(() => computeSelectionFromViewData(viewData));
+  const [ viewMode, setViewMode ] = useState<ViewMode>("mode" in viewData ? viewData.mode : viewData.viewMode);
+  const [ displayRefreshAlert, setDisplayRefreshAlert ] = useState<boolean>(false);
+
+  const images = "images" in viewData ? viewData.images : undefined;
+  const hasFilterOrCollectionId = "filterOrCollectionId" in viewData;
+  const autoReloadImagesViews = useMemo<boolean>(() => StorageService.getAutoReloadImagesViews(), []);
+  const { data: collections = [] } = useCollections();
+  const { data: fetchedCollection } = useCollection(selection.collectionId);
+
+  const selectedCollection = useMemo<Collection | undefined>(
+    () => selection.collectionId !== undefined
+      ? (collections.find(collection => collection.id === selection.collectionId) ?? fetchedCollection)
+      : undefined,
+    [ collections, fetchedCollection, selection.collectionId ]
+  );
+
+  const activeFilter = selection.filter ?? selectedCollection?.filter;
+
+  const queryTarget = useMemo<FilterOrCollectionId>(() =>
+  {
+    if (
+      selection.collectionId !== undefined
+      && (selection.filter === undefined || (selectedCollection !== undefined && FiltersService.areFiltersEqual(selection.filter, selectedCollection.filter)))
+    )
+    {
+      return { collectionId: selection.collectionId };
+    }
+    return { filter: activeFilter ?? FiltersService.defaultFilter };
+  }, [ activeFilter, selectedCollection, selection.collectionId, selection.filter ]);
+
+  const persistIfDefault = useCallback((nextMode: ViewMode, nextFilterOrCollectionId: FilterOrCollectionId): void =>
+  {
+    if (isDefault === true)
+    {
+      StorageService.setMainViewTabData({
+        mode: nextMode,
+        filterOrCollectionId: nextFilterOrCollectionId
+      });
+    }
+  }, [ isDefault ]);
 
   const handleOnRefresh = useCallback((): void =>
   {
@@ -83,38 +148,18 @@ export default function ImagesView({
 
   useEffect(() =>
   {
-    if ("images" in viewData)
-    {
-      setImages(viewData.images);
-      setFilterOrCollectionId({
-        filter: {
-          origin: {
-            kind: "images",
-            ids: viewData.images.map(image => image.id)
-          }
-        }
-      });
-    }
-    else
-    {
-      setImages(undefined);
-    }
-
-    if ("filterOrCollectionId" in viewData)
-    {
-      setFilterOrCollectionId(viewData.filterOrCollectionId);
-    }
+    setSelection(computeSelectionFromViewData(viewData));
 
     if ("mode" in viewData)
     {
       setViewMode(viewData.mode);
     }
-    else if ("viewMode" in viewData)
+    else
     {
       setViewMode(viewData.viewMode);
     }
 
-    if (isFirstRenderRef.current)
+    if (isFirstRenderRef.current === true)
     {
       isFirstRenderRef.current = false;
     }
@@ -122,7 +167,17 @@ export default function ImagesView({
     {
       handleOnRefresh();
     }
-  }, [ viewData, setFilterOrCollectionId, setViewMode, handleOnRefresh ]);
+  }, [ viewData, handleOnRefresh ]);
+
+  useSocketEvent(ChannelEnum.COLLECTION_DELETED, event =>
+  {
+    const deletedCollectionId = EventService.computeEventEntityId<number>(event);
+    if (deletedCollectionId !== undefined && deletedCollectionId === selection.collectionId)
+    {
+      setSelection({ collectionId: undefined, filter: FiltersService.defaultFilter });
+      persistIfDefault(viewMode, { filter: FiltersService.defaultFilter });
+    }
+  });
 
   const onFetchData = useCallback((searchRange: SearchRange): Promise<ImageExplorerDataType> =>
   {
@@ -131,19 +186,19 @@ export default function ImagesView({
       return Promise.resolve({ total: images.length, images });
     }
     return ImageService.searchImages({
-      filter: "filter" in filterOrCollectionId ? filterOrCollectionId.filter : undefined,
-      collectionId: "collectionId" in filterOrCollectionId ? filterOrCollectionId.collectionId : undefined,
+      filter: "filter" in queryTarget ? queryTarget.filter : undefined,
+      collectionId: "collectionId" in queryTarget ? queryTarget.collectionId : undefined,
       range: {
         take: searchRange.take,
         skip: searchRange.skip
       }
-    }).then((result) =>
+    }).then(result =>
     {
       return Promise.resolve<ImageExplorerDataType>({
         total: result.totalCount,
         images: result.items
       });
-    }).catch((error) =>
+    }).catch(error =>
     {
       ToastService.apiCallError(error, "Can't fetch images");
       return Promise.resolve<ImageExplorerDataType>({
@@ -151,7 +206,7 @@ export default function ImagesView({
         images: []
       });
     });
-  }, [ filterOrCollectionId, images ]);
+  }, [ queryTarget, images ]);
 
   useSocketEvents(IMAGE_CHANNELS, (event: EventInformationType): void =>
   {
@@ -192,60 +247,79 @@ export default function ImagesView({
     handleOnRefresh();
   });
 
-  const handleOnFilterOrCollectionId = useCallback((updatedFilterOrCollectionId: FilterOrCollectionId): void =>
+  const handleSelectCollection = useCallback((collection: Collection): void =>
   {
-    setFilterOrCollectionId(updatedFilterOrCollectionId);
-    if (JSON.stringify(updatedFilterOrCollectionId) !== JSON.stringify(filterOrCollectionId))
-    {
-      if (isDefault === true)
-      {
-        StorageService.setMainViewTabData({
-          mode: viewMode,
-          filterOrCollectionId: updatedFilterOrCollectionId
-        });
-      }
-    }
-  }, [ filterOrCollectionId, viewMode ]);
+    setSelection({ collectionId: collection.id, filter: undefined });
+    persistIfDefault(viewMode, { collectionId: collection.id });
+  }, [ persistIfDefault, viewMode ]);
 
-  const handleOnViewMode = useCallback((updatedViewMode: ViewMode) =>
+  const handleFilterChange = useCallback((nextFilter: SearchFilter): void =>
+  {
+    if (selectedCollection !== undefined && FiltersService.areFiltersEqual(nextFilter, selectedCollection.filter) === true)
+    {
+      setSelection({ collectionId: selectedCollection.id, filter: undefined });
+      persistIfDefault(viewMode, { collectionId: selectedCollection.id });
+      return;
+    }
+
+    setSelection(previous => ({ collectionId: previous.collectionId, filter: nextFilter }));
+    persistIfDefault(viewMode, { filter: nextFilter });
+  }, [ persistIfDefault, selectedCollection, viewMode ]);
+
+  const handleClearAll = useCallback((): void =>
+  {
+    const clearedFilter: SearchFilter = lockedRepositoryId !== undefined
+      ? {
+        ...FiltersService.defaultFilter,
+        origin: { kind: SearchOriginNature.Repositories, ids: [ lockedRepositoryId ] }
+      }
+      : FiltersService.defaultFilter;
+    setSelection({ collectionId: undefined, filter: clearedFilter });
+    persistIfDefault(viewMode, { filter: clearedFilter });
+  }, [ lockedRepositoryId, persistIfDefault, viewMode ]);
+
+  const handleOnViewMode = useCallback((updatedViewMode: ViewMode): void =>
   {
     setViewMode(updatedViewMode);
-    if (isDefault === true)
-    {
-      StorageService.setMainViewTabData({ mode: updatedViewMode, filterOrCollectionId });
-    }
+    persistIfDefault(updatedViewMode, queryTarget);
     handleOnRefresh();
-  }, [ filterOrCollectionId, handleOnRefresh ]);
+  }, [ handleOnRefresh, persistIfDefault, queryTarget ]);
 
-  return (<Flex ref={containerRef} direction="column" className={style.container}>
-    <ControllerBar
-      children={controlBarChildren}
-      withFilter={isDefault || lockedRepositoryId !== undefined}
-      lockedRepositoryId={lockedRepositoryId}
-      withCollectionsBar={withCollectionsBar ?? true}
-      initialFilterOrCollectionId={filterOrCollectionId}
-      onFilterOrCollectionId={handleOnFilterOrCollectionId}
-      withRefreshButton={withRefreshButton === undefined ? hasFilterOrCollectionId : withRefreshButton}
-      displayRefreshAlert={displayRefreshAlert}
-      onRefresh={handleOnRefresh}
-      viewMode={viewMode}
-      onViewMode={handleOnViewMode}
-    />
-    <div ref={contentRef} className={style.content}>
-      <div ref={scrollRootRef} className={style.scrolling}>
-        <Container>
-          {loader ? loader : <ImagesContent
-            ref={imagesContentRef}
-            viewMode={viewMode}
-            containerRef={containerRef}
-            contentRef={contentRef}
-            scrollRootRef={scrollRootRef}
-            onEmptyResults={onEmptyResults}
-            onFetchData={onFetchData}
-          />
-          }
-        </Container>
+  return (
+    <Flex ref={containerRef} direction="column" className={style.container}>
+      <ControllerBar
+        children={controlBarChildren}
+        withFilter={isDefault || lockedRepositoryId !== undefined}
+        lockedRepositoryId={lockedRepositoryId}
+        withCollectionsBar={withCollectionsBar ?? true}
+        selectedCollection={selectedCollection}
+        filter={activeFilter}
+        onSelectCollection={handleSelectCollection}
+        onFilterChange={handleFilterChange}
+        onClearAll={handleClearAll}
+        withRefreshButton={withRefreshButton === undefined ? hasFilterOrCollectionId : withRefreshButton}
+        displayRefreshAlert={displayRefreshAlert}
+        onRefresh={handleOnRefresh}
+        viewMode={viewMode}
+        onViewMode={handleOnViewMode}
+      />
+      <div ref={contentRef} className={style.content}>
+        <div ref={scrollRootRef} className={style.scrolling}>
+          <Container>
+            {loader ? loader : (
+              <ImagesContent
+                ref={imagesContentRef}
+                viewMode={viewMode}
+                containerRef={containerRef}
+                contentRef={contentRef}
+                scrollRootRef={scrollRootRef}
+                onEmptyResults={onEmptyResults}
+                onFetchData={onFetchData}
+              />
+            )}
+          </Container>
+        </div>
       </div>
-    </div>
-  </Flex>);
+    </Flex>
+  );
 }

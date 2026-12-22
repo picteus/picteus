@@ -22,17 +22,18 @@ function resolveNavigationViewData(
   {
     return undefined;
   }
+  const latestMode = StorageService.getMainViewTabData(FiltersService.defaultFilter).mode ?? baseViewData.mode;
   if (navigationState.openCollectionId !== undefined)
   {
     return {
-      mode: baseViewData.mode,
+      mode: latestMode,
       filterOrCollectionId: { collectionId: navigationState.openCollectionId }
     };
   }
   if (navigationState.shouldResetFilter === true)
   {
     return {
-      mode: baseViewData.mode,
+      mode: latestMode,
       filterOrCollectionId: { filter: FiltersService.defaultFilter }
     };
   }

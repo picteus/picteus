@@ -41,7 +41,7 @@ import style from "./SearchFilters.module.scss";
 type SearchFiltersType = {
   filters?: LocalFiltersType;
   lockedRepositoryId?: string;
-  setFilters: React.Dispatch<React.SetStateAction<LocalFiltersType | undefined>>;
+  onKeywordChange: (keyword: string) => void;
   onFilterChange: (key: string, value?: string[] | SearchProperties | SearchFeatures | SearchSortingProperty | ("-1" | "1")) => void;
   onClearAll: () => void;
 };
@@ -49,7 +49,7 @@ type SearchFiltersType = {
 export function SearchFilters({
   filters,
   lockedRepositoryId,
-  setFilters,
+  onKeywordChange,
   onFilterChange,
   onClearAll
 }: SearchFiltersType)
@@ -57,7 +57,8 @@ export function SearchFilters({
   const [ t ] = useTranslation();
   const containerRef = useRef<HTMLDivElement>(null);
   const { width } = useContainerDimensions(containerRef);
-  const [ searchText, setSearchText ] = useState<string>();
+  const [ searchText, setSearchText ] = useState<string>(filters?.keyword ?? "");
+  const isUserTypingRef = useRef<boolean>(false);
   const [ isOpened, setIsOpened ] = useState<boolean>(false);
   const { data: repositories = [] } = useRepositories();
   const { data: tags = [] } = useTags();
@@ -77,27 +78,23 @@ export function SearchFilters({
     return options;
   }, [ tags ]);
 
-  useEffect(() =>
-  {
-    setSearchText(filters?.keyword ?? "");
-  }, [ filters ]);
-
-  const debouncedSearchCallback = useDebouncedCallback(async (searchText: string) =>
-  {
-    setFilters((previousValue: LocalFiltersType | undefined) => ({
-      ...previousValue,
-      keyword: searchText,
-      searchIn: previousValue?.searchIn ?? ((searchText === undefined || searchText === "") ? undefined : [ "inName", "inMetadata", "inFeatures" ])
-    }));
-  }, 400);
+  const filterKeyword = filters?.keyword ?? "";
 
   useEffect(() =>
   {
-    if (searchText !== undefined)
+    isUserTypingRef.current = false;
+    setSearchText(filterKeyword);
+  }, [ filterKeyword ]);
+
+  const debouncedSearchCallback = useDebouncedCallback((nextSearchText: string): void =>
+  {
+    if (isUserTypingRef.current === false)
     {
-      debouncedSearchCallback(searchText);
+      return;
     }
-  }, [ searchText ]);
+    isUserTypingRef.current = false;
+    onKeywordChange(nextSearchText);
+  }, 400);
 
   function renderActiveFiltersPills()
   {
@@ -215,9 +212,11 @@ export function SearchFilters({
                     size="sm"
                     variant="transparent"
                     c="dimmed"
-                    onClick={(event) =>
+                    onClick={event =>
                     {
                       event.stopPropagation();
+                      isUserTypingRef.current = false;
+                      setSearchText("");
                       onClearAll();
                     }}
                   >
@@ -245,8 +244,14 @@ export function SearchFilters({
               {renderActiveFiltersPills()}
               <input
                 placeholder={renderActiveFiltersPills()?.length ? "" : t("field.search")}
-                value={searchText || ""}
-                onChange={(event) => setSearchText(event.target.value)}
+                value={searchText}
+                onChange={event =>
+                {
+                  const nextSearchText = event.target.value;
+                  isUserTypingRef.current = true;
+                  setSearchText(nextSearchText);
+                  debouncedSearchCallback(nextSearchText);
+                }}
                 className={style.input}
               />
             </Flex>

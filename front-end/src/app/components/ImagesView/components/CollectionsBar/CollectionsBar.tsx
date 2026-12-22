@@ -1,5 +1,5 @@
-import React, { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { Box, Button, Center, Loader, Menu, Tooltip } from "@mantine/core";
+import { type ReactElement, useState } from "react";
+import { Box, Button, Center, Loader, Menu, ScrollArea, Tooltip } from "@mantine/core";
 import {
   IconChevronDown,
   IconDeviceFloppy,
@@ -9,18 +9,12 @@ import {
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
-import {
-  Collection as PicteusCollection,
-  SearchFilter,
-  SearchFilterFromJSON,
-  SearchOriginNature
-} from "@picteus/ws-client";
+import { type Collection as PicteusCollection, type SearchFilter, SearchOriginNature } from "@picteus/ws-client";
 
-import { ChannelEnum } from "types";
 import { ToastService } from "utils";
-import { useActionModalContext, useSocketEvent } from "app/context";
-import { useCollection, useCollections, useUpdateCollectionMutation } from "app/hooks";
-import { EventService } from "app/services";
+import { useActionModalContext } from "app/context";
+import { useCollections, useUpdateCollectionMutation } from "app/hooks";
+import { FiltersService } from "app/services";
 import {
   AddOrUpdateCollection,
   CollectionLabel,
@@ -30,93 +24,37 @@ import {
 } from "app/components";
 
 
-export interface CollectionsBarRef
-{
-  clearCollection: () => void;
-}
+const COLLECTION_BUTTON_WIDTH = 240;
+const DROPDOWN_MAX_HEIGHT = "75vh";
 
-type CollectionsBarType = {
-  searchFilter?: SearchFilter;
-  initialCollectionId?: number;
-  onCollection: (collection: PicteusCollection | undefined) => void;
+type CollectionsBarPropsType = {
+  readonly selectedCollection: PicteusCollection | undefined;
+  readonly searchFilter: SearchFilter | undefined;
+  readonly onSelectCollection: (collection: PicteusCollection) => void;
 };
 
-export const CollectionsBar = forwardRef<CollectionsBarRef, CollectionsBarType>(({
+export default function CollectionsBar({
+  selectedCollection,
   searchFilter,
-  initialCollectionId,
-  onCollection
-}, ref) =>
+  onSelectCollection
+}: CollectionsBarPropsType): ReactElement
 {
   const [ t ] = useTranslation();
   const { addModal } = useActionModalContext();
-  const { data: collections = [], isLoading: loading } = useCollections();
-  const { data: initialCollection } = useCollection(initialCollectionId);
+  const { data: collections = [], isLoading } = useCollections();
   const updateCollectionMutation = useUpdateCollectionMutation();
-  const [ menuOpened, setMenuOpened ] = useState<boolean>(false);
-  const [ selectedCollection, setSelectedCollection ] = useState<PicteusCollection | undefined>();
-  const [ saveDisabled, setSaveDisabled ] = useState<boolean>(true);
-  const onCollectionRef = useRef<(collection: PicteusCollection) => void>(onCollection);
-  const previousInitialIdRef = useRef<number | undefined>(undefined);
+  const [ isMenuOpened, setIsMenuOpened ] = useState<boolean>(false);
 
-  useEffect(() =>
-  {
-    onCollectionRef.current = onCollection;
-  }, [ onCollection ]);
-
-  useSocketEvent(ChannelEnum.COLLECTION_DELETED, (event) =>
-  {
-    if (EventService.computeEventEntityId<number>(event) === selectedCollection?.id)
-    {
-      setSelectedCollection(undefined);
-      onCollection(undefined);
-    }
-  });
-
-  useEffect(() =>
-  {
-    if (initialCollectionId === undefined)
-    {
-      previousInitialIdRef.current = undefined;
-      return;
-    }
-
-    if (initialCollection && initialCollection.id === initialCollectionId && initialCollection.id !== previousInitialIdRef.current)
-    {
-      previousInitialIdRef.current = initialCollection.id;
-      setSelectedCollection(initialCollection);
-      onCollectionRef.current(initialCollection);
-    }
-  }, [ initialCollection, initialCollectionId ]);
-
-  useEffect(() =>
-  {
-    setSaveDisabled(
-      selectedCollection === undefined ||
-      searchFilter === undefined ||
-      searchFilter.origin?.kind === SearchOriginNature.Images ||
-      JSON.stringify(SearchFilterFromJSON(selectedCollection.filter)) === JSON.stringify(SearchFilterFromJSON(searchFilter))
-    );
-  }, [ searchFilter, selectedCollection ]);
-
-  useImperativeHandle(ref, () => ({
-    clearCollection: () =>
-    {
-      previousInitialIdRef.current = undefined;
-      setSelectedCollection(undefined);
-    }
-  }));
-
-  function handleOnSelectedCollection(collection: PicteusCollection)
-  {
-    setSelectedCollection(collection);
-    setSaveDisabled(true);
-    onCollection(collection);
-  }
+  const isManualFilter = searchFilter?.origin?.kind === SearchOriginNature.Images;
+  const isSaveDisabled =
+    selectedCollection === undefined
+    || searchFilter === undefined
+    || isManualFilter === true
+    || FiltersService.areFiltersEqual(selectedCollection.filter, searchFilter) === true;
 
   function handleOnSaveCurrent(): void
   {
     const CollectionModalIcon = EntityIcons.collection;
-    const isManualFilter = searchFilter?.origin?.kind === SearchOriginNature.Images;
     addModal({
       title: t(isManualFilter === true ? "addOrUpdateCollectionModal.addTitle" : "addOrUpdateCollectionModal.addSmartTitle"),
       icon: { icon: <CollectionModalIcon stroke={Common.IconStrokeSize}/> },
@@ -124,11 +62,7 @@ export const CollectionsBar = forwardRef<CollectionsBarRef, CollectionsBarType>(
       body: (
         <AddOrUpdateCollection
           searchFilter={searchFilter!}
-          onSuccess={(collection) =>
-          {
-            setSelectedCollection(collection);
-            onCollection(collection);
-          }}
+          onSuccess={onSelectCollection}
         />
       )
     });
@@ -136,15 +70,15 @@ export const CollectionsBar = forwardRef<CollectionsBarRef, CollectionsBarType>(
 
   async function handleOnUpdateCurrent(): Promise<void>
   {
-    if (!selectedCollection)
+    if (selectedCollection === undefined)
     {
       return;
     }
 
-    let collection: PicteusCollection;
+    let updatedCollection: PicteusCollection;
     try
     {
-      collection = await updateCollectionMutation.mutateAsync({
+      updatedCollection = await updateCollectionMutation.mutateAsync({
         id: selectedCollection.id,
         name: selectedCollection.name,
         searchFilter,
@@ -158,48 +92,48 @@ export const CollectionsBar = forwardRef<CollectionsBarRef, CollectionsBarType>(
     }
 
     ToastService.success(t("addOrUpdateCollectionModal.successUpdate"));
-    setSelectedCollection(collection);
-    setSaveDisabled(true);
-    onCollection(collection);
+    onSelectCollection(updatedCollection);
   }
 
-  const width = 240;
   const hasCollections = collections.length > 0;
+
   return (
     <Button.Group>
       <Menu
         shadow="md"
-        width={width}
+        width={COLLECTION_BUTTON_WIDTH}
         position="bottom"
         trigger="click-hover"
-        opened={menuOpened}
-        onChange={setMenuOpened}
-        disabled={!hasCollections}
+        opened={isMenuOpened}
+        onChange={setIsMenuOpened}
+        disabled={hasCollections === false}
         styles={{ itemLabel: { minWidth: 0 } }}
       >
         <Menu.Target>
           <Button
             variant="default"
-            w={width}
+            w={COLLECTION_BUTTON_WIDTH}
             leftSection={selectedCollection === undefined ? <IconLibraryPhoto size={Common.IconXSmallSize}/> : undefined}
             rightSection={<IconChevronDown size={Common.IconXSmallSize}/>}
-            disabled={!hasCollections}
+            disabled={hasCollections === false}
           >
             {selectedCollection !== undefined
               ? <CollectionLabel collection={selectedCollection}/>
               : t("field.collections")}
           </Button>
         </Menu.Target>
-        <Menu.Dropdown style={{ maxHeight: "75%", overflowY: "auto" }}>
-          {loading && <Box p="sm"><Center><Loader size="sm"/></Center></Box>}
-          {!loading && collections.map((collection) => (
-            <Menu.Item
-              key={collection.id}
-              onClick={() => handleOnSelectedCollection(collection)}
-            >
-              <CollectionLabel collection={collection}/>
-            </Menu.Item>
-          ))}
+        <Menu.Dropdown>
+          <ScrollArea.Autosize mah={DROPDOWN_MAX_HEIGHT}>
+            {isLoading === true && <Box p="sm"><Center><Loader size="sm"/></Center></Box>}
+            {isLoading === false && collections.map(collection => (
+              <Menu.Item
+                key={collection.id}
+                onClick={() => onSelectCollection(collection)}
+              >
+                <CollectionLabel collection={collection}/>
+              </Menu.Item>
+            ))}
+          </ScrollArea.Autosize>
         </Menu.Dropdown>
       </Menu>
       <Menu shadow="md" width={160} position="bottom" trigger="click-hover" withinPortal={true}>
@@ -212,31 +146,32 @@ export const CollectionsBar = forwardRef<CollectionsBarRef, CollectionsBarType>(
             <IconPlayerPlayFilled size={Common.IconXSmallSize}/>
           </Button>
         </Menu.Target>
-        <Menu.Dropdown style={{ maxHeight: "75%", overflowY: "auto" }}>
-          {searchFilter !== undefined && (
-            <SearchFilterCommandMenuItems filter={searchFilter}/>
-          )}
+        <Menu.Dropdown>
+          <ScrollArea.Autosize mah={DROPDOWN_MAX_HEIGHT}>
+            {searchFilter !== undefined && (
+              <SearchFilterCommandMenuItems filter={searchFilter}/>
+            )}
+          </ScrollArea.Autosize>
         </Menu.Dropdown>
       </Menu>
-      {selectedCollection && (
+      {selectedCollection !== undefined && (
         <Tooltip label={t("button.save", { name: selectedCollection.name })}>
           <Button
             variant="default"
             px="xs"
-            disabled={saveDisabled || updateCollectionMutation.isPending}
+            disabled={isSaveDisabled || updateCollectionMutation.isPending}
             loading={updateCollectionMutation.isPending}
-            onClick={handleOnUpdateCurrent}
+            onClick={() => void handleOnUpdateCurrent()}
           >
             <IconDeviceFloppy size={Common.IconXSmallSize}/>
           </Button>
         </Tooltip>
       )}
       <Tooltip label={t("button.add")}>
-        <Button variant="default" px="xs" disabled={!searchFilter} onClick={handleOnSaveCurrent}>
+        <Button variant="default" px="xs" disabled={searchFilter === undefined} onClick={handleOnSaveCurrent}>
           <IconPlus size={Common.IconXSmallSize}/>
         </Button>
       </Tooltip>
     </Button.Group>
   );
-});
-CollectionsBar.displayName = "CollectionsBar";
+}

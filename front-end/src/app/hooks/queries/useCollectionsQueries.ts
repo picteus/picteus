@@ -164,8 +164,9 @@ export function useCreateCollectionMutation(): UseMutationResult<Collection, Err
       {
         return CollectionService.create(name, searchFilter, comment);
       },
-      onSuccess: (): void =>
+      onSuccess: (createdCollection: Collection): void =>
       {
+        queryClient.setQueryData(queryKeys.collections.detail(createdCollection.id), createdCollection);
         void queryClient.invalidateQueries({ queryKey: queryKeys.collections.list });
       }
     }
@@ -189,8 +190,8 @@ export function useUpdateCollectionMutation(): UseMutationResult<Collection, Err
       },
       onSuccess: (updatedCollection: Collection): void =>
       {
+        queryClient.setQueryData(queryKeys.collections.detail(updatedCollection.id), updatedCollection);
         void queryClient.invalidateQueries({ queryKey: queryKeys.collections.list });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.collections.detail(updatedCollection.id) });
         void queryClient.invalidateQueries({ queryKey: queryKeys.collections.collectionSummaries(updatedCollection.id) });
       }
     }
