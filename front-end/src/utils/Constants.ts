@@ -19,6 +19,10 @@ export const DESK_TAB_QUERY_PARAMETER_NAME = "tabId";
 
 export const APPLICATION_MANUAL_URL = "https://picteus.github.io/picteus";
 
+export const COLLECTIONS_MANUAL_URL = `${APPLICATION_MANUAL_URL}/docs/manual/collections`;
+
+export const REPOSITORIES_MANUAL_URL = `${APPLICATION_MANUAL_URL}/docs/manual/repositories`;
+
 export const EXTENSIONS_MANUAL_URL = `${APPLICATION_MANUAL_URL}/docs/extensions`;
 
 export function computeExtensionSidebarUuid(extensionId: string, id: string): string

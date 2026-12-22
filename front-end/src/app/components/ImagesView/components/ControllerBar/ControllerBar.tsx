@@ -1,4 +1,4 @@
-import React, { ReactNode, useCallback, useMemo, useRef, useState } from "react";
+import React, { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionIcon, Box, Flex, Tooltip } from "@mantine/core";
 import { IconLayoutDashboard, IconListDetails, IconPhoto } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -7,6 +7,7 @@ import { Collection, SearchFilterFromJSON } from "@picteus/ws-client";
 import { FilterOrCollectionId, ViewMode } from "types";
 import { FiltersService } from "app/services";
 import { RefreshButton } from "app/components";
+
 import { CollectionsBar, CollectionsBarRef, FiltersBar, FiltersBarRef } from "..";
 
 import style from "./ControllerBar.module.scss";
@@ -45,17 +46,41 @@ export default function ControllerBar({
   const [ currentCollection, setCurrentCollection ] = useState<Collection | undefined>();
   const currentCollectionRef = useRef<Collection | undefined>(currentCollection);
   currentCollectionRef.current = currentCollection;
-  const [ initialCollectionId ] = useState<number | undefined>("collectionId" in initialFilterOrCollectionId ? initialFilterOrCollectionId.collectionId : undefined);
+  const externalCollectionId = "collectionId" in initialFilterOrCollectionId ? initialFilterOrCollectionId.collectionId : undefined;
+  const lastEmittedRef = useRef<FilterOrCollectionId | undefined>(undefined);
   const collectionsBarRef = useRef<CollectionsBarRef>(null);
   const filtersBarRef = useRef<FiltersBarRef>(null);
+
+  const emitFilterOrCollectionId = useCallback((value: FilterOrCollectionId): void =>
+  {
+    lastEmittedRef.current = value;
+    onFilterOrCollectionId(value);
+  }, [ onFilterOrCollectionId ]);
+
+  useEffect(() =>
+  {
+    if (initialFilterOrCollectionId === lastEmittedRef.current)
+    {
+      return;
+    }
+
+    // We synchronize filter and collection controls when ExplorerScreen updates viewData externally (e.g. from CollectionsScreen).
+    if ("filter" in initialFilterOrCollectionId)
+    {
+      currentCollectionRef.current = undefined;
+      setCurrentCollection(undefined);
+      collectionsBarRef.current?.clearCollection();
+      filtersBarRef.current?.setFilter(initialFilterOrCollectionId.filter);
+    }
+  }, [ initialFilterOrCollectionId ]);
 
   const handleOnCollection = useCallback((collection: Collection | undefined) =>
   {
     currentCollectionRef.current = collection;
     setCurrentCollection(collection);
     filtersBarRef.current?.setFilter(collection ? collection.filter : FiltersService.defaultFilter);
-    onFilterOrCollectionId(collection ? { collectionId: collection.id } : { filter: FiltersService.defaultFilter });
-  }, [ onFilterOrCollectionId ]);
+    emitFilterOrCollectionId(collection ? { collectionId: collection.id } : { filter: FiltersService.defaultFilter });
+  }, [ emitFilterOrCollectionId ]);
 
   const handleOnFilterOrCollectionId = useCallback((filterOrCollectionId: FilterOrCollectionId): void =>
   {
@@ -64,20 +89,20 @@ export default function ControllerBar({
       const collection = currentCollectionRef.current;
       if (collection !== undefined && JSON.stringify(SearchFilterFromJSON(filterOrCollectionId.filter)) === JSON.stringify(SearchFilterFromJSON(collection.filter)))
       {
-        onFilterOrCollectionId({ collectionId: collection.id });
+        emitFilterOrCollectionId({ collectionId: collection.id });
       }
       else
       {
         currentCollectionRef.current = undefined;
         setCurrentCollection(undefined);
-        onFilterOrCollectionId(filterOrCollectionId);
+        emitFilterOrCollectionId(filterOrCollectionId);
       }
     }
     else
     {
-      onFilterOrCollectionId(filterOrCollectionId);
+      emitFilterOrCollectionId(filterOrCollectionId);
     }
-  }, [ onFilterOrCollectionId ]);
+  }, [ emitFilterOrCollectionId ]);
 
   const handleOnClearAll = useCallback((): void =>
   {
@@ -110,7 +135,7 @@ export default function ControllerBar({
             <CollectionsBar
               ref={collectionsBarRef}
               searchFilter={"filter" in initialFilterOrCollectionId ? initialFilterOrCollectionId.filter : currentCollection?.filter}
-              initialCollectionId={initialCollectionId}
+              initialCollectionId={externalCollectionId}
               onCollection={handleOnCollection}
             />
           )}

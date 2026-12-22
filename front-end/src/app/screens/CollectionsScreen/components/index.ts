@@ -1,4 +1,11 @@
-export { default as AddOrUpdateCollection } from "./AddOrUpdateCollection/AddOrUpdateCollection.tsx";
-export { default as CollectionActions } from "./CollectionActions/CollectionActions.tsx";
-export { default as CollectionDetail } from "./CollectionDetail/CollectionDetail.tsx";
-export { default as CollectionTop } from "./CollectionTop/CollectionTop.tsx";
+export { default as CollectionDrawerContent } from "./CollectionDrawerContent/CollectionDrawerContent.tsx";
+export { default as CollectionDrawerHeader } from "./CollectionDrawerHeader/CollectionDrawerHeader.tsx";
+export { default as CollectionModalTitle } from "./CollectionModalTitle/CollectionModalTitle.tsx";
+export { default as CollectionsGettingStartedSlot } from "./CollectionsGettingStartedSlot/CollectionsGettingStartedSlot.tsx";
+export { default as CollectionsGrid } from "./CollectionsGrid/CollectionsGrid.tsx";
+export { default as CollectionsHeader } from "./CollectionsHeader/CollectionsHeader.tsx";
+export { default as CollectionsTable } from "./CollectionsTable/CollectionsTable.tsx";
+export {
+  default as CollectionsToolbar,
+  type CollectionKindCountsType
+} from "./CollectionsToolbar/CollectionsToolbar.tsx";

@@ -2,6 +2,7 @@ import { ManifestCapabilityId, SearchFilter } from "@picteus/ws-client";
 
 import {
   ActionCenterUsageDataType,
+  CollectionsViewSettingsType,
   DeskTabType,
   ExtensionsViewSettingsType,
   FolderTypes,
@@ -20,6 +21,7 @@ export const StorageKeys =
     AUTO_RELOAD_IMAGES_VIEWS: "autoReloadImagesViews",
     CLOSEST_IMAGES_EMBEDDING_NAME: "closestImagesEmbeddingName",
     CLOSEST_IMAGES_RESULTS_COUNT: "closestImagesResultsCount",
+    COLLECTIONS_VIEW_SETTINGS: "collectionsViewSettings",
     COLOR_SCHEME: "colorScheme",
     COMMANDS_DO_NOT_ASK_AGAIN: "commandsDoNotAskAgain",
     COMMANDS_PARAMETERS: "commandsParameters",
@@ -241,6 +243,25 @@ function getMainViewTabData(defaultFilter: SearchFilter): ViewTabDataType
 function setMainViewTabData(viewTabData: ViewTabDataType): void
 {
   setJson(StorageKeys.MAIN_TAB, viewTabData);
+}
+
+const DEFAULT_COLLECTIONS_VIEW_SETTINGS: CollectionsViewSettingsType = {
+  viewMode: "cards",
+  sortCriterion: "name",
+  isSortAscending: true,
+  kindFilter: "all",
+  searchText: ""
+};
+
+function getCollectionsViewSettings(): CollectionsViewSettingsType
+{
+  const storedSettings = getJson<Partial<CollectionsViewSettingsType>>(StorageKeys.COLLECTIONS_VIEW_SETTINGS);
+  return { ...DEFAULT_COLLECTIONS_VIEW_SETTINGS, ...storedSettings };
+}
+
+function setCollectionsViewSettings(viewSettings: CollectionsViewSettingsType): void
+{
+  setJson(StorageKeys.COLLECTIONS_VIEW_SETTINGS, viewSettings);
 }
 
 const DEFAULT_REPOSITORIES_VIEW_SETTINGS: RepositoriesViewSettingsType = {
@@ -577,6 +598,8 @@ export default {
   setExtensionIntentShowShouldConfirm,
   getMainViewTabData,
   setMainViewTabData,
+  getCollectionsViewSettings,
+  setCollectionsViewSettings,
   getRepositoriesViewSettings,
   setRepositoriesViewSettings,
   getExtensionsViewSettings,

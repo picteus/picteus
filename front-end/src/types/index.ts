@@ -268,7 +268,27 @@ export type ViewTabDataType = {
   filterOrCollectionId: FilterOrCollectionId;
 };
 
+export type ExplorerNavigationStateType = {
+  readonly openCollectionId?: number;
+  readonly shouldResetFilter?: boolean;
+  readonly requestTimestamp: number;
+};
+
 export type CatalogViewModeType = "cards" | "list";
+
+export type CollectionKindType = "smart" | "manual";
+
+export type CollectionsKindFilterType = "all" | CollectionKindType;
+
+export type CollectionsSortCriterionType = "name" | "kind" | "imageCount" | "createdOn";
+
+export type CollectionsViewSettingsType = {
+  viewMode: CatalogViewModeType;
+  sortCriterion: CollectionsSortCriterionType;
+  isSortAscending: boolean;
+  kindFilter: CollectionsKindFilterType;
+  searchText: string;
+};
 
 export type RepositoriesSortCriterionType = "name" | "imageCount" | "createdOn" | "status";
 

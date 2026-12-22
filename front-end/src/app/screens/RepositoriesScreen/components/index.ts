@@ -1,5 +1,5 @@
 export { default as AddOrUpdateRepository } from "./AddOrUpdateRepository/AddOrUpdateRepository.tsx";
-export { default as FirstLaunchSlot } from "./FirstLaunchSlot/FirstLaunchSlot.tsx";
+export { default as RepositoriesGettingStartedSlot } from "./RepositoriesGettingStartedSlot/RepositoriesGettingStartedSlot.tsx";
 export { default as RepositoriesGrid } from "./RepositoriesGrid/RepositoriesGrid.tsx";
 export { default as RepositoriesHeader } from "./RepositoriesHeader/RepositoriesHeader.tsx";
 export { default as RepositoriesTable } from "./RepositoriesTable/RepositoriesTable.tsx";

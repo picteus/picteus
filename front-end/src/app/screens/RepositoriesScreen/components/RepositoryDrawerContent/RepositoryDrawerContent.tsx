@@ -1,5 +1,5 @@
 import { ReactElement } from "react";
-import { Button, CopyButton, Divider, Flex, Stack, Text } from "@mantine/core";
+import { Button, CopyButton, Flex, Stack, Text } from "@mantine/core";
 import { IconAppWindow } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
@@ -7,7 +7,8 @@ import { Repository, RepositoryActivity, RepositoryMode } from "@picteus/ws-clie
 
 import { removeFilePrefixFromUrl } from "utils";
 import { useOpenExplorer } from "app/hooks";
-import { ActionLink, Common, CopyText, DetailList, EntityIcons, FormatedDate, NoValue } from "app/components";
+import { ActionLink, CatalogDetailDrawerContent, Common, EntityIcons, NoValue } from "app/components";
+
 import { REPOSITORY_OPEN_IN_NEW_WINDOW_ENABLED } from "../../RepositoriesConstants.ts";
 import { RepositoryPreviews, RepositoryStatusPill } from "..";
 
@@ -15,13 +16,12 @@ import { RepositoryPreviews, RepositoryStatusPill } from "..";
 const DRAWER_PREVIEWS_COUNT = 6;
 const DRAWER_PREVIEW_EDGE = 138;
 
-
-type RepositoryDrawerContentType = {
-  repository: Repository;
-  activity?: RepositoryActivity;
-  imageCount?: number;
-  onViewImages?: () => void;
-  onOpenInNewWindow?: () => void;
+type RepositoryDrawerContentPropsType = {
+  readonly repository: Repository;
+  readonly activity?: RepositoryActivity;
+  readonly imageCount?: number;
+  readonly onViewImages?: () => void;
+  readonly onOpenInNewWindow?: () => void;
 };
 
 export default function RepositoryDrawerContent({
@@ -30,7 +30,7 @@ export default function RepositoryDrawerContent({
   imageCount,
   onViewImages,
   onOpenInNewWindow
-}: RepositoryDrawerContentType): ReactElement
+}: RepositoryDrawerContentPropsType): ReactElement
 {
   const [ t ] = useTranslation();
   const openExplorer = useOpenExplorer();
@@ -41,15 +41,17 @@ export default function RepositoryDrawerContent({
   const ImageIcon = EntityIcons.image;
 
   return (
-    <Stack gap="md">
-      <Flex gap="xs" align="center">
-        <RepositoryStatusPill repository={repository} activity={activity}/>
-        {!isDisabled && imageCount !== undefined && (
-          <Text size="sm" c="dimmed">{t("repositoryScreen.imagesCount", { count: imageCount })}</Text>
-        )}
-      </Flex>
-      {hasActions === true && (
-        <Stack gap="xs">
+    <CatalogDetailDrawerContent
+      statusRow={(
+        <Flex gap="xs" align="center">
+          <RepositoryStatusPill repository={repository} activity={activity}/>
+          {!isDisabled && imageCount !== undefined && (
+            <Text size="sm" c="dimmed">{t("repositoryScreen.imagesCount", { count: imageCount })}</Text>
+          )}
+        </Flex>
+      )}
+      actions={hasActions === true ? (
+        <>
           {onViewImages !== undefined && (
             <Button
               disabled={isDisabled}
@@ -69,18 +71,22 @@ export default function RepositoryDrawerContent({
               {t("repositoryScreen.drawer.openInNewWindow")}
             </Button>
           )}
-        </Stack>
+        </>
+      ) : undefined}
+      recentImagesAction={!isDisabled && onViewImages !== undefined && imageCount !== undefined ? (
+        <ActionLink size="xs" onClick={onViewImages}>
+          {t("repositoryScreen.drawer.viewAll", { number: imageCount })}
+        </ActionLink>
+      ) : undefined}
+      recentImages={(
+        <RepositoryPreviews repositoryId={repository.id} count={DRAWER_PREVIEWS_COUNT} edge={DRAWER_PREVIEW_EDGE}/>
       )}
-      <Flex justify="space-between" align="center">
-        <Text size="sm" fw={600}>{t("repositoryScreen.drawer.recentImages")}</Text>
-        {!isDisabled && onViewImages !== undefined && imageCount !== undefined && (
-          <ActionLink size="xs" onClick={onViewImages}>
-            {t("repositoryScreen.drawer.viewAll", { number: imageCount })}
-          </ActionLink>
-        )}
-      </Flex>
-      <RepositoryPreviews repositoryId={repository.id} count={DRAWER_PREVIEWS_COUNT} edge={DRAWER_PREVIEW_EDGE}/>
-      <Divider/>
+      metadata={{
+        id: repository.id,
+        creationDate: repository.creationDate,
+        modificationDate: repository.modificationDate
+      }}
+    >
       <Stack gap={6}>
         <Text size="xs" fw={500} c="dimmed">{t("repositoryScreen.drawer.folder")}</Text>
         <Text size="sm">{path}</Text>
@@ -101,28 +107,6 @@ export default function RepositoryDrawerContent({
         <Text size="xs" fw={500} c="dimmed">{t("field.comment")}</Text>
         {repository.comment ? <Text size="sm">{repository.comment}</Text> : <NoValue/>}
       </Stack>
-      <DetailList
-        gap="xs"
-        align="center"
-        items={[
-          {
-            label: t("field.id"),
-            value: (
-              <CopyText value={repository.id} inline={true}>
-                <Text size="sm">{repository.id}</Text>
-              </CopyText>
-            )
-          },
-          {
-            label: t("field.createdOn"),
-            value: <FormatedDate timestamp={repository.creationDate}/>
-          },
-          {
-            label: t("field.modifiedOn"),
-            value: <FormatedDate timestamp={repository.modificationDate}/>
-          }
-        ]}
-      />
-    </Stack>
+    </CatalogDetailDrawerContent>
   );
 }

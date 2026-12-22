@@ -30,6 +30,7 @@ import {
 } from "app/hooks";
 import { GenerationService, ImageService, StorageService } from "app/services";
 import {
+  AddOrUpdateCollection,
   Common,
   computeIcon,
   EmptyResults,
@@ -39,7 +40,7 @@ import {
   ImageMenuSelectCommandEntry,
   ImageMenuSelectEntry
 } from "app/components";
-import { AddOrUpdateCollection } from "app/screens/CollectionsScreen/components";
+
 import { AddToCollection } from "./components";
 
 import style from "./SelectedImages.module.scss";

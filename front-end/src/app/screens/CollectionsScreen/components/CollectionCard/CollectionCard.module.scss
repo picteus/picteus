@@ -1,0 +1,24 @@
+.cardWrapper
+{
+  &:hover .exploreAction,
+  &:focus-within .exploreAction
+  {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.mosaicWrapper
+{
+  position: relative;
+}
+
+.exploreAction
+{
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}

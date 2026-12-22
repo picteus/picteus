@@ -1,0 +1,39 @@
+.cardMosaic
+{
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-rows: repeat(2, 74px);
+  gap: 4px;
+  width: 100%;
+  border-radius: var(--mantine-radius-sm);
+  overflow: hidden;
+}
+
+.miniMosaic
+{
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+  gap: 2px;
+  flex: 0 0 auto;
+  border-radius: var(--mantine-radius-xs);
+  overflow: hidden;
+}
+
+.emptySlot
+{
+  width: 100%;
+  height: 100%;
+  background-color: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6));
+}
+
+.emptyOverlay
+{
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}

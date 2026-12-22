@@ -1,6 +1,5 @@
 import {
   IconActivity,
-  IconBooks,
   IconBox,
   IconFolder,
   IconFolders,
@@ -19,7 +18,7 @@ export const EntityIcons = {
   repository: IconFolder,
   repositories: IconFolders,
   collection: IconLibrary,
-  collections: IconBooks,
+  collections: IconLibrary,
   command: IconTerminal2,
   commands: IconTerminal2,
   extension: IconBox,
@@ -35,7 +34,7 @@ export const ScreenIcons = {
   desk: IconStack2,
   generation: IconSparkles,
   repositories: IconFolders,
-  collections: IconBooks,
+  collections: IconLibrary,
   extensions: IconBox,
   activity: IconActivity,
   settings: IconSettings

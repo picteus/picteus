@@ -67,7 +67,7 @@ export default function RepositoriesToolbar({
       {
         value: "imageCount",
         label: t("field.imageCount"),
-        description: t("repositoryScreen.sort.imageCountDescription"),
+        description: t("sort.descriptions.mostImagesFirst"),
         icon: <ImageIcon size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
       },
       {
@@ -89,7 +89,7 @@ export default function RepositoriesToolbar({
     <CatalogToolbar
       gap="md"
       searchText={searchText}
-      searchPlaceholder={t("repositoryScreen.searchPlaceholder")}
+      searchPlaceholder={t("catalog.searchNamesAndComments")}
       onSearchTextChange={onSearchTextChange}
       segmentValue={originFilter}
       segmentItems={originItems}

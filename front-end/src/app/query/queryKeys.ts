@@ -25,7 +25,10 @@ export const queryKeys =
     },
     collections: {
       list: [ collections, "list" ] as const,
-      detail: (collectionId: number) => [ collections, detail, collectionId ] as const
+      detail: (collectionId: number) => [ collections, detail, collectionId ] as const,
+      allSummaries: [ collections, summaries ] as const,
+      collectionSummaries: (collectionId: number) => [ collections, summaries, collectionId ] as const,
+      summaries: (collectionId: number, count: number) => [ collections, summaries, collectionId, count ] as const
     },
     extensions: {
       list: [ extensions, "list" ] as const,

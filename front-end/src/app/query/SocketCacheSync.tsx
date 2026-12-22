@@ -77,6 +77,7 @@ export function SocketCacheSync(): null
         queueInvalidate(queryKeys.images.hasAny);
         queueInvalidate(queryKeys.images.allPickerSummaries);
         queueInvalidate(queryKeys.images.allCommandSummaries);
+        queueInvalidate(queryKeys.collections.allSummaries);
       }
       else if (channel === ChannelEnum.IMAGE_UPDATED)
       {
@@ -87,6 +88,7 @@ export function SocketCacheSync(): null
         }
         queueInvalidate(queryKeys.images.allPickerSummaries);
         queueInvalidate(queryKeys.images.allCommandSummaries);
+        queueInvalidate(queryKeys.collections.allSummaries);
       }
       else if (channel === ChannelEnum.IMAGE_DELETED)
       {
@@ -97,6 +99,7 @@ export function SocketCacheSync(): null
           : queryKeys.repositories.allSummaries;
         queueInvalidate(summariesKey);
         queueInvalidate(queryKeys.images.all);
+        queueInvalidate(queryKeys.collections.allSummaries);
       }
       else if (channel === ChannelEnum.IMAGE_TAGS_UPDATED)
       {
@@ -106,6 +109,7 @@ export function SocketCacheSync(): null
           queueInvalidate(queryKeys.images.detail(imageId));
         }
         queueInvalidate(queryKeys.repositories.tags);
+        queueInvalidate(queryKeys.collections.allSummaries);
       }
       else if (channel === ChannelEnum.IMAGE_FEATURES_UPDATED)
       {
@@ -115,6 +119,7 @@ export function SocketCacheSync(): null
           queueInvalidate(queryKeys.images.detail(imageId));
         }
         queueInvalidate(queryKeys.repositories.features);
+        queueInvalidate(queryKeys.collections.allSummaries);
       }
       else if (channel === ChannelEnum.IMAGE_EMBEDDINGS_UPDATED)
       {
@@ -137,10 +142,12 @@ export function SocketCacheSync(): null
             if (channel === ChannelEnum.COLLECTION_DELETED)
             {
               queueRemove(queryKeys.collections.detail(collectionId));
+              queueRemove(queryKeys.collections.collectionSummaries(collectionId));
             }
             else
             {
               queueInvalidate(queryKeys.collections.detail(collectionId));
+              queueInvalidate(queryKeys.collections.collectionSummaries(collectionId));
             }
           }
         }
@@ -196,6 +203,7 @@ export function SocketCacheSync(): null
           queueInvalidate(queryKeys.repositories.tags);
           queueInvalidate(queryKeys.repositories.features);
           queueInvalidate(queryKeys.repositories.embeddings);
+          queueInvalidate(queryKeys.collections.allSummaries);
         }
         if (isVisibilityChangedEvent === true)
         {

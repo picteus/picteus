@@ -1,29 +1,37 @@
-import { ReactElement } from "react";
-import { IconHandClick, IconWand } from "@tabler/icons-react";
+import { type ReactElement } from "react";
+import { IconFilterBolt, IconPhotoCheck } from "@tabler/icons-react";
 
-import { Collection, SearchOriginNature } from "@picteus/ws-client";
+import { Collection } from "@picteus/ws-client";
+
+import { CollectionKindType } from "types";
+import { CollectionService } from "app/services";
 
 import Common from "../Common/Common.ts";
 
 
-type CollectionIconPropsType = {
-  readonly collection: Collection;
+type CollectionIconPropsType = (
+  | { readonly collection: Collection; readonly kind?: never }
+  | { readonly collection?: never; readonly kind: CollectionKindType }
+) & {
   readonly size?: number;
+  readonly color?: string;
 };
 
 export default function CollectionIcon({
   collection,
-  size = 14
+  kind,
+  size = 14,
+  color = "var(--mantine-color-dimmed)"
 }: CollectionIconPropsType): ReactElement
 {
-  const isManual = collection.filter.origin?.kind === SearchOriginNature.Images;
-  const Icon = isManual === true ? IconHandClick : IconWand;
+  const isManual = collection !== undefined ? CollectionService.isManual(collection) : kind === "manual";
+  const Icon = isManual === true ? IconPhotoCheck : IconFilterBolt;
 
   return (
     <Icon
       size={size}
       stroke={Common.IconStrokeSize}
-      color="var(--mantine-color-dimmed)"
+      color={color}
       style={{ flexShrink: 0 }}
     />
   );

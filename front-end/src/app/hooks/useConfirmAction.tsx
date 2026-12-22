@@ -16,6 +16,7 @@ export interface ConfirmOptions
   content?: ReactNode;
   icon?: ContentIconType | ReactNode;
   size?: SizeType;
+  confirmLabel?: string;
 }
 
 interface ConfirmActionType
@@ -86,7 +87,7 @@ export default function useConfirmAction(): (confirmActionType: ConfirmActionTyp
           }
         },
         {
-          label: i18n.t("button.confirm"),
+          label: options.confirmLabel ?? i18n.t("button.confirm"),
           color: "red",
           onClick: (close) =>
           {

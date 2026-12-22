@@ -1,10 +1,11 @@
-import { ReactElement, useCallback, useMemo } from "react";
-import { useNavigate } from "react-router-dom";
+import { ReactElement, useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import { IconPhotoSearch } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { RepositoryMode } from "@picteus/ws-client";
 
+import { ExplorerNavigationStateType, ViewTabDataType } from "types";
 import { ROUTES } from "utils";
 import { TitleBarPortal } from "app/layout";
 import { useRepositories } from "app/hooks";
@@ -12,16 +13,86 @@ import { FiltersService, StorageService } from "app/services";
 import { EmptyResults, ImagesView, StackableScreen } from "app/components";
 
 
+function resolveNavigationViewData(
+  baseViewData: ViewTabDataType,
+  navigationState: ExplorerNavigationStateType | null
+): ViewTabDataType | undefined
+{
+  if (navigationState === null)
+  {
+    return undefined;
+  }
+  if (navigationState.openCollectionId !== undefined)
+  {
+    return {
+      mode: baseViewData.mode,
+      filterOrCollectionId: { collectionId: navigationState.openCollectionId }
+    };
+  }
+  if (navigationState.shouldResetFilter === true)
+  {
+    return {
+      mode: baseViewData.mode,
+      filterOrCollectionId: { filter: FiltersService.defaultFilter }
+    };
+  }
+  return undefined;
+}
+
 export default function ExplorerScreen(): ReactElement
 {
   const [ t ] = useTranslation();
+  const location = useLocation();
   const navigate = useNavigate();
   const { data: repositories = [] } = useRepositories();
+  const handledNavigationTimestampRef = useRef<number | undefined>(undefined);
 
-  const viewData = useMemo(() =>
+  const [ viewData, setViewData ] = useState<ViewTabDataType>(() =>
   {
-    return StorageService.getMainViewTabData(FiltersService.defaultFilter);
-  }, []);
+    const storedViewData = StorageService.getMainViewTabData(FiltersService.defaultFilter);
+    const navigationState = location.state as ExplorerNavigationStateType | null;
+    const overriddenViewData = resolveNavigationViewData(storedViewData, navigationState);
+    if (overriddenViewData !== undefined && navigationState !== null)
+    {
+      handledNavigationTimestampRef.current = navigationState.requestTimestamp;
+      StorageService.setMainViewTabData(overriddenViewData);
+      return overriddenViewData;
+    }
+    return storedViewData;
+  });
+
+  useEffect(() =>
+  {
+    const navigationState = location.state as ExplorerNavigationStateType | null;
+    if (navigationState === null)
+    {
+      return;
+    }
+
+    const isActionable = navigationState.openCollectionId !== undefined || navigationState.shouldResetFilter === true;
+    if (isActionable === false)
+    {
+      return;
+    }
+
+    const requestTimestamp = navigationState.requestTimestamp;
+    if (handledNavigationTimestampRef.current !== requestTimestamp)
+    {
+      handledNavigationTimestampRef.current = requestTimestamp;
+      setViewData(previous =>
+      {
+        const nextViewData = resolveNavigationViewData(previous, navigationState);
+        if (nextViewData === undefined)
+        {
+          return previous;
+        }
+        StorageService.setMainViewTabData(nextViewData);
+        return nextViewData;
+      });
+    }
+
+    navigate(location.pathname, { replace: true, state: null });
+  }, [ location.pathname, location.state, navigate ]);
 
   const computeEmptyResults = useCallback(() =>
   {

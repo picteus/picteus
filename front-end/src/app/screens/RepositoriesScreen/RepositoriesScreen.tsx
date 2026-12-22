@@ -1,4 +1,4 @@
-import { ReactElement, useCallback, useEffect, useMemo, useState } from "react";
+import { type ReactElement, useCallback, useMemo, useState } from "react";
 import { Stack } from "@mantine/core";
 import { IconFolderSearch } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -18,8 +18,8 @@ import {
 } from "app/hooks";
 import { RepositoriesService, StorageService } from "app/services";
 import {
+  CatalogDetailDrawer,
   CatalogScreenLayout,
-  Drawer,
   EntityIcons,
   RepositoryIcon,
   RepositoryIdentity,
@@ -27,10 +27,11 @@ import {
   StackableScreen,
   useStackNavigator
 } from "app/components";
+
 import RepositoryImagesScreen from "../RepositoryImagesScreen/RepositoryImagesScreen.tsx";
 import {
   AddOrUpdateRepository,
-  FirstLaunchSlot,
+  RepositoriesGettingStartedSlot,
   RepositoriesGrid,
   RepositoriesHeader,
   RepositoriesTable,
@@ -54,7 +55,7 @@ function RepositoriesScreenContent(): ReactElement
   const [ t ] = useTranslation();
   const { data: repositories = [], isLoading } = useRepositories();
   const { data: activities = [] } = useRepositoryActivities();
-  const [ selectedRepository, setSelectedRepository ] = useState<Repository>();
+  const [ selectedRepositoryId, setSelectedRepositoryId ] = useState<string>();
   const { addModal } = useActionModalContext();
   const openFolderPicker = useFolderPicker();
   const stackNavigator = useStackNavigator();
@@ -74,21 +75,17 @@ function RepositoriesScreenContent(): ReactElement
     getDefaultAscending: criterion => criterion === "name" || criterion === "status"
   });
 
-  useEffect(() =>
+  const selectedRepository = useMemo<Repository | undefined>(
+    () => selectedRepositoryId !== undefined
+      ? repositories.find(repositoryItem => repositoryItem.id === selectedRepositoryId)
+      : undefined,
+    [ repositories, selectedRepositoryId ]
+  );
+
+  const handleOpenRepository = useCallback((repository: Repository): void =>
   {
-    if (selectedRepository)
-    {
-      const updated = repositories.find(repositoryItem => repositoryItem.id === selectedRepository.id);
-      if (updated && updated !== selectedRepository)
-      {
-        setSelectedRepository(updated);
-      }
-      else if (!updated)
-      {
-        setSelectedRepository(undefined);
-      }
-    }
-  }, [ repositories, selectedRepository ]);
+    setSelectedRepositoryId(repository.id);
+  }, []);
 
   const activitiesByRepositoryId = useMemo(
     () => new Map<string, RepositoryActivity>(activities.map(activity => [ activity.id, activity ])),
@@ -150,8 +147,8 @@ function RepositoriesScreenContent(): ReactElement
     [ repositories, viewSettings, imageCounts, activitiesByRepositoryId ]
   );
 
-  const firstLaunchSlot = (isLoading === false && originCounts.user === 0) ? (
-    <FirstLaunchSlot onChooseFolder={() => void handleOnChooseFolder()}/>
+  const gettingStartedSlot = (isLoading === false && originCounts.user === 0) ? (
+    <RepositoriesGettingStartedSlot onChooseFolder={() => void handleOnChooseFolder()}/>
   ) : undefined;
 
   function nothing(): void
@@ -160,7 +157,7 @@ function RepositoriesScreenContent(): ReactElement
 
   function handleOnViewImages(repository: Repository): void
   {
-    setSelectedRepository(undefined);
+    setSelectedRepositoryId(undefined);
     stackNavigator.push({
       title: repository.name,
       icon: { icon: EntityIcons.repository },
@@ -250,24 +247,24 @@ function RepositoriesScreenContent(): ReactElement
         visibleCount={visibleRepositories.length}
         hasActiveFilters={hasSearchText}
         emptyIcon={IconFolderSearch}
-        emptyFallback={firstLaunchSlot}
+        emptyFallback={gettingStartedSlot}
         filteredEmptyState={{
           title: t("repositoryScreen.emptyFiltered.title"),
           description: t("repositoryScreen.emptyFiltered.description"),
           clearButtonText: t("button.clearSearch"),
           onClear: () => handleOnSearchTextChange("")
         }}
-        emptyScopeFallback={firstLaunchSlot}
+        emptyScopeFallback={gettingStartedSlot}
         hasStickyHeader={viewSettings.viewMode === "list"}
       >
         <Stack gap="lg">
-          {firstLaunchSlot}
+          {gettingStartedSlot}
           {viewSettings.viewMode === "cards" ? (
             <RepositoriesGrid
               repositories={visibleRepositories}
               imageCounts={imageCounts}
               activities={activitiesByRepositoryId}
-              onOpen={setSelectedRepository}
+              onOpen={handleOpenRepository}
               onViewImages={handleOnViewImages}
               onOpenInNewWindow={handleOnOpenInNewWindow}
               onEdit={openAddOrUpdateRepositoryModal}
@@ -281,7 +278,7 @@ function RepositoriesScreenContent(): ReactElement
               sortCriterion={viewSettings.sortCriterion}
               isSortAscending={viewSettings.isSortAscending}
               onSort={handleHeaderSort}
-              onOpen={setSelectedRepository}
+              onOpen={handleOpenRepository}
               onViewImages={handleOnViewImages}
               onOpenInNewWindow={handleOnOpenInNewWindow}
               onEdit={openAddOrUpdateRepositoryModal}
@@ -290,10 +287,9 @@ function RepositoriesScreenContent(): ReactElement
           )}
         </Stack>
       </CatalogScreenLayout>
-      <Drawer
+      <CatalogDetailDrawer
         opened={selectedRepository !== undefined}
-        onClose={() => setSelectedRepository(undefined)}
-        size={480}
+        onClose={() => setSelectedRepositoryId(undefined)}
         title={
           selectedRepository && (
             <RepositoryIdentity
@@ -320,7 +316,7 @@ function RepositoriesScreenContent(): ReactElement
             onOpenInNewWindow={() => handleOnOpenInNewWindow(selectedRepository)}
           />
         )}
-      </Drawer>
+      </CatalogDetailDrawer>
     </>
   );
 }

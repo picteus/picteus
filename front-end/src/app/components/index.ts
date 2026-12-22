@@ -54,8 +54,11 @@ export { default as DialogForm } from "./DialogForm/DialogForm.tsx";
 export { default as CopyText } from "./CopyText/CopyText.tsx";
 export { default as Markdown } from "./Markdown/Markdown.tsx";
 export { default as Manual } from "./Manual/Manual.tsx";
+export { default as AddOrUpdateCollection } from "./AddOrUpdateCollection/AddOrUpdateCollection.tsx";
 export { default as CollectionIcon } from "./CollectionIcon/CollectionIcon.tsx";
 export { default as CollectionLabel } from "./CollectionLabel/CollectionLabel.tsx";
+export { default as GettingStartedSlot } from "./GettingStartedSlot/GettingStartedSlot.tsx";
+export { default as SearchFilterCommandMenuItems } from "./SearchFilterCommandMenuItems/SearchFilterCommandMenuItems.tsx";
 export { default as RepositoryIcon } from "./RepositoryIcon/RepositoryIcon.tsx";
 export { default as RepositoryIdentity } from "./RepositoryIdentity/RepositoryIdentity.tsx";
 export { default as RepositorySelect } from "./RepositorySelect/RepositorySelect.tsx";
@@ -107,6 +110,10 @@ export { default as InteractiveCard } from "./InteractiveCard/InteractiveCard.ts
 export { default as OverflowMenu } from "./OverflowMenu/OverflowMenu.tsx";
 export { default as IconTile } from "./IconTile/IconTile.tsx";
 export { default as CatalogScreenLayout } from "./CatalogScreenLayout/CatalogScreenLayout.tsx";
+export {
+  default as CatalogDetailDrawer,
+  CatalogDetailDrawerContent
+} from "./CatalogDetailDrawer/CatalogDetailDrawer.tsx";
 export { default as CatalogToolbar } from "./CatalogToolbar/CatalogToolbar.tsx";
 export { default as ExtensionCategories } from "./ExtensionCategories/ExtensionCategories.tsx";
 export { default as ExtensionStatusPill, EXTENSION_STATUS_COLORS } from "./ExtensionStatusPill/ExtensionStatusPill.tsx";

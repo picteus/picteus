@@ -11,7 +11,6 @@ import { useTranslation } from "react-i18next";
 
 import {
   Collection as PicteusCollection,
-  CommandEntity,
   SearchFilter,
   SearchFilterFromJSON,
   SearchOriginNature
@@ -20,26 +19,21 @@ import {
 import { ChannelEnum } from "types";
 import { ToastService } from "utils";
 import { useActionModalContext, useSocketEvent } from "app/context";
-import {
-  useCollection,
-  useCollections,
-  useExtensionCommandRunner,
-  useExtensionCommands,
-  useRunCapabilities,
-  useUpdateCollectionMutation
-} from "app/hooks";
+import { useCollection, useCollections, useUpdateCollectionMutation } from "app/hooks";
 import { EventService } from "app/services";
-import { CollectionLabel, CommandIcon, Common, computeIcon, EntityIcons, MenuItemEntry } from "app/components";
-import AddOrUpdateCollection
-  from "../../../../screens/CollectionsScreen/components/AddOrUpdateCollection/AddOrUpdateCollection.tsx";
+import {
+  AddOrUpdateCollection,
+  CollectionLabel,
+  Common,
+  EntityIcons,
+  SearchFilterCommandMenuItems
+} from "app/components";
 
 
 export interface CollectionsBarRef
 {
   clearCollection: () => void;
 }
-
-const commandEntities = [ CommandEntity.Images ];
 
 type CollectionsBarType = {
   searchFilter?: SearchFilter;
@@ -58,9 +52,6 @@ export const CollectionsBar = forwardRef<CollectionsBarRef, CollectionsBarType>(
   const { data: collections = [], isLoading: loading } = useCollections();
   const { data: initialCollection } = useCollection(initialCollectionId);
   const updateCollectionMutation = useUpdateCollectionMutation();
-  const commandRunner = useExtensionCommandRunner();
-  const extensionsImageCommands = useExtensionCommands(commandEntities);
-  const { searchRunCapabilities } = useRunCapabilities();
   const [ menuOpened, setMenuOpened ] = useState<boolean>(false);
   const [ selectedCollection, setSelectedCollection ] = useState<PicteusCollection | undefined>();
   const [ saveDisabled, setSaveDisabled ] = useState<boolean>(true);
@@ -83,13 +74,19 @@ export const CollectionsBar = forwardRef<CollectionsBarRef, CollectionsBarType>(
 
   useEffect(() =>
   {
-    if (initialCollection && initialCollection.id !== previousInitialIdRef.current)
+    if (initialCollectionId === undefined)
+    {
+      previousInitialIdRef.current = undefined;
+      return;
+    }
+
+    if (initialCollection && initialCollection.id === initialCollectionId && initialCollection.id !== previousInitialIdRef.current)
     {
       previousInitialIdRef.current = initialCollection.id;
       setSelectedCollection(initialCollection);
       onCollectionRef.current(initialCollection);
     }
-  }, [ initialCollection ]);
+  }, [ initialCollection, initialCollectionId ]);
 
   useEffect(() =>
   {
@@ -104,6 +101,7 @@ export const CollectionsBar = forwardRef<CollectionsBarRef, CollectionsBarType>(
   useImperativeHandle(ref, () => ({
     clearCollection: () =>
     {
+      previousInitialIdRef.current = undefined;
       setSelectedCollection(undefined);
     }
   }));
@@ -115,11 +113,12 @@ export const CollectionsBar = forwardRef<CollectionsBarRef, CollectionsBarType>(
     onCollection(collection);
   }
 
-  function handleOnSaveCurrent()
+  function handleOnSaveCurrent(): void
   {
     const CollectionModalIcon = EntityIcons.collection;
+    const isManualFilter = searchFilter?.origin?.kind === SearchOriginNature.Images;
     addModal({
-      title: t("addOrUpdateCollectionModal.addTitle"),
+      title: t(isManualFilter === true ? "addOrUpdateCollectionModal.addTitle" : "addOrUpdateCollectionModal.addSmartTitle"),
       icon: { icon: <CollectionModalIcon stroke={Common.IconStrokeSize}/> },
       size: "s",
       body: (
@@ -162,14 +161,6 @@ export const CollectionsBar = forwardRef<CollectionsBarRef, CollectionsBarType>(
     setSelectedCollection(collection);
     setSaveDisabled(true);
     onCollection(collection);
-  }
-
-  function handleOnSynchronize(): void
-  {
-    if (searchFilter)
-    {
-      searchRunCapabilities({ filter: searchFilter });
-    }
   }
 
   const width = 240;
@@ -216,38 +207,15 @@ export const CollectionsBar = forwardRef<CollectionsBarRef, CollectionsBarType>(
           <Button
             variant="default"
             px="xs"
-            disabled={!searchFilter || !extensionsImageCommands}
+            disabled={searchFilter === undefined}
           >
             <IconPlayerPlayFilled size={Common.IconXSmallSize}/>
           </Button>
         </Menu.Target>
         <Menu.Dropdown style={{ maxHeight: "75%", overflowY: "auto" }}>
-          <Menu.Label>{t("commands.coreFeatures")}</Menu.Label>
-          <MenuItemEntry
-            icon={computeIcon("synchronize")}
-            label={t("commands.synchronize")}
-            subLabel={t("commands.allExtensionsDetails")}
-            onClick={handleOnSynchronize}
-          />
-          {extensionsImageCommands?.length > 0 && <>
-            <Menu.Label>{t("commands.extensionsCommands")}</Menu.Label>
-            {extensionsImageCommands.map((extensionCommand) =>
-            {
-              const extension = extensionCommand.extension;
-              const command = extensionCommand.command;
-              const manifest = extension.manifest;
-              return (
-                <MenuItemEntry
-                  key={`${manifest.id}-${command.id}`}
-                  extensionId={manifest.id}
-                  icon={<CommandIcon extensionId={manifest.id} command={command} size="xs"/>}
-                  label={command.label}
-                  subLabel={manifest.name}
-                  onClick={() => commandRunner(manifest.id, command, searchFilter)}
-                />
-              );
-            })}
-          </>}
+          {searchFilter !== undefined && (
+            <SearchFilterCommandMenuItems filter={searchFilter}/>
+          )}
         </Menu.Dropdown>
       </Menu>
       {selectedCollection && (
