@@ -1,0 +1,60 @@
+name: Docker CI
+run-name: Builds and publishes the Docker image
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-and-publish:
+    name: Build and Publish
+    runs-on: ubuntu-latest
+    steps:
+      - id: checkout
+        name: Checks out the project
+        uses: actions/checkout@v7
+      - id: pat-setup
+        name: Sets a Personal Access Token
+        env:
+          GH_TOKEN: ${{ secrets.PICTEUS_CHROME_EXTENSIONS_TOKEN }}
+        shell: bash
+        run: |
+          git config --global url."https://${GH_TOKEN}@github.com/".insteadOf "https://github.com/"
+          git config --global credential.helper ""
+          git config --global credential.useHttpPath true
+      - id: node-setup
+        name: Sets up Node.js 22
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22.x'
+          cache: 'npm'
+      - id: python-setup
+        name: Sets up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+      - id: java-setup
+        name: Sets up Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+      - id: install
+        name: Installs the required workspace dependencies
+        run: npm run install:docker:ci
+      - id: prerequisites
+        name: Builds the prerequisites, extensions, and front-end
+        env:
+          GIT_TERMINAL_PROMPT: 0
+        run: npm run prerequisites:docker:ci
+      - id: build
+        name: Builds the Docker image
+        run: npm run build:docker:ci
+      - id: docker-login
+        name: Logs in to Docker Hub
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - id: deploy
+        name: Publishes the Docker image
+        run: npm run deploy:docker:ci

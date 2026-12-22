@@ -21,8 +21,8 @@ Extension endpoints install, build, compile, configure, run, and remove Picteus 
 | `GET` | `/extension/listAiModels` | Lists AI models declared by installed extensions. |
 | `PUT` | `/extension/{id}/setAiModels` | Sets the AI models declared by an extension. |
 | `PUT` | `/extension/{id}/declareAiModels` | Requests an enabled, connected extension with AI model capabilities to re-declare its AI models. |
-| `GET` | `/extension/listReports` | Lists runtime reports (information and diagnostics) published by installed extensions. |
-| `PUT` | `/extension/{id}/setReport` | Sets an extension's runtime report (information and report-origin diagnostics). |
+| `GET` | `/extension/listReports` | Lists runtime reports — information and diagnostics — published by installed extensions. |
+| `PUT` | `/extension/{id}/setReport` | Sets an extension's runtime report — information and report-origin diagnostics. |
 | `PUT` | `/extension/{id}/addDiagnostics` | Adds or updates keyed execution-origin diagnostics reported by an extension. |
 | `DELETE` | `/extension/{id}/deleteDiagnostics` | Deletes execution-origin diagnostics reported by an extension. |
 | `PUT` | `/extension/{id}/assess` | Requests an enabled, connected extension to re-assess its configuration and refresh its report. |

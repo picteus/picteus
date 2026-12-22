@@ -86,6 +86,7 @@
     "build:electron:ci": "npm run build",
     "distribute:electron:ci": "npm run distribute",
     "deploy:electron:ci": "npm run deploy",
+    "install:docker:ci": "npm ci --include-workspace-root -w @picteus/specification-factory -w @picteus/shared-core -w @picteus/shared-back-end -w @picteus/shared-front-end -w @picteus/back-end -w @picteus/extension -w @picteus/front-end",
     "prerequisites:docker:ci": "npm run this:prerequisites && npm run shared:build && npm run back-end:prerequisites && npm run extensions:build && npm run front-end:build",
     "build:docker:ci": "npm run docker:build",
     "deploy:docker:ci": "npm run docker:publish",
