@@ -19,6 +19,7 @@ export default function StatusPill({
       color={color}
       variant="light"
       size="sm"
+      tt="none"
       leftSection={
         isLoading === true ? (
           <Loader size={10} color={color}/>

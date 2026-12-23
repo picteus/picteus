@@ -1,14 +1,13 @@
-import React, { type ReactElement, useCallback } from "react";
-import { Alert, Box, Loader, Text } from "@mantine/core";
-import { IconInfoCircle } from "@tabler/icons-react";
+import { type ReactElement, useCallback } from "react";
+import { Box, Loader, Tooltip } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import { ImageItemMode, ImageOrSummary, ViewMode } from "types";
 import { useImage, useImageDetailModal } from "app/hooks";
-import { Common, ImageItem } from "app/components";
+import { Common, ImageErrorPlaceholder, ImageItem } from "app/components";
 
-import style from "./ImageItemWrapper.module.scss";
 
+const SHOW_LABEL_MIN_EDGE = 100;
 
 type ImageItemWrapperPropsType =
   {
@@ -41,23 +40,22 @@ export default function ImageItemWrapper({
     });
   }, [ openImageDetailModal, viewMode ]);
 
-  if (isImageId && isError)
+  if (isImageId === true && isError === true)
   {
+    const isLargeEdge = edge >= SHOW_LABEL_MIN_EDGE;
     return (
-      <Box w={edge} h={edge}>
-        <Alert
-          variant="outline"
-          color="red"
-          title={<Text size="xs">{t("errors.imageNotAvailable")}</Text>}
-          icon={<IconInfoCircle/>}
-          classNames={{ root: style.root, wrapper: style.root }}
-          style={{ width: edge, height: edge }}
-        />
-      </Box>
+      <Tooltip label={t("errors.imageNotAvailable")} disabled={isLargeEdge}>
+        <Box w={edge} h={edge}>
+          <ImageErrorPlaceholder
+            size={isLargeEdge === true ? "sm" : "xs"}
+            title={isLargeEdge === true ? t("errors.imageNotAvailable") : undefined}
+          />
+        </Box>
+      </Tooltip>
     );
   }
 
-  return (isImageId && isLoading) || !image
+  return (isImageId === true && isLoading === true) || image === undefined
     ? <Loader size={edge}/>
     : <ImageItem image={image} width={edge} height={edge} mode={ImageItemMode.PASSIVE} viewMode={viewMode} onClick={handleOnClick}/>;
 }

@@ -1,10 +1,10 @@
 import { type ReactElement } from "react";
-import { Box, Center, SimpleGrid, Skeleton, Stack, Text, UnstyledButton } from "@mantine/core";
+import { Box, Center, SimpleGrid, Skeleton, Stack, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
-import { Collection, ImageSummary } from "@picteus/ws-client";
+import { Collection } from "@picteus/ws-client";
 
-import { useCollectionSummaries, useImageDetailModal } from "app/hooks";
+import { useCollectionSummaries } from "app/hooks";
 import { CollectionService } from "app/services";
 import {
   CatalogDetailDrawerContent,
@@ -37,20 +37,11 @@ export default function CollectionDrawerContent({
 }: CollectionDrawerContentPropsType): ReactElement
 {
   const [ t ] = useTranslation();
-  const openImageDetailModal = useImageDetailModal();
   const { items: recentImages, totalCount, isLoading } = useCollectionSummaries(collection, DRAWER_PREVIEWS_COUNT);
 
   const resolvedCount = totalCount ?? fallbackImageCount;
   const isManual = CollectionService.isManual(collection);
   const isKnownEmpty = resolvedCount === 0;
-
-  function handleOpenImageDetail(image: ImageSummary): void
-  {
-    openImageDetailModal({
-      image,
-      images: [ ...recentImages ]
-    });
-  }
 
   function renderRecentImages(): ReactElement
   {
@@ -85,25 +76,21 @@ export default function CollectionDrawerContent({
     return (
       <SimpleGrid cols={3} spacing={6} verticalSpacing={6}>
         {recentImages.map(image => (
-          <UnstyledButton
+          <Box
             key={image.id}
-            type="button"
             w="100%"
             bdrs="sm"
             className={style.previewTile}
-            onClick={() => handleOpenImageDetail(image)}
           >
-            <Box w="100%" h="100%">
-              <ImageThumbnail
-                imageOrUrl={image}
-                edge="100%"
-                requestEdge={DRAWER_THUMB_REQUEST_EDGE}
-                fit="cover"
-                radius={0}
-                loading="lazy"
-              />
-            </Box>
-          </UnstyledButton>
+            <ImageThumbnail
+              imageOrUrl={image}
+              edge="100%"
+              requestEdge={DRAWER_THUMB_REQUEST_EDGE}
+              fit="cover"
+              radius={0}
+              loading="lazy"
+            />
+          </Box>
         ))}
       </SimpleGrid>
     );

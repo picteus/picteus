@@ -1,6 +1,6 @@
 import React, { ReactElement, ReactNode, RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { IconDots } from "@tabler/icons-react";
-import { ActionIcon, Flex, MantineStyleProp, Menu, Text } from "@mantine/core";
+import { ActionIcon, Box, Flex, MantineStyleProp, Menu } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import { ImageDimensions, ImageResizeRender } from "@picteus/ws-client";
@@ -8,13 +8,14 @@ import { ImageDimensions, ImageResizeRender } from "@picteus/ws-client";
 import { ImageItemMode, ImageOrSummary, ViewMode } from "types";
 import { useImageDateChanged } from "app/hooks";
 import { ImageService } from "app/services";
-import { ImageItemMenu, ImageSelectCheckbox, useImageSelection } from "app/components";
+import { ImageErrorPlaceholder, ImageItemMenu, ImageSelectCheckbox, useImageSelection } from "app/components";
 
 import style from "./ImageItem.module.scss";
 
 
 const OPACITY_ONE_STYLE = { opacity: 1 } as const;
 const MAX_LOADED_CACHE_SIZE = 1_000;
+const SHOW_ERROR_FILENAME_MIN_WIDTH = 140;
 const loadedImagesCache = new Set<string>();
 
 function markImageAsLoaded(src: string): void
@@ -310,16 +311,21 @@ function ImageItem({
     {
       return null;
     }
-    return (
-      <Flex
-        className={`${style.placeholder}${hasError === true ? ` ${style.error}` : ""}`}
-        align="center"
-        justify="center"
-      >
-        {hasError === true && <Text c="red">{t("errors.imageCondensed")}</Text>}
-      </Flex>
-    );
-  }, [ isLoaded, hasError, t ]);
+    if (hasError === true)
+    {
+      const isWideTile = width >= SHOW_ERROR_FILENAME_MIN_WIDTH;
+      return (
+        <Box pos="absolute" inset={0}>
+          <ImageErrorPlaceholder
+            size={isWideTile === true ? "md" : "sm"}
+            title={t("errors.imageCondensed")}
+            caption={isWideTile === true ? image.name : undefined}
+          />
+        </Box>
+      );
+    }
+    return <Box className={style.placeholder}/>;
+  }, [ isLoaded, hasError, width, image.name, t ]);
 
   return (
     <Flex
@@ -329,7 +335,6 @@ function ImageItem({
       onClick={handleRootClick}
       style={containerStyle}
     >
-      {actions}
       <img
         ref={imageRef}
         className={imgClassName}
@@ -342,8 +347,9 @@ function ImageItem({
         onLoad={handleLoad}
         onError={handleError}
       />
-      {overlayElement}
       {loadingOrErrorElement}
+      {actions}
+      {overlayElement}
     </Flex>
   );
 }

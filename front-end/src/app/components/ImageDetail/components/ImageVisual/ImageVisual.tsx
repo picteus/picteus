@@ -1,14 +1,14 @@
 import React, { ReactElement, ReactNode, useEffect, useRef, useState } from "react";
-import { ActionIcon, Alert, Box, Center, Divider, Flex, Group, Slider, Stack, Text } from "@mantine/core";
+import { ActionIcon, Box, Center, Divider, Flex, Group, Slider, Stack, Text } from "@mantine/core";
 import { useResizeObserver } from "@mantine/hooks";
-import { IconArrowLeft, IconArrowRight, IconCircleX } from "@tabler/icons-react";
+import { IconArrowLeft, IconArrowRight } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { Image, ImageDimensions as PicteusImageDimensions, ImageResizeRender } from "@picteus/ws-client";
 
 import { WithNavigationType } from "types";
 import { ImageService } from "app/services";
-import { ImageCommand, ImageSelectCheckbox, OverlayIndicator } from "app/components";
+import { ImageCommand, ImageErrorPlaceholder, ImageSelectCheckbox, OverlayIndicator } from "app/components";
 import { useImageCommands, useImageDateChanged, useKey } from "app/hooks";
 
 import style from "./ImageVisual.module.scss";
@@ -185,6 +185,21 @@ export default function ImageVisual({ image, withNavigation }: ImageVisualPropsT
     }
   }, [ imageWrapperRectangle, hasImageDateChanged, image ]);
 
+  useEffect(() =>
+  {
+    const imageElement = imageRef.current;
+    if (imageElement !== null && imageElement.complete === true && imageElement.naturalWidth !== 0)
+    {
+      setPlaceholder(false);
+      setError(undefined);
+    }
+    else
+    {
+      setPlaceholder(true);
+      setError(undefined);
+    }
+  }, [ imageSrc ]);
+
   useKey("ArrowLeft", withNavigation.onPrevious, {
     isEnabled: withNavigation.hasPrevious === true,
     modifier: "none",
@@ -264,21 +279,27 @@ export default function ImageVisual({ image, withNavigation }: ImageVisualPropsT
               </Box>
             </Center>
           )}
-          {placeholder && (
-            <Flex className={style.placeholder} align="center" justify="center">
-              {error && (
-                <Alert
-                  variant="light"
-                  color="red"
+          {placeholder === true && (
+            error !== undefined ? (
+              <Box pos="absolute" inset={0}>
+                <ImageErrorPlaceholder
+                  size="lg"
                   title={t("errors.imageTitle")}
-                  icon={<IconCircleX/>}
-                >
-                  {error}
-                </Alert>
-              )}
-            </Flex>
+                  description={error}
+                />
+                <Box pos="absolute" top={14} left={14}>
+                  <ImageSelectCheckbox
+                    image={image}
+                    isCompact={false}
+                    withTooltip={true}
+                  />
+                </Box>
+              </Box>
+            ) : (
+              <Box className={style.placeholder}/>
+            )
           )}
-          {scalingRatio && (
+          {scalingRatio !== undefined && error === undefined && (
             <Box pos="absolute" top={10} right={10}>
               <OverlayIndicator text={`${scalingRatio}%`}/>
             </Box>

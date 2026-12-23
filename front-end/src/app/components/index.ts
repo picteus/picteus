@@ -30,6 +30,7 @@ export {
   computeIcon, MenuItemEntry, ImageMenuSelectEntry, ImageMenuSelectCommandEntry
 } from "./ActionEntry/ActionEntry.tsx";
 export { default as ImageDetail } from "./ImageDetail/ImageDetail.tsx";
+export { default as ImageErrorPlaceholder } from "./ImageErrorPlaceholder/ImageErrorPlaceholder.tsx";
 export { default as ImageItem } from "./ImageItem/ImageItem.tsx";
 export { ImageItemWrapper, ImageItemsGallery } from "./ImageDetail/components";
 export {
