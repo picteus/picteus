@@ -10,11 +10,14 @@ import { useExtensionCommandRunner, useExtensionCommands, useRunCapabilities } f
 import { computeIcon, MenuItemEntry } from "../ActionEntry/ActionEntry.tsx";
 import CommandIcon from "../CommandIcon/CommandIcon.tsx";
 import Common from "../Common/Common.ts";
+import {
+  DEFAULT_FLOATING_HEIGHT_MIDDLEWARES,
+  FLOATING_DROPDOWN_MAX_HEIGHT
+} from "../FloatingDropdown/FloatingDropdown.ts";
 
 
 const COMMAND_ENTITIES = [ CommandEntity.Images ];
 const SUBMENU_MAX_HEIGHT = "60vh";
-const BUTTON_DROPDOWN_MAX_HEIGHT = "55vh";
 const SUBMENU_CLOSE_DELAY_MS = 150;
 const BUTTON_PLAY_ICON_SIZE = 14;
 
@@ -113,7 +116,7 @@ export function SearchFilterCommandButton({
     : t("catalog.runCommand");
 
   return (
-    <Menu shadow="md" width="target" position="bottom" withinPortal>
+    <Menu shadow="md" width="target" position="bottom" withinPortal middlewares={DEFAULT_FLOATING_HEIGHT_MIDDLEWARES}>
       <Menu.Target>
         <Button
           fullWidth
@@ -126,7 +129,7 @@ export function SearchFilterCommandButton({
         </Button>
       </Menu.Target>
       <Menu.Dropdown>
-        <ScrollArea.Autosize mah={BUTTON_DROPDOWN_MAX_HEIGHT}>
+        <ScrollArea.Autosize mah={FLOATING_DROPDOWN_MAX_HEIGHT}>
           <SearchFilterCommandMenuItems filter={filter}/>
         </ScrollArea.Autosize>
       </Menu.Dropdown>

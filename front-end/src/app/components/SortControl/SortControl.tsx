@@ -4,10 +4,13 @@ import { IconCheck, IconChevronDown, IconSortAscending, IconSortDescending } fro
 import { useTranslation } from "react-i18next";
 
 import Common from "../Common/Common.ts";
+import {
+  DEFAULT_FLOATING_HEIGHT_MIDDLEWARES,
+  FLOATING_DROPDOWN_MAX_HEIGHT
+} from "../FloatingDropdown/FloatingDropdown.ts";
 
 
 const DEFAULT_MENU_WIDTH = 300;
-const MAX_DROPDOWN_HEIGHT = "75vh";
 
 export type SortCriterionOptionType<TCriterion extends string> = {
   readonly value: TCriterion;
@@ -48,7 +51,7 @@ export default function SortControl<TCriterion extends string>({
 
   return (
     <Flex gap={6} align="center">
-      <Menu shadow="md" width={menuWidth} withinPortal>
+      <Menu shadow="md" width={menuWidth} withinPortal middlewares={DEFAULT_FLOATING_HEIGHT_MIDDLEWARES}>
         <Menu.Target>
           <Button
             variant="default"
@@ -78,7 +81,7 @@ export default function SortControl<TCriterion extends string>({
           </Button>
         </Menu.Target>
         <Menu.Dropdown>
-          <ScrollArea.Autosize mah={MAX_DROPDOWN_HEIGHT}>
+          <ScrollArea.Autosize mah={FLOATING_DROPDOWN_MAX_HEIGHT}>
             {criteria.map(criterion =>
             {
               const isActive = value === criterion.value;

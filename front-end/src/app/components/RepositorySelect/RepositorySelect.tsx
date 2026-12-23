@@ -1,18 +1,15 @@
 import { type FocusEventHandler, type ReactElement, useMemo, useState } from "react";
 import {
-  CheckIcon,
   CloseButton,
   Combobox,
   Group,
   Input,
   InputBase,
   type MantineSpacing,
-  ScrollArea,
   type StyleProp,
   Text,
   useCombobox
 } from "@mantine/core";
-import { IconSearch } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { type Repository } from "@picteus/ws-client";
@@ -20,12 +17,16 @@ import { type Repository } from "@picteus/ws-client";
 import { useRepositories } from "app/hooks";
 import { RepositoriesService } from "app/services";
 
-import Common from "../Common/Common.ts";
+import {
+  COMBOBOX_OPTION_TRUNCATION_STYLES,
+  useFloatingHeightMiddlewares
+} from "../FloatingDropdown/FloatingDropdown.ts";
 import RepositoryIcon from "../RepositoryIcon/RepositoryIcon.tsx";
 import RepositoryIdentity from "../RepositoryIdentity/RepositoryIdentity.tsx";
+import SearchableComboboxDropdown, {
+  ComboboxCheckIcon
+} from "../SearchableComboboxDropdown/SearchableComboboxDropdown.tsx";
 
-
-const DROPDOWN_MAX_HEIGHT = 280;
 
 type RepositorySelectPropsType =
   {
@@ -61,6 +62,7 @@ export default function RepositorySelect({
   const [ t ] = useTranslation();
   const { data: repositories = [] } = useRepositories();
   const [ searchQuery, setSearchQuery ] = useState<string>("");
+  const { targetRef, middlewares } = useFloatingHeightMiddlewares();
 
   const combobox = useCombobox({
     onDropdownClose: (): void =>
@@ -92,7 +94,9 @@ export default function RepositorySelect({
     <Combobox
       store={combobox}
       withinPortal={true}
+      middlewares={middlewares}
       disabled={disabled}
+      styles={COMBOBOX_OPTION_TRUNCATION_STYLES}
       onOptionSubmit={(optionValue: string): void =>
       {
         onChange(optionValue);
@@ -101,6 +105,7 @@ export default function RepositorySelect({
     >
       <Combobox.Target>
         <InputBase
+          ref={targetRef}
           id={id}
           label={label}
           description={description}
@@ -141,45 +146,32 @@ export default function RepositorySelect({
         </InputBase>
       </Combobox.Target>
 
-      <Combobox.Dropdown>
-        <Combobox.Search
-          value={searchQuery}
-          onChange={event => setSearchQuery(event.currentTarget.value)}
-          leftSection={<IconSearch size={Common.IconXSmallSize}/>}
-          placeholder={t("catalog.searchNamesAndComments")}
-        />
-        <Combobox.Options>
-          <ScrollArea.Autosize mah={DROPDOWN_MAX_HEIGHT} type="scroll">
-            {filteredRepositories.length === 0 ? (
-              <Combobox.Empty>{t("filters.noMatching")}</Combobox.Empty>
-            ) : (
-              filteredRepositories.map(repository =>
-              {
-                const isSelected = repository.id === value;
-                return (
-                  <Combobox.Option key={repository.id} value={repository.id} active={isSelected}>
-                    <Group gap="xs" wrap="nowrap" align="flex-start" miw={0}>
-                      <CheckIcon
-                        className={Combobox.classes.optionsDropdownCheckIcon}
-                        style={{
-                          visibility: isSelected === true ? undefined : "hidden",
-                          flexShrink: 0,
-                          marginTop: 4
-                        }}
-                      />
-                      <RepositoryIdentity
-                        repository={repository}
-                        description={repository.comment}
-                        size="sm"
-                      />
-                    </Group>
-                  </Combobox.Option>
-                );
-              })
-            )}
-          </ScrollArea.Autosize>
-        </Combobox.Options>
-      </Combobox.Dropdown>
+      <SearchableComboboxDropdown
+        searchValue={searchQuery}
+        searchPlaceholder={t("catalog.searchNamesAndComments")}
+        onSearchChange={setSearchQuery}
+      >
+        {filteredRepositories.length === 0 ? (
+          <Combobox.Empty>{t("filters.noMatching")}</Combobox.Empty>
+        ) : (
+          filteredRepositories.map(repository =>
+          {
+            const isSelected = repository.id === value;
+            return (
+              <Combobox.Option key={repository.id} value={repository.id} active={isSelected}>
+                <Group gap="xs" wrap="nowrap" align="flex-start" miw={0}>
+                  <ComboboxCheckIcon isSelected={isSelected}/>
+                  <RepositoryIdentity
+                    repository={repository}
+                    description={repository.comment}
+                    size="sm"
+                  />
+                </Group>
+              </Combobox.Option>
+            );
+          })
+        )}
+      </SearchableComboboxDropdown>
     </Combobox>
   );
 }

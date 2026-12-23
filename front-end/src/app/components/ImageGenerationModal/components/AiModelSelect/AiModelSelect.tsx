@@ -1,5 +1,5 @@
 import { type ReactElement, useMemo, useState } from "react";
-import { CheckIcon, Combobox, Group, Input, InputBase, ScrollArea, Stack, Text, useCombobox } from "@mantine/core";
+import { Combobox, Group, Input, InputBase, Stack, Text, useCombobox } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import { Extension, ExtensionAiModel } from "@picteus/ws-client";
@@ -7,6 +7,13 @@ import { Extension, ExtensionAiModel } from "@picteus/ws-client";
 import { GenerationService } from "app/services";
 import ExtensionBadge from "../../../ExtensionBadge/ExtensionBadge.tsx";
 import ExtensionIcon from "../../../ExtensionIcon/ExtensionIcon.tsx";
+import {
+  COMBOBOX_OPTION_TRUNCATION_STYLES,
+  useFloatingHeightMiddlewares
+} from "../../../FloatingDropdown/FloatingDropdown.ts";
+import SearchableComboboxDropdown, {
+  ComboboxCheckIcon
+} from "../../../SearchableComboboxDropdown/SearchableComboboxDropdown.tsx";
 
 
 type ExtensionModelGroupType =
@@ -38,6 +45,7 @@ export default function AiModelSelect({
 {
   const [ t ] = useTranslation();
   const [ searchQuery, setSearchQuery ] = useState<string>("");
+  const { targetRef, middlewares } = useFloatingHeightMiddlewares();
 
   const combobox = useCombobox({
     onDropdownClose: () =>
@@ -106,6 +114,8 @@ export default function AiModelSelect({
     <Combobox
       store={combobox}
       withinPortal={true}
+      middlewares={middlewares}
+      styles={COMBOBOX_OPTION_TRUNCATION_STYLES}
       onOptionSubmit={(optionValue: string) =>
       {
         onChange(optionValue);
@@ -114,6 +124,7 @@ export default function AiModelSelect({
     >
       <Combobox.Target>
         <InputBase
+          ref={targetRef}
           label={label}
           component="button"
           type="button"
@@ -143,62 +154,50 @@ export default function AiModelSelect({
         </InputBase>
       </Combobox.Target>
 
-      <Combobox.Dropdown>
-        <Combobox.Search
-          value={searchQuery}
-          onChange={event => setSearchQuery(event.currentTarget.value)}
-          placeholder={t("generation.composer.modelSearchPlaceholder")}
-        />
-        <Combobox.Options>
-          <ScrollArea.Autosize mah={280} type="scroll">
-            {groupedModels.length === 0 ? (
-              <Combobox.Empty>{t("generation.composer.noModelsFound")}</Combobox.Empty>
-            ) : (
-              groupedModels.map(group => (
-                <Stack key={group.extensionId} gap={2} pb="xs">
-                  <Group gap={6} px="xs" pt="xs" pb={2} align="center" wrap="nowrap">
-                    <ExtensionBadge
-                      idOrExtension={group.extension ?? group.extensionId}
-                      size="sm"
-                      variant="light"
-                      color="gray"
-                    />
-                  </Group>
-                  {group.models.map(model =>
-                  {
-                    const modelKey = GenerationService.getModelKey(model.extensionId, model.technicalId);
-                    const isSelected = modelKey === value;
-                    return (
-                      <Combobox.Option key={modelKey} value={modelKey} active={isSelected}>
-                        <Group gap="xs" wrap="nowrap" align="flex-start" miw={0}>
-                          <CheckIcon
-                            className={Combobox.classes.optionsDropdownCheckIcon}
-                            style={{
-                              visibility: isSelected === true ? undefined : "hidden",
-                              flexShrink: 0,
-                              marginTop: 4
-                            }}
-                          />
-                          <Stack gap={2} miw={0} flex={1}>
-                            <Text size="sm" fw={isSelected === true ? 600 : 400} truncate="end">
-                              {model.name}
-                            </Text>
-                            {model.comment !== undefined && model.comment.length > 0 && (
-                              <Text size="xs" c="dimmed" lineClamp={2}>
-                                {model.comment}
-                              </Text>
-                            )}
-                          </Stack>
-                        </Group>
-                      </Combobox.Option>
-                    );
-                  })}
-                </Stack>
-              ))
-            )}
-          </ScrollArea.Autosize>
-        </Combobox.Options>
-      </Combobox.Dropdown>
+      <SearchableComboboxDropdown
+        searchValue={searchQuery}
+        searchPlaceholder={t("generation.composer.modelSearchPlaceholder")}
+        onSearchChange={setSearchQuery}
+      >
+        {groupedModels.length === 0 ? (
+          <Combobox.Empty>{t("generation.composer.noModelsFound")}</Combobox.Empty>
+        ) : (
+          groupedModels.map(group => (
+            <Stack key={group.extensionId} gap={2} pb="xs">
+              <Group gap={6} px="xs" pt="xs" pb={2} align="center" wrap="nowrap">
+                <ExtensionBadge
+                  idOrExtension={group.extension ?? group.extensionId}
+                  size="sm"
+                  variant="light"
+                  color="gray"
+                />
+              </Group>
+              {group.models.map(model =>
+              {
+                const modelKey = GenerationService.getModelKey(model.extensionId, model.technicalId);
+                const isSelected = modelKey === value;
+                return (
+                  <Combobox.Option key={modelKey} value={modelKey} active={isSelected}>
+                    <Group gap="xs" wrap="nowrap" align="flex-start" miw={0}>
+                      <ComboboxCheckIcon isSelected={isSelected}/>
+                      <Stack gap={2} miw={0} flex={1}>
+                        <Text size="sm" fw={isSelected === true ? 600 : 400} truncate="end">
+                          {model.name}
+                        </Text>
+                        {model.comment !== undefined && model.comment.length > 0 && (
+                          <Text size="xs" c="dimmed" lineClamp={2}>
+                            {model.comment}
+                          </Text>
+                        )}
+                      </Stack>
+                    </Group>
+                  </Combobox.Option>
+                );
+              })}
+            </Stack>
+          ))
+        )}
+      </SearchableComboboxDropdown>
     </Combobox>
   );
 }

@@ -13,8 +13,10 @@ import {
   CommandIcon,
   Common,
   ContentIcon,
+  DEFAULT_FLOATING_HEIGHT_MIDDLEWARES,
   DotSeparated,
   ExtensionBadge,
+  FLOATING_DROPDOWN_MAX_HEIGHT,
   IconTile,
   Markdown
 } from "app/components";
@@ -122,6 +124,7 @@ export default function CommandModalHeader({
             shadow="md"
             withArrow
             withinPortal
+            middlewares={DEFAULT_FLOATING_HEIGHT_MIDDLEWARES}
             interactive
             role="tooltip"
             openDelay={300}
@@ -133,7 +136,7 @@ export default function CommandModalHeader({
               </Text>
             </HoverCard.Target>
             <HoverCard.Dropdown>
-              <ScrollArea.Autosize mah={260} type="auto" offsetScrollbars="present">
+              <ScrollArea.Autosize mah={FLOATING_DROPDOWN_MAX_HEIGHT} type="auto" offsetScrollbars="present">
                 <Text size="sm">
                   {description}
                 </Text>

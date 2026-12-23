@@ -135,6 +135,13 @@ export { default as ExtensionMenu } from "./ExtensionMenu/ExtensionMenu.tsx";
 export { default as InstallOrUpdateExtension } from "./InstallOrUpdateExtension/InstallOrUpdateExtension.tsx";
 export { default as MarketplaceUpdateModal } from "./MarketplaceUpdateModal/MarketplaceUpdateModal.tsx";
 export { default as FlexScrollArea } from "./FlexScrollArea/FlexScrollArea.tsx";
+export {
+  COMBOBOX_OPTION_TRUNCATION_STYLES,
+  DEFAULT_FLOATING_HEIGHT_MIDDLEWARES,
+  FLOATING_DROPDOWN_MAX_HEIGHT,
+  MODAL_LIST_MAX_HEIGHT
+} from "./FloatingDropdown/FloatingDropdown.ts";
+export { default as SearchableComboboxDropdown } from "./SearchableComboboxDropdown/SearchableComboboxDropdown.tsx";
 export { default as ExpandableContent } from "./ExpandableContent/ExpandableContent.tsx";
 export {
   default as ExtensionPage,

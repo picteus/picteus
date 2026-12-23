@@ -19,6 +19,12 @@ import { CollectionService } from "app/services";
 
 import CollectionIcon from "../CollectionIcon/CollectionIcon.tsx";
 import CollectionIdentity from "../CollectionIdentity/CollectionIdentity.tsx";
+import {
+  COMBOBOX_OPTION_TRUNCATION_STYLES,
+  FLOATING_DROPDOWN_MAX_HEIGHT,
+  SCROLL_AREA_BLOCK_CONTENT_STYLES,
+  useFloatingHeightMiddlewares
+} from "../FloatingDropdown/FloatingDropdown.ts";
 
 
 type CollectionSelectPropsType = {
@@ -54,6 +60,7 @@ export default function CollectionSelect({
   const [ t ] = useTranslation();
   const { data: fetchedCollections = [] } = useCollections();
   const [ isDropdownOpened, setIsDropdownOpened ] = useState<boolean>(false);
+  const { targetRef, middlewares } = useFloatingHeightMiddlewares();
 
   const resolvedCollections = collections ?? fetchedCollections;
 
@@ -117,6 +124,7 @@ export default function CollectionSelect({
 
   return (
     <Select
+      ref={targetRef}
       id={id}
       label={label}
       description={description}
@@ -133,28 +141,18 @@ export default function CollectionSelect({
       onFocus={onFocus}
       onDropdownOpen={() => setIsDropdownOpened(true)}
       onDropdownClose={() => setIsDropdownOpened(false)}
-      comboboxProps={comboboxProps}
+      comboboxProps={{ middlewares, ...comboboxProps }}
       allowDeselect={false}
       withCheckIcon
       withAlignedLabels
       searchable
       nothingFoundMessage={t("filters.noMatching")}
       scrollAreaProps={{
+        mah: FLOATING_DROPDOWN_MAX_HEIGHT,
         scrollbars: "y",
-        styles: {
-          content: {
-            display: "block",
-            minWidth: 0,
-            width: "100%"
-          }
-        }
+        styles: SCROLL_AREA_BLOCK_CONTENT_STYLES
       }}
-      styles={{
-        option: {
-          minWidth: 0,
-          overflow: "hidden"
-        }
-      }}
+      styles={COMBOBOX_OPTION_TRUNCATION_STYLES}
     />
   );
 }

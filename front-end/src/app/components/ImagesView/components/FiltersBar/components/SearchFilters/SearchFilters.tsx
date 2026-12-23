@@ -32,7 +32,13 @@ import { LocalFiltersType } from "types";
 import { useContainerDimensions, useDebouncedCallback, useRepositories, useTags } from "app/hooks";
 import { FiltersService, WithValueAndLabel } from "app/services";
 
-import { Common, ExtensionIcon, ImageTag } from "app/components";
+import {
+  Common,
+  DEFAULT_FLOATING_HEIGHT_MIDDLEWARES,
+  ExtensionIcon,
+  FLOATING_DROPDOWN_MAX_HEIGHT,
+  ImageTag
+} from "app/components";
 import { FeaturesQueryBuilder, FilterSelect, GeneralFilters, PropertiesFilters } from "../../components";
 
 import style from "./SearchFilters.module.scss";
@@ -194,6 +200,7 @@ export function SearchFilters({
       position="bottom-end"
       withArrow
       shadow="xl"
+      middlewares={DEFAULT_FLOATING_HEIGHT_MIDDLEWARES}
     >
       <Popover.Target>
         <Box w="100%" miw={0} onClick={() => setIsOpened(true)}>
@@ -259,38 +266,39 @@ export function SearchFilters({
         </Box>
       </Popover.Target>
       <Popover.Dropdown p={0}>
-        <Tabs defaultValue="general">
-          <Group justify="space-between" align="center" pr="sm">
-            <Tabs.List flex={1}>
-              <Tabs.Tab
-                value="general"
-                leftSection={<IconAdjustmentsHorizontal size={Common.IconXSmallSize}
-                                                        color="var(--mantine-color-blue-filled)"/>}
-              >
-                {t("field.essentials")}
-              </Tabs.Tab>
-              <Tabs.Tab
-                value="tags"
-                leftSection={<IconTags size={Common.IconXSmallSize} color="var(--mantine-color-orange-filled)"/>}
-              >
-                {t("field.tags")}
-              </Tabs.Tab>
-              <Tabs.Tab
-                value="features"
-                leftSection={<IconBulb size={Common.IconXSmallSize} color="var(--mantine-color-violet-filled)"/>}
-              >
-                {t("field.features")}
-              </Tabs.Tab>
-              <Tabs.Tab
-                value="properties"
-                leftSection={<IconListDetails size={Common.IconXSmallSize}
-                                              color="var(--mantine-color-green-filled)"/>}
-              >
-                {t("field.properties")}
-              </Tabs.Tab>
-            </Tabs.List>
-          </Group>
-          <ScrollArea h={500}>
+        <Stack gap={0} mah={FLOATING_DROPDOWN_MAX_HEIGHT}>
+          <Tabs defaultValue="general" className={style.tabs}>
+            <Group justify="space-between" align="center" pr="sm">
+              <Tabs.List flex={1}>
+                <Tabs.Tab
+                  value="general"
+                  leftSection={<IconAdjustmentsHorizontal size={Common.IconXSmallSize}
+                                                          color="var(--mantine-color-blue-filled)"/>}
+                >
+                  {t("field.essentials")}
+                </Tabs.Tab>
+                <Tabs.Tab
+                  value="tags"
+                  leftSection={<IconTags size={Common.IconXSmallSize} color="var(--mantine-color-orange-filled)"/>}
+                >
+                  {t("field.tags")}
+                </Tabs.Tab>
+                <Tabs.Tab
+                  value="features"
+                  leftSection={<IconBulb size={Common.IconXSmallSize} color="var(--mantine-color-violet-filled)"/>}
+                >
+                  {t("field.features")}
+                </Tabs.Tab>
+                <Tabs.Tab
+                  value="properties"
+                  leftSection={<IconListDetails size={Common.IconXSmallSize}
+                                                color="var(--mantine-color-green-filled)"/>}
+                >
+                  {t("field.properties")}
+                </Tabs.Tab>
+              </Tabs.List>
+            </Group>
+            <ScrollArea.Autosize flex={1} mih={0}>
             <Tabs.Panel value="general" p="md">
               {filters && (
                 <GeneralFilters
@@ -345,8 +353,9 @@ export function SearchFilters({
                 onChange={(props) => onFilterChange("properties", props)}
               />
             </Tabs.Panel>
-          </ScrollArea>
-        </Tabs>
+            </ScrollArea.Autosize>
+          </Tabs>
+        </Stack>
       </Popover.Dropdown>
     </Popover>
   </div>);

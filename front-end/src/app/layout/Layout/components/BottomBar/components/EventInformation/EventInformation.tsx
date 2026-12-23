@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { type ReactElement, useEffect, useRef, useState } from "react";
 import { Accordion, ActionIcon, Badge, Flex, Grid, Loader, Popover, ScrollArea, Text } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
 import { IconArrowBigUpLines } from "@tabler/icons-react";
@@ -8,7 +8,7 @@ import { ChannelEnum, EventInformationType, LogType } from "types";
 import { timeAgoFromMilliseconds } from "utils";
 import { useBatchedSocketEvents } from "app/context";
 import { EventService } from "app/services";
-import { ExtensionIcon } from "app/components";
+import { DEFAULT_FLOATING_HEIGHT_MIDDLEWARES, ExtensionIcon, FLOATING_DROPDOWN_MAX_HEIGHT } from "app/components";
 
 import style from "./EventInformation.module.scss";
 
@@ -104,10 +104,9 @@ function PopActivity({ context }: { context: Context })
   </Accordion.Item>);
 }
 
-function PopActivities({ contexts, containerHeight }: { contexts: Context[], containerHeight: number })
+function PopActivities({ contexts }: { contexts: Context[] })
 {
-  const maxHeight = containerHeight * .80;
-  return (<ScrollArea.Autosize mah={maxHeight} mx="auto">
+  return (<ScrollArea.Autosize mah={FLOATING_DROPDOWN_MAX_HEIGHT} mx="auto">
       <Flex align="flex-end">
         <Accordion multiple variant="separated" radius="md">
           {contexts.map(context => <PopActivity key={context.id} context={context}/>)}
@@ -117,7 +116,7 @@ function PopActivities({ contexts, containerHeight }: { contexts: Context[], con
   );
 }
 
-function Activities({ contexts, containerHeight }: { contexts: Context[], containerHeight: number })
+function Activities({ contexts }: { contexts: Context[] })
 {
   const [ opened, { close, open } ] = useDisclosure(false);
 
@@ -133,6 +132,7 @@ function Activities({ contexts, containerHeight }: { contexts: Context[], contai
         position="top-end"
         offset={20}
         withArrow
+        middlewares={DEFAULT_FLOATING_HEIGHT_MIDDLEWARES}
         trapFocus={true}
         opened={opened}
         onChange={open}
@@ -144,7 +144,7 @@ function Activities({ contexts, containerHeight }: { contexts: Context[], contai
           </ActionIcon>
         </Popover.Target>
         <Popover.Dropdown>
-          <PopActivities contexts={contexts} containerHeight={containerHeight}/>
+          <PopActivities contexts={contexts}/>
         </Popover.Dropdown>
       </Popover>
     </>}
@@ -170,7 +170,7 @@ function Status({ log }: StatusType)
   </Flex>);
 }
 
-export default function EventInformation({ containerHeight }: { containerHeight: number })
+export default function EventInformation(): ReactElement
 {
   const [ theLastLog, setTheLastLog ] = useState<LogType>();
   const [ contextsList, setContextsList ] = useState<Context[]>([]);
@@ -238,7 +238,7 @@ export default function EventInformation({ containerHeight }: { containerHeight:
         <Status log={theLastLog}/>
       </Grid.Col>
       <Grid.Col span={3}>
-        <Activities contexts={contextsList} containerHeight={containerHeight}/>
+        <Activities contexts={contextsList}/>
       </Grid.Col>
     </Grid>
   );

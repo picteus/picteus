@@ -4,10 +4,9 @@ import { useTranslation } from "react-i18next";
 
 import { useModalContext } from "app/context";
 import { type MarketplaceUpdateTargetType, useModalSubmit } from "app/hooks";
-import { ExtensionIcon, IconTile, ModalActions, ModalError } from "app/components";
+import { ExtensionIcon, IconTile, MODAL_LIST_MAX_HEIGHT, ModalActions, ModalError } from "app/components";
 
 
-const MAX_LIST_HEIGHT = 280;
 const ICON_TILE_SIZE = 28;
 
 type UpdateAllExtensionsModalPropsType =
@@ -38,7 +37,7 @@ export default function UpdateAllExtensionsModal({
   return (
     <Stack gap="md">
       <Paper withBorder radius="md">
-        <ScrollArea.Autosize mah={MAX_LIST_HEIGHT}>
+        <ScrollArea.Autosize mah={MODAL_LIST_MAX_HEIGHT}>
           {targets.map((target, index) => (
             <Fragment key={target.extension.manifest.id}>
               {index > 0 && <Divider/>}

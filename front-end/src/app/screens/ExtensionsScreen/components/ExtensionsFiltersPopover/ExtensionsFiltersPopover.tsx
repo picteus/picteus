@@ -1,5 +1,5 @@
 import { ReactElement, useMemo, useState } from "react";
-import { Badge, Box, Button, Checkbox, Divider, Flex, Popover, Stack, Text } from "@mantine/core";
+import { Badge, Box, Button, Checkbox, Divider, Flex, Popover, ScrollArea, Stack, Text } from "@mantine/core";
 import { IconAdjustmentsHorizontal, IconArrowUp } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
@@ -7,7 +7,14 @@ import { ExtensionCategory } from "@picteus/ws-client";
 
 import { ExtensionsInstallScopeType } from "types";
 import { ExtensionFilterableStatusType, ExtensionsService } from "app/services";
-import { ActionLink, Common, EXTENSION_STATUS_COLORS, SearchInput } from "app/components";
+import {
+  ActionLink,
+  Common,
+  DEFAULT_FLOATING_HEIGHT_MIDDLEWARES,
+  EXTENSION_STATUS_COLORS,
+  FLOATING_DROPDOWN_MAX_HEIGHT,
+  SearchInput
+} from "app/components";
 
 
 type ExtensionsFiltersPopoverPropsType = {
@@ -60,7 +67,13 @@ export default function ExtensionsFiltersPopover({
   }, [ categorySearch, t ]);
 
   return (
-    <Popover width={310} position="bottom-start" shadow="md" withinPortal>
+    <Popover
+      width={310}
+      position="bottom-start"
+      shadow="md"
+      withinPortal
+      middlewares={DEFAULT_FLOATING_HEIGHT_MIDDLEWARES}
+    >
       <Popover.Target>
         <Button
           variant="default"
@@ -74,8 +87,9 @@ export default function ExtensionsFiltersPopover({
           {t("filters.title")}
         </Button>
       </Popover.Target>
-      <Popover.Dropdown p="sm">
-        <Stack gap="sm">
+      <Popover.Dropdown p={0}>
+        <ScrollArea.Autosize mah={FLOATING_DROPDOWN_MAX_HEIGHT} p="sm">
+          <Stack gap="sm">
           <Stack gap="xs">
             <Text size="xs" fw={600} tt="uppercase" c="dimmed">
               {t("extensionsScreen.filters.categoryHeading")}
@@ -190,6 +204,7 @@ export default function ExtensionsFiltersPopover({
             )}
           </Stack>
         </Stack>
+        </ScrollArea.Autosize>
       </Popover.Dropdown>
     </Popover>
   );

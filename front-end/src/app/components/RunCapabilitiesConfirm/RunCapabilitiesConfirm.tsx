@@ -6,7 +6,13 @@ import { IconAlertTriangle } from "@tabler/icons-react";
 import { ExtensionState, ManifestCapability, ManifestCapabilityId, SearchParameters } from "@picteus/ws-client";
 import { useExtensionsAll } from "app/hooks";
 import { EligibleExtensionType, ExtensionsService, StorageService } from "app/services";
-import { ExtensionBadge, ExtensionCapability, ImagesCollection, ModalActions } from "app/components";
+import {
+  ExtensionBadge,
+  ExtensionCapability,
+  ImagesCollection,
+  MODAL_LIST_MAX_HEIGHT,
+  ModalActions
+} from "app/components";
 
 
 type RunCapabilitiesConfirmPropsType =
@@ -235,7 +241,7 @@ export default function RunCapabilitiesConfirm({
             label={t("runCapabilitiesModal.selectAll")}
             onChange={(event) => toggleAll(event.currentTarget.checked)}
           />
-          <ScrollArea.Autosize mah="clamp(160px, 40dvh, 480px)">
+          <ScrollArea.Autosize mah={MODAL_LIST_MAX_HEIGHT}>
             <Stack gap="xs" p={4}>
               {eligibleExtensions.map((eligibleExtension) => (
                 <Checkbox

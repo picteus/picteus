@@ -207,6 +207,7 @@ function ModalOverlaySurface({
         )}
         <ScrollArea
           className={style.scrollArea}
+          data-floating-boundary
           flex={1}
           mih={0}
           h="100%"
@@ -511,6 +512,7 @@ export default function ModalComponent({ modal, onClose }: ModalComponentType): 
         >
           <ScrollArea
             className={style.scrollArea}
+            data-floating-boundary
             flex={1}
             mih={0}
             h="100%"

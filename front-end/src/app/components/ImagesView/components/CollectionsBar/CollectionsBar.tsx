@@ -17,8 +17,7 @@ import {
   IconDeviceFloppy,
   IconLibraryPhoto,
   IconPlayerPlayFilled,
-  IconPlus,
-  IconSearch
+  IconPlus
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
@@ -32,15 +31,18 @@ import {
   AddOrUpdateCollection,
   CollectionIdentity,
   CollectionLabel,
+  COMBOBOX_OPTION_TRUNCATION_STYLES,
   Common,
+  DEFAULT_FLOATING_HEIGHT_MIDDLEWARES,
   EntityIcons,
+  FLOATING_DROPDOWN_MAX_HEIGHT,
+  SearchableComboboxDropdown,
   SearchFilterCommandMenuItems
 } from "app/components";
 
 
 const COLLECTION_BUTTON_WIDTH = 240;
 const COLLECTION_DROPDOWN_WIDTH = 320;
-const DROPDOWN_MAX_HEIGHT = "75vh";
 
 type CollectionsBarPropsType = {
   readonly selectedCollection: PicteusCollection | undefined;
@@ -154,7 +156,9 @@ export default function CollectionsBar({
         position="bottom-start"
         shadow="md"
         withinPortal={true}
+        middlewares={DEFAULT_FLOATING_HEIGHT_MIDDLEWARES}
         disabled={hasCollections === false}
+        styles={COMBOBOX_OPTION_TRUNCATION_STYLES}
         onOptionSubmit={handleOptionSubmit}
       >
         <Combobox.Target>
@@ -171,56 +175,57 @@ export default function CollectionsBar({
               : t("field.collections")}
           </Button>
         </Combobox.Target>
-        <Combobox.Dropdown>
-          <Combobox.Search
-            value={searchText}
-            onChange={event => setSearchText(event.currentTarget.value)}
-            leftSection={<IconSearch size={Common.IconXSmallSize}/>}
-            placeholder={t("catalog.searchNamesAndComments")}
-          />
-          <Combobox.Options>
-            <ScrollArea.Autosize mah={DROPDOWN_MAX_HEIGHT} type="scroll">
-              {isLoading === true && (
-                <Box p="sm">
-                  <Center>
-                    <Loader size="sm"/>
-                  </Center>
-                </Box>
-              )}
-              {isLoading === false && filteredCollections.length === 0 && (
-                <Combobox.Empty>{t("filters.noMatching")}</Combobox.Empty>
-              )}
-              {isLoading === false && filteredCollections.map(collection =>
-              {
-                const summary = summariesById.get(collection.id);
-                const isSelected = selectedCollection?.id === collection.id;
-                return (
-                  <Combobox.Option
-                    key={collection.id}
-                    value={collection.id.toString()}
-                    active={isSelected}
-                  >
-                    <Group gap="xs" wrap="nowrap" miw={0}>
-                      <CollectionIdentity
-                        collection={collection}
-                        previewImages={summary?.items}
-                        isLoadingPreviews={summary?.isLoading === true}
-                        imageCount={summary?.totalCount}
-                        description={collection.comment}
-                        size="sm"
-                      />
-                      {isSelected === true && (
-                        <CheckIcon className={Combobox.classes.optionsDropdownCheckIcon}/>
-                      )}
-                    </Group>
-                  </Combobox.Option>
-                );
-              })}
-            </ScrollArea.Autosize>
-          </Combobox.Options>
-        </Combobox.Dropdown>
+        <SearchableComboboxDropdown
+          searchValue={searchText}
+          searchPlaceholder={t("catalog.searchNamesAndComments")}
+          onSearchChange={setSearchText}
+        >
+          {isLoading === true && (
+            <Box p="sm">
+              <Center>
+                <Loader size="sm"/>
+              </Center>
+            </Box>
+          )}
+          {isLoading === false && filteredCollections.length === 0 && (
+            <Combobox.Empty>{t("filters.noMatching")}</Combobox.Empty>
+          )}
+          {isLoading === false && filteredCollections.map(collection =>
+          {
+            const summary = summariesById.get(collection.id);
+            const isSelected = selectedCollection?.id === collection.id;
+            return (
+              <Combobox.Option
+                key={collection.id}
+                value={collection.id.toString()}
+                active={isSelected}
+              >
+                <Group gap="xs" wrap="nowrap" miw={0}>
+                  <CollectionIdentity
+                    collection={collection}
+                    previewImages={summary?.items}
+                    isLoadingPreviews={summary?.isLoading === true}
+                    imageCount={summary?.totalCount}
+                    description={collection.comment}
+                    size="sm"
+                  />
+                  {isSelected === true && (
+                    <CheckIcon className={Combobox.classes.optionsDropdownCheckIcon}/>
+                  )}
+                </Group>
+              </Combobox.Option>
+            );
+          })}
+        </SearchableComboboxDropdown>
       </Combobox>
-      <Menu shadow="md" width={160} position="bottom" trigger="click-hover" withinPortal={true}>
+      <Menu
+        shadow="md"
+        width={160}
+        position="bottom"
+        trigger="click-hover"
+        withinPortal={true}
+        middlewares={DEFAULT_FLOATING_HEIGHT_MIDDLEWARES}
+      >
         <Menu.Target>
           <Button
             variant="default"
@@ -231,7 +236,7 @@ export default function CollectionsBar({
           </Button>
         </Menu.Target>
         <Menu.Dropdown>
-          <ScrollArea.Autosize mah={DROPDOWN_MAX_HEIGHT}>
+          <ScrollArea.Autosize mah={FLOATING_DROPDOWN_MAX_HEIGHT}>
             {searchFilter !== undefined && (
               <SearchFilterCommandMenuItems filter={searchFilter}/>
             )}

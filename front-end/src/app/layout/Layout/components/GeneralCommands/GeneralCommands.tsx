@@ -3,7 +3,12 @@ import { ActionIcon, Menu, ScrollArea } from "@mantine/core";
 import { IconPlayerPlayFilled } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useProcessCommands } from "app/hooks";
-import { Common, ProcessCommand } from "app/components";
+import {
+  Common,
+  DEFAULT_FLOATING_HEIGHT_MIDDLEWARES,
+  FLOATING_DROPDOWN_MAX_HEIGHT,
+  ProcessCommand
+} from "app/components";
 
 
 export default function GeneralCommands(): ReactElement
@@ -15,6 +20,7 @@ export default function GeneralCommands(): ReactElement
   return (
     <Menu
       withinPortal={true}
+      middlewares={DEFAULT_FLOATING_HEIGHT_MIDDLEWARES}
       position="left"
       withArrow={true}
       arrowSize={Common.ArrowSize}
@@ -32,7 +38,7 @@ export default function GeneralCommands(): ReactElement
         </ActionIcon>
       </Menu.Target>
       <Menu.Dropdown p={0}>
-        <ScrollArea.Autosize mah="calc(100vh - 32px)" p={4}>
+        <ScrollArea.Autosize mah={FLOATING_DROPDOWN_MAX_HEIGHT} p={4}>
           {coreCommands.length > 0 && (
             <>
               <Menu.Label>{t("commands.coreFeatures")}</Menu.Label>

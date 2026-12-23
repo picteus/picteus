@@ -23,3 +23,11 @@
   background: transparent;
   color: inherit;
 }
+
+.tabs
+{
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}

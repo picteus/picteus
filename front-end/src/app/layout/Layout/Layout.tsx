@@ -1,4 +1,4 @@
-import React, { ReactNode, useCallback, useRef } from "react";
+import React, { ReactNode, useCallback } from "react";
 import { Flex } from "@mantine/core";
 
 import { Sidebar } from "app/layout";
@@ -17,7 +17,6 @@ import style from "./Layout.module.scss";
 
 export default function Layout({ children }: { children: ReactNode })
 {
-  const containerRef = useRef<HTMLDivElement>(null);
   const contextualComponents = useCallback(() =>
   {
     return (
@@ -33,11 +32,11 @@ export default function Layout({ children }: { children: ReactNode })
   return (
     <>
       {contextualComponents()}
-      <div ref={containerRef} className={style.mainContainer}>
+      <div className={style.mainContainer}>
         <Sidebar/>
         <div id="content-wrapper" className={style.contentWrapper}>
-          <div className={style.mainContent}>{children}</div>
-          <BottomBar containerRef={containerRef}/>
+          <div className={style.mainContent} data-floating-boundary>{children}</div>
+          <BottomBar/>
         </div>
         <div className={style.rightSidebar}>
           <Flex gap={20} direction="column">

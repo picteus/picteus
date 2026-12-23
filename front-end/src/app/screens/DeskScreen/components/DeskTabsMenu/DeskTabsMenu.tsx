@@ -17,7 +17,13 @@ import { IconChevronDown } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { DeskTabType } from "types";
-import { DotSeparated, SearchInput, ShortcutBadge } from "app/components";
+import {
+  DEFAULT_FLOATING_HEIGHT_MIDDLEWARES,
+  DotSeparated,
+  FLOATING_DROPDOWN_MAX_HEIGHT,
+  SearchInput,
+  ShortcutBadge
+} from "app/components";
 import { DeskTabIcon, TabSubtitle } from "..";
 
 import classes from "./DeskTabsMenu.module.scss";
@@ -199,6 +205,7 @@ export default function DeskTabsMenu({
       radius="md"
       shadow="md"
       withinPortal
+      middlewares={DEFAULT_FLOATING_HEIGHT_MIDDLEWARES}
       trapFocus
     >
       <Popover.Target>
@@ -224,24 +231,25 @@ export default function DeskTabsMenu({
         w={460}
         maw="calc(100vw - 32px)"
       >
-        <Box p="xs">
-          <SearchInput
-            w="100%"
-            size="xs"
-            variant="filled"
-            autoFocus
-            placeholder={t("deskTabsMenu.searchPlaceholder")}
-            value={searchCriterion}
-            onChange={setSearchCriterion}
-            onKeyDown={handleInputKeyDown}
-            emptyRightSection={<ShortcutBadge combo="mod + d" size="xs"/>}
-            rightSectionWidth={70}
-          />
-        </Box>
+        <Stack gap={0} mah={FLOATING_DROPDOWN_MAX_HEIGHT}>
+          <Box p="xs">
+            <SearchInput
+              w="100%"
+              size="xs"
+              variant="filled"
+              autoFocus
+              placeholder={t("deskTabsMenu.searchPlaceholder")}
+              value={searchCriterion}
+              onChange={setSearchCriterion}
+              onKeyDown={handleInputKeyDown}
+              emptyRightSection={<ShortcutBadge combo="mod + d" size="xs"/>}
+              rightSectionWidth={70}
+            />
+          </Box>
 
-        <Divider/>
+          <Divider/>
 
-        <Box mah="calc(90vh - 85px)" display="flex">
+          <Box flex={1} mih={0} display="flex">
           <ScrollArea scrollbars="y" type="hover" flex={1} viewportRef={viewportReference}>
             {filteredTabs.length === 0 ? (
               hasSearchCriterion === true ? (
@@ -347,31 +355,32 @@ export default function DeskTabsMenu({
                 );
               })
             )}
-          </ScrollArea>
-        </Box>
+            </ScrollArea>
+          </Box>
 
-        <Divider/>
+          <Divider/>
 
-        <Group justify="space-between" px="sm" py={8} wrap="nowrap">
-          <Text size="xs" c="dimmed">
-            {tabCountLabel}
-          </Text>
-          <Group gap="md" wrap="nowrap" align="center">
-            <Group gap={4} wrap="nowrap" align="center">
-              <Kbd size="xs">↑</Kbd>
-              <Kbd size="xs">↓</Kbd>
-              <Text size="xs" c="dimmed">
-                {t("deskTabsMenu.navigate")}
-              </Text>
-            </Group>
-            <Group gap={4} wrap="nowrap" align="center">
-              <Kbd size="xs">↵</Kbd>
-              <Text size="xs" c="dimmed">
-                {t("deskTabsMenu.open")}
-              </Text>
+          <Group justify="space-between" px="sm" py={8} wrap="nowrap">
+            <Text size="xs" c="dimmed">
+              {tabCountLabel}
+            </Text>
+            <Group gap="md" wrap="nowrap" align="center">
+              <Group gap={4} wrap="nowrap" align="center">
+                <Kbd size="xs">↑</Kbd>
+                <Kbd size="xs">↓</Kbd>
+                <Text size="xs" c="dimmed">
+                  {t("deskTabsMenu.navigate")}
+                </Text>
+              </Group>
+              <Group gap={4} wrap="nowrap" align="center">
+                <Kbd size="xs">↵</Kbd>
+                <Text size="xs" c="dimmed">
+                  {t("deskTabsMenu.open")}
+                </Text>
+              </Group>
             </Group>
           </Group>
-        </Group>
+        </Stack>
       </Popover.Dropdown>
     </Popover>
   );
