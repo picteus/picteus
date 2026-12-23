@@ -12,6 +12,7 @@ type StandardTablePropsType = {
   readonly isEmpty?: boolean;
   readonly isScrollable?: boolean;
   readonly isStriped?: boolean;
+  readonly layout?: "auto" | "fixed";
   readonly pagination?: PaginationBarType;
   readonly emptyResults?: ReactElement;
   readonly children: ReactNode;
@@ -23,6 +24,7 @@ export default function StandardTable({
   isEmpty = false,
   isScrollable = true,
   isStriped = false,
+  layout,
   pagination,
   emptyResults,
   children
@@ -38,6 +40,7 @@ export default function StandardTable({
       stickyHeader
       highlightOnHover
       striped={isStriped}
+      layout={layout}
       horizontalSpacing={12}
       style={{ isolation: "isolate" }}
     >

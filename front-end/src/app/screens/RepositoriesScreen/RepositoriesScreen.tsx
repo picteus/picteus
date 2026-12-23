@@ -10,7 +10,8 @@ import {
   ExplorerNavigationStateType,
   FolderTypes,
   RepositoriesSortCriterionType,
-  RepositoriesViewSettingsType
+  RepositoriesViewSettingsType,
+  RepositoryFilterableStatusType
 } from "types";
 import { computeMainRoute, computeRepositoryRoute, ROUTES } from "utils";
 import { useActionModalContext } from "app/context";
@@ -24,11 +25,12 @@ import {
 } from "app/hooks";
 import { RepositoriesService, StorageService } from "app/services";
 import {
+  CatalogActiveFilterPillType,
+  CatalogActiveFiltersBar,
   CatalogDetailDrawer,
   CatalogScreenLayout,
   EntityIcons,
   RepositoryIcon,
-  RepositoryIdentity,
   RepositoryModalTitle,
   StackableScreen,
   useStackNavigator
@@ -43,7 +45,7 @@ import {
   RepositoriesTable,
   RepositoriesToolbar,
   RepositoryDrawerContent,
-  RepositoryMenu
+  RepositoryDrawerHeader
 } from "./components";
 
 
@@ -110,24 +112,87 @@ function RepositoriesScreenContent(): ReactElement
     [ repositories ]
   );
 
-  const visibleRepositories = useMemo(
+  const scopedRepositories = useMemo<Repository[]>(() =>
+  {
+    if (viewSettings.originFilter === "user")
+    {
+      return repositories.filter(repository => RepositoriesService.isFromExtension(repository) === false);
+    }
+    if (viewSettings.originFilter === "extensions")
+    {
+      return repositories.filter(repository => RepositoriesService.isFromExtension(repository) === true);
+    }
+    return repositories;
+  }, [ repositories, viewSettings.originFilter ]);
+
+  const scopedSearchRepositories = useMemo<Repository[]>(() =>
+  {
+    const normalizedSearch = viewSettings.searchText.trim().toLowerCase();
+    if (normalizedSearch.length === 0)
+    {
+      return scopedRepositories;
+    }
+    return scopedRepositories.filter(repository =>
+      repository.name.toLowerCase().includes(normalizedSearch) === true
+      || (repository.comment ?? "").toLowerCase().includes(normalizedSearch) === true
+    );
+  }, [ scopedRepositories, viewSettings.searchText ]);
+
+  const statusCounts = useMemo<Record<RepositoryFilterableStatusType, number>>(() =>
+  {
+    const counts: Record<RepositoryFilterableStatusType, number> = {
+      ready: 0,
+      indexing: 0,
+      disabled: 0,
+      unavailable: 0
+    };
+    for (const repository of scopedSearchRepositories)
+    {
+      const activity = activitiesByRepositoryId.get(repository.id);
+      if (viewSettings.isFilteringWatchingOnly === true && RepositoriesService.isWatching(repository, activity) === false)
+      {
+        continue;
+      }
+      counts[RepositoriesService.deriveFilterableStatus(repository, activity)] += 1;
+    }
+    return counts;
+  }, [ scopedSearchRepositories, activitiesByRepositoryId, viewSettings.isFilteringWatchingOnly ]);
+
+  const watchingCount = useMemo<number>(() =>
+  {
+    let count = 0;
+    for (const repository of scopedSearchRepositories)
+    {
+      const activity = activitiesByRepositoryId.get(repository.id);
+      if (RepositoriesService.isWatching(repository, activity) === false)
+      {
+        continue;
+      }
+      if (viewSettings.selectedStatuses.length > 0
+        && viewSettings.selectedStatuses.includes(RepositoriesService.deriveFilterableStatus(repository, activity)) === false)
+      {
+        continue;
+      }
+      count += 1;
+    }
+    return count;
+  }, [ scopedSearchRepositories, activitiesByRepositoryId, viewSettings.selectedStatuses ]);
+
+  const visibleRepositories = useMemo<Repository[]>(
     () =>
     {
-      const searchText = viewSettings.searchText.trim().toLowerCase();
-      const filtered = repositories.filter(repository =>
+      const filtered = scopedSearchRepositories.filter(repository =>
       {
-        if (viewSettings.originFilter === "user" && RepositoriesService.isFromExtension(repository) === true)
+        const activity = activitiesByRepositoryId.get(repository.id);
+        if (viewSettings.isFilteringWatchingOnly === true && RepositoriesService.isWatching(repository, activity) === false)
         {
           return false;
         }
-        if (viewSettings.originFilter === "extensions" && RepositoriesService.isFromExtension(repository) === false)
-        {
-          return false;
-        }
-        return !(searchText !== "" && repository.name.toLowerCase().includes(searchText) === false && (repository.comment ?? "").toLowerCase().includes(searchText) === false);
+        return viewSettings.selectedStatuses.length === 0
+          || viewSettings.selectedStatuses.includes(RepositoriesService.deriveFilterableStatus(repository, activity)) === true;
       });
       const direction = viewSettings.isSortAscending === true ? 1 : -1;
-      return filtered.sort((repositoryA, repositoryB) =>
+      return [ ...filtered ].sort((repositoryA, repositoryB) =>
       {
         switch (viewSettings.sortCriterion)
         {
@@ -151,7 +216,15 @@ function RepositoriesScreenContent(): ReactElement
         }
       });
     },
-    [ repositories, viewSettings, imageCounts, activitiesByRepositoryId ]
+    [
+      scopedSearchRepositories,
+      viewSettings.selectedStatuses,
+      viewSettings.isFilteringWatchingOnly,
+      viewSettings.isSortAscending,
+      viewSettings.sortCriterion,
+      imageCounts,
+      activitiesByRepositoryId
+    ]
   );
 
   const gettingStartedSlot = (isLoading === false && originCounts.user === 0) ? (
@@ -233,7 +306,73 @@ function RepositoriesScreenContent(): ReactElement
     updateSettings(previous => ({ ...previous, originFilter }));
   }, [ updateSettings ]);
 
+  const handleToggleStatus = useCallback((status: RepositoryFilterableStatusType): void =>
+  {
+    updateSettings(previous => ({
+      ...previous,
+      selectedStatuses: previous.selectedStatuses.includes(status)
+        ? previous.selectedStatuses.filter(existing => existing !== status)
+        : [ ...previous.selectedStatuses, status ]
+    }));
+  }, [ updateSettings ]);
+
+  const handleToggleWatchingOnly = useCallback((): void =>
+  {
+    updateSettings(previous => ({
+      ...previous,
+      isFilteringWatchingOnly: previous.isFilteringWatchingOnly === false
+    }));
+  }, [ updateSettings ]);
+
+  const handleClearFilters = useCallback((): void =>
+  {
+    updateSettings(previous => ({
+      ...previous,
+      selectedStatuses: [],
+      isFilteringWatchingOnly: false
+    }));
+  }, [ updateSettings ]);
+
+  const handleClearAllFiltersAndSearch = useCallback((): void =>
+  {
+    updateSettings(previous => ({
+      ...previous,
+      searchText: "",
+      selectedStatuses: [],
+      isFilteringWatchingOnly: false
+    }));
+  }, [ updateSettings ]);
+
+  const activeFilterPills = useMemo<CatalogActiveFilterPillType[]>(() =>
+  {
+    const pills: CatalogActiveFilterPillType[] = [];
+    if (viewSettings.selectedStatuses.length > 0)
+    {
+      const statusLabels = viewSettings.selectedStatuses
+        .map(status => t(`repositoryScreen.status.${status}`))
+        .join(", ");
+      pills.push({
+        key: "statuses",
+        label: t("catalog.filters.statusPill", { values: statusLabels }),
+        onRemove: () => updateSettings(previous => ({ ...previous, selectedStatuses: [] }))
+      });
+    }
+    if (viewSettings.isFilteringWatchingOnly === true)
+    {
+      pills.push({
+        key: "watching",
+        label: t("repositoryScreen.filters.watchingPill"),
+        onRemove: () => updateSettings(previous => ({ ...previous, isFilteringWatchingOnly: false }))
+      });
+    }
+    return pills;
+  }, [ viewSettings.selectedStatuses, viewSettings.isFilteringWatchingOnly, updateSettings, t ]);
+
   const hasSearchText = viewSettings.searchText.trim().length > 0;
+  const hasActiveFiltersOrSearch = hasSearchText === true
+    || viewSettings.selectedStatuses.length > 0
+    || viewSettings.isFilteringWatchingOnly === true;
+  const isHeaderFiltered = hasActiveFiltersOrSearch === true || viewSettings.originFilter !== "all";
 
   return (
     <>
@@ -241,35 +380,52 @@ function RepositoriesScreenContent(): ReactElement
         header={(
           <RepositoriesHeader
             repositoriesCount={repositories.length}
+            shownCount={visibleRepositories.length}
+            isFiltered={isHeaderFiltered}
             onAddRepository={() => openAddOrUpdateRepositoryModal()}
           />
         )}
         toolbar={(
-          <RepositoriesToolbar
-            searchText={viewSettings.searchText}
-            onSearchTextChange={handleOnSearchTextChange}
-            originFilter={viewSettings.originFilter}
-            onOriginFilterChange={handleOnOriginFilterChange}
-            originCounts={originCounts}
-            viewMode={viewSettings.viewMode}
-            onViewModeChange={setViewMode}
-            sortCriterion={viewSettings.sortCriterion}
-            isSortAscending={viewSettings.isSortAscending}
-            onSortCriterionChange={setSortCriterion}
-            onSortDirectionToggle={toggleSortDirection}
-          />
+          <Stack gap="xs">
+            <RepositoriesToolbar
+              searchText={viewSettings.searchText}
+              onSearchTextChange={handleOnSearchTextChange}
+              originFilter={viewSettings.originFilter}
+              onOriginFilterChange={handleOnOriginFilterChange}
+              originCounts={originCounts}
+              selectedStatuses={viewSettings.selectedStatuses}
+              isFilteringWatchingOnly={viewSettings.isFilteringWatchingOnly}
+              statusCounts={statusCounts}
+              watchingCount={watchingCount}
+              onToggleStatus={handleToggleStatus}
+              onToggleWatchingOnly={handleToggleWatchingOnly}
+              onClearFilters={handleClearFilters}
+              viewMode={viewSettings.viewMode}
+              onViewModeChange={setViewMode}
+              sortCriterion={viewSettings.sortCriterion}
+              isSortAscending={viewSettings.isSortAscending}
+              onSortCriterionChange={setSortCriterion}
+              onSortDirectionToggle={toggleSortDirection}
+            />
+            <CatalogActiveFiltersBar
+              pills={activeFilterPills}
+              shownCount={visibleRepositories.length}
+              totalCount={scopedRepositories.length}
+              onClearAllFilters={handleClearFilters}
+            />
+          </Stack>
         )}
         isLoading={isLoading}
         totalCount={repositories.length}
         visibleCount={visibleRepositories.length}
-        hasActiveFilters={hasSearchText}
+        hasActiveFilters={hasActiveFiltersOrSearch}
         emptyIcon={IconFolderSearch}
         emptyFallback={gettingStartedSlot}
         filteredEmptyState={{
           title: t("repositoryScreen.emptyFiltered.title"),
           description: t("repositoryScreen.emptyFiltered.description"),
-          clearButtonText: t("button.clearSearch"),
-          onClear: () => handleOnSearchTextChange("")
+          clearButtonText: t("catalog.filters.clearFilters"),
+          onClear: handleClearAllFiltersAndSearch
         }}
         emptyScopeFallback={gettingStartedSlot}
         hasStickyHeader={viewSettings.viewMode === "list"}
@@ -310,21 +466,15 @@ function RepositoriesScreenContent(): ReactElement
         opened={selectedRepository !== undefined}
         onClose={() => setSelectedRepositoryId(undefined)}
         title={
-          selectedRepository && (
-            <RepositoryIdentity
+          selectedRepository !== undefined && (
+            <RepositoryDrawerHeader
               repository={selectedRepository}
-              subtitle={RepositoriesService.isFromExtension(selectedRepository) === false ? t("repositoryScreen.drawer.addedByYou") : undefined}
-              footer={
-                <RepositoryMenu
-                  repository={selectedRepository}
-                  imageCount={imageCounts[selectedRepository.id]}
-                  onEdit={openAddOrUpdateRepositoryModal}
-                  onViewImages={() => handleOnViewImages(selectedRepository)}
-                  onViewInExplore={() => handleOpenInExplore(selectedRepository)}
-                  onOpenInNewWindow={() => handleOnOpenInNewWindow(selectedRepository)}
-                  onDeleted={nothing}
-                />
-              }
+              imageCount={imageCounts[selectedRepository.id]}
+              onEdit={openAddOrUpdateRepositoryModal}
+              onViewImages={() => handleOnViewImages(selectedRepository)}
+              onViewInExplore={() => handleOpenInExplore(selectedRepository)}
+              onOpenInNewWindow={() => handleOnOpenInNewWindow(selectedRepository)}
+              onDeleted={nothing}
             />
           )
         }

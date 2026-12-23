@@ -11,7 +11,6 @@ export {
   type EligibleExtensionType,
   type ExtensionDerivedStatusType,
   type ExtensionDiagnosticsSummaryType,
-  type ExtensionFilterableStatusType,
   type ExtensionInstructionCapabilitiesType,
   type UnifiedExtensionItemType
 } from "./ExtensionsService.ts";

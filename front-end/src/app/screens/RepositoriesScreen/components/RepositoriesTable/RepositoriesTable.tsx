@@ -63,12 +63,12 @@ export default function RepositoriesTable({
             <RepositoryPreviews repositoryId={repository.id} count={3} edge={40}/>
           </Table.Td>
           <Table.Td>
-            <Text size="sm">
-              {imageCounts[repository.id] !== undefined ? t("repositoryScreen.imagesCount", { count: imageCounts[repository.id] }) : ""}
+            <Text size="sm" truncate>
+              {imageCounts[repository.id] ?? ""}
             </Text>
           </Table.Td>
           <Table.Td>
-            <Text size="sm"><FormatedDate timestamp={repository.creationDate}/></Text>
+            <Text size="sm" truncate><FormatedDate timestamp={repository.creationDate}/></Text>
           </Table.Td>
           <Table.Td>
             <RepositoryStatusPill repository={repository} activity={activities.get(repository.id)}/>
@@ -98,12 +98,13 @@ export default function RepositoriesTable({
         </Table.Tr>
       );
     }),
-    [ repositories, imageCounts, activities, onOpen, onViewImages, onViewInExplore, onOpenInNewWindow, onEdit, onDeleted, t ]
+    [ repositories, imageCounts, activities, onOpen, onViewImages, onViewInExplore, onOpenInNewWindow, onEdit, onDeleted ]
   );
 
   return (
     <StandardTable
       isScrollable={false}
+      layout="fixed"
       header={(
         <>
           <SortableTableHeader
@@ -113,13 +114,14 @@ export default function RepositoriesTable({
             isSortAscending={isSortAscending}
             onSort={onSort}
           />
-          <TableHeaderCell>{t("repositoryScreen.table.recent")}</TableHeaderCell>
+          <TableHeaderCell w={176}>{t("catalog.recentImages")}</TableHeaderCell>
           <SortableTableHeader
             criterion="imageCount"
-            label={t("field.imageCount")}
+            label={t("field.images")}
             activeCriterion={sortCriterion}
             isSortAscending={isSortAscending}
             onSort={onSort}
+            w={100}
           />
           <SortableTableHeader
             criterion="createdOn"
@@ -127,6 +129,7 @@ export default function RepositoriesTable({
             activeCriterion={sortCriterion}
             isSortAscending={isSortAscending}
             onSort={onSort}
+            w={160}
           />
           <SortableTableHeader
             criterion="status"
@@ -134,6 +137,7 @@ export default function RepositoriesTable({
             activeCriterion={sortCriterion}
             isSortAscending={isSortAscending}
             onSort={onSort}
+            w={136}
           />
           <TableHeaderCell w={52}/>
         </>

@@ -1,18 +1,16 @@
-import { ReactElement } from "react";
-import { Flex, Pill, Text } from "@mantine/core";
+import { ReactElement, useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { ExtensionCategory } from "@picteus/ws-client";
 
-import { ExtensionsInstallScopeType } from "types";
-import { ExtensionFilterableStatusType } from "app/services";
-import { ActionLink } from "app/components";
+import { ExtensionFilterableStatusType, ExtensionsInstallScopeType } from "types";
+import { CatalogActiveFilterPillType, CatalogActiveFiltersBar } from "app/components";
 
 
 type ExtensionsActiveFiltersBarPropsType = {
   readonly installScope: ExtensionsInstallScopeType;
-  readonly selectedCategories: ExtensionCategory[];
-  readonly selectedStatuses: ExtensionFilterableStatusType[];
+  readonly selectedCategories: readonly ExtensionCategory[];
+  readonly selectedStatuses: readonly ExtensionFilterableStatusType[];
   readonly isFilteringUpdatesOnly: boolean;
   readonly shownCount: number;
   readonly totalCount: number;
@@ -36,67 +34,69 @@ export default function ExtensionsActiveFiltersBar({
 }: ExtensionsActiveFiltersBarPropsType): ReactElement | null
 {
   const [ t ] = useTranslation();
-  const hasCategories = selectedCategories.length > 0;
-  const hasStatuses = selectedStatuses.length > 0;
 
-  if (hasCategories === false && hasStatuses === false && isFilteringUpdatesOnly === false)
+  const pills = useMemo<CatalogActiveFilterPillType[]>(() =>
   {
-    return null;
-  }
+    const isStatusUnused = installScope === "notInstalled";
+    const items: CatalogActiveFilterPillType[] = [];
 
-  const categoryLabels = selectedCategories
-    .map(category => t(`extension.categories.${category}`))
-    .join(", ");
+    if (selectedCategories.length > 0)
+    {
+      const categoryLabels = selectedCategories
+        .map(category => t(`extension.categories.${category}`))
+        .join(", ");
+      items.push({
+        key: "categories",
+        label: t("extensionsScreen.filters.categoryPill", { values: categoryLabels }),
+        onRemove: onClearCategories
+      });
+    }
 
-  const statusLabels = selectedStatuses
-    .map(status => t(`extension.status.${status}`))
-    .join(", ");
+    if (selectedStatuses.length > 0)
+    {
+      const statusLabels = selectedStatuses
+        .map(status => t(`extension.status.${status}`))
+        .join(", ");
+      items.push({
+        key: "statuses",
+        label: isStatusUnused === true
+          ? t("extensionsScreen.filters.statusPillNotUsed", { values: statusLabels })
+          : t("catalog.filters.statusPill", { values: statusLabels }),
+        isDimmed: isStatusUnused,
+        onRemove: onClearStatuses
+      });
+    }
 
-  const isStatusUnused = installScope === "notInstalled";
+    if (isFilteringUpdatesOnly === true)
+    {
+      items.push({
+        key: "updatesOnly",
+        label: isStatusUnused === true
+          ? t("extensionsScreen.filters.updatesOnlyPillNotUsed")
+          : t("extensionsScreen.filters.updatesOnlyPill"),
+        isDimmed: isStatusUnused,
+        onRemove: onClearUpdatesOnly
+      });
+    }
+
+    return items;
+  }, [
+    installScope,
+    selectedCategories,
+    selectedStatuses,
+    isFilteringUpdatesOnly,
+    onClearCategories,
+    onClearStatuses,
+    onClearUpdatesOnly,
+    t
+  ]);
 
   return (
-    <Flex justify="space-between" align="center" gap="sm" wrap="wrap">
-      <Flex align="center" gap="xs" wrap="wrap">
-        {hasCategories === true && (
-          <Pill
-            withRemoveButton
-            onRemove={onClearCategories}
-          >
-            {t("extensionsScreen.filters.categoryPill", { values: categoryLabels })}
-          </Pill>
-        )}
-        {hasStatuses === true && (
-          <Pill
-            withRemoveButton
-            onRemove={onClearStatuses}
-            style={isStatusUnused === true ? { opacity: 0.6 } : undefined}
-          >
-            {isStatusUnused === true
-              ? t("extensionsScreen.filters.statusPillNotUsed", { values: statusLabels })
-              : t("extensionsScreen.filters.statusPill", { values: statusLabels })}
-          </Pill>
-        )}
-        {isFilteringUpdatesOnly === true && (
-          <Pill
-            withRemoveButton
-            onRemove={onClearUpdatesOnly}
-            style={isStatusUnused === true ? { opacity: 0.6 } : undefined}
-          >
-            {isStatusUnused === true
-              ? t("extensionsScreen.filters.updatesOnlyPillNotUsed")
-              : t("extensionsScreen.filters.updatesOnlyPill")}
-          </Pill>
-        )}
-        <ActionLink
-          size="xs"
-          onClick={onClearAllFilters}
-        >
-          {t("extensionsScreen.filters.clearFilters")}
-        </ActionLink>
-      </Flex>
-      <Text size="xs" c="dimmed">
-        {t("extensionsScreen.filters.resultsCounter", { shown: shownCount, total: totalCount })}
-      </Text>
-    </Flex>
+    <CatalogActiveFiltersBar
+      pills={pills}
+      shownCount={shownCount}
+      totalCount={totalCount}
+      onClearAllFilters={onClearAllFilters}
+    />
   );
 }

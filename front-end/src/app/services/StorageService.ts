@@ -245,6 +245,23 @@ function setMainViewTabData(viewTabData: ViewTabDataType): void
   setJson(StorageKeys.MAIN_TAB, viewTabData);
 }
 
+function getCatalogViewSettings<TSettings extends Record<string, unknown>>(
+  key: string,
+  defaults: TSettings
+): TSettings
+{
+  const storedSettings = getJson<Partial<TSettings>>(key);
+  const merged = { ...defaults, ...storedSettings };
+  for (const field of Object.keys(defaults) as (keyof TSettings)[])
+  {
+    if (Array.isArray(defaults[field]) === true && Array.isArray(merged[field]) === false)
+    {
+      merged[field] = defaults[field];
+    }
+  }
+  return merged;
+}
+
 const DEFAULT_COLLECTIONS_VIEW_SETTINGS: CollectionsViewSettingsType = {
   viewMode: "cards",
   sortCriterion: "name",
@@ -255,8 +272,7 @@ const DEFAULT_COLLECTIONS_VIEW_SETTINGS: CollectionsViewSettingsType = {
 
 function getCollectionsViewSettings(): CollectionsViewSettingsType
 {
-  const storedSettings = getJson<Partial<CollectionsViewSettingsType>>(StorageKeys.COLLECTIONS_VIEW_SETTINGS);
-  return { ...DEFAULT_COLLECTIONS_VIEW_SETTINGS, ...storedSettings };
+  return getCatalogViewSettings(StorageKeys.COLLECTIONS_VIEW_SETTINGS, DEFAULT_COLLECTIONS_VIEW_SETTINGS);
 }
 
 function setCollectionsViewSettings(viewSettings: CollectionsViewSettingsType): void
@@ -269,13 +285,14 @@ const DEFAULT_REPOSITORIES_VIEW_SETTINGS: RepositoriesViewSettingsType = {
   sortCriterion: "name",
   isSortAscending: true,
   originFilter: "all",
-  searchText: ""
+  searchText: "",
+  selectedStatuses: [],
+  isFilteringWatchingOnly: false
 };
 
 function getRepositoriesViewSettings(): RepositoriesViewSettingsType
 {
-  const storedSettings = getJson<Partial<RepositoriesViewSettingsType>>(StorageKeys.REPOSITORIES_VIEW_SETTINGS);
-  return { ...DEFAULT_REPOSITORIES_VIEW_SETTINGS, ...storedSettings };
+  return getCatalogViewSettings(StorageKeys.REPOSITORIES_VIEW_SETTINGS, DEFAULT_REPOSITORIES_VIEW_SETTINGS);
 }
 
 function setRepositoriesViewSettings(viewSettings: RepositoriesViewSettingsType): void
@@ -287,13 +304,16 @@ const DEFAULT_EXTENSIONS_VIEW_SETTINGS: ExtensionsViewSettingsType = {
   installScope: "installed",
   viewMode: "list",
   sortCriterion: "name",
-  isSortAscending: true
+  isSortAscending: true,
+  searchText: "",
+  selectedCategories: [],
+  selectedStatuses: [],
+  isFilteringUpdatesOnly: false
 };
 
 function getExtensionsViewSettings(): ExtensionsViewSettingsType
 {
-  const storedSettings = getJson<Partial<ExtensionsViewSettingsType>>(StorageKeys.EXTENSIONS_VIEW_SETTINGS);
-  return { ...DEFAULT_EXTENSIONS_VIEW_SETTINGS, ...storedSettings };
+  return getCatalogViewSettings(StorageKeys.EXTENSIONS_VIEW_SETTINGS, DEFAULT_EXTENSIONS_VIEW_SETTINGS);
 }
 
 function setExtensionsViewSettings(viewSettings: ExtensionsViewSettingsType): void
@@ -311,8 +331,7 @@ const DEFAULT_GENERATIONS_VIEW_SETTINGS: GenerationsViewSettingsType = {
 
 function getGenerationsViewSettings(): GenerationsViewSettingsType
 {
-  const storedSettings = getJson<Partial<GenerationsViewSettingsType>>(StorageKeys.GENERATIONS_VIEW_SETTINGS);
-  return { ...DEFAULT_GENERATIONS_VIEW_SETTINGS, ...storedSettings };
+  return getCatalogViewSettings(StorageKeys.GENERATIONS_VIEW_SETTINGS, DEFAULT_GENERATIONS_VIEW_SETTINGS);
 }
 
 function setGenerationsViewSettings(viewSettings: GenerationsViewSettingsType): void

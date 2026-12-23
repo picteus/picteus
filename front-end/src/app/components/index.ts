@@ -127,9 +127,21 @@ export { default as IconTile } from "./IconTile/IconTile.tsx";
 export { default as CatalogScreenLayout } from "./CatalogScreenLayout/CatalogScreenLayout.tsx";
 export {
   default as CatalogDetailDrawer,
-  CatalogDetailDrawerContent
+  CatalogDetailDrawerContent,
+  CatalogDetailDrawerHeader
 } from "./CatalogDetailDrawer/CatalogDetailDrawer.tsx";
 export { default as CatalogToolbar } from "./CatalogToolbar/CatalogToolbar.tsx";
+export {
+  default as CatalogFiltersPopover,
+  CatalogFilterSection,
+  CatalogFilterOptionRow,
+  CatalogFilterIconLabel,
+  CatalogFilterStatusDotLabel
+} from "./CatalogFiltersPopover/CatalogFiltersPopover.tsx";
+export {
+  default as CatalogActiveFiltersBar,
+  type CatalogActiveFilterPillType
+} from "./CatalogActiveFiltersBar/CatalogActiveFiltersBar.tsx";
 export { default as ExtensionCategories } from "./ExtensionCategories/ExtensionCategories.tsx";
 export { default as ExtensionStatusPill, EXTENSION_STATUS_COLORS } from "./ExtensionStatusPill/ExtensionStatusPill.tsx";
 export { default as ExtensionMenu } from "./ExtensionMenu/ExtensionMenu.tsx";

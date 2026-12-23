@@ -23,6 +23,7 @@ import {
 import { detectImageMimeType } from "@picteus/shared-front-end";
 import {
   Extension,
+  ExtensionCategory,
   Image,
   ImageFormat,
   ImageSummary,
@@ -295,23 +296,33 @@ export type RepositoriesSortCriterionType = "name" | "imageCount" | "createdOn" 
 
 export type RepositoriesOriginFilterType = "all" | "user" | "extensions";
 
+export type RepositoryFilterableStatusType = "ready" | "indexing" | "disabled" | "unavailable";
+
 export type RepositoriesViewSettingsType = {
   viewMode: CatalogViewModeType;
   sortCriterion: RepositoriesSortCriterionType;
   isSortAscending: boolean;
   originFilter: RepositoriesOriginFilterType;
   searchText: string;
+  selectedStatuses: RepositoryFilterableStatusType[];
+  isFilteringWatchingOnly: boolean;
 };
 
 export type ExtensionsInstallScopeType = "installed" | "notInstalled" | "all";
 
 export type ExtensionsSortCriterionType = "name" | "status";
 
+export type ExtensionFilterableStatusType = "running" | "starting" | "paused" | "error";
+
 export type ExtensionsViewSettingsType = {
   installScope: ExtensionsInstallScopeType;
   viewMode: CatalogViewModeType;
   sortCriterion: ExtensionsSortCriterionType;
   isSortAscending: boolean;
+  searchText: string;
+  selectedCategories: ExtensionCategory[];
+  selectedStatuses: ExtensionFilterableStatusType[];
+  isFilteringUpdatesOnly: boolean;
 };
 
 export type GenerationsStatusScopeType = "all" | "active" | "completed" | "failed" | "cancelled";

@@ -46,7 +46,7 @@ import {
   MarketplaceExtension
 } from "@picteus/ws-client";
 
-import { ExtensionsSortCriterionType, ManualSection } from "types";
+import { ExtensionFilterableStatusType, ExtensionsSortCriterionType, ManualSection } from "types";
 import { BASE_PATH, extractMarkdownParagraph, isPlainRecord } from "utils";
 
 
@@ -429,8 +429,6 @@ export type ExtensionDerivedStatusType =
   | "notInstalled"
   | "installing"
   | "updating";
-
-export type ExtensionFilterableStatusType = "running" | "starting" | "paused" | "error";
 
 export type ExtensionDiagnosticsSummaryType = {
   readonly totalCount: number;

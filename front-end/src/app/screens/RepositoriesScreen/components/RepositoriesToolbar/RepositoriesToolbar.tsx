@@ -2,7 +2,12 @@ import { ReactElement, useMemo } from "react";
 import { IconActivity, IconCalendarPlus, IconLetterCase } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
-import { CatalogViewModeType, RepositoriesOriginFilterType, RepositoriesSortCriterionType } from "types";
+import {
+  CatalogViewModeType,
+  RepositoriesOriginFilterType,
+  RepositoriesSortCriterionType,
+  RepositoryFilterableStatusType
+} from "types";
 import {
   CatalogToolbar,
   Common,
@@ -10,6 +15,8 @@ import {
   EntityIcons,
   SortCriterionOptionType
 } from "app/components";
+
+import RepositoriesFiltersPopover from "../RepositoriesFiltersPopover/RepositoriesFiltersPopover.tsx";
 
 
 type OriginCountsType = {
@@ -24,6 +31,13 @@ type RepositoriesToolbarPropsType = {
   readonly originFilter: RepositoriesOriginFilterType;
   readonly onOriginFilterChange: (originFilter: RepositoriesOriginFilterType) => void;
   readonly originCounts: OriginCountsType;
+  readonly selectedStatuses: readonly RepositoryFilterableStatusType[];
+  readonly isFilteringWatchingOnly: boolean;
+  readonly statusCounts: Readonly<Record<RepositoryFilterableStatusType, number>>;
+  readonly watchingCount: number;
+  readonly onToggleStatus: (status: RepositoryFilterableStatusType) => void;
+  readonly onToggleWatchingOnly: () => void;
+  readonly onClearFilters: () => void;
   readonly viewMode: CatalogViewModeType;
   readonly onViewModeChange: (viewMode: CatalogViewModeType) => void;
   readonly sortCriterion: RepositoriesSortCriterionType;
@@ -38,6 +52,13 @@ export default function RepositoriesToolbar({
   originFilter,
   onOriginFilterChange,
   originCounts,
+  selectedStatuses,
+  isFilteringWatchingOnly,
+  statusCounts,
+  watchingCount,
+  onToggleStatus,
+  onToggleWatchingOnly,
+  onClearFilters,
   viewMode,
   onViewModeChange,
   sortCriterion,
@@ -94,6 +115,17 @@ export default function RepositoriesToolbar({
       segmentValue={originFilter}
       segmentItems={originItems}
       onSegmentChange={onOriginFilterChange}
+      extraFilters={(
+        <RepositoriesFiltersPopover
+          selectedStatuses={selectedStatuses}
+          isFilteringWatchingOnly={isFilteringWatchingOnly}
+          statusCounts={statusCounts}
+          watchingCount={watchingCount}
+          onToggleStatus={onToggleStatus}
+          onToggleWatchingOnly={onToggleWatchingOnly}
+          onClearAll={onClearFilters}
+        />
+      )}
       viewMode={viewMode}
       onViewModeChange={onViewModeChange}
       sortCriteria={sortCriteria}

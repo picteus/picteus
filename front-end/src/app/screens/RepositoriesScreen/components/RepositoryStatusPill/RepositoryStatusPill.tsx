@@ -7,7 +7,7 @@ import { RepositoriesService, type RepositoryDerivedStatusType } from "app/servi
 import { StatusPill } from "app/components";
 
 
-const REPOSITORY_STATUS_COLORS: Readonly<Record<RepositoryDerivedStatusType, string>> = {
+export const REPOSITORY_STATUS_COLORS: Readonly<Record<RepositoryDerivedStatusType, string>> = {
   unavailable: "orange",
   disabled: "gray",
   indexing: "yellow",

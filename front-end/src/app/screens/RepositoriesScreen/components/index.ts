@@ -1,4 +1,5 @@
 export { default as AddOrUpdateRepository } from "./AddOrUpdateRepository/AddOrUpdateRepository.tsx";
+export { default as RepositoriesFiltersPopover } from "./RepositoriesFiltersPopover/RepositoriesFiltersPopover.tsx";
 export { default as RepositoriesGettingStartedSlot } from "./RepositoriesGettingStartedSlot/RepositoriesGettingStartedSlot.tsx";
 export { default as RepositoriesGrid } from "./RepositoriesGrid/RepositoriesGrid.tsx";
 export { default as RepositoriesHeader } from "./RepositoriesHeader/RepositoriesHeader.tsx";
@@ -6,6 +7,7 @@ export { default as RepositoriesTable } from "./RepositoriesTable/RepositoriesTa
 export { default as RepositoriesToolbar } from "./RepositoriesToolbar/RepositoriesToolbar.tsx";
 export { default as RepositoryCard } from "./RepositoryCard/RepositoryCard.tsx";
 export { default as RepositoryDrawerContent } from "./RepositoryDrawerContent/RepositoryDrawerContent.tsx";
+export { default as RepositoryDrawerHeader } from "./RepositoryDrawerHeader/RepositoryDrawerHeader.tsx";
 export { default as RepositoryMenu } from "./RepositoryMenu/RepositoryMenu.tsx";
 export { default as RepositoryPreviews } from "./RepositoryPreviews/RepositoryPreviews.tsx";
 export { default as RepositoryStatusPill } from "./RepositoryStatusPill/RepositoryStatusPill.tsx";

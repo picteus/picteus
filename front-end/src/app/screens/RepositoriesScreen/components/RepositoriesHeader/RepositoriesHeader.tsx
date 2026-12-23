@@ -6,22 +6,30 @@ import { useTranslation } from "react-i18next";
 import { ScreenHeader } from "app/components";
 
 
-type RepositoriesHeaderType = {
-  repositoriesCount: number;
-  onAddRepository: () => void;
+type RepositoriesHeaderPropsType = {
+  readonly repositoriesCount: number;
+  readonly shownCount: number;
+  readonly isFiltered: boolean;
+  readonly onAddRepository: () => void;
 };
 
 export default function RepositoriesHeader({
   repositoriesCount,
+  shownCount,
+  isFiltered,
   onAddRepository
-}: RepositoriesHeaderType): ReactElement
+}: RepositoriesHeaderPropsType): ReactElement
 {
   const [ t ] = useTranslation();
+
+  const countLabel = isFiltered === true
+    ? t("repositoryScreen.repositoriesFilteredCount", { shown: shownCount, count: repositoriesCount })
+    : t("repositoryScreen.repositoriesCount", { count: repositoriesCount });
 
   return (
     <ScreenHeader
       title={t("repositoryScreen.title")}
-      countLabel={t("repositoryScreen.repositoriesCount", { count: repositoriesCount })}
+      countLabel={countLabel}
       subtitle={t("repositoryScreen.subtitle")}
       actions={(
         <Button

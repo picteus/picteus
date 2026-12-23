@@ -18,6 +18,8 @@ import {
   SearchOriginNature
 } from "@picteus/ws-client";
 
+import { type RepositoryFilterableStatusType } from "types";
+
 
 const repositoryApi = new RepositoryApi();
 
@@ -78,6 +80,13 @@ async function getEmbeddingsNames(): Promise<ExtensionIdImageEmbeddingName[]>
 
 export type RepositoryDerivedStatusType = "unavailable" | "indexing" | "watching" | "ready" | "disabled";
 
+const filterableRepositoryStatuses: readonly RepositoryFilterableStatusType[] = [
+  "ready",
+  "indexing",
+  "disabled",
+  "unavailable"
+];
+
 const STATUS_SORT_ORDER: Readonly<Record<RepositoryDerivedStatusType, number>> = {
   unavailable: 0,
   indexing: 1,
@@ -103,11 +112,28 @@ function deriveStatus(
   {
     return "indexing";
   }
-  if (repository.mode === RepositoryMode.Watching || activity?.kind === RepositoryActivityKind.Watching)
+  if (isWatching(repository, activity) === true)
   {
     return "watching";
   }
   return "ready";
+}
+
+function deriveFilterableStatus(
+  repository: Repository,
+  activity: RepositoryActivity | undefined
+): RepositoryFilterableStatusType
+{
+  const status = deriveStatus(repository, activity);
+  return status === "watching" ? "ready" : status;
+}
+
+function isWatching(
+  repository: Repository,
+  activity: RepositoryActivity | undefined
+): boolean
+{
+  return repository.mode === RepositoryMode.Watching || activity?.kind === RepositoryActivityKind.Watching;
 }
 
 function getStatusSortRank(
@@ -156,7 +182,10 @@ export default {
   getFeatureNames,
   getTags,
   getEmbeddingsNames,
+  filterableRepositoryStatuses,
   deriveStatus,
+  deriveFilterableStatus,
+  isWatching,
   getStatusSortRank,
   isFromExtension,
   matchesSearch,

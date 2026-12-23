@@ -732,7 +732,12 @@ export default {
     viewInExplore: "View in Explore",
     runCommand: "Run a command",
     runCommandOnImages_one: "Run a command on 1 image",
-    runCommandOnImages_other: "Run a command on {{count}} images"
+    runCommandOnImages_other: "Run a command on {{count}} images",
+    filters: {
+      clearFilters: "Clear filters",
+      statusPill: "Status: {{values}}",
+      resultsCounter: "{{shown}} of {{total}}"
+    }
   },
   firstLaunch: {
     caption: "New to the application? Start here",
@@ -743,8 +748,16 @@ export default {
     title: "Repositories",
     repositoriesCount_one: "{{count}} repository",
     repositoriesCount_other: "{{count}} repositories",
+    repositoriesFilteredCount_one: "{{shown}} of {{count}} repository",
+    repositoriesFilteredCount_other: "{{shown}} of {{count}} repositories",
     subtitle: "Folders you add, and the ones your extensions fill.",
     addRepository: "Add repository",
+    filters: {
+      watchingHeading: "Watching",
+      watchingLabel: "Watching",
+      watchingPill: "Watching",
+      footerHint: "Shows repositories with any ticked status. Counts show what you would get."
+    },
     sort: {
       statusDescription: "Issues first: Unavailable, Indexing, Watching, Ready, Disabled. Reverse: Disabled first."
     },
@@ -755,9 +768,6 @@ export default {
     },
     imagesCount_one: "{{count}} image",
     imagesCount_other: "{{count}} images",
-    table: {
-      recent: "Recent"
-    },
     noImagesIndexed: "No images indexed yet",
     disabledPreview: "Repository is disabled",
     unavailablePreview: "Repository is unavailable",
@@ -787,16 +797,7 @@ export default {
       disabled: "Disabled",
       unavailable: "Unavailable"
     },
-    catalog: {
-    recentImages: "Recent images",
-    searchNamesAndComments: "Search names and comments",
-    viewImages: "View images",
-    viewInExplore: "View in Explore",
-    runCommand: "Run a command",
-    runCommandOnImages_one: "Run a command on 1 image",
-    runCommandOnImages_other: "Run a command on {{count}} images"
-  },
-  firstLaunch: {
+    firstLaunch: {
       title: "Add your own folders",
       description: "Add the folders where you save your generations, like your ComfyUI outputs. The application indexes them and watches for new images. Your files stay where they are.",
       chooseFolder: "Choose a folder"
@@ -809,7 +810,7 @@ export default {
     },
     emptyFiltered: {
       title: "No repositories match",
-      description: "Try changing your search query or switching repository origin."
+      description: "Try changing your search, the origin or the filters."
     },
     successRemove: "The repository has been successfully removed",
     errorRemove: "An error occurred while removing the repository",
@@ -890,8 +891,7 @@ export default {
     menu: {
       rename: "Rename",
       duplicate: "Duplicate",
-      empty: "Empty",
-      delete: "Delete collection"
+      empty: "Empty"
     },
     drawer: {
       savedFilters: "Saved filters",
@@ -1029,13 +1029,10 @@ export default {
       updateAvailable: "Update available",
       statusNotUsedHint: "Not used for extensions that are not installed. Your Status choice comes back when you switch to Installed.",
       footerHint: "Shows extensions in any ticked category AND with any ticked status. Counts show what you would get.",
-      clearFilters: "Clear filters",
       categoryPill: "Category: {{values}}",
-      statusPill: "Status: {{values}}",
       statusPillNotUsed: "Status: {{values}} • not used here",
       updatesOnlyPill: "Updates available",
-      updatesOnlyPillNotUsed: "Updates available • not used here",
-      resultsCounter: "{{shown}} of {{total}}"
+      updatesOnlyPillNotUsed: "Updates available • not used here"
     },
     updatesStrip: {
       available_one: "{{count}} extension has an update",

@@ -1,29 +1,30 @@
 import { ReactElement, useMemo, useState } from "react";
-import { Badge, Box, Button, Checkbox, Divider, Flex, Popover, ScrollArea, Stack, Text } from "@mantine/core";
-import { IconAdjustmentsHorizontal, IconArrowUp } from "@tabler/icons-react";
+import { Divider } from "@mantine/core";
+import { IconArrowUp } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { ExtensionCategory } from "@picteus/ws-client";
 
-import { ExtensionsInstallScopeType } from "types";
-import { ExtensionFilterableStatusType, ExtensionsService } from "app/services";
+import { ExtensionFilterableStatusType, ExtensionsInstallScopeType } from "types";
+import { ExtensionsService } from "app/services";
 import {
-  ActionLink,
-  Common,
-  DEFAULT_FLOATING_HEIGHT_MIDDLEWARES,
+  CatalogFilterIconLabel,
+  CatalogFilterOptionRow,
+  CatalogFilterSection,
+  CatalogFiltersPopover,
+  CatalogFilterStatusDotLabel,
   EXTENSION_STATUS_COLORS,
-  FLOATING_DROPDOWN_MAX_HEIGHT,
   SearchInput
 } from "app/components";
 
 
 type ExtensionsFiltersPopoverPropsType = {
   readonly installScope: ExtensionsInstallScopeType;
-  readonly selectedCategories: ExtensionCategory[];
-  readonly selectedStatuses: ExtensionFilterableStatusType[];
+  readonly selectedCategories: readonly ExtensionCategory[];
+  readonly selectedStatuses: readonly ExtensionFilterableStatusType[];
   readonly isFilteringUpdatesOnly: boolean;
-  readonly categoryCounts: Record<ExtensionCategory, number>;
-  readonly statusCounts: Record<ExtensionFilterableStatusType, number>;
+  readonly categoryCounts: Readonly<Record<ExtensionCategory, number>>;
+  readonly statusCounts: Readonly<Record<ExtensionFilterableStatusType, number>>;
   readonly updatesAvailableCount: number;
   readonly onToggleCategory: (category: ExtensionCategory) => void;
   readonly onToggleStatus: (status: ExtensionFilterableStatusType) => void;
@@ -67,145 +68,73 @@ export default function ExtensionsFiltersPopover({
   }, [ categorySearch, t ]);
 
   return (
-    <Popover
-      width={310}
-      position="bottom-start"
-      shadow="md"
-      withinPortal
-      middlewares={DEFAULT_FLOATING_HEIGHT_MIDDLEWARES}
+    <CatalogFiltersPopover
+      activeGroupCount={activeGroupCount}
+      footerHint={t("extensionsScreen.filters.footerHint")}
+      onClearAll={onClearAll}
     >
-      <Popover.Target>
-        <Button
-          variant="default"
-          leftSection={<IconAdjustmentsHorizontal size={16} stroke={Common.IconStrokeSize}/>}
-          rightSection={activeGroupCount > 0 ? (
-            <Badge size="xs" circle color="blue" variant="filled">
-              {activeGroupCount}
-            </Badge>
-          ) : undefined}
-        >
-          {t("filters.title")}
-        </Button>
-      </Popover.Target>
-      <Popover.Dropdown p={0}>
-        <ScrollArea.Autosize mah={FLOATING_DROPDOWN_MAX_HEIGHT} p="sm">
-          <Stack gap="sm">
-          <Stack gap="xs">
-            <Text size="xs" fw={600} tt="uppercase" c="dimmed">
-              {t("extensionsScreen.filters.categoryHeading")}
-            </Text>
-            <SearchInput
-              size="sm"
-              w="100%"
-              placeholder={t("extensionsScreen.filters.categorySearchPlaceholder")}
-              value={categorySearch}
-              onChange={setCategorySearch}
+      <CatalogFilterSection title={t("extensionsScreen.filters.categoryHeading")}>
+        <SearchInput
+          size="sm"
+          w="100%"
+          placeholder={t("extensionsScreen.filters.categorySearchPlaceholder")}
+          value={categorySearch}
+          onChange={setCategorySearch}
+        />
+        {visibleCategories.map(category => (
+          <CatalogFilterOptionRow
+            key={category}
+            label={t(`extension.categories.${category}`)}
+            count={categoryCounts[category]}
+            checked={selectedCategories.includes(category)}
+            onChange={() => onToggleCategory(category)}
+          />
+        ))}
+      </CatalogFilterSection>
+
+      <Divider/>
+
+      <CatalogFilterSection
+        title={t("field.status")}
+        hint={isInstalledOnlyFilterDisabled === true ? t("extensionsScreen.filters.statusNotUsedHint") : undefined}
+        isDimmed={isInstalledOnlyFilterDisabled}
+      >
+        {ExtensionsService.filterableExtensionStatuses.map(status => (
+          <CatalogFilterOptionRow
+            key={status}
+            disabled={isInstalledOnlyFilterDisabled}
+            checked={selectedStatuses.includes(status)}
+            onChange={() => onToggleStatus(status)}
+            label={(
+              <CatalogFilterStatusDotLabel
+                color={EXTENSION_STATUS_COLORS[status]}
+                label={t(`extension.status.${status}`)}
+              />
+            )}
+            count={statusCounts[status]}
+          />
+        ))}
+      </CatalogFilterSection>
+
+      <Divider/>
+
+      <CatalogFilterSection
+        title={t("extensionsScreen.filters.updatesHeading")}
+        isDimmed={isInstalledOnlyFilterDisabled}
+      >
+        <CatalogFilterOptionRow
+          disabled={isInstalledOnlyFilterDisabled}
+          checked={isFilteringUpdatesOnly}
+          onChange={onToggleUpdatesOnly}
+          label={(
+            <CatalogFilterIconLabel
+              icon={<IconArrowUp size={14} stroke={2} color="var(--mantine-color-blue-filled)"/>}
+              label={t("extensionsScreen.filters.updateAvailable")}
             />
-            <Stack gap={6}>
-              {visibleCategories.map(category =>
-              {
-                const isChecked = selectedCategories.includes(category);
-                return (
-                  <Flex key={category} justify="space-between" align="center" gap="xs">
-                    <Checkbox
-                      size="sm"
-                      label={t(`extension.categories.${category}`)}
-                      checked={isChecked}
-                      onChange={() => onToggleCategory(category)}
-                    />
-                    <Text size="xs" c="dimmed">
-                      {categoryCounts[category]}
-                    </Text>
-                  </Flex>
-                );
-              })}
-            </Stack>
-          </Stack>
-
-          <Divider/>
-
-          <Stack gap="xs">
-            <Text size="xs" fw={600} tt="uppercase" c="dimmed">
-              {t("field.status")}
-            </Text>
-            {isInstalledOnlyFilterDisabled === true && (
-              <Text size="xs" c="dimmed">
-                {t("extensionsScreen.filters.statusNotUsedHint")}
-              </Text>
-            )}
-            <Stack gap={6} style={isInstalledOnlyFilterDisabled === true ? { opacity: 0.5 } : undefined}>
-              {ExtensionsService.filterableExtensionStatuses.map(status =>
-              {
-                const isChecked = selectedStatuses.includes(status);
-                const color = EXTENSION_STATUS_COLORS[status];
-                return (
-                  <Flex key={status} justify="space-between" align="center" gap="xs">
-                    <Checkbox
-                      size="sm"
-                      disabled={isInstalledOnlyFilterDisabled}
-                      checked={isChecked}
-                      onChange={() => onToggleStatus(status)}
-                      label={(
-                        <Flex align="center" gap={6}>
-                          <Box w={8} h={8} bg={`var(--mantine-color-${color}-filled)`} bdrs={8}/>
-                          <Text size="sm">{t(`extension.status.${status}`)}</Text>
-                        </Flex>
-                      )}
-                    />
-                    <Text size="xs" c="dimmed">
-                      {statusCounts[status]}
-                    </Text>
-                  </Flex>
-                );
-              })}
-            </Stack>
-          </Stack>
-
-          <Divider/>
-
-          <Stack gap="xs">
-            <Text size="xs" fw={600} tt="uppercase" c="dimmed">
-              {t("extensionsScreen.filters.updatesHeading")}
-            </Text>
-            <Stack gap={6} style={isInstalledOnlyFilterDisabled === true ? { opacity: 0.5 } : undefined}>
-              <Flex justify="space-between" align="center" gap="xs">
-                <Checkbox
-                  size="sm"
-                  disabled={isInstalledOnlyFilterDisabled}
-                  checked={isFilteringUpdatesOnly}
-                  onChange={onToggleUpdatesOnly}
-                  label={(
-                    <Flex align="center" gap={6}>
-                      <IconArrowUp size={14} stroke={2} color="var(--mantine-color-blue-filled)"/>
-                      <Text size="sm">{t("extensionsScreen.filters.updateAvailable")}</Text>
-                    </Flex>
-                  )}
-                />
-                <Text size="xs" c="dimmed">
-                  {updatesAvailableCount}
-                </Text>
-              </Flex>
-            </Stack>
-          </Stack>
-
-          <Divider/>
-
-          <Stack gap="xs">
-            <Text size="xs" c="dimmed">
-              {t("extensionsScreen.filters.footerHint")}
-            </Text>
-            {activeGroupCount > 0 && (
-              <ActionLink
-                size="sm"
-                onClick={onClearAll}
-              >
-                {t("filters.clearAll")}
-              </ActionLink>
-            )}
-          </Stack>
-        </Stack>
-        </ScrollArea.Autosize>
-      </Popover.Dropdown>
-    </Popover>
+          )}
+          count={updatesAvailableCount}
+        />
+      </CatalogFilterSection>
+    </CatalogFiltersPopover>
   );
 }

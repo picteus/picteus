@@ -4,8 +4,12 @@ import { useTranslation } from "react-i18next";
 
 import { ExtensionCategory } from "@picteus/ws-client";
 
-import { CatalogViewModeType, ExtensionsInstallScopeType, ExtensionsSortCriterionType } from "types";
-import { ExtensionFilterableStatusType } from "app/services";
+import {
+  CatalogViewModeType,
+  ExtensionFilterableStatusType,
+  ExtensionsInstallScopeType,
+  ExtensionsSortCriterionType
+} from "types";
 import { CatalogToolbar, Common, CountedSegmentedControlItemType, SortCriterionOptionType } from "app/components";
 import ExtensionsFiltersPopover from "../ExtensionsFiltersPopover/ExtensionsFiltersPopover.tsx";
 
@@ -22,11 +26,11 @@ type ExtensionsToolbarPropsType = {
   readonly installScope: ExtensionsInstallScopeType;
   readonly onInstallScopeChange: (installScope: ExtensionsInstallScopeType) => void;
   readonly scopeCounts: ExtensionsScopeCountsType;
-  readonly selectedCategories: ExtensionCategory[];
-  readonly selectedStatuses: ExtensionFilterableStatusType[];
+  readonly selectedCategories: readonly ExtensionCategory[];
+  readonly selectedStatuses: readonly ExtensionFilterableStatusType[];
   readonly isFilteringUpdatesOnly: boolean;
-  readonly categoryCounts: Record<ExtensionCategory, number>;
-  readonly statusCounts: Record<ExtensionFilterableStatusType, number>;
+  readonly categoryCounts: Readonly<Record<ExtensionCategory, number>>;
+  readonly statusCounts: Readonly<Record<ExtensionFilterableStatusType, number>>;
   readonly updatesAvailableCount: number;
   readonly onToggleCategory: (category: ExtensionCategory) => void;
   readonly onToggleStatus: (status: ExtensionFilterableStatusType) => void;

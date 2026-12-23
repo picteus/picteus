@@ -85,7 +85,7 @@ export default function CollectionMenu({
         leftSection={<IconTrash size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
         onClick={() => onDelete(collection)}
       >
-        {t("collectionsScreen.menu.delete")}
+        {t("button.delete")}
       </Menu.Item>
     </OverflowMenu>
   );
