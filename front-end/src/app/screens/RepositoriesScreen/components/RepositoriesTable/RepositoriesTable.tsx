@@ -76,7 +76,7 @@ export default function RepositoriesTable({
           <Table.Td onClick={event => event.stopPropagation()}>
             <Flex justify="flex-end" align="center">
               <OverlayActionAnchor
-                actions={isDisabled === false && (
+                actions={isDisabled === false && repository.available === true && (
                   <ViewImagesAction
                     onViewImages={() => onViewImages(repository)}
                     onViewInExplore={() => onViewInExplore(repository)}

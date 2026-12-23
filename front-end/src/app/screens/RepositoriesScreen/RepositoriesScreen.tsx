@@ -313,6 +313,7 @@ function RepositoriesScreenContent(): ReactElement
           selectedRepository && (
             <RepositoryIdentity
               repository={selectedRepository}
+              subtitle={RepositoriesService.isFromExtension(selectedRepository) === false ? t("repositoryScreen.drawer.addedByYou") : undefined}
               footer={
                 <RepositoryMenu
                   repository={selectedRepository}

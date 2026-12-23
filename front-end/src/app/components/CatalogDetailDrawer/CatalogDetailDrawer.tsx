@@ -25,6 +25,7 @@ type CatalogDetailDrawerPropsType = {
 
 type CatalogDetailDrawerContentPropsType = {
   readonly statusRow?: ReactNode;
+  readonly beforeActions?: ReactNode;
   readonly actions?: ReactNode;
   readonly recentImagesAction?: ReactNode;
   readonly recentImages: ReactNode;
@@ -34,6 +35,7 @@ type CatalogDetailDrawerContentPropsType = {
 
 export function CatalogDetailDrawerContent({
   statusRow,
+  beforeActions,
   actions,
   recentImagesAction,
   recentImages,
@@ -46,6 +48,7 @@ export function CatalogDetailDrawerContent({
   return (
     <Stack gap="md">
       {statusRow}
+      {beforeActions}
       {actions !== undefined && (
         <Stack gap="xs">
           {actions}

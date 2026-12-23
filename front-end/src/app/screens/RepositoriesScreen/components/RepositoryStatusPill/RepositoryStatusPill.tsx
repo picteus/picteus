@@ -8,7 +8,7 @@ import { StatusPill } from "app/components";
 
 
 const REPOSITORY_STATUS_COLORS: Readonly<Record<RepositoryDerivedStatusType, string>> = {
-  unavailable: "gray",
+  unavailable: "orange",
   disabled: "gray",
   indexing: "yellow",
   watching: "blue",

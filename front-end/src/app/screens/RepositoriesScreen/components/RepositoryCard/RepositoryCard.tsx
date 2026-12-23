@@ -44,6 +44,7 @@ export default function RepositoryCard({
 {
   const [ t ] = useTranslation();
   const isDisabled = repository.mode === RepositoryMode.Disabled;
+  const canViewImages = isDisabled === false && repository.available === true;
 
   return (
     <Box className={VIEW_IMAGES_HOVER_CLASS}>
@@ -53,7 +54,7 @@ export default function RepositoryCard({
             repository={repository}
             footer={(
               <OverlayActionAnchor
-                actions={isDisabled === false && (
+                actions={canViewImages === true && (
                   <ViewImagesAction
                     onViewImages={() => onViewImages(repository)}
                     onViewInExplore={() => onViewInExplore(repository)}

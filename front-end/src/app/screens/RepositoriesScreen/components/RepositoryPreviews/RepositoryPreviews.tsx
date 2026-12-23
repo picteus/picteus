@@ -8,18 +8,19 @@ import { useRepository, useRepositorySummaries } from "app/hooks";
 import { ImageThumbnailStrip } from "app/components";
 
 
-type RepositoryPreviewsType = {
+type RepositoryPreviewsPropsType = {
   readonly repositoryId: string;
   readonly count: number;
   readonly edge: number;
 };
 
-export default function RepositoryPreviews({ repositoryId, count, edge }: RepositoryPreviewsType): ReactElement
+export default function RepositoryPreviews({ repositoryId, count, edge }: RepositoryPreviewsPropsType): ReactElement
 {
   const [ t ] = useTranslation();
   const { data: repository } = useRepository(repositoryId);
   const isDisabled = repository?.mode === RepositoryMode.Disabled;
-  const { data: summaries, isLoading } = useRepositorySummaries(repositoryId, count, !isDisabled);
+  const isUnavailable = repository?.available === false;
+  const { data: summaries, isLoading } = useRepositorySummaries(repositoryId, count, isDisabled === false && isUnavailable === false);
 
   function renderPlaceholder(message: string): ReactElement
   {
@@ -39,6 +40,11 @@ export default function RepositoryPreviews({ repositoryId, count, edge }: Reposi
   if (isDisabled === true)
   {
     return renderPlaceholder(t("repositoryScreen.disabledPreview"));
+  }
+
+  if (isUnavailable === true)
+  {
+    return renderPlaceholder(t("repositoryScreen.unavailablePreview"));
   }
 
   const previews = summaries?.items ?? [];

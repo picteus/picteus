@@ -56,9 +56,11 @@ export default function RepositoryMenu({
   const openExplorer = useOpenExplorer();
 
   const isDisabled = repository.mode === RepositoryMode.Disabled;
+  const isUnavailable = repository.available === false;
+  const areActionsDisabled = isDisabled === true || isUnavailable === true;
   const isWatching = repository.mode === RepositoryMode.Watching;
   const isIndexing = repository.state === RepositoryState.Indexing;
-  const canSynchronize = !isDisabled && repository.available === true && !isIndexing;
+  const canSynchronize = areActionsDisabled === false && isIndexing === false;
   const isKnownEmpty = imageCount === 0;
   const repositoryFilter = useMemo(
     () => RepositoriesService.createSearchFilter(repository.id),
@@ -71,7 +73,7 @@ export default function RepositoryMenu({
     <OverflowMenu width={220}>
       {onViewImages !== undefined && (
         <Menu.Item
-          disabled={isDisabled}
+          disabled={areActionsDisabled}
           leftSection={<ImageIcon size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
           onClick={onViewImages}
         >
@@ -80,7 +82,7 @@ export default function RepositoryMenu({
       )}
       {onViewInExplore !== undefined && (
         <Menu.Item
-          disabled={isDisabled}
+          disabled={areActionsDisabled}
           leftSection={<IconPhotoSearch size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
           onClick={onViewInExplore}
         >
@@ -89,7 +91,7 @@ export default function RepositoryMenu({
       )}
       {REPOSITORY_OPEN_IN_NEW_WINDOW_ENABLED && onOpenInNewWindow !== undefined && (
         <Menu.Item
-          disabled={isDisabled}
+          disabled={areActionsDisabled}
           leftSection={<IconAppWindow size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
           onClick={onOpenInNewWindow}
         >
@@ -98,9 +100,10 @@ export default function RepositoryMenu({
       )}
       <SearchFilterCommandSubMenu
         filter={repositoryFilter}
-        isDisabled={isDisabled || isKnownEmpty}
+        isDisabled={areActionsDisabled === true || isKnownEmpty === true}
       />
       <Menu.Item
+        disabled={isUnavailable}
         leftSection={<IconExternalLink size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
         onClick={() => void openExplorer(removeFilePrefixFromUrl(repository.url) ?? repository.url)}
       >
@@ -115,7 +118,7 @@ export default function RepositoryMenu({
         </Menu.Item>
       )}
       <Menu.Item
-        disabled={!canSynchronize}
+        disabled={canSynchronize === false}
         leftSection={<IconReload size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
         onClick={() => synchronizeRepository(repository)}
       >
@@ -123,6 +126,7 @@ export default function RepositoryMenu({
       </Menu.Item>
       {isDisabled ? (
         <Menu.Item
+          disabled={isUnavailable}
           leftSection={<IconPlayerPlay size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
           onClick={() => enableRepository(repository)}
         >
@@ -130,6 +134,7 @@ export default function RepositoryMenu({
         </Menu.Item>
       ) : (
         <Menu.Item
+          disabled={isUnavailable}
           leftSection={<IconPlayerPause size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
           onClick={() => disableRepository(repository)}
         >
@@ -137,6 +142,7 @@ export default function RepositoryMenu({
         </Menu.Item>
       )}
       <Menu.Item
+        disabled={areActionsDisabled}
         leftSection={isWatching === true ?
           <IconEyeOff size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/> :
           <IconEye size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}

@@ -1,12 +1,12 @@
 import { type ReactElement, useMemo } from "react";
-import { Button, CopyButton, Flex, Stack, Text } from "@mantine/core";
-import { IconAppWindow } from "@tabler/icons-react";
+import { Alert, Button, CopyButton, Flex, Paper, Stack, Switch, Text } from "@mantine/core";
+import { IconAppWindow, IconFolderExclamation, IconRadar2 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { Repository, RepositoryActivity, RepositoryMode } from "@picteus/ws-client";
 
-import { removeFilePrefixFromUrl } from "utils";
-import { useOpenExplorer } from "app/hooks";
+import { removeFilePrefixFromUrl, shortenPath } from "utils";
+import { useOpenExplorer, useRepositoryLifecycleActions } from "app/hooks";
 import { RepositoriesService } from "app/services";
 import {
   ActionLink,
@@ -23,6 +23,7 @@ import { RepositoryPreviews, RepositoryStatusPill } from "..";
 
 const DRAWER_PREVIEWS_COUNT = 6;
 const DRAWER_PREVIEW_EDGE = 138;
+const CARD_ICON_SIZE = 18;
 
 type RepositoryDrawerContentPropsType = {
   readonly repository: Repository;
@@ -44,10 +45,16 @@ export default function RepositoryDrawerContent({
 {
   const [ t ] = useTranslation();
   const openExplorer = useOpenExplorer();
+  const { watchRepository, stopWatchingRepository } = useRepositoryLifecycleActions();
 
   const isDisabled = repository.mode === RepositoryMode.Disabled;
+  const isUnavailable = repository.available === false;
+  const isWatching = repository.mode === RepositoryMode.Watching;
+  const isActivelyWatching = isWatching === true && isUnavailable === false;
+  const areActionsDisabled = isDisabled === true || isUnavailable === true;
   const isKnownEmpty = imageCount === 0;
   const path = removeFilePrefixFromUrl(repository.url) ?? repository.url;
+  const displayPath = shortenPath(path);
   const hasActions = onViewImages !== undefined
     || onViewInExplore !== undefined
     || (REPOSITORY_OPEN_IN_NEW_WINDOW_ENABLED && onOpenInNewWindow !== undefined);
@@ -56,30 +63,88 @@ export default function RepositoryDrawerContent({
     [ repository.id ]
   );
 
+  function handleToggleWatch(isChecked: boolean): void
+  {
+    if (isChecked === true)
+    {
+      watchRepository(repository);
+    }
+    else
+    {
+      stopWatchingRepository(repository);
+    }
+  }
+
+  const watchDescriptionKey = isUnavailable === true
+    ? "repositoryScreen.drawer.watchFolderUnavailable"
+    : (isDisabled === true
+      ? "repositoryScreen.drawer.watchFolderDisabled"
+      : "repositoryScreen.drawer.watchFolderDescription");
+
   return (
     <CatalogDetailDrawerContent
       statusRow={(
         <Flex gap="xs" align="center">
           <RepositoryStatusPill repository={repository} activity={activity}/>
-          {!isDisabled && imageCount !== undefined && (
+          {isDisabled === false && imageCount !== undefined && (
             <Text size="sm" c="dimmed">{t("repositoryScreen.imagesCount", { count: imageCount })}</Text>
           )}
         </Flex>
+      )}
+      beforeActions={(
+        <>
+          {isUnavailable === true && (
+            <Alert
+              color="orange"
+              variant="light"
+              radius="sm"
+              title={t("repositoryScreen.drawer.folderNotFoundTitle")}
+              icon={<IconFolderExclamation size={CARD_ICON_SIZE} stroke={Common.IconStrokeSize}/>}
+            >
+              <Text size="xs">
+                {t("repositoryScreen.drawer.folderNotFoundDescription", { path: displayPath })}
+              </Text>
+            </Alert>
+          )}
+          <Paper withBorder radius="sm" px="sm" py={10}>
+            <Flex align="center" gap="sm" wrap="nowrap">
+              <IconRadar2
+                size={CARD_ICON_SIZE}
+                stroke={Common.IconStrokeSize}
+                color={isActivelyWatching === true ? "var(--mantine-color-blue-filled)" : "var(--mantine-color-dimmed)"}
+                style={{ flexShrink: 0 }}
+              />
+              <Stack gap={2} flex={1} miw={0}>
+                <Text size="sm" fw={500} c={areActionsDisabled === true ? "dimmed" : undefined}>
+                  {t("repositoryScreen.drawer.watchFolderTitle")}
+                </Text>
+                <Text size="xs" c="dimmed">
+                  {t(watchDescriptionKey)}
+                </Text>
+              </Stack>
+              <Switch
+                checked={isActivelyWatching}
+                disabled={areActionsDisabled}
+                onChange={event => handleToggleWatch(event.currentTarget.checked)}
+              />
+            </Flex>
+          </Paper>
+        </>
       )}
       actions={hasActions === true ? (
         <>
           {onViewImages !== undefined && onViewInExplore !== undefined && (
             <CatalogDrawerImageActions
-              isDisabled={isDisabled}
+              isDisabled={areActionsDisabled}
               onViewImages={onViewImages}
               onViewInExplore={onViewInExplore}
             />
           )}
           {REPOSITORY_OPEN_IN_NEW_WINDOW_ENABLED && onOpenInNewWindow !== undefined && (
             <Button
-              disabled={isDisabled}
+              disabled={areActionsDisabled}
               variant="default"
-              leftSection={<IconAppWindow size={16} stroke={Common.IconStrokeSize}/>}
+              leftSection={<IconAppWindow size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
               onClick={onOpenInNewWindow}
             >
               {t("repositoryScreen.drawer.openInNewWindow")}
@@ -88,11 +153,11 @@ export default function RepositoryDrawerContent({
           <SearchFilterCommandButton
             filter={repositoryFilter}
             imageCount={imageCount}
-            isDisabled={isDisabled || isKnownEmpty}
+            isDisabled={areActionsDisabled === true || isKnownEmpty === true}
           />
         </>
       ) : undefined}
-      recentImagesAction={!isDisabled && onViewImages !== undefined && imageCount !== undefined ? (
+      recentImagesAction={areActionsDisabled === false && onViewImages !== undefined && imageCount !== undefined ? (
         <ActionLink size="xs" onClick={onViewImages}>
           {t("repositoryScreen.drawer.viewAll", { number: imageCount })}
         </ActionLink>
@@ -110,7 +175,7 @@ export default function RepositoryDrawerContent({
         <Text size="xs" fw={500} c="dimmed">{t("repositoryScreen.drawer.folder")}</Text>
         <Text size="sm">{path}</Text>
         <Flex gap="md" align="center">
-          <ActionLink onClick={() => void openExplorer(path)}>
+          <ActionLink disabled={isUnavailable} onClick={() => void openExplorer(path)}>
             {t("repositoryScreen.drawer.showInFinder")}
           </ActionLink>
           <CopyButton value={path} timeout={1200}>
