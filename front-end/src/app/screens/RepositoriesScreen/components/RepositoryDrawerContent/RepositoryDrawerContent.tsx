@@ -1,4 +1,4 @@
-import { ReactElement } from "react";
+import { type ReactElement, useMemo } from "react";
 import { Button, CopyButton, Flex, Stack, Text } from "@mantine/core";
 import { IconAppWindow } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -7,7 +7,15 @@ import { Repository, RepositoryActivity, RepositoryMode } from "@picteus/ws-clie
 
 import { removeFilePrefixFromUrl } from "utils";
 import { useOpenExplorer } from "app/hooks";
-import { ActionLink, CatalogDetailDrawerContent, Common, EntityIcons, NoValue } from "app/components";
+import { RepositoriesService } from "app/services";
+import {
+  ActionLink,
+  CatalogDetailDrawerContent,
+  CatalogDrawerImageActions,
+  Common,
+  NoValue,
+  SearchFilterCommandButton
+} from "app/components";
 
 import { REPOSITORY_OPEN_IN_NEW_WINDOW_ENABLED } from "../../RepositoriesConstants.ts";
 import { RepositoryPreviews, RepositoryStatusPill } from "..";
@@ -21,6 +29,7 @@ type RepositoryDrawerContentPropsType = {
   readonly activity?: RepositoryActivity;
   readonly imageCount?: number;
   readonly onViewImages?: () => void;
+  readonly onViewInExplore?: () => void;
   readonly onOpenInNewWindow?: () => void;
 };
 
@@ -29,6 +38,7 @@ export default function RepositoryDrawerContent({
   activity,
   imageCount,
   onViewImages,
+  onViewInExplore,
   onOpenInNewWindow
 }: RepositoryDrawerContentPropsType): ReactElement
 {
@@ -36,9 +46,15 @@ export default function RepositoryDrawerContent({
   const openExplorer = useOpenExplorer();
 
   const isDisabled = repository.mode === RepositoryMode.Disabled;
+  const isKnownEmpty = imageCount === 0;
   const path = removeFilePrefixFromUrl(repository.url) ?? repository.url;
-  const hasActions = onViewImages !== undefined || (REPOSITORY_OPEN_IN_NEW_WINDOW_ENABLED && onOpenInNewWindow !== undefined);
-  const ImageIcon = EntityIcons.image;
+  const hasActions = onViewImages !== undefined
+    || onViewInExplore !== undefined
+    || (REPOSITORY_OPEN_IN_NEW_WINDOW_ENABLED && onOpenInNewWindow !== undefined);
+  const repositoryFilter = useMemo(
+    () => RepositoriesService.createSearchFilter(repository.id),
+    [ repository.id ]
+  );
 
   return (
     <CatalogDetailDrawerContent
@@ -52,14 +68,12 @@ export default function RepositoryDrawerContent({
       )}
       actions={hasActions === true ? (
         <>
-          {onViewImages !== undefined && (
-            <Button
-              disabled={isDisabled}
-              leftSection={<ImageIcon size={16} stroke={Common.IconStrokeSize}/>}
-              onClick={onViewImages}
-            >
-              {t("repositoryScreen.drawer.viewImages")}
-            </Button>
+          {onViewImages !== undefined && onViewInExplore !== undefined && (
+            <CatalogDrawerImageActions
+              isDisabled={isDisabled}
+              onViewImages={onViewImages}
+              onViewInExplore={onViewInExplore}
+            />
           )}
           {REPOSITORY_OPEN_IN_NEW_WINDOW_ENABLED && onOpenInNewWindow !== undefined && (
             <Button
@@ -71,6 +85,11 @@ export default function RepositoryDrawerContent({
               {t("repositoryScreen.drawer.openInNewWindow")}
             </Button>
           )}
+          <SearchFilterCommandButton
+            filter={repositoryFilter}
+            imageCount={imageCount}
+            isDisabled={isDisabled || isKnownEmpty}
+          />
         </>
       ) : undefined}
       recentImagesAction={!isDisabled && onViewImages !== undefined && imageCount !== undefined ? (

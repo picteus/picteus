@@ -270,6 +270,7 @@ export type ViewTabDataType = {
 
 export type ExplorerNavigationStateType = {
   readonly openCollectionId?: number;
+  readonly openRepositoryId?: string;
   readonly shouldResetFilter?: boolean;
   readonly requestTimestamp: number;
 };

@@ -3,10 +3,9 @@ import { Flex, Stack, Text } from "@mantine/core";
 
 import { Collection } from "@picteus/ws-client";
 
-import { CollectionIcon, IconTile } from "app/components";
+import { CollectionIcon, CollectionSubtitle, IconTile } from "app/components";
 
 import CollectionMenu, { type CollectionMenuActionsType } from "../CollectionMenu/CollectionMenu.tsx";
-import CollectionSubtitle from "../CollectionSubtitle/CollectionSubtitle.tsx";
 
 
 const DRAWER_ICON_TILE_EDGE = 40;
@@ -20,6 +19,7 @@ type CollectionDrawerHeaderPropsType = CollectionMenuActionsType & {
 export default function CollectionDrawerHeader({
   collection,
   imageCount,
+  onViewImages,
   onViewInExplore,
   onRename,
   onDuplicate,
@@ -45,6 +45,7 @@ export default function CollectionDrawerHeader({
       <CollectionMenu
         collection={collection}
         imageCount={imageCount}
+        onViewImages={onViewImages}
         onViewInExplore={onViewInExplore}
         onRename={onRename}
         onDuplicate={onDuplicate}

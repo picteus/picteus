@@ -9,7 +9,7 @@ import { ExplorerNavigationStateType, ViewTabDataType } from "types";
 import { ROUTES } from "utils";
 import { TitleBarPortal } from "app/layout";
 import { useRepositories } from "app/hooks";
-import { FiltersService, StorageService } from "app/services";
+import { FiltersService, RepositoriesService, StorageService } from "app/services";
 import { EmptyResults, ImagesView, StackableScreen } from "app/components";
 
 
@@ -28,6 +28,18 @@ function resolveNavigationViewData(
     return {
       mode: latestMode,
       filterOrCollectionId: { collectionId: navigationState.openCollectionId }
+    };
+  }
+  if (navigationState.openRepositoryId !== undefined)
+  {
+    return {
+      mode: latestMode,
+      filterOrCollectionId: {
+        filter: {
+          ...FiltersService.defaultFilter,
+          ...RepositoriesService.createSearchFilter(navigationState.openRepositoryId)
+        }
+      }
     };
   }
   if (navigationState.shouldResetFilter === true)
@@ -70,7 +82,9 @@ export default function ExplorerScreen(): ReactElement
       return;
     }
 
-    const isActionable = navigationState.openCollectionId !== undefined || navigationState.shouldResetFilter === true;
+    const isActionable = navigationState.openCollectionId !== undefined
+      || navigationState.openRepositoryId !== undefined
+      || navigationState.shouldResetFilter === true;
     if (isActionable === false)
     {
       return;

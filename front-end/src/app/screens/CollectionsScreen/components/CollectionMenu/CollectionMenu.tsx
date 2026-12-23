@@ -1,18 +1,18 @@
-import { ReactElement } from "react";
-import { Menu, ScrollArea } from "@mantine/core";
-import { IconCopy, IconEraser, IconPencil, IconPhotoSearch, IconPlayerPlay, IconTrash } from "@tabler/icons-react";
+import { type ReactElement } from "react";
+import { Menu } from "@mantine/core";
+import { IconCopy, IconEraser, IconPencil, IconPhotoSearch, IconTrash } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { Collection } from "@picteus/ws-client";
 
 import { CollectionService } from "app/services";
-import { Common, OverflowMenu, SearchFilterCommandMenuItems } from "app/components";
+import { Common, EntityIcons, OverflowMenu, SearchFilterCommandSubMenu } from "app/components";
 
 
 const MENU_WIDTH = 250;
-const SUBMENU_MAX_HEIGHT = "60vh";
 
 export type CollectionMenuActionsType = {
+  readonly onViewImages: (collection: Collection) => void;
   readonly onViewInExplore: (collection: Collection) => void;
   readonly onRename: (collection: Collection) => void;
   readonly onDuplicate: (collection: Collection) => void;
@@ -28,6 +28,7 @@ type CollectionMenuPropsType = CollectionMenuActionsType & {
 export default function CollectionMenu({
   collection,
   imageCount,
+  onViewImages,
   onViewInExplore,
   onRename,
   onDuplicate,
@@ -39,30 +40,23 @@ export default function CollectionMenu({
 
   const isManual = CollectionService.isManual(collection);
   const isKnownEmpty = imageCount === 0;
+  const ImageIcon = EntityIcons.image;
 
   return (
     <OverflowMenu width={MENU_WIDTH}>
       <Menu.Item
+        leftSection={<ImageIcon size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+        onClick={() => onViewImages(collection)}
+      >
+        {t("catalog.viewImages")}
+      </Menu.Item>
+      <Menu.Item
         leftSection={<IconPhotoSearch size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
         onClick={() => onViewInExplore(collection)}
       >
-        {t("collectionsScreen.menu.viewInExplore")}
+        {t("catalog.viewInExplore")}
       </Menu.Item>
-      <Menu.Sub closeDelay={150}>
-        <Menu.Sub.Target>
-          <Menu.Sub.Item
-            disabled={isKnownEmpty}
-            leftSection={<IconPlayerPlay size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
-          >
-            {t("collectionsScreen.menu.runCommand")}
-          </Menu.Sub.Item>
-        </Menu.Sub.Target>
-        <Menu.Sub.Dropdown>
-          <ScrollArea.Autosize mah={SUBMENU_MAX_HEIGHT}>
-            <SearchFilterCommandMenuItems filter={collection.filter}/>
-          </ScrollArea.Autosize>
-        </Menu.Sub.Dropdown>
-      </Menu.Sub>
+      <SearchFilterCommandSubMenu filter={collection.filter} isDisabled={isKnownEmpty}/>
       <Menu.Divider/>
       <Menu.Item
         leftSection={<IconPencil size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}

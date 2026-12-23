@@ -57,8 +57,13 @@ export { default as Manual } from "./Manual/Manual.tsx";
 export { default as AddOrUpdateCollection } from "./AddOrUpdateCollection/AddOrUpdateCollection.tsx";
 export { default as CollectionIcon } from "./CollectionIcon/CollectionIcon.tsx";
 export { default as CollectionLabel } from "./CollectionLabel/CollectionLabel.tsx";
+export { default as CollectionSubtitle } from "./CollectionSubtitle/CollectionSubtitle.tsx";
 export { default as GettingStartedSlot } from "./GettingStartedSlot/GettingStartedSlot.tsx";
-export { default as SearchFilterCommandMenuItems } from "./SearchFilterCommandMenuItems/SearchFilterCommandMenuItems.tsx";
+export {
+  default as SearchFilterCommandMenuItems,
+  SearchFilterCommandButton,
+  SearchFilterCommandSubMenu
+} from "./SearchFilterCommandMenuItems/SearchFilterCommandMenuItems.tsx";
 export { default as RepositoryIcon } from "./RepositoryIcon/RepositoryIcon.tsx";
 export { default as RepositoryIdentity } from "./RepositoryIdentity/RepositoryIdentity.tsx";
 export { default as RepositorySelect } from "./RepositorySelect/RepositorySelect.tsx";
@@ -97,6 +102,13 @@ export { default as ModalError } from "./ModalError/ModalError.tsx";
 export { default as ShortcutBadge } from "./ShortcutBadge/ShortcutBadge.tsx";
 export { default as ScreenHeader } from "./ScreenHeader/ScreenHeader.tsx";
 export { default as ViewModeSwitch } from "./ViewModeSwitch/ViewModeSwitch.tsx";
+export {
+  default as ViewImagesAction,
+  CatalogDrawerImageActions,
+  OverlayActionAnchor,
+  VIEW_IMAGES_HOVER_CLASS,
+  VIEW_IMAGES_ROW_CLASS
+} from "./ViewImagesAction/ViewImagesAction.tsx";
 export {
   default as CountedSegmentedControl,
   type CountedSegmentedControlItemType

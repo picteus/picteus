@@ -1,20 +1,15 @@
-import { ReactElement, useMemo } from "react";
+import { type ReactElement, useMemo } from "react";
 import { SimpleGrid } from "@mantine/core";
 
 import { Repository, RepositoryActivity } from "@picteus/ws-client";
 
-import { RepositoryCard } from "..";
+import RepositoryCard, { type RepositoryCardActionsType } from "../RepositoryCard/RepositoryCard.tsx";
 
 
-type RepositoriesGridType = {
-  repositories: Repository[];
-  imageCounts: Record<string, number>;
-  activities: Map<string, RepositoryActivity>;
-  onOpen: (repository: Repository) => void;
-  onViewImages: (repository: Repository) => void;
-  onOpenInNewWindow: (repository: Repository) => void;
-  onEdit: (repository: Repository) => void;
-  onDeleted: () => void;
+type RepositoriesGridPropsType = RepositoryCardActionsType & {
+  readonly repositories: readonly Repository[];
+  readonly imageCounts: Readonly<Record<string, number>>;
+  readonly activities: ReadonlyMap<string, RepositoryActivity>;
 };
 
 export default function RepositoriesGrid({
@@ -23,10 +18,11 @@ export default function RepositoriesGrid({
   activities,
   onOpen,
   onViewImages,
+  onViewInExplore,
   onOpenInNewWindow,
   onEdit,
   onDeleted
-}: RepositoriesGridType): ReactElement
+}: RepositoriesGridPropsType): ReactElement
 {
   const renderedCards = useMemo(
     () => repositories.map((repository) => (
@@ -37,12 +33,13 @@ export default function RepositoriesGrid({
         activity={activities.get(repository.id)}
         onOpen={onOpen}
         onViewImages={onViewImages}
+        onViewInExplore={onViewInExplore}
         onOpenInNewWindow={onOpenInNewWindow}
         onEdit={onEdit}
         onDeleted={onDeleted}
       />
     )),
-    [ repositories, imageCounts, activities, onOpen, onViewImages, onOpenInNewWindow, onEdit, onDeleted ]
+    [ repositories, imageCounts, activities, onOpen, onViewImages, onViewInExplore, onOpenInNewWindow, onEdit, onDeleted ]
   );
 
   return (

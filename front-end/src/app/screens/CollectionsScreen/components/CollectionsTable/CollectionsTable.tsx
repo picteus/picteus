@@ -10,23 +10,22 @@ import {
   FormatedDate,
   ImageThumbnailStrip,
   NoValue,
+  OverlayActionAnchor,
   SortableTableHeader,
   StandardTable,
-  TableHeaderCell
+  TableHeaderCell,
+  VIEW_IMAGES_ROW_CLASS,
+  ViewImagesAction
 } from "app/components";
 
-import CollectionExploreAction from "../CollectionExploreAction/CollectionExploreAction.tsx";
 import CollectionKindLabel from "../CollectionKindLabel/CollectionKindLabel.tsx";
 import CollectionMenu, { type CollectionMenuActionsType } from "../CollectionMenu/CollectionMenu.tsx";
 import CollectionMosaic from "../CollectionMosaic/CollectionMosaic.tsx";
-
-import style from "./CollectionsTable.module.scss";
 
 
 const RECENT_PREVIEW_COUNT = 3;
 const RECENT_PREVIEW_EDGE = 32;
 const RECENT_SKELETON_INDICES = [ 0, 1, 2 ] as const;
-const TABLE_EXPLORE_ACTION_SIZE = 28;
 
 type CollectionsTablePropsType = CollectionMenuActionsType & {
   readonly collections: readonly Collection[];
@@ -44,6 +43,7 @@ export default function CollectionsTable({
   isSortAscending,
   onSort,
   onOpen,
+  onViewImages,
   onViewInExplore,
   onRename,
   onDuplicate,
@@ -64,7 +64,7 @@ export default function CollectionsTable({
       return (
         <Table.Tr
           key={collection.id}
-          className={style.row}
+          className={VIEW_IMAGES_ROW_CLASS}
           onClick={() => onOpen(collection)}
         >
           <Table.Td maw={420}>
@@ -121,28 +121,32 @@ export default function CollectionsTable({
             </Text>
           </Table.Td>
           <Table.Td onClick={event => event.stopPropagation()}>
-            <Flex justify="flex-end" align="center" gap="xs">
-              <CollectionExploreAction
-                collection={collection}
-                onViewInExplore={onViewInExplore}
-                size={TABLE_EXPLORE_ACTION_SIZE}
-                className={style.exploreAction}
-              />
-              <CollectionMenu
-                collection={collection}
-                imageCount={imageCount}
-                onViewInExplore={onViewInExplore}
-                onRename={onRename}
-                onDuplicate={onDuplicate}
-                onEmpty={onEmpty}
-                onDelete={onDelete}
-              />
+            <Flex justify="flex-end" align="center">
+              <OverlayActionAnchor
+                actions={(
+                  <ViewImagesAction
+                    onViewImages={() => onViewImages(collection)}
+                    onViewInExplore={() => onViewInExplore(collection)}
+                  />
+                )}
+              >
+                <CollectionMenu
+                  collection={collection}
+                  imageCount={imageCount}
+                  onViewImages={onViewImages}
+                  onViewInExplore={onViewInExplore}
+                  onRename={onRename}
+                  onDuplicate={onDuplicate}
+                  onEmpty={onEmpty}
+                  onDelete={onDelete}
+                />
+              </OverlayActionAnchor>
             </Flex>
           </Table.Td>
         </Table.Tr>
       );
     }),
-    [ collections, summariesById, onOpen, onViewInExplore, onRename, onDuplicate, onEmpty, onDelete ]
+    [ collections, summariesById, onOpen, onViewImages, onViewInExplore, onRename, onDuplicate, onEmpty, onDelete ]
   );
 
   return (
@@ -183,7 +187,7 @@ export default function CollectionsTable({
             onSort={onSort}
             w={160}
           />
-          <TableHeaderCell w={92}/>
+          <TableHeaderCell w={52}/>
         </>
       )}
     >

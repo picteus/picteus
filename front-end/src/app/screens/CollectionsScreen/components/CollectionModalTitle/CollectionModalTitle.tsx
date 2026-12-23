@@ -3,8 +3,9 @@ import { Box, Flex, Stack, Text, Title } from "@mantine/core";
 
 import { type Collection, type ImageSummary } from "@picteus/ws-client";
 
+import { CollectionSubtitle } from "app/components";
+
 import CollectionMosaic from "../CollectionMosaic/CollectionMosaic.tsx";
-import CollectionSubtitle from "../CollectionSubtitle/CollectionSubtitle.tsx";
 
 
 const MODAL_IDENTITY_MOSAIC_EDGE = 40;

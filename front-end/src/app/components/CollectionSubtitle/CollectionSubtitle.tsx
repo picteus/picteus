@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 import { type Collection } from "@picteus/ws-client";
 
 import { CollectionService } from "app/services";
-import { DotSeparated } from "app/components";
+
+import DotSeparated from "../DotSeparated/DotSeparated.tsx";
 
 
 type CollectionSubtitlePropsType = {

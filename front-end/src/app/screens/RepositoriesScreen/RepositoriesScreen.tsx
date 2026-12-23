@@ -1,12 +1,18 @@
 import { type ReactElement, useCallback, useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { Stack } from "@mantine/core";
 import { IconFolderSearch } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { Repository, RepositoryActivity } from "@picteus/ws-client";
 
-import { FolderTypes, RepositoriesSortCriterionType, RepositoriesViewSettingsType } from "types";
-import { computeMainRoute, computeRepositoryRoute } from "utils";
+import {
+  ExplorerNavigationStateType,
+  FolderTypes,
+  RepositoriesSortCriterionType,
+  RepositoriesViewSettingsType
+} from "types";
+import { computeMainRoute, computeRepositoryRoute, ROUTES } from "utils";
 import { useActionModalContext } from "app/context";
 import {
   useCatalogViewSettings,
@@ -53,6 +59,7 @@ export default function RepositoriesScreen(): ReactElement
 function RepositoriesScreenContent(): ReactElement
 {
   const [ t ] = useTranslation();
+  const navigate = useNavigate();
   const { data: repositories = [], isLoading } = useRepositories();
   const { data: activities = [] } = useRepositoryActivities();
   const [ selectedRepositoryId, setSelectedRepositoryId ] = useState<string>();
@@ -165,6 +172,16 @@ function RepositoriesScreenContent(): ReactElement
     });
   }
 
+  const handleOpenInExplore = useCallback((repository: Repository): void =>
+  {
+    setSelectedRepositoryId(undefined);
+    const navigationState: ExplorerNavigationStateType = {
+      openRepositoryId: repository.id,
+      requestTimestamp: Date.now()
+    };
+    navigate(ROUTES.home, { state: navigationState });
+  }, [ navigate ]);
+
   function handleOnOpenInNewWindow(repository: Repository): void
   {
     const url = `${computeMainRoute()}${computeRepositoryRoute(repository.id)}`;
@@ -266,6 +283,7 @@ function RepositoriesScreenContent(): ReactElement
               activities={activitiesByRepositoryId}
               onOpen={handleOpenRepository}
               onViewImages={handleOnViewImages}
+              onViewInExplore={handleOpenInExplore}
               onOpenInNewWindow={handleOnOpenInNewWindow}
               onEdit={openAddOrUpdateRepositoryModal}
               onDeleted={nothing}
@@ -280,6 +298,7 @@ function RepositoriesScreenContent(): ReactElement
               onSort={handleHeaderSort}
               onOpen={handleOpenRepository}
               onViewImages={handleOnViewImages}
+              onViewInExplore={handleOpenInExplore}
               onOpenInNewWindow={handleOnOpenInNewWindow}
               onEdit={openAddOrUpdateRepositoryModal}
               onDeleted={nothing}
@@ -297,8 +316,10 @@ function RepositoriesScreenContent(): ReactElement
               footer={
                 <RepositoryMenu
                   repository={selectedRepository}
+                  imageCount={imageCounts[selectedRepository.id]}
                   onEdit={openAddOrUpdateRepositoryModal}
                   onViewImages={() => handleOnViewImages(selectedRepository)}
+                  onViewInExplore={() => handleOpenInExplore(selectedRepository)}
                   onOpenInNewWindow={() => handleOnOpenInNewWindow(selectedRepository)}
                   onDeleted={nothing}
                 />
@@ -313,6 +334,7 @@ function RepositoriesScreenContent(): ReactElement
             activity={activitiesByRepositoryId.get(selectedRepository.id)}
             imageCount={imageCounts[selectedRepository.id]}
             onViewImages={() => handleOnViewImages(selectedRepository)}
+            onViewInExplore={() => handleOpenInExplore(selectedRepository)}
             onOpenInNewWindow={() => handleOnOpenInNewWindow(selectedRepository)}
           />
         )}

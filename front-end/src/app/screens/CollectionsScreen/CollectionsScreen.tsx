@@ -28,9 +28,11 @@ import {
   CatalogScreenLayout,
   Common,
   EntityIcons,
-  StackableScreen
+  StackableScreen,
+  useStackNavigator
 } from "app/components";
 
+import CollectionImagesScreen from "../CollectionImagesScreen/CollectionImagesScreen.tsx";
 import {
   CollectionDrawerContent,
   CollectionDrawerHeader,
@@ -57,6 +59,7 @@ function CollectionsScreenContent(): ReactElement
 {
   const [ t ] = useTranslation();
   const navigate = useNavigate();
+  const stackNavigator = useStackNavigator();
   const { addModal } = useActionModalContext();
   const confirmAction = useConfirmAction();
   const { data: collections = [], isLoading } = useCollections();
@@ -152,6 +155,21 @@ function CollectionsScreenContent(): ReactElement
     };
     navigate(ROUTES.home, { state: navigationState });
   }, [ navigate ]);
+
+  const handleViewImages = useCallback((collection: Collection): void =>
+  {
+    setSelectedCollectionId(undefined);
+    stackNavigator.push({
+      title: collection.name,
+      icon: { icon: EntityIcons.collection },
+      body: (
+        <CollectionImagesScreen
+          collectionId={collection.id}
+          onOpenInExplore={handleOpenInExplore}
+        />
+      )
+    });
+  }, [ handleOpenInExplore, stackNavigator ]);
 
   const handleNewSmartCollection = useCallback((): void =>
   {
@@ -359,6 +377,7 @@ function CollectionsScreenContent(): ReactElement
             collections={visibleCollections}
             summariesById={summariesById}
             onOpen={handleOpenCollection}
+            onViewImages={handleViewImages}
             onViewInExplore={handleOpenInExplore}
             onRename={handleRenameCollection}
             onDuplicate={handleDuplicateCollection}
@@ -373,6 +392,7 @@ function CollectionsScreenContent(): ReactElement
             isSortAscending={viewSettings.isSortAscending}
             onSort={handleHeaderSort}
             onOpen={handleOpenCollection}
+            onViewImages={handleViewImages}
             onViewInExplore={handleOpenInExplore}
             onRename={handleRenameCollection}
             onDuplicate={handleDuplicateCollection}
@@ -389,6 +409,7 @@ function CollectionsScreenContent(): ReactElement
             <CollectionDrawerHeader
               collection={selectedCollection}
               imageCount={summariesById.get(selectedCollection.id)?.totalCount}
+              onViewImages={handleViewImages}
               onViewInExplore={handleOpenInExplore}
               onRename={handleRenameCollection}
               onDuplicate={handleDuplicateCollection}
@@ -402,6 +423,7 @@ function CollectionsScreenContent(): ReactElement
           <CollectionDrawerContent
             collection={selectedCollection}
             fallbackImageCount={summariesById.get(selectedCollection.id)?.totalCount}
+            onViewImages={handleViewImages}
             onViewInExplore={handleOpenInExplore}
           />
         )}

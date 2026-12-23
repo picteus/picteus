@@ -13,7 +13,9 @@ import {
   RepositoryApiRepositorySynchronizeRequest,
   RepositoryApiRepositoryUpdateRequest,
   RepositoryMode,
-  RepositoryState
+  RepositoryState,
+  type SearchFilter,
+  SearchOriginNature
 } from "@picteus/ws-client";
 
 
@@ -121,6 +123,16 @@ function isFromExtension(repository: Repository): boolean
   return repository.extensionId !== undefined;
 }
 
+function createSearchFilter(repositoryId: string): SearchFilter
+{
+  return {
+    origin: {
+      kind: SearchOriginNature.Repositories,
+      ids: [ repositoryId ]
+    }
+  };
+}
+
 export default {
   fetchAll,
   get,
@@ -135,5 +147,6 @@ export default {
   getEmbeddingsNames,
   deriveStatus,
   getStatusSortRank,
-  isFromExtension
+  isFromExtension,
+  createSearchFilter
 };

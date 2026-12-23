@@ -5,17 +5,12 @@ import { useTranslation } from "react-i18next";
 import { Collection } from "@picteus/ws-client";
 
 import { CollectionSummaryStateType } from "app/hooks";
-import { DotSeparated, InteractiveCard } from "app/components";
+import { DotSeparated, InteractiveCard, VIEW_IMAGES_HOVER_CLASS, ViewImagesAction } from "app/components";
 
-import CollectionExploreAction from "../CollectionExploreAction/CollectionExploreAction.tsx";
 import CollectionKindLabel from "../CollectionKindLabel/CollectionKindLabel.tsx";
 import CollectionMenu, { type CollectionMenuActionsType } from "../CollectionMenu/CollectionMenu.tsx";
 import CollectionMosaic from "../CollectionMosaic/CollectionMosaic.tsx";
 
-import style from "./CollectionCard.module.scss";
-
-
-const CARD_EXPLORE_ACTION_SIZE = 30;
 
 type CollectionCardPropsType = CollectionMenuActionsType & {
   readonly collection: Collection;
@@ -27,6 +22,7 @@ export default function CollectionCard({
   collection,
   summary,
   onOpen,
+  onViewImages,
   onViewInExplore,
   onRename,
   onDuplicate,
@@ -40,16 +36,15 @@ export default function CollectionCard({
   const imageCount = summary?.totalCount;
 
   return (
-    <Box className={style.cardWrapper}>
+    <Box className={VIEW_IMAGES_HOVER_CLASS}>
       <InteractiveCard p={12} onClick={() => onOpen(collection)}>
         <Flex direction="column" gap={10}>
-          <Box className={style.mosaicWrapper}>
+          <Box pos="relative">
             <CollectionMosaic images={previewImages} isLoading={isLoading} variant="card"/>
-            <CollectionExploreAction
-              collection={collection}
-              onViewInExplore={onViewInExplore}
-              size={CARD_EXPLORE_ACTION_SIZE}
-              className={style.exploreAction}
+            <ViewImagesAction
+              onViewImages={() => onViewImages(collection)}
+              onViewInExplore={() => onViewInExplore(collection)}
+              placement="corner"
             />
           </Box>
           <Flex justify="space-between" align="center" gap="xs" miw={0}>
@@ -59,6 +54,7 @@ export default function CollectionCard({
             <CollectionMenu
               collection={collection}
               imageCount={imageCount}
+              onViewImages={onViewImages}
               onViewInExplore={onViewInExplore}
               onRename={onRename}
               onDuplicate={onDuplicate}

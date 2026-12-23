@@ -727,7 +727,12 @@ export default {
   },
   catalog: {
     recentImages: "Recent images",
-    searchNamesAndComments: "Search names and comments"
+    searchNamesAndComments: "Search names and comments",
+    viewImages: "View images",
+    viewInExplore: "View in Explore",
+    runCommand: "Run a command",
+    runCommandOnImages_one: "Run a command on 1 image",
+    runCommandOnImages_other: "Run a command on {{count}} images"
   },
   firstLaunch: {
     caption: "New to the application? Start here",
@@ -757,7 +762,6 @@ export default {
     disabledPreview: "Repository is disabled",
     addedBy: "Added by {{name}}",
     drawer: {
-      viewImages: "View images",
       openInNewWindow: "Open in new window",
       viewAll: "View all {{number}}",
       folder: "Folder",
@@ -777,7 +781,12 @@ export default {
     },
     catalog: {
     recentImages: "Recent images",
-    searchNamesAndComments: "Search names and comments"
+    searchNamesAndComments: "Search names and comments",
+    viewImages: "View images",
+    viewInExplore: "View in Explore",
+    runCommand: "Run a command",
+    runCommandOnImages_one: "Run a command on 1 image",
+    runCommandOnImages_other: "Run a command on {{count}} images"
   },
   firstLaunch: {
       title: "Add your own folders",
@@ -871,17 +880,12 @@ export default {
       clearFilters: "Clear filters"
     },
     menu: {
-      viewInExplore: "View images in Explore",
-      runCommand: "Run a command",
       rename: "Rename",
       duplicate: "Duplicate",
       empty: "Empty",
       delete: "Delete collection"
     },
     drawer: {
-      runCommandOnImages_one: "Run a command on 1 image",
-      runCommandOnImages_other: "Run a command on {{count}} images",
-      runCommandGeneric: "Run a command",
       savedFilters: "Saved filters",
       savedFiltersHelper: "New images that match join on their own. To change the filters, open it in Explore and save from there.",
       pickedByYouTitle: "Picked by you",

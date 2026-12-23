@@ -1,26 +1,32 @@
-import { ReactElement, useMemo } from "react";
-import { Table, Text } from "@mantine/core";
+import { type ReactElement, useMemo } from "react";
+import { Flex, Table, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
-import { Repository, RepositoryActivity } from "@picteus/ws-client";
+import { Repository, RepositoryActivity, RepositoryMode } from "@picteus/ws-client";
 
 import { RepositoriesSortCriterionType } from "types";
-import { FormatedDate, RepositoryIdentity, SortableTableHeader, StandardTable, TableHeaderCell } from "app/components";
+import {
+  FormatedDate,
+  OverlayActionAnchor,
+  RepositoryIdentity,
+  SortableTableHeader,
+  StandardTable,
+  TableHeaderCell,
+  VIEW_IMAGES_ROW_CLASS,
+  ViewImagesAction
+} from "app/components";
+
 import { RepositoryMenu, RepositoryPreviews, RepositoryStatusPill } from "..";
+import { type RepositoryCardActionsType } from "../RepositoryCard/RepositoryCard.tsx";
 
 
-type RepositoriesTableType = {
-  repositories: Repository[];
-  imageCounts: Record<string, number>;
-  activities: Map<string, RepositoryActivity>;
-  sortCriterion: RepositoriesSortCriterionType;
-  isSortAscending: boolean;
-  onSort: (criterion: RepositoriesSortCriterionType) => void;
-  onOpen: (repository: Repository) => void;
-  onViewImages: (repository: Repository) => void;
-  onOpenInNewWindow: (repository: Repository) => void;
-  onEdit: (repository: Repository) => void;
-  onDeleted: () => void;
+type RepositoriesTablePropsType = RepositoryCardActionsType & {
+  readonly repositories: readonly Repository[];
+  readonly imageCounts: Readonly<Record<string, number>>;
+  readonly activities: ReadonlyMap<string, RepositoryActivity>;
+  readonly sortCriterion: RepositoriesSortCriterionType;
+  readonly isSortAscending: boolean;
+  readonly onSort: (criterion: RepositoriesSortCriterionType) => void;
 };
 
 export default function RepositoriesTable({
@@ -32,49 +38,67 @@ export default function RepositoriesTable({
   onSort,
   onOpen,
   onViewImages,
+  onViewInExplore,
   onOpenInNewWindow,
   onEdit,
   onDeleted
-}: RepositoriesTableType): ReactElement
+}: RepositoriesTablePropsType): ReactElement
 {
   const [ t ] = useTranslation();
 
   const renderedRows = useMemo(
-    () => repositories.map(repository => (
-      <Table.Tr
-        key={repository.id}
-        onClick={() => onOpen(repository)}
-        style={{ cursor: "pointer" }}
-      >
-        <Table.Td>
-          <RepositoryIdentity repository={repository}/>
-        </Table.Td>
-        <Table.Td>
-          <RepositoryPreviews repositoryId={repository.id} count={3} edge={40}/>
-        </Table.Td>
-        <Table.Td>
-          <Text size="sm">
-            {imageCounts[repository.id] !== undefined ? t("repositoryScreen.imagesCount", { count: imageCounts[repository.id] }) : ""}
-          </Text>
-        </Table.Td>
-        <Table.Td>
-          <Text size="sm"><FormatedDate timestamp={repository.creationDate}/></Text>
-        </Table.Td>
-        <Table.Td>
-          <RepositoryStatusPill repository={repository} activity={activities.get(repository.id)}/>
-        </Table.Td>
-        <Table.Td onClick={event => event.stopPropagation()}>
-          <RepositoryMenu
-            repository={repository}
-            onViewImages={() => onViewImages(repository)}
-            onOpenInNewWindow={() => onOpenInNewWindow(repository)}
-            onEdit={onEdit}
-            onDeleted={onDeleted}
-          />
-        </Table.Td>
-      </Table.Tr>
-    )),
-    [ repositories, imageCounts, activities, onOpen, onViewImages, onOpenInNewWindow, onEdit, onDeleted, t ]
+    () => repositories.map(repository =>
+    {
+      const isDisabled = repository.mode === RepositoryMode.Disabled;
+      return (
+        <Table.Tr
+          key={repository.id}
+          className={VIEW_IMAGES_ROW_CLASS}
+          onClick={() => onOpen(repository)}
+        >
+          <Table.Td>
+            <RepositoryIdentity repository={repository}/>
+          </Table.Td>
+          <Table.Td>
+            <RepositoryPreviews repositoryId={repository.id} count={3} edge={40}/>
+          </Table.Td>
+          <Table.Td>
+            <Text size="sm">
+              {imageCounts[repository.id] !== undefined ? t("repositoryScreen.imagesCount", { count: imageCounts[repository.id] }) : ""}
+            </Text>
+          </Table.Td>
+          <Table.Td>
+            <Text size="sm"><FormatedDate timestamp={repository.creationDate}/></Text>
+          </Table.Td>
+          <Table.Td>
+            <RepositoryStatusPill repository={repository} activity={activities.get(repository.id)}/>
+          </Table.Td>
+          <Table.Td onClick={event => event.stopPropagation()}>
+            <Flex justify="flex-end" align="center">
+              <OverlayActionAnchor
+                actions={isDisabled === false && (
+                  <ViewImagesAction
+                    onViewImages={() => onViewImages(repository)}
+                    onViewInExplore={() => onViewInExplore(repository)}
+                  />
+                )}
+              >
+                <RepositoryMenu
+                  repository={repository}
+                  imageCount={imageCounts[repository.id]}
+                  onViewImages={() => onViewImages(repository)}
+                  onViewInExplore={() => onViewInExplore(repository)}
+                  onOpenInNewWindow={() => onOpenInNewWindow(repository)}
+                  onEdit={onEdit}
+                  onDeleted={onDeleted}
+                />
+              </OverlayActionAnchor>
+            </Flex>
+          </Table.Td>
+        </Table.Tr>
+      );
+    }),
+    [ repositories, imageCounts, activities, onOpen, onViewImages, onViewInExplore, onOpenInNewWindow, onEdit, onDeleted, t ]
   );
 
   return (
@@ -111,7 +135,7 @@ export default function RepositoriesTable({
             isSortAscending={isSortAscending}
             onSort={onSort}
           />
-          <TableHeaderCell/>
+          <TableHeaderCell w={52}/>
         </>
       )}
     >

@@ -1,4 +1,4 @@
-import { ReactElement } from "react";
+import { type ReactElement, useMemo } from "react";
 import { Menu } from "@mantine/core";
 import {
   IconAppWindow,
@@ -6,6 +6,7 @@ import {
   IconExternalLink,
   IconEye,
   IconEyeOff,
+  IconPhotoSearch,
   IconPlayerPause,
   IconPlayerPlay,
   IconReload,
@@ -17,31 +18,31 @@ import { Repository, RepositoryMode, RepositoryState } from "@picteus/ws-client"
 
 import { removeFilePrefixFromUrl } from "utils";
 import { useOpenExplorer, useRepositoryLifecycleActions } from "app/hooks";
-import { Common, EntityIcons, OverflowMenu } from "app/components";
+import { RepositoriesService } from "app/services";
+import { Common, EntityIcons, OverflowMenu, SearchFilterCommandSubMenu } from "app/components";
 
 import { REPOSITORY_OPEN_IN_NEW_WINDOW_ENABLED } from "../../RepositoriesConstants.ts";
 
 
-interface RepositoryMenuType
-{
-  repository: Repository;
-
-  onEdit?: (repository: Repository) => void;
-
-  onViewImages?: () => void;
-
-  onOpenInNewWindow?: () => void;
-
-  onDeleted: () => void;
-}
+type RepositoryMenuPropsType = {
+  readonly repository: Repository;
+  readonly imageCount?: number;
+  readonly onEdit?: (repository: Repository) => void;
+  readonly onViewImages?: () => void;
+  readonly onViewInExplore?: () => void;
+  readonly onOpenInNewWindow?: () => void;
+  readonly onDeleted: () => void;
+};
 
 export default function RepositoryMenu({
   repository,
+  imageCount,
   onEdit,
   onViewImages,
+  onViewInExplore,
   onOpenInNewWindow,
   onDeleted
-}: RepositoryMenuType): ReactElement
+}: RepositoryMenuPropsType): ReactElement
 {
   const [ t ] = useTranslation();
   const {
@@ -58,6 +59,11 @@ export default function RepositoryMenu({
   const isWatching = repository.mode === RepositoryMode.Watching;
   const isIndexing = repository.state === RepositoryState.Indexing;
   const canSynchronize = !isDisabled && repository.available === true && !isIndexing;
+  const isKnownEmpty = imageCount === 0;
+  const repositoryFilter = useMemo(
+    () => RepositoriesService.createSearchFilter(repository.id),
+    [ repository.id ]
+  );
 
   const ImageIcon = EntityIcons.image;
 
@@ -69,7 +75,16 @@ export default function RepositoryMenu({
           leftSection={<ImageIcon size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
           onClick={onViewImages}
         >
-          {t("repositoryScreen.drawer.viewImages")}
+          {t("catalog.viewImages")}
+        </Menu.Item>
+      )}
+      {onViewInExplore !== undefined && (
+        <Menu.Item
+          disabled={isDisabled}
+          leftSection={<IconPhotoSearch size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+          onClick={onViewInExplore}
+        >
+          {t("catalog.viewInExplore")}
         </Menu.Item>
       )}
       {REPOSITORY_OPEN_IN_NEW_WINDOW_ENABLED && onOpenInNewWindow !== undefined && (
@@ -81,6 +96,10 @@ export default function RepositoryMenu({
           {t("repositoryScreen.drawer.openInNewWindow")}
         </Menu.Item>
       )}
+      <SearchFilterCommandSubMenu
+        filter={repositoryFilter}
+        isDisabled={isDisabled || isKnownEmpty}
+      />
       <Menu.Item
         leftSection={<IconExternalLink size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
         onClick={() => void openExplorer(removeFilePrefixFromUrl(repository.url) ?? repository.url)}

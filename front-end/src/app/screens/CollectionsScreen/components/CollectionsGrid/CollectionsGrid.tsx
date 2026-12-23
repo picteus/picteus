@@ -21,6 +21,7 @@ export default function CollectionsGrid({
   collections,
   summariesById,
   onOpen,
+  onViewImages,
   onViewInExplore,
   onRename,
   onDuplicate,
@@ -35,6 +36,7 @@ export default function CollectionsGrid({
         collection={collection}
         summary={summariesById.get(collection.id)}
         onOpen={onOpen}
+        onViewImages={onViewImages}
         onViewInExplore={onViewInExplore}
         onRename={onRename}
         onDuplicate={onDuplicate}
@@ -42,7 +44,7 @@ export default function CollectionsGrid({
         onDelete={onDelete}
       />
     )),
-    [ collections, summariesById, onOpen, onViewInExplore, onRename, onDuplicate, onEmpty, onDelete ]
+    [ collections, summariesById, onOpen, onViewImages, onViewInExplore, onRename, onDuplicate, onEmpty, onDelete ]
   );
 
   return (

@@ -1,0 +1,50 @@
+.hoverContainer
+{
+  &:hover .overlayAction,
+  &:focus-within .overlayAction
+  {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.clickableRow
+{
+  cursor: pointer;
+
+  &:hover .overlayAction,
+  &:focus-within .overlayAction
+  {
+    opacity: 1;
+    pointer-events: auto;
+  }
+}
+
+.inlineAnchor
+{
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.overlayAction
+{
+  position: absolute;
+  z-index: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease;
+}
+
+.inlineOverlay
+{
+  top: 50%;
+  right: calc(100% + 4px);
+  transform: translateY(-50%);
+}
+
+.cornerOverlay
+{
+  top: 8px;
+  right: 8px;
+}
