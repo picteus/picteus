@@ -4,7 +4,6 @@ import {
   IconAdjustmentsHorizontal,
   IconArrowUpCircle,
   IconCirclePlus,
-  IconExternalLink,
   IconReload,
   IconStethoscope,
   IconTrash,
@@ -22,7 +21,6 @@ import OverflowMenu from "../OverflowMenu/OverflowMenu.tsx";
 type ExtensionMenuPropsType = {
   readonly item: UnifiedExtensionItemType;
   readonly isBusy: boolean;
-  readonly onOpen?: (item: UnifiedExtensionItemType) => void;
   readonly onSettings: (extension: Extension) => void;
   readonly onAssess: (extension: Extension) => void;
   readonly onSynchronize: (extension: Extension) => void;
@@ -35,7 +33,6 @@ type ExtensionMenuPropsType = {
 export default function ExtensionMenu({
   item,
   isBusy,
-  onOpen,
   onSettings,
   onAssess,
   onSynchronize,
@@ -55,14 +52,6 @@ export default function ExtensionMenu({
 
   return (
     <OverflowMenu width={230}>
-      {onOpen !== undefined && (
-        <Menu.Item
-          leftSection={<IconExternalLink size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
-          onClick={() => onOpen(item)}
-        >
-          {t("button.open")}
-        </Menu.Item>
-      )}
       {isInstalled === true ? (
         <>
           {isConfigurable === true && (

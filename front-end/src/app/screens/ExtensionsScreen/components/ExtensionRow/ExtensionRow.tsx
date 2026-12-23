@@ -100,7 +100,6 @@ export default function ExtensionRow({
           isInstalling={isInstalling}
           gap="sm"
           justify="flex-end"
-          onOpen={onOpen}
           onToggleState={onToggleState}
           onInstall={onInstall}
           onMarketplaceUpdate={onMarketplaceUpdate}

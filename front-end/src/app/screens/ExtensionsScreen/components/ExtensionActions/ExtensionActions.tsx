@@ -15,7 +15,6 @@ type ExtensionActionsPropsType = {
   readonly gap?: MantineSpacing;
   readonly justify?: CSSProperties["justifyContent"];
   readonly stopPropagation?: boolean;
-  readonly onOpen: (item: UnifiedExtensionItemType) => void;
   readonly onToggleState: (extension: Extension) => void;
   readonly onInstall: (manifest: Manifest) => void;
   readonly onMarketplaceUpdate: (extension: Extension, targetVersion: string) => void;
@@ -33,7 +32,6 @@ export default function ExtensionActions({
   gap = "xs",
   justify,
   stopPropagation = false,
-  onOpen,
   onToggleState,
   onInstall,
   onMarketplaceUpdate,
@@ -76,7 +74,6 @@ export default function ExtensionActions({
       <ExtensionMenu
         item={item}
         isBusy={isBusy}
-        onOpen={onOpen}
         onSettings={onSettings}
         onAssess={onAssess}
         onSynchronize={onSynchronize}

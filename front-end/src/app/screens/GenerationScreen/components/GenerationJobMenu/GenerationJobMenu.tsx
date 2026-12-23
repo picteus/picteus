@@ -75,6 +75,8 @@ export default function GenerationJobMenu({
         </Menu.Item>
       )}
 
+      <Menu.Divider/>
+
       <Menu.Item
         color="red"
         disabled={isActive === true}

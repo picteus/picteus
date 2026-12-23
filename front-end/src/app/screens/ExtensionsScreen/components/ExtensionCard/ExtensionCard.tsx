@@ -71,7 +71,6 @@ export default function ExtensionCard({
               isBusy={isBusy}
               isInstalling={isInstalling}
               stopPropagation
-              onOpen={onOpen}
               onToggleState={onToggleState}
               onInstall={onInstall}
               onMarketplaceUpdate={onMarketplaceUpdate}

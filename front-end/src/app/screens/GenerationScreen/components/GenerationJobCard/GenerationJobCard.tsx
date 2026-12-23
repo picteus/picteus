@@ -18,6 +18,7 @@ import {
   formatJobErrorSummary,
   formatUsageMetrics,
   type GenerationJobEntryPropsType,
+  GenerationJobError,
   GenerationJobMenu,
   GenerationJobProgress
 } from "..";
@@ -91,9 +92,7 @@ export default function GenerationJobCard({
           {isActive === true && <GenerationJobProgress job={job}/>}
 
           {job.status === GenerationJobStatus.Failed && (
-            <Text size="xs" c="red" lineClamp={2}>
-              {formatJobErrorSummary(job, t)}
-            </Text>
+            <GenerationJobError message={formatJobErrorSummary(job, t)} variant="card"/>
           )}
 
           {outputSummaries.length > 0 && (

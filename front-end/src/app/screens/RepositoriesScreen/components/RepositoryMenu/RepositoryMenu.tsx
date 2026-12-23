@@ -124,6 +124,7 @@ export default function RepositoryMenu({
       >
         {t("button.synchronize")}
       </Menu.Item>
+      <Menu.Divider/>
       {isDisabled ? (
         <Menu.Item
           disabled={isUnavailable}
@@ -150,6 +151,7 @@ export default function RepositoryMenu({
       >
         {isWatching === true ? t("repositoryScreen.menu.stopWatching") : t("repositoryScreen.menu.watch")}
       </Menu.Item>
+      <Menu.Divider/>
       <Menu.Item
         color="red"
         leftSection={<IconTrash size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}

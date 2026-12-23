@@ -8,6 +8,7 @@ export { default as GenerationJobCard } from "./GenerationJobCard/GenerationJobC
 export { default as GenerationsTable } from "./GenerationsTable/GenerationsTable.tsx";
 export { default as GenerationJobRow } from "./GenerationJobRow/GenerationJobRow.tsx";
 export { default as GenerationJobMenu } from "./GenerationJobMenu/GenerationJobMenu.tsx";
+export { default as GenerationJobError } from "./GenerationJobError/GenerationJobError.tsx";
 export { default as GenerationJobProgress } from "./GenerationJobProgress/GenerationJobProgress.tsx";
 export {
   compareGenerationJobs,

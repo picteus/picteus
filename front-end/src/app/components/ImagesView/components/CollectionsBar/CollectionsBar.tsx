@@ -12,13 +12,7 @@ import {
   Tooltip,
   useCombobox
 } from "@mantine/core";
-import {
-  IconChevronDown,
-  IconDeviceFloppy,
-  IconLibraryPhoto,
-  IconPlayerPlayFilled,
-  IconPlus
-} from "@tabler/icons-react";
+import { IconChevronDown, IconDeviceFloppy, IconPlayerPlayFilled, IconPlus } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { type Collection as PicteusCollection, type SearchFilter, SearchOriginNature } from "@picteus/ws-client";
@@ -147,6 +141,7 @@ export default function CollectionsBar({
   }
 
   const hasCollections = collections.length > 0;
+  const CollectionsIcon = EntityIcons.collections;
 
   return (
     <Button.Group>
@@ -165,7 +160,7 @@ export default function CollectionsBar({
           <Button
             variant="default"
             w={COLLECTION_BUTTON_WIDTH}
-            leftSection={selectedCollection === undefined ? <IconLibraryPhoto size={Common.IconXSmallSize}/> : undefined}
+            leftSection={selectedCollection === undefined ? <CollectionsIcon size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/> : undefined}
             rightSection={<IconChevronDown size={Common.IconXSmallSize}/>}
             disabled={hasCollections === false}
             onClick={() => combobox.toggleDropdown()}

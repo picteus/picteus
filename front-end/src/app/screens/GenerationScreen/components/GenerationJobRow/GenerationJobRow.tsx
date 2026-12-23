@@ -18,6 +18,7 @@ import {
   formatJobErrorSummary,
   formatUsageMetrics,
   type GenerationJobEntryPropsType,
+  GenerationJobError,
   GenerationJobMenu,
   GenerationJobProgress
 } from "..";
@@ -88,11 +89,7 @@ export default function GenerationJobRow({
 
     if (job.status === GenerationJobStatus.Failed)
     {
-      return (
-        <Text size="xs" c="red" lineClamp={1} maw={260}>
-          {formatJobErrorSummary(job, t)}
-        </Text>
-      );
+      return <GenerationJobError message={formatJobErrorSummary(job, t)} variant="compact"/>;
     }
 
     return <NoValue/>;
