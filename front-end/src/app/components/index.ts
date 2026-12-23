@@ -56,7 +56,9 @@ export { default as Markdown } from "./Markdown/Markdown.tsx";
 export { default as Manual } from "./Manual/Manual.tsx";
 export { default as AddOrUpdateCollection } from "./AddOrUpdateCollection/AddOrUpdateCollection.tsx";
 export { default as CollectionIcon } from "./CollectionIcon/CollectionIcon.tsx";
+export { default as CollectionIdentity } from "./CollectionIdentity/CollectionIdentity.tsx";
 export { default as CollectionLabel } from "./CollectionLabel/CollectionLabel.tsx";
+export { default as CollectionMosaic } from "./CollectionMosaic/CollectionMosaic.tsx";
 export { default as CollectionSubtitle } from "./CollectionSubtitle/CollectionSubtitle.tsx";
 export { default as GettingStartedSlot } from "./GettingStartedSlot/GettingStartedSlot.tsx";
 export {

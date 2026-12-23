@@ -1,24 +1,30 @@
-import { WidgetProps } from "@rjsf/utils";
+import { type ReactElement } from "react";
+import { type WidgetProps } from "@rjsf/utils";
 
-import { useCollections } from "app/hooks";
-import { CollectionSelect } from "../..";
+import CollectionSelect from "../../CollectionSelect/CollectionSelect.tsx";
 
 
-export default function CollectionWidget(props: WidgetProps)
+export default function CollectionWidget({
+  id,
+  value,
+  required,
+  disabled,
+  readonly,
+  onChange,
+  onBlur,
+  onFocus,
+  schema
+}: WidgetProps): ReactElement
 {
-  const { id, value, required, disabled, readonly, onChange, onBlur, onFocus, schema } = props;
-  const { data: collections = [] } = useCollections();
-
   return (
     <CollectionSelect
-      collections={collections}
       id={id}
       label={schema.title}
       description={schema.description}
       required={required}
       disabled={disabled || readonly}
-      initialValue={value !== undefined && value !== null ? value.toString() : null}
-      onChange={(updatedValue) =>
+      value={value !== undefined && value !== null ? value.toString() : null}
+      onChange={updatedValue =>
       {
         if (updatedValue === null)
         {

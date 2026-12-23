@@ -7,6 +7,7 @@ import { Collection } from "@picteus/ws-client";
 import { CollectionsSortCriterionType } from "types";
 import { CollectionSummaryStateType } from "app/hooks";
 import {
+  CollectionMosaic,
   FormatedDate,
   ImageThumbnailStrip,
   NoValue,
@@ -20,7 +21,6 @@ import {
 
 import CollectionKindLabel from "../CollectionKindLabel/CollectionKindLabel.tsx";
 import CollectionMenu, { type CollectionMenuActionsType } from "../CollectionMenu/CollectionMenu.tsx";
-import CollectionMosaic from "../CollectionMosaic/CollectionMosaic.tsx";
 
 
 const RECENT_PREVIEW_COUNT = 3;

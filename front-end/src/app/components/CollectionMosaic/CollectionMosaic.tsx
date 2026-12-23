@@ -5,7 +5,8 @@ import { useTranslation } from "react-i18next";
 
 import { ImageSummary } from "@picteus/ws-client";
 
-import { Common, ImageThumbnail } from "app/components";
+import Common from "../Common/Common.ts";
+import ImageThumbnail from "../ImageThumbnail/ImageThumbnail.tsx";
 
 import style from "./CollectionMosaic.module.scss";
 

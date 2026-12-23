@@ -1,36 +1,39 @@
-import React, { FocusEventHandler, useState } from "react";
+import { type FocusEventHandler, type ReactElement, useCallback, useMemo, useState } from "react";
 import {
   CheckIcon,
   Combobox,
-  ComboboxItem,
-  ComboboxLikeRenderOptionInput,
-  ComboboxProps,
+  type ComboboxItem,
+  type ComboboxLikeRenderOptionInput,
+  type ComboboxProps,
   Group,
+  type OptionsFilter,
   Select,
-  SelectProps,
-  Stack,
-  Text
+  type SelectProps
 } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
-import { Collection } from "@picteus/ws-client";
+import { type Collection } from "@picteus/ws-client";
+
+import { useCollections, useCollectionsSummaries } from "app/hooks";
+import { CollectionService } from "app/services";
 
 import CollectionIcon from "../CollectionIcon/CollectionIcon.tsx";
-import CollectionLabel from "../CollectionLabel/CollectionLabel.tsx";
+import CollectionIdentity from "../CollectionIdentity/CollectionIdentity.tsx";
 
 
-type CollectionSelectType = {
-  collections: Collection[];
-  id?: string;
-  label: string;
-  description?: string;
-  required?: boolean;
-  disabled: boolean;
-  initialValue?: string;
-  comboboxProps?: ComboboxProps;
-  onChange: (value: string | null, option: ComboboxItem) => void;
-  onBlur?: FocusEventHandler<HTMLInputElement> | undefined;
-  onFocus?: FocusEventHandler<HTMLInputElement> | undefined;
+type CollectionSelectPropsType = {
+  readonly collections?: readonly Collection[];
+  readonly id?: string;
+  readonly label?: string;
+  readonly description?: string;
+  readonly placeholder?: string;
+  readonly required?: boolean;
+  readonly disabled?: boolean;
+  readonly value: string | null;
+  readonly comboboxProps?: ComboboxProps;
+  readonly onChange: (value: string | null, option: ComboboxItem) => void;
+  readonly onBlur?: FocusEventHandler<HTMLInputElement>;
+  readonly onFocus?: FocusEventHandler<HTMLInputElement>;
 };
 
 export default function CollectionSelect({
@@ -38,65 +41,98 @@ export default function CollectionSelect({
   id,
   label,
   description,
+  placeholder,
   required,
   disabled,
-  initialValue,
-  onChange,
+  value,
   comboboxProps,
+  onChange,
   onBlur,
   onFocus
-}: CollectionSelectType)
+}: CollectionSelectPropsType): ReactElement
 {
   const [ t ] = useTranslation();
-  const [ selectedId, setSelectedId ] = useState<string | null>(initialValue);
+  const { data: fetchedCollections = [] } = useCollections();
+  const [ isDropdownOpened, setIsDropdownOpened ] = useState<boolean>(false);
 
-  const renderSelectOption: SelectProps["renderOption"] = (item: ComboboxLikeRenderOptionInput<ComboboxItem>) =>
-  {
-    const collection = collections.find((aCollection) => aCollection.id.toString() === item.option.value);
-    if (collection === undefined)
+  const resolvedCollections = collections ?? fetchedCollections;
+
+  const { summariesById } = useCollectionsSummaries(isDropdownOpened === true ? resolvedCollections : []);
+
+  const collectionsById = useMemo(
+    () => new Map<string, Collection>(resolvedCollections.map(collection => [ collection.id.toString(), collection ])),
+    [ resolvedCollections ]
+  );
+
+  const data = useMemo(
+    () => resolvedCollections.map(collection => ({ value: collection.id.toString(), label: collection.name })),
+    [ resolvedCollections ]
+  );
+
+  const selectedCollection = value !== null ? collectionsById.get(value) : undefined;
+
+  const renderSelectOption: SelectProps["renderOption"] = useCallback(
+    (item: ComboboxLikeRenderOptionInput<ComboboxItem>): ReactElement | null =>
     {
-      return null;
-    }
+      const collection = collectionsById.get(item.option.value);
+      if (collection === undefined)
+      {
+        return null;
+      }
 
-    return (
-      <Group gap="xs" wrap="nowrap" miw={0} flex={1}>
-        {item.checked && <CheckIcon className={Combobox.classes.optionsDropdownCheckIcon}/>}
-        <Stack gap={2} miw={0} flex={1}>
-          <CollectionLabel collection={collection}/>
-          {collection.comment && (
-            <Text size="xs" c="dimmed" truncate="end">
-              {collection.comment}
-            </Text>
-          )}
-        </Stack>
-      </Group>
-    );
-  };
+      const summary = summariesById.get(collection.id);
+      return (
+        <Group gap="xs" wrap="nowrap" miw={0} flex={1}>
+          {item.checked === true && <CheckIcon className={Combobox.classes.optionsDropdownCheckIcon}/>}
+          <CollectionIdentity
+            collection={collection}
+            previewImages={summary?.items}
+            isLoadingPreviews={summary?.isLoading === true}
+            imageCount={summary?.totalCount}
+            description={collection.comment}
+            size="sm"
+          />
+        </Group>
+      );
+    },
+    [ collectionsById, summariesById ]
+  );
 
-  const data = collections.map((collection) => ({ value: collection.id.toString(), label: collection.name }));
-  const selectedCollection = selectedId ? collections.find((collection) => collection.id.toString() === selectedId) : null;
-
-  function handleOnChange(value: string | null, option: ComboboxItem)
-  {
-    setSelectedId(value);
-    onChange(value, option);
-  }
+  const filterOptions: OptionsFilter = useCallback(
+    ({ options, search }) =>
+    {
+      const normalizedSearch = search.trim().toLowerCase();
+      if (normalizedSearch.length === 0)
+      {
+        return options;
+      }
+      return (options as ComboboxItem[]).filter(option =>
+      {
+        const collection = collectionsById.get(option.value);
+        return collection !== undefined && CollectionService.matchesSearch(collection, normalizedSearch) === true;
+      });
+    },
+    [ collectionsById ]
+  );
 
   return (
     <Select
       id={id}
       label={label}
       description={description}
-      leftSection={selectedCollection ? <CollectionIcon collection={selectedCollection}/> : undefined}
+      placeholder={placeholder ?? t("widgets.collectionPlaceHolder")}
+      leftSection={selectedCollection !== undefined ? <CollectionIcon collection={selectedCollection}/> : undefined}
       renderOption={renderSelectOption}
-      placeholder={t("widgets.collectionPlaceHolder")}
+      filter={filterOptions}
       data={data}
-      value={selectedId}
+      value={value}
       required={required}
       disabled={disabled}
-      onChange={handleOnChange}
+      onChange={onChange}
       onBlur={onBlur}
       onFocus={onFocus}
+      onDropdownOpen={() => setIsDropdownOpened(true)}
+      onDropdownClose={() => setIsDropdownOpened(false)}
       comboboxProps={comboboxProps}
       allowDeselect={false}
       withCheckIcon
@@ -107,9 +143,16 @@ export default function CollectionSelect({
         scrollbars: "y",
         styles: {
           content: {
+            display: "block",
             minWidth: 0,
             width: "100%"
           }
+        }
+      }}
+      styles={{
+        option: {
+          minWidth: 0,
+          overflow: "hidden"
         }
       }}
     />

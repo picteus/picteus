@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import { type FormEvent, type ReactElement, useMemo, useState } from "react";
 import { Box, Button, Flex } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
@@ -6,37 +6,43 @@ import { Collection, SearchOriginNature, SearchSortingProperty } from "@picteus/
 
 import { ToastService } from "utils";
 import { useCollections, useUpdateCollectionMutation } from "app/hooks";
+import { CollectionService } from "app/services";
 import { CollectionSelect } from "app/components";
 
 
-type AddToCollectionType = {
-  imageIds: string[];
-  onSuccess: () => void;
-  onClose: () => void;
+type AddToCollectionPropsType = {
+  readonly imageIds: readonly string[];
+  readonly onSuccess: () => void;
+  readonly onClose: () => void;
 };
 
-export default function AddToCollection({ imageIds, onSuccess, onClose }: AddToCollectionType)
+export default function AddToCollection({
+  imageIds,
+  onSuccess,
+  onClose
+}: AddToCollectionPropsType): ReactElement
 {
   const [ t ] = useTranslation();
   const { data: allCollections = [] } = useCollections();
   const updateCollectionMutation = useUpdateCollectionMutation();
   const [ selectedId, setSelectedId ] = useState<string | null>(null);
 
-  const collections = useMemo<Collection[]>(() =>
-  {
-    return allCollections.filter((collection) => collection.filter?.origin?.kind === SearchOriginNature.Images);
-  }, [ allCollections ]);
+  const collections = useMemo<Collection[]>(
+    () => allCollections.filter(collection => CollectionService.isManual(collection) === true),
+    [ allCollections ]
+  );
 
-  async function handleOnSubmit(event: React.FormEvent): Promise<void>
+  async function handleOnSubmit(event: FormEvent): Promise<void>
   {
     event.preventDefault();
-    if (!selectedId)
+    if (selectedId === null)
     {
       return;
     }
 
-    const collection = collections.find((collectionItem) => collectionItem.id === parseInt(selectedId));
-    if (!collection)
+    const parsedId = Number.parseInt(selectedId, 10);
+    const collection = collections.find(collectionItem => collectionItem.id === parsedId);
+    if (collection === undefined)
     {
       return;
     }
@@ -80,6 +86,7 @@ export default function AddToCollection({ imageIds, onSuccess, onClose }: AddToC
           collections={collections}
           label={t("filters.collection")}
           disabled={false}
+          value={selectedId}
           comboboxProps={{ withinPortal: false, position: "top" }}
           onChange={value => setSelectedId(value)}
         />
@@ -87,7 +94,7 @@ export default function AddToCollection({ imageIds, onSuccess, onClose }: AddToC
       <Button variant="default" onClick={onClose} disabled={isPending}>
         {t("button.cancel")}
       </Button>
-      <Button onClick={handleOnSubmit} loading={isPending} disabled={!selectedId}>
+      <Button onClick={handleOnSubmit} loading={isPending} disabled={selectedId === null}>
         {t("button.apply")}
       </Button>
     </Flex>

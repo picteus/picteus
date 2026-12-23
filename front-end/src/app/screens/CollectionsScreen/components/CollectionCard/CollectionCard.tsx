@@ -5,11 +5,16 @@ import { useTranslation } from "react-i18next";
 import { Collection } from "@picteus/ws-client";
 
 import { CollectionSummaryStateType } from "app/hooks";
-import { DotSeparated, InteractiveCard, VIEW_IMAGES_HOVER_CLASS, ViewImagesAction } from "app/components";
+import {
+  CollectionMosaic,
+  DotSeparated,
+  InteractiveCard,
+  VIEW_IMAGES_HOVER_CLASS,
+  ViewImagesAction
+} from "app/components";
 
 import CollectionKindLabel from "../CollectionKindLabel/CollectionKindLabel.tsx";
 import CollectionMenu, { type CollectionMenuActionsType } from "../CollectionMenu/CollectionMenu.tsx";
-import CollectionMosaic from "../CollectionMosaic/CollectionMosaic.tsx";
 
 
 type CollectionCardPropsType = CollectionMenuActionsType & {
