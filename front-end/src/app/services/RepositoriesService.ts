@@ -123,6 +123,17 @@ function isFromExtension(repository: Repository): boolean
   return repository.extensionId !== undefined;
 }
 
+function matchesSearch(repository: Repository, normalizedSearch: string): boolean
+{
+  if (normalizedSearch.length === 0)
+  {
+    return true;
+  }
+  return repository.name.toLowerCase().includes(normalizedSearch) === true
+    || (repository.comment ?? "").toLowerCase().includes(normalizedSearch) === true
+    || repository.url.toLowerCase().includes(normalizedSearch) === true;
+}
+
 function createSearchFilter(repositoryId: string): SearchFilter
 {
   return {
@@ -148,5 +159,6 @@ export default {
   deriveStatus,
   getStatusSortRank,
   isFromExtension,
+  matchesSearch,
   createSearchFilter
 };
