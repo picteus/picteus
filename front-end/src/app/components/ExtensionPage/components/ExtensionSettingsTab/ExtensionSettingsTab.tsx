@@ -11,6 +11,7 @@ import { useConfirmAction, useExtensionSettingsForm, useResetExtensionSettingsMu
 import ActionLink from "../../../ActionLink/ActionLink.tsx";
 import Common from "../../../Common/Common.ts";
 import ErrorAlert from "../../../ErrorAlert/ErrorAlert.tsx";
+import ExtensionModalTitle from "../../../ExtensionModalTitle/ExtensionModalTitle.tsx";
 import FlexScrollArea from "../../../FlexScrollArea/FlexScrollArea.tsx";
 import Loader from "../../../Loader/Loader.tsx";
 import Manual from "../../../Manual/Manual.tsx";
@@ -81,7 +82,12 @@ export default function ExtensionSettingsTab({
   {
     confirmAction({
       options: {
-        title: t("extensionPage.settings.resetConfirmTitle"),
+        title: (
+          <ExtensionModalTitle
+            extension={extension}
+            title={t("extensionPage.settings.resetConfirmTitle")}
+          />
+        ),
         message: t("extensionPage.settings.resetConfirmMessage", { name: extension.manifest.name })
       },
       onConfirm: async (): Promise<void> =>

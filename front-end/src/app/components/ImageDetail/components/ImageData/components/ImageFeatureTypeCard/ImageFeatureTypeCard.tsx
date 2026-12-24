@@ -8,6 +8,7 @@ import { useAiModels, useExtensionInstructions, useExtensions } from "app/hooks"
 import { ExtensionInstructionCapabilitiesType, ExtensionsService } from "app/services";
 import ActionLink from "../../../../../ActionLink/ActionLink.tsx";
 import CaptionModelModal from "../../../../../CaptionModelModal/CaptionModelModal.tsx";
+import ExtensionModalTitle from "../../../../../ExtensionModalTitle/ExtensionModalTitle.tsx";
 import ExtensionPage from "../../../../../ExtensionPage/ExtensionPage.tsx";
 import { useOptionalStackNavigator } from "../../../../../StackNavigator/StackNavigator.tsx";
 import { computeTypeFeatureContainers, ImageFeatureContainerType } from "../../ImageDataComputer.ts";
@@ -133,12 +134,13 @@ function CaptionEditQuestionAction({
     const targetModel = matchedTarget;
 
     addModal({
-      title: t("captionModelModal.title", {
-        extension: targetExtension.manifest.name,
-        model: targetModel.modelDisplayName
-      }),
+      title: (
+        <ExtensionModalTitle
+          extension={targetExtension}
+          title={t("captionModelModal.title", { model: targetModel.modelDisplayName })}
+        />
+      ),
       subtitle: t("captionModelModal.subtitle"),
-      icon: { url: ExtensionsService.getIconURL(targetExtension.manifest.id) },
       size: "m",
       body: (
         <CaptionModelModal

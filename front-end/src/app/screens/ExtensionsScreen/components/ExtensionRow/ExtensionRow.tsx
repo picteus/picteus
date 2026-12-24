@@ -1,10 +1,10 @@
 import { type KeyboardEvent, type ReactElement } from "react";
-import { Box, Flex, Table, Text } from "@mantine/core";
+import { Table } from "@mantine/core";
 
 import { Extension, Manifest } from "@picteus/ws-client";
 
 import { UnifiedExtensionItemType } from "app/services";
-import { ExtensionCategories, ExtensionIcon, ExtensionStatusPill, IconTile } from "app/components";
+import { ExtensionCategories, ExtensionIdentity, ExtensionStatusPill } from "app/components";
 import ExtensionActions from "../ExtensionActions/ExtensionActions.tsx";
 
 
@@ -66,19 +66,11 @@ export default function ExtensionRow({
       onKeyDown={handleKeyDown}
     >
       <Table.Td>
-        <Flex align="center" gap="sm" miw={0}>
-          <IconTile size={32}>
-            <ExtensionIcon idOrExtension={item.extension ?? item.marketplaceExtension ?? item.id} size="sm"/>
-          </IconTile>
-          <Box miw={0}>
-            <Text size="sm" fw={600} lineClamp={1}>
-              {item.manifest.name}
-            </Text>
-            <Text size="xs" c="dimmed" lineClamp={1}>
-              {item.manifest.description}
-            </Text>
-          </Box>
-        </Flex>
+        <ExtensionIdentity
+          extension={item.extension ?? item.marketplaceExtension ?? item.manifest}
+          subtitle={item.manifest.description}
+          size="sm"
+        />
       </Table.Td>
       <Table.Td>
         <ExtensionCategories categories={item.manifest.categories} size="sm" c="dimmed" lineClamp={1}/>

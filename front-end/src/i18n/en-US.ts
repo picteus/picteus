@@ -657,7 +657,7 @@ export default {
     }
   },
   extensionSettingsModal: {
-    title: "{{name}} • Settings",
+    title: "Extension settings",
     intentSubtitle: "Requested by the extension",
     openFullPage: "Open the full page →",
     discardMessage: "Your edits to {{name}}'s settings haven't been saved yet."
@@ -671,7 +671,7 @@ export default {
     openSettings: "Open Settings"
   },
   captionModelModal: {
-    title: "{{extension}} • {{model}}",
+    title: "{{model}}",
     subtitle: "The model that wrote this caption",
     editQuestionAction: "Edit question",
     futureCaptionsNotice: "This changes the question used for future captions from this model, across the application. This caption stays as it is.",
@@ -999,7 +999,6 @@ export default {
     updatePill: "Update {{version}}",
     byAuthorVersion: "By {{author}} • v{{version}}",
     versionOnly: "v{{version}}",
-    updateTitleWithName: "Update {{name}}",
     menu: {
       updateFromFileOrLink: "Update from file or link…"
     },

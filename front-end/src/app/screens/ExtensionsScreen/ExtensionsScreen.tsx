@@ -39,6 +39,7 @@ import {
   Common,
   EmptyResults,
   EntityIcons,
+  ExtensionModalTitle,
   ExtensionPage,
   ExtensionPageTabType,
   ExtensionSettingsModal,
@@ -513,8 +514,12 @@ function ExtensionsScreenContent(): ReactElement
     }
 
     addModal({
-      title: t("extensionSettingsModal.title", { name: extension.manifest.name }),
-      icon: { url: ExtensionsService.getIconURL(extension.manifest.id) },
+      title: (
+        <ExtensionModalTitle
+          extension={extension}
+          title={t("extensionSettingsModal.title")}
+        />
+      ),
       size: "m",
       body: (
         <ExtensionSettingsModal

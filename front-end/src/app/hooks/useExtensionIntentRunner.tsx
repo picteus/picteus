@@ -41,7 +41,14 @@ import {
   useOpenWindow,
   useRepositories
 } from "app/hooks";
-import { Common, ExtensionSettingsModal, Iframe, Markdown, RepositoryIdentity } from "app/components";
+import {
+  Common,
+  ExtensionModalTitle,
+  ExtensionSettingsModal,
+  Iframe,
+  Markdown,
+  RepositoryIdentity
+} from "app/components";
 import { RepositoryDrawerContent, RepositoryMenu } from "app/screens/RepositoriesScreen/components";
 
 
@@ -227,9 +234,13 @@ export default function useExtensionIntentRunner(): (extensionId: string, intent
               return listener.onFailure(`The extension with id '${show.id}' is not installed`);
             }
             addModal({
-              title: t("extensionSettingsModal.title", { name: extension.manifest.name }),
+              title: (
+                <ExtensionModalTitle
+                  extension={extension}
+                  title={t("extensionSettingsModal.title")}
+                />
+              ),
               subtitle: t("extensionSettingsModal.intentSubtitle"),
-              icon: { url: ExtensionsService.getIconURL(extension.manifest.id) },
               size: "m",
               body: (
                 <ExtensionSettingsModal

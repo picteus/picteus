@@ -6,7 +6,7 @@ import { Extension } from "@picteus/ws-client";
 import { ToastService } from "utils";
 import { useActionModalContext } from "app/context";
 import { ExtensionsService } from "app/services";
-import { ExtensionIcon, SynchronizeExtensionConfirm } from "app/components";
+import { ExtensionModalTitle, SynchronizeExtensionConfirm } from "app/components";
 
 
 export default function useSynchronizeExtension(): (extension: Extension) => void
@@ -16,9 +16,13 @@ export default function useSynchronizeExtension(): (extension: Extension) => voi
   return useCallback((extension: Extension): void =>
   {
     const id = addModal({
-      title: i18n.t("synchronizeExtensionModal.title"),
+      title: (
+        <ExtensionModalTitle
+          extension={extension}
+          title={i18n.t("synchronizeExtensionModal.title")}
+        />
+      ),
       size: "s",
-      icon: { icon: <ExtensionIcon idOrExtension={extension.manifest.id} size="md"/> },
       body: <SynchronizeExtensionConfirm
         extension={extension}
         onConfirm={() =>

@@ -15,6 +15,7 @@ import CaptionInstructionSection from "../CaptionInstructionSection/CaptionInstr
 import Common from "../Common/Common.ts";
 import EligibleTagsInstructionSection from "../EligibleTagsInstructionSection/EligibleTagsInstructionSection.tsx";
 import ErrorAlert from "../ErrorAlert/ErrorAlert.tsx";
+import ExtensionModalTitle from "../ExtensionModalTitle/ExtensionModalTitle.tsx";
 import { createOpenExtensionNavigationState } from "../ExtensionPage/ExtensionPage.tsx";
 import Loader from "../Loader/Loader.tsx";
 import ModalActions from "../ModalActions/ModalActions.tsx";
@@ -136,7 +137,12 @@ export default function CaptionModelModal({
 
   const closeWithDiscardGuard = useModalDiscardGuard({
     isDirty,
-    discardTitle: t("extensionConfiguration.discardTitle"),
+    discardTitle: (
+      <ExtensionModalTitle
+        extension={extension}
+        title={t("extensionConfiguration.discardTitle")}
+      />
+    ),
     discardMessage: t("captionModelModal.discardMessage", { model: modelDisplayName })
   });
 

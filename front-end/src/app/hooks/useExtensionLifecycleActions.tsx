@@ -10,6 +10,7 @@ import {
   Common,
   EntityIcons,
   ExtensionLifecycleConfirmModal,
+  ExtensionModalTitle,
   InstallOrUpdateExtension,
   MarketplaceUpdateModal
 } from "app/components";
@@ -18,6 +19,7 @@ import { runExtensionSynchronization } from "./useSynchronizeExtension.tsx";
 import {
   useChangeExtensionStateMutation,
   useInstallMarketplaceExtensionMutation,
+  useMarketplaceExtensions,
   useUninstallExtensionMutation,
   useUpdateMarketplaceExtensionMutation
 } from "./queries";
@@ -88,6 +90,7 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
   const confirmAction = useConfirmAction();
   const { addModal } = useActionModalContext();
 
+  const { data: marketplaceExtensions = [] } = useMarketplaceExtensions();
   const { mutateAsync: installMarketplaceMutateAsync } = useInstallMarketplaceExtensionMutation();
   const { mutateAsync: updateMarketplaceMutateAsync } = useUpdateMarketplaceExtensionMutation();
   const { mutateAsync: changeStateMutateAsync } = useChangeExtensionStateMutation();
@@ -100,11 +103,15 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
 
   const installMarketplaceExtension = useCallback((manifest: Manifest): void =>
   {
-    const ExtensionModalIcon = EntityIcons.extension;
+    const marketplaceExtension = marketplaceExtensions.find(candidate => candidate.manifest.id === manifest.id);
     const showSynchronizeOption = ExtensionsService.hasSynchronizableCapabilities(manifest);
     addModal({
-      title: t("extension.confirmInstallTitle"),
-      icon: { icon: <ExtensionModalIcon stroke={Common.IconStrokeSize}/> },
+      title: (
+        <ExtensionModalTitle
+          extension={marketplaceExtension ?? manifest}
+          title={t("extension.confirmInstallTitle")}
+        />
+      ),
       size: "s",
       body: (
         <ExtensionLifecycleConfirmModal
@@ -128,7 +135,7 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
         />
       )
     });
-  }, [ addModal, installMarketplaceMutateAsync, t ]);
+  }, [ addModal, installMarketplaceMutateAsync, marketplaceExtensions, t ]);
 
   const toggleExtensionState = useCallback((extension: Extension): void =>
   {
@@ -139,8 +146,12 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
       isCurrentlyEnabled === false && ExtensionsService.hasSynchronizableCapabilities(extension) === true;
 
     addModal({
-      title: t(isCurrentlyEnabled === true ? "extension.confirmPauseTitle" : "extension.confirmEnableTitle"),
-      icon: { url: ExtensionsService.getIconURL(extension) },
+      title: (
+        <ExtensionModalTitle
+          extension={extension}
+          title={t(isCurrentlyEnabled === true ? "extension.confirmPauseTitle" : "extension.confirmEnableTitle")}
+        />
+      ),
       size: "s",
       body: (
         <ExtensionLifecycleConfirmModal
@@ -178,9 +189,13 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
   {
     const id = extension.manifest.id;
     addModal({
-      title: t("extension.updateTitleWithName", { name: extension.manifest.name }),
+      title: (
+        <ExtensionModalTitle
+          extension={extension}
+          title={t("extension.confirmUpdateTitle")}
+        />
+      ),
       subtitle: t("marketplaceUpdateModal.subtitle"),
-      icon: { url: ExtensionsService.getIconURL(extension) },
       size: "s",
       body: (
         <MarketplaceUpdateModal
@@ -275,13 +290,18 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
     const ExtensionModalIcon = EntityIcons.extension;
     addModal({
       title: extension !== undefined
-        ? t("extension.updateTitleWithName", { name: extension.manifest.name })
+        ? (
+          <ExtensionModalTitle
+            extension={extension}
+            title={t("extension.confirmUpdateTitle")}
+          />
+        )
         : t("installExtensionModal.title"),
       subtitle: extension !== undefined
         ? t("updateExtensionModal.subtitle", { name: extension.manifest.name })
         : t("installExtensionModal.subtitle"),
       icon: extension !== undefined
-        ? { url: ExtensionsService.getIconURL(extension) }
+        ? undefined
         : { icon: <ExtensionModalIcon stroke={Common.IconStrokeSize}/> },
       size: "m",
       body: (
@@ -303,7 +323,12 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
   {
     confirmAction({
       options: {
-        title: t("extension.confirmDeleteTitle"),
+        title: (
+          <ExtensionModalTitle
+            extension={extension}
+            title={t("extension.confirmDeleteTitle")}
+          />
+        ),
         message: t("extension.confirmDeleteMessage", {
           name: extension.manifest.name
         }),

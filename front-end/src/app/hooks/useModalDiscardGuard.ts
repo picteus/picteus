@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { type ReactNode, useCallback, useEffect } from "react";
 
 import { useModalContext } from "app/context";
 import useConfirmAction from "./useConfirmAction.tsx";
@@ -7,7 +7,7 @@ import useConfirmAction from "./useConfirmAction.tsx";
 type UseModalDiscardGuardParamsType =
   {
     readonly isDirty: boolean;
-    readonly discardTitle: string;
+    readonly discardTitle: ReactNode;
     readonly discardMessage: string;
   };
 

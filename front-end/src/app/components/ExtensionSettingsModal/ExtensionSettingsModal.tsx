@@ -14,6 +14,7 @@ import ActionLink from "../ActionLink/ActionLink.tsx";
 import Common from "../Common/Common.ts";
 import ErrorAlert from "../ErrorAlert/ErrorAlert.tsx";
 import { createOpenExtensionNavigationState } from "../ExtensionPage/ExtensionPage.tsx";
+import ExtensionModalTitle from "../ExtensionModalTitle/ExtensionModalTitle.tsx";
 import Loader from "../Loader/Loader.tsx";
 import Markdown from "../Markdown/Markdown.tsx";
 import ModalActions from "../ModalActions/ModalActions.tsx";
@@ -72,7 +73,12 @@ export default function ExtensionSettingsModal({
 
   const closeWithDiscardGuard = useModalDiscardGuard({
     isDirty,
-    discardTitle: t("extensionConfiguration.discardTitle"),
+    discardTitle: (
+      <ExtensionModalTitle
+        extension={extension}
+        title={t("extensionConfiguration.discardTitle")}
+      />
+    ),
     discardMessage: t("extensionSettingsModal.discardMessage", { name: extension.manifest.name })
   });
 

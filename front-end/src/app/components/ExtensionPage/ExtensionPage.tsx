@@ -33,6 +33,7 @@ import {
 } from "app/services";
 import { EntityIcons } from "../AppIcons/AppIcons.ts";
 import CommandIcon from "../CommandIcon/CommandIcon.tsx";
+import ExtensionModalTitle from "../ExtensionModalTitle/ExtensionModalTitle.tsx";
 import Common from "../Common/Common.ts";
 import FlexScrollArea from "../FlexScrollArea/FlexScrollArea.tsx";
 import LoadingView from "../LoadingView/LoadingView.tsx";
@@ -281,7 +282,14 @@ export default function ExtensionPage({
     {
       confirmAction({
         options: {
-          title: t("extensionPage.unsavedConfirmTitle"),
+          title: installedExtension !== undefined
+            ? (
+              <ExtensionModalTitle
+                extension={installedExtension}
+                title={t("extensionPage.unsavedConfirmTitle")}
+              />
+            )
+            : t("extensionPage.unsavedConfirmTitle"),
           message: t("extensionPage.unsavedConfirmMessage")
         },
         onConfirm: (): void =>
@@ -294,7 +302,7 @@ export default function ExtensionPage({
       return;
     }
     setActiveTab(nextTab);
-  }, [ canAccessSettings, effectiveTab, isSettingsDirty, isAiModelsDirty, confirmAction, t ]);
+  }, [ canAccessSettings, effectiveTab, installedExtension, isSettingsDirty, isAiModelsDirty, confirmAction, t ]);
 
   const handleManualUpdate = useCallback((extension: Extension): void =>
   {

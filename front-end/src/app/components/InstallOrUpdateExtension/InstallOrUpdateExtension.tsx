@@ -33,6 +33,7 @@ import {
 import { ExtensionsService } from "app/services";
 import ActionLink from "../ActionLink/ActionLink.tsx";
 import Common from "../Common/Common.ts";
+import ExtensionModalTitle from "../ExtensionModalTitle/ExtensionModalTitle.tsx";
 import ModalActions from "../ModalActions/ModalActions.tsx";
 import ModalError from "../ModalError/ModalError.tsx";
 
@@ -200,7 +201,12 @@ export default function InstallOrUpdateExtension(
     confirmAction({
       options: extension !== undefined
         ? {
-          title: t("extension.confirmUpdateTitle"),
+          title: (
+            <ExtensionModalTitle
+              extension={extension}
+              title={t("extension.confirmUpdateTitle")}
+            />
+          ),
           message: t("updateExtensionModal.confirmMessage", { name: extension.manifest.name }),
           content: t("extension.confirmUpdateConsequences")
         }

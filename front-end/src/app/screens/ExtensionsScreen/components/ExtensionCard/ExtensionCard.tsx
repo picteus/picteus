@@ -4,8 +4,8 @@ import { useTranslation } from "react-i18next";
 
 import { Extension, Manifest } from "@picteus/ws-client";
 
-import { ExtensionsService, UnifiedExtensionItemType } from "app/services";
-import { ExtensionIcon, ExtensionStatusPill, IconTile, InteractiveCard } from "app/components";
+import { UnifiedExtensionItemType } from "app/services";
+import { ExtensionIdentity, ExtensionStatusPill, InteractiveCard } from "app/components";
 import ExtensionActions from "../ExtensionActions/ExtensionActions.tsx";
 
 
@@ -46,26 +46,13 @@ export default function ExtensionCard({
   const [ t ] = useTranslation();
   const extension = item.extension;
   const isBusy = isToggling === true || isInstalling === true || isUpdating === true || isUninstalling === true;
-  const metaText = ExtensionsService.formatExtensionSubtitle(item.manifest, t);
 
   return (
     <InteractiveCard p="md" h="100%" onClick={() => onOpen(item)}>
       <Flex direction="column" justify="space-between" gap="md" h="100%">
         <Stack gap="sm">
           <Flex justify="space-between" align="flex-start" gap="sm">
-            <Flex align="center" gap="sm" miw={0} flex={1}>
-              <IconTile size={36}>
-                <ExtensionIcon idOrExtension={item.extension ?? item.marketplaceExtension ?? item.id} size="md"/>
-              </IconTile>
-              <Box miw={0}>
-                <Text size="sm" fw={600} lineClamp={1}>
-                  {item.manifest.name}
-                </Text>
-                <Text size="xs" c="dimmed" lineClamp={1}>
-                  {metaText}
-                </Text>
-              </Box>
-            </Flex>
+            <ExtensionIdentity extension={item.extension ?? item.marketplaceExtension ?? item.manifest}/>
             <ExtensionActions
               item={item}
               isBusy={isBusy}
