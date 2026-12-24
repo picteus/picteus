@@ -136,7 +136,7 @@ function createAsynchronousImageModel(
             {
               type: "integer",
               minimum: 0,
-              ui: { widget: "seed", role: "seed" }
+              ui: { role: "seed" }
             }
         }
     }
@@ -350,7 +350,28 @@ describe("Generation with module", () =>
           type: "object",
           properties:
             {
-              seed: { type: "string", ui: { widget: "seed" } }
+              seed: { type: "integer", ui: { widget: "seed" } }
+            }
+        },
+        {
+          type: "object",
+          properties:
+            {
+              seed: { type: "string", ui: { role: "seed" } }
+            }
+        },
+        {
+          type: "object",
+          properties:
+            {
+              seed: { type: "number", ui: { role: "seed" } }
+            }
+        },
+        {
+          type: "object",
+          properties:
+            {
+              seed: { ui: { role: "seed" } }
             }
         }
       ];
@@ -435,7 +456,7 @@ describe("Generation with module", () =>
               {
                 type: "integer",
                 minimum: 0,
-                ui: { widget: "seed", role: "seed" }
+                ui: { role: "seed" }
               },
             quality:
               {
@@ -496,7 +517,7 @@ describe("Generation with module", () =>
               },
             seed:
               {
-                ui: { role: "seed", widget: "seed" },
+                ui: { role: "seed" },
                 minimum: 0,
                 type: "integer"
               },

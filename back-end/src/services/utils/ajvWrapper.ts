@@ -152,7 +152,6 @@ export const perWidgetSupportedTypes: Record<string, string[]> =
 
     // Generation-specific widgets
     aspectRatio: [ "string" ],
-    seed: [ "integer" ],
 
     // Standard & theme widgets
     radio: [ "string", "number", "integer", "boolean" ],
@@ -174,6 +173,11 @@ export const perWidgetSupportedTypes: Record<string, string[]> =
   };
 
 const supportedUiRoles: readonly string[] = [ "prompt", "aspectRatio", "seed", "size", "quality" ];
+
+const perRoleSupportedTypesMap: Partial<Record<string, readonly string[]>> =
+  {
+    seed: [ "integer" ]
+  };
 
 const uiPropertyName = "ui";
 
@@ -316,6 +320,18 @@ export function checkUiProperties(uiProperties: UIProperty[]): void
           if (supportedUiRoles.includes(role) === false)
           {
             parametersChecker.throwBadParameter(`${uiPropertyName}.role on '${uiProperty.property}'`, role, `the role '${role}' is not supported. Expected one of: [${supportedUiRoles.join(", ")}]`);
+          }
+          const supportedTypes = perRoleSupportedTypesMap[role];
+          const propertySchema = uiProperty.propertySchema;
+          if (supportedTypes !== undefined && propertySchema !== undefined)
+          {
+            const rawType = propertySchema.type;
+            const normalizedTypes = rawType === undefined ? [] : (Array.isArray(rawType) ? rawType : [ rawType ]).filter((aType: string) => aType !== "null").map((aType: string) => (aType === "float" || aType === "double") ? "number" : aType);
+            const isCompatible = normalizedTypes.length > 0 && normalizedTypes.every((aType: string) => supportedTypes.includes(aType));
+            if (isCompatible === false)
+            {
+              parametersChecker.throwBadParameter(`${uiPropertyName}.role on '${uiProperty.property}'`, role, `the role '${role}' is not compatible with property type '${rawType}'. Expected type(s): [${supportedTypes.join(", ")}]`);
+            }
           }
           break;
         }

@@ -32,6 +32,46 @@ type RsfjFormType = {
 
 const uiPropertyKeys = [ "ui", "ui.widget", "ui:widget" ] as const;
 
+const RJSF_WIDGETS: RegistryWidgetsType =
+  {
+    repository: RepositoryWidget,
+    collection: CollectionWidget,
+    tag: TagWidget,
+    image: ImagePickerWidget,
+    file: FilePickerWidget,
+    directory: DirectoryPickerWidget,
+    range: RangeWidget,
+    aspectRatio: SelectWidget,
+    Select: SelectWidget
+  };
+
+const BUILTIN_RJSF_WIDGETS: ReadonlySet<string> = new Set<string>([
+  "radio",
+  "checkboxes",
+  "checkbox",
+  "updown",
+  "rating",
+  "textarea",
+  "password",
+  "color",
+  "select",
+  "date",
+  "alt-date",
+  "date-time",
+  "datetime",
+  "alt-datetime",
+  "hidden",
+  "text",
+  "email",
+  "uri",
+  "data-url"
+]);
+
+function isSupportedRjsfWidget(widgetName: string): boolean
+{
+  return widgetName in RJSF_WIDGETS || BUILTIN_RJSF_WIDGETS.has(widgetName);
+}
+
 // We extract and delete UI configuration declared via nested "ui", dot-notated "ui.widget", or colon-notated "ui:widget"
 function extractPropertyUi(childProperty: JsonType): JsonType
 {
@@ -102,11 +142,21 @@ function extractUiSchemaRecursive(schemaNode: JsonType, isRoot: boolean): UiSche
     const ui: JsonType = extractPropertyUi(schemaNode);
     if (ui !== undefined)
     {
-      nodeUiSchema["ui:options"] = ui;
       const widgetName = isPlainObject(ui) === true ? ui.widget : undefined;
-      if (typeof widgetName === "string" && widgetName.length > 0)
+      const isValidWidget = typeof widgetName === "string" && widgetName.length > 0 && isSupportedRjsfWidget(widgetName) === true;
+      if (isValidWidget === true)
       {
         nodeUiSchema["ui:widget"] = widgetName;
+        nodeUiSchema["ui:options"] = ui;
+      }
+      else if (isPlainObject(ui) === true)
+      {
+        const sanitizedOptions: JsonType = { ...ui };
+        delete sanitizedOptions.widget;
+        if (Object.keys(sanitizedOptions).length > 0)
+        {
+          nodeUiSchema["ui:options"] = sanitizedOptions;
+        }
       }
     }
   }
@@ -387,19 +437,6 @@ export default function RjsfForm({
     }
   }, [ formRef, autoFocus ]);
 
-  const widgets: RegistryWidgetsType =
-    {
-      repository: RepositoryWidget,
-      collection: CollectionWidget,
-      tag: TagWidget,
-      image: ImagePickerWidget,
-      file: FilePickerWidget,
-      directory: DirectoryPickerWidget,
-      range: RangeWidget,
-      aspectRatio: SelectWidget,
-      Select: SelectWidget
-    };
-
   return (
     <ErrorBoundary FallbackComponent={ErrorFallback}>
       <Form
@@ -411,7 +448,7 @@ export default function RjsfForm({
         omitExtraData={true}
         liveOmit={true}
         onChange={(event) => setFormData(event.formData)}
-        widgets={widgets}
+        widgets={RJSF_WIDGETS}
       >
         {/* This prevents the default "Submit" button from being displayed */}
         <div></div>

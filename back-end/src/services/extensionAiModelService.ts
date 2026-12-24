@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 import { ClassConstructor, instanceToPlain } from "class-transformer";
 import { Prisma } from ".prisma/client";
 
@@ -61,11 +61,26 @@ export type CapabilityAdditionalParameters =
 
 @Injectable()
 export class ExtensionAiModelService
+  implements OnModuleInit, OnModuleDestroy
 {
+
+  private readonly pendingDeclarationExtensionIds: Set<string> = new Set<string>();
 
   constructor(private readonly regularDatabaseService: RegularDatabaseService, private readonly extensionRegistry: ExtensionRegistry, private readonly extensionConnectionRegistry: ExtensionConnectionRegistry, private readonly extensionSettingsService: ExtensionSettingsService, private readonly notifierService: NotifierService)
   {
     logger.debug("Instantiating an ExtensionAiModelService");
+  }
+
+  async onModuleInit(): Promise<void>
+  {
+    logger.debug("The initializing of a ExtensionAiModelService is over");
+  }
+
+  onModuleDestroy(): void
+  {
+    logger.debug("Destroying an ExtensionAiModelService");
+    this.pendingDeclarationExtensionIds.clear();
+    logger.debug("Destroyed an ExtensionAiModelService");
   }
 
   async setAiModels(id: string, models: AiModel[]): Promise<ExtensionAiModel[]>
@@ -124,7 +139,8 @@ export class ExtensionAiModelService
       }
     }
 
-    if (hasModelsChanged === true || hasInstructionsChanged === true)
+    const isPendingDeclaration = this.pendingDeclarationExtensionIds.delete(id);
+    if (hasModelsChanged === true || hasInstructionsChanged === true || isPendingDeclaration === true)
     {
       this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.AiModels, undefined, { id });
     }
@@ -154,6 +170,7 @@ export class ExtensionAiModelService
   async deleteForExtension(id: string): Promise<void>
   {
     logger.debug(`Deleting AI models for the extension with id '${id}'`);
+    this.pendingDeclarationExtensionIds.delete(id);
     await this.regularDatabaseService.aiModel.deleteMany({ where: { extensionId: id } });
   }
 
@@ -169,6 +186,7 @@ export class ExtensionAiModelService
     this.extensionConnectionRegistry.checkConnected(id);
 
     const settings = await this.extensionSettingsService.getSettings(id);
+    this.pendingDeclarationExtensionIds.add(id);
     this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.DeclareAiModels, undefined, {
       id,
       value: settings.value
