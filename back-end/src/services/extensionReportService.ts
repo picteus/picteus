@@ -33,7 +33,9 @@ interface StoredExtensionReport
 export class ExtensionReportService implements OnModuleDestroy
 {
 
-  private readonly perExtensionIdReports: Map<string, StoredExtensionReport> = new Map<string, StoredExtensionReport>();
+  private readonly perExtensionIdReportsMap: Map<string, StoredExtensionReport> = new Map<string, StoredExtensionReport>();
+
+  private readonly perExtensionIdPendingAssessmentMap: Set<string> = new Set<string>();
 
   constructor(private readonly extensionRegistry: ExtensionRegistry, private readonly extensionConnectionRegistry: ExtensionConnectionRegistry, private readonly extensionSettingsService: ExtensionSettingsService, private readonly notifierService: NotifierService)
   {
@@ -43,7 +45,8 @@ export class ExtensionReportService implements OnModuleDestroy
   onModuleDestroy(): void
   {
     logger.debug("Destroying an ExtensionReportService");
-    this.perExtensionIdReports.clear();
+    this.perExtensionIdReportsMap.clear();
+    this.perExtensionIdPendingAssessmentMap.clear();
     logger.debug("Destroyed an ExtensionReportService");
   }
 
@@ -53,7 +56,7 @@ export class ExtensionReportService implements OnModuleDestroy
     const items: ExtensionReport[] = [];
     for (const manifest of await this.extensionRegistry.list(false, true))
     {
-      const stored = this.perExtensionIdReports.get(manifest.id);
+      const stored = this.perExtensionIdReportsMap.get(manifest.id);
       if (stored !== undefined)
       {
         items.push(this.toExtensionReport(manifest.id, stored));
@@ -87,7 +90,7 @@ export class ExtensionReportService implements OnModuleDestroy
     }
 
     const now = Date.now();
-    const existing = this.perExtensionIdReports.get(id);
+    const existing = this.perExtensionIdReportsMap.get(id);
     const existingReportDiagnostics = existing?.reportDiagnostics ?? [];
     const existingExecutionDiagnostics = existing?.executionDiagnostics ?? [];
 
@@ -161,20 +164,9 @@ export class ExtensionReportService implements OnModuleDestroy
       hasChanged = true;
     }
 
-    if (nextInformation === undefined && nextReportDiagnostics.length === 0 && existingExecutionDiagnostics.length === 0)
-    {
-      if (this.perExtensionIdReports.delete(id) === true)
-      {
-        this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Report, undefined, { id });
-      }
-      return plainToInstanceViaJSON(ExtensionReport, {
-        extensionId: id,
-        diagnostics: [],
-        date: now
-      });
-    }
-
-    const nextDate = hasChanged === true || existing === undefined ? now : existing.date;
+    const isPendingAssessment = this.perExtensionIdPendingAssessmentMap.delete(id);
+    const shouldUpdateDateAndEmit = existing === undefined || hasChanged === true || isPendingAssessment === true;
+    const nextDate = shouldUpdateDateAndEmit === true ? now : existing.date;
     const nextStored: StoredExtensionReport =
       {
         information: nextInformation,
@@ -182,8 +174,8 @@ export class ExtensionReportService implements OnModuleDestroy
         executionDiagnostics: existingExecutionDiagnostics,
         date: nextDate
       };
-    this.perExtensionIdReports.set(id, nextStored);
-    if (hasChanged === true)
+    this.perExtensionIdReportsMap.set(id, nextStored);
+    if (shouldUpdateDateAndEmit === true)
     {
       this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Report, undefined, { id });
     }
@@ -219,7 +211,7 @@ export class ExtensionReportService implements OnModuleDestroy
     }
 
     const now = Date.now();
-    const existing = this.perExtensionIdReports.get(id);
+    const existing = this.perExtensionIdReportsMap.get(id);
     // We build the candidate list in memory before mutating stored diagnostics so cap failures remain atomic
     const candidateExecutionDiagnostics: ExtensionDiagnostic[] = [ ...(existing?.executionDiagnostics ?? []) ];
     let hasChanged = false;
@@ -269,7 +261,7 @@ export class ExtensionReportService implements OnModuleDestroy
     }
 
     const nextDate = hasChanged === true || existing === undefined ? now : existing.date;
-    this.perExtensionIdReports.set(id, {
+    this.perExtensionIdReportsMap.set(id, {
       information: existing?.information,
       reportDiagnostics: existing?.reportDiagnostics ?? [],
       executionDiagnostics: candidateExecutionDiagnostics,
@@ -293,7 +285,7 @@ export class ExtensionReportService implements OnModuleDestroy
       parametersChecker.throwBadParameter("concern", concern, `it must be one of ${parametersChecker.stringify(allowedConcerns)}`);
     }
 
-    const existing = this.perExtensionIdReports.get(id);
+    const existing = this.perExtensionIdReportsMap.get(id);
     if (existing === undefined || existing.executionDiagnostics.length === 0)
     {
       return;
@@ -315,11 +307,11 @@ export class ExtensionReportService implements OnModuleDestroy
 
     if (existing.information === undefined && existing.reportDiagnostics.length === 0 && remainingExecutionDiagnostics.length === 0)
     {
-      this.perExtensionIdReports.delete(id);
+      this.perExtensionIdReportsMap.delete(id);
     }
     else
     {
-      this.perExtensionIdReports.set(id, {
+      this.perExtensionIdReportsMap.set(id, {
         information: existing.information,
         reportDiagnostics: existing.reportDiagnostics,
         executionDiagnostics: remainingExecutionDiagnostics,
@@ -336,6 +328,7 @@ export class ExtensionReportService implements OnModuleDestroy
     this.extensionRegistry.checkNotPaused(id);
     this.extensionConnectionRegistry.checkConnected(id);
     const settings = await this.extensionSettingsService.getSettings(id);
+    this.perExtensionIdPendingAssessmentMap.add(id);
     this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Assess, undefined, {
       id,
       value: settings.value
@@ -344,7 +337,8 @@ export class ExtensionReportService implements OnModuleDestroy
 
   clear(id: string, shouldEmitEvents: boolean): void
   {
-    const hasDeletedReport = this.perExtensionIdReports.delete(id);
+    this.perExtensionIdPendingAssessmentMap.delete(id);
+    const hasDeletedReport = this.perExtensionIdReportsMap.delete(id);
     if (shouldEmitEvents === true && hasDeletedReport === true)
     {
       this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Report, undefined, { id });

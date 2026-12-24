@@ -422,9 +422,9 @@ class PicteusExtension:
     async def on_setup(self, communicator: Communicator, value: SettingsValue, reason: SetupReason) -> None:
         pass
 
-    # noinspection PyMethodMayBeStatic,unused-parameter
+    # noinspection PyUnusedLocal
     async def on_assess(self, communicator: Communicator, value: SettingsValue) -> None:
-        pass
+        await self._api_helper.extension.set_report([])
 
     # noinspection PyMethodMayBeStatic,unused-parameter
     async def on_declare_ai_models(self, communicator: Communicator, value: SettingsValue) -> None:

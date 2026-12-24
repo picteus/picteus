@@ -425,6 +425,7 @@ export class PicteusExtension
 
   protected async onAssess(_communicator: Communicator, _value: SettingsValue): Promise<void>
   {
+    await this.apiHelper.extension.setReport([]);
   }
 
   protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>

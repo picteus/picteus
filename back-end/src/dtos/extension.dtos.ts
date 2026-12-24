@@ -2201,7 +2201,7 @@ export class AiModelGenerationImageInputAsset extends BasisAiModelGenerationInpu
     }
   )
   @IsArray()
-  @MinLength(1)
+  @ArrayMinSize(1)
   @IsEnum(ImageFormat, { each: true })
   @IsOptional()
   @Expose()

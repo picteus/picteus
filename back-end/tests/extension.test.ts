@@ -66,7 +66,7 @@ import {
 } from "../src/dtos/app.dtos";
 import { ServiceError } from "../src/app.exceptions";
 import { ApiScope, AuthenticationGuard } from "../src/app.guards";
-import { ExtensionRegistry, ImageAttachmentService } from "../src/services/app.service";
+import { ExtensionConnectionRegistry, ExtensionRegistry, ImageAttachmentService } from "../src/services/app.service";
 import {
   ActionState,
   EventAction,
@@ -2653,7 +2653,7 @@ describe("Extensions", () =>
       await extensionController.deleteDiagnostics(Base.allPolicyContext, extension1Id);
       reportEvents.expectNotEmitted();
 
-      // We verify multi-extension aggregation and report clearing via setReport([])
+      // We verify multi-extension aggregation and healthy empty reports via setReport([])
       const extension2Report = await extensionController.setReport(
         Base.allPolicyContext,
         extension2Id,
@@ -2662,17 +2662,24 @@ describe("Extensions", () =>
       reportEvents.expectEmitted(extension2Id);
       expect(await extensionController.listReports()).toHaveLength(2);
 
-      await extensionController.setReport(Base.allPolicyContext, extension1Id, new Report([]));
+      const healthyExtension1Report = await extensionController.setReport(Base.allPolicyContext, extension1Id, new Report([]));
       reportEvents.expectEmitted(extension1Id);
-      expect(await extensionController.listReports()).toEqual([ extension2Report ]);
+      expect(healthyExtension1Report).toEqual({
+        extensionId: extension1Id,
+        diagnostics: [],
+        date: expect.any(Number)
+      });
+      expect(await extensionController.listReports()).toEqual([ healthyExtension1Report, extension2Report ]);
 
-      // We verify a subsequent empty setReport on an absent report does not emit an event
-      await extensionController.setReport(Base.allPolicyContext, extension1Id, new Report([]));
+      // We verify a subsequent empty setReport on an already-healthy report preserves its date and does not emit an event
+      await base.wait(10);
+      const repeatedHealthyExtension1Report = await extensionController.setReport(Base.allPolicyContext, extension1Id, new Report([]));
+      expect(repeatedHealthyExtension1Report).toEqual(healthyExtension1Report);
       reportEvents.expectNotEmitted();
 
-      await extensionController.setReport(Base.allPolicyContext, extension2Id, new Report([]));
+      const healthyExtension2Report = await extensionController.setReport(Base.allPolicyContext, extension2Id, new Report([]));
       reportEvents.expectEmitted(extension2Id);
-      expect(await extensionController.listReports()).toEqual([]);
+      expect(await extensionController.listReports()).toEqual([ healthyExtension1Report, healthyExtension2Report ]);
     }
 
     await verifyInvalidParameters();
@@ -2745,6 +2752,48 @@ describe("Extensions", () =>
         [ () => extensionController.assess(extension1Id) ],
         base.createInvalidIdError(extension1Id, "the extension is not connected")
       );
+
+      // We verify a manual assess refreshes report.date and emits an event even when the subsequent setReport is unchanged or empty
+      const extensionConnectionRegistry = base.getModuleProvider(ExtensionConnectionRegistry, true);
+      const assessReportEvents = createReportEventTracker();
+      extensionConnectionRegistry.onConnection(extension1Id, true);
+      try
+      {
+        const initialHealthyReport = await extensionController.setReport(Base.allPolicyContext, extension1Id, new Report([]));
+        assessReportEvents.expectNotEmitted();
+
+        await base.wait(10);
+        await extensionController.assess(extension1Id);
+        const reassessedHealthyReport = await extensionController.setReport(Base.allPolicyContext, extension1Id, new Report([]));
+        expect(reassessedHealthyReport.diagnostics).toEqual([]);
+        expect(reassessedHealthyReport.date).toBeGreaterThan(initialHealthyReport.date);
+        assessReportEvents.expectEmitted(extension1Id);
+
+        const unchangedPayload = new Report(
+          [ new Diagnostic(DiagnosticSeverity.Error, DiagnosticConcern.Connectivity, "Server unreachable") ],
+          new Information("Status info")
+        );
+        const firstErrorReport = await extensionController.setReport(Base.allPolicyContext, extension1Id, unchangedPayload);
+        assessReportEvents.expectEmitted(extension1Id);
+
+        await base.wait(10);
+        await extensionController.assess(extension1Id);
+        const reassessedErrorReport = await extensionController.setReport(Base.allPolicyContext, extension1Id, unchangedPayload);
+        expect(reassessedErrorReport.date).toBeGreaterThan(firstErrorReport.date);
+        expect(reassessedErrorReport.information).toEqual(firstErrorReport.information);
+        expect(reassessedErrorReport.diagnostics).toEqual(firstErrorReport.diagnostics);
+        assessReportEvents.expectEmitted(extension1Id);
+
+        // We verify a subsequent unsolicited identical setReport still skips emission
+        await base.wait(10);
+        const unsolicitedReport = await extensionController.setReport(Base.allPolicyContext, extension1Id, unchangedPayload);
+        expect(unsolicitedReport).toEqual(reassessedErrorReport);
+        assessReportEvents.expectNotEmitted();
+      }
+      finally
+      {
+        extensionConnectionRegistry.clear(extension1Id);
+      }
     }
 
     {
