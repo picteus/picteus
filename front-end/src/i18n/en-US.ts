@@ -470,7 +470,14 @@ export default {
     success_one: "The extension has been updated.",
     success_other: "{{count}} extensions have been updated.",
     partialFailure: "{{succeeded}} of {{total}} extensions were updated. Failed: {{failedNames}}.",
-    error: "The extensions could not be updated."
+    error: "The extensions could not be updated.",
+    synchronizeLabel: "Synchronize existing images",
+    synchronizeDescription:
+      "Run the updated extensions on all existing images in your library after the update completes. You can also synchronize later from each extension menu.",
+    synchronizeSubsetDescription_one:
+      "Run the {{count}} eligible enabled extension (out of {{total}}) on all existing images in your library after the update completes.",
+    synchronizeSubsetDescription_other:
+      "Run the {{count}} eligible enabled extensions (out of {{total}}) on all existing images in your library after the update completes."
   },
   createExtensionModal: {
     success: "The extension has been successfully generated",
@@ -1014,6 +1021,19 @@ export default {
     confirmDeleteMessage: "Are you sure you want to uninstall the extension '{{name}}'?",
     confirmDeleteConsequences:
       "Any running processes will stop and the extension, along with its settings, declared AI models, computed features, embeddings, tags, and attachments, will be permanently removed from the application. Your repositories and image files will not be deleted.",
+    pause: "Pause",
+    enable: "Enable",
+    confirmPauseTitle: "Pause extension",
+    confirmPauseMessage: "Are you sure you want to pause the '{{name}}' extension?",
+    confirmPauseConsequences:
+      "Its running processes will be stopped and it will no longer process images until you enable it again. Your saved settings and existing computed data will be preserved.",
+    confirmEnableTitle: "Enable extension",
+    confirmEnableMessage: "Are you sure you want to enable the '{{name}}' extension?",
+    confirmEnableConsequences:
+      "Its processes will be started and it will handle new image events.",
+    synchronizeAfterActionLabel: "Synchronize existing images",
+    synchronizeAfterActionDescription:
+      "Run this extension on all existing images in your library after completion. You can also synchronize later from the extension menu.",
     assessing: "Assessing extension '{{name}}'…",
     synchronizing: "The extension '{{name}}' is now synchronizing…"
   },

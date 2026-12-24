@@ -1026,7 +1026,7 @@ describe("Extensions", () =>
       await firstBuilder.checkExtensionOver();
       await waitForExpect(async () =>
       {
-        await secondBuilder.checkExtensionRunning();
+        await secondBuilder.checkExtensionRunning(true, false);
       });
     }
 
@@ -1034,7 +1034,7 @@ describe("Extensions", () =>
     {
       await waitForExpect(async () =>
       {
-        await secondBuilder.checkExtensionRunning();
+        await secondBuilder.checkExtensionRunning(true, false);
         await secondBuilder.checkExtensionState(ExtensionState.Enabled);
       });
     }
@@ -1150,8 +1150,17 @@ describe("Extensions", () =>
     const tagsEventFilePath = path.join(builder.extensionDirectoryPath, "image.computeTags");
     const featuresEventFilePath = path.join(builder.extensionDirectoryPath, "image.computeFeatures");
     {
-      // We install the extension and make sure that the event related to the features' computation is processed
+      // We install the extension and make sure that it does not synchronize automatically until synchronize() is invoked explicitly
       await base.getExtensionController().install(ExtensionState.Enabled, false, zip.toBuffer());
+      await waitForExpect(async () =>
+      {
+        await builder.checkExtensionRunning(false, false);
+      });
+      await base.wait();
+      expect(fs.existsSync(tagsEventFilePath)).toEqual(false);
+      expect(fs.existsSync(featuresEventFilePath)).toEqual(false);
+
+      await base.getExtensionController().synchronize(manifest.id);
       await waitForExpect(() =>
       {
         expect(fs.existsSync(tagsEventFilePath)).toEqual(true);
@@ -1175,8 +1184,17 @@ describe("Extensions", () =>
       expect(fs.existsSync(featuresEventFilePath)).toEqual(false);
     }
     {
-      // We resume the extension, which synchronizes it, and we make sure that the tags and features' computation event is processed
+      // We resume the extension and verify it does not auto-synchronize until synchronize() is invoked explicitly
       await base.getExtensionController().changeState(builder.extensionId, ExtensionState.Enabled);
+      await waitForExpect(async () =>
+      {
+        await builder.checkExtensionRunning(false, false);
+      });
+      await base.wait();
+      expect(fs.existsSync(tagsEventFilePath)).toEqual(false);
+      expect(fs.existsSync(featuresEventFilePath)).toEqual(false);
+
+      await base.getExtensionController().synchronize(manifest.id);
       await waitForExpect(() =>
       {
         expect(fs.existsSync(tagsEventFilePath)).toEqual(true);
@@ -1184,10 +1202,10 @@ describe("Extensions", () =>
       });
     }
     {
-      // We remove the tags and features' computation event files, we pause the extension again, we set some tags and features, we resume the extension which causes it be synchronized, and we make sure that no features' computation event occurs
+      // We pause the extension, remove the tags and features' computation event files, set tags and features on all images, invoke synchronize(), and make sure that no computation event occurs
+      await base.getExtensionController().changeState(builder.extensionId, ExtensionState.Paused);
       fs.rmSync(tagsEventFilePath);
       fs.rmSync(featuresEventFilePath);
-      await base.getExtensionController().changeState(builder.extensionId, ExtensionState.Paused);
       const summaries = (await base.getImageController().searchSummaries({})).items;
       for (const summary of summaries)
       {
@@ -1195,6 +1213,7 @@ describe("Extensions", () =>
         await base.getImageController().setFeatures(Base.allPolicyContext, summary.id, manifest.id, [ new ImageFeature(ImageFeatureType.OTHER, ImageFeatureFormat.STRING, undefined, "string") ]);
       }
       await base.getExtensionController().changeState(builder.extensionId, ExtensionState.Enabled);
+      await base.getExtensionController().synchronize(manifest.id);
       await base.wait();
       expect(fs.existsSync(tagsEventFilePath)).toEqual(false);
       expect(fs.existsSync(featuresEventFilePath)).toEqual(false);

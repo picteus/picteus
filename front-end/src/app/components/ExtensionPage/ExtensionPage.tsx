@@ -354,7 +354,7 @@ export default function ExtensionPage({
           isBusy={isBusy}
           isToggling={isToggling}
           isInstalling={isInstalling}
-          onToggleState={extension => void toggleExtensionState(extension)}
+          onToggleState={toggleExtensionState}
           onInstall={installMarketplaceExtension}
           onMarketplaceUpdate={updateMarketplaceExtension}
           onManualUpdate={handleManualUpdate}

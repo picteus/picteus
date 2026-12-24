@@ -392,28 +392,6 @@ class UnpackedInstructions
 
 }
 
-export class StateChangeOptions
-{
-
-  readonly state: ExtensionState | undefined;
-
-  static withState(state: ExtensionState | undefined): StateChangeOptions
-  {
-    return new StateChangeOptions(state === undefined ? undefined : state == ExtensionState.Paused, state == ExtensionState.Paused ? undefined : true);
-  }
-
-  static withSynchronisation(state: ExtensionState, withSynchronisation: boolean): StateChangeOptions
-  {
-    return new StateChangeOptions(state === ExtensionState.Paused, withSynchronisation);
-  }
-
-  private constructor(isPause: boolean | undefined, readonly withSynchronisation: boolean | undefined)
-  {
-    this.state = isPause ? ExtensionState.Paused : ExtensionState.Enabled;
-  }
-
-}
-
 @Injectable()
 export class ExtensionService
   implements OnModuleInit, OnModuleDestroy
@@ -679,7 +657,7 @@ export class ExtensionService
     });
   }
 
-  async installOrUpdate(idWhenUpdating: string | undefined, archive: Buffer, options: StateChangeOptions, asUnpacked: boolean, shouldHandleProcesses: boolean): Promise<Extension>
+  async installOrUpdate(idWhenUpdating: string | undefined, archive: Buffer, state: ExtensionState | undefined, asUnpacked: boolean, shouldHandleProcesses: boolean): Promise<Extension>
   {
     let reader: ExtensionArchiveReader;
     try
@@ -710,7 +688,7 @@ export class ExtensionService
       this.ignoredPackedExtensionDirectoryPaths.add(extensionDirectoryPath);
       try
       {
-        if (options.state === ExtensionState.Paused)
+        if (state === ExtensionState.Paused)
         {
           this.extensionRegistry.writeExtensionState(inflationDirectoryPath, ExtensionState.Paused);
         }
@@ -751,7 +729,7 @@ export class ExtensionService
     }
     else
     {
-      manifest = await this.register(idWhenUpdating === undefined ? new InstallInstructions(reader) : new UpdateInstructions(reader, idWhenUpdating), true, options, shouldHandleProcesses, true);
+      manifest = await this.register(idWhenUpdating === undefined ? new InstallInstructions(reader) : new UpdateInstructions(reader, idWhenUpdating), true, state, shouldHandleProcesses, true);
     }
     return plainToInstanceViaJSON(Extension, {
       manifest,
@@ -835,7 +813,7 @@ export class ExtensionService
       parametersChecker.throwBadParameter("state", state, `the extension with id '${id}' is already ${state === ExtensionState.Paused ? "paused" : "enabled"}`);
     }
     this.extensionRegistry.changeState(id, state);
-    await this.startOrStopProcesses(extensionAndManual.manifest, state === ExtensionState.Paused, true);
+    await this.startOrStopProcesses(extensionAndManual.manifest, state === ExtensionState.Paused);
   }
 
   async synchronize(id: string): Promise<void>
@@ -1311,7 +1289,7 @@ export class ExtensionService
         }
         try
         {
-          await this.register(new UnpackedInstructions(manifest), installDependencies, StateChangeOptions.withSynchronisation(ExtensionState.Enabled, false), shouldHandleProcesses, false);
+          await this.register(new UnpackedInstructions(manifest), installDependencies, ExtensionState.Enabled, shouldHandleProcesses, false);
           this.perUnpackedExtensionIdPathsMap.set(manifest.id, {
             source: sourceDirectoryPath,
             target: targetDirectoryPath
@@ -1345,7 +1323,7 @@ export class ExtensionService
           {
             await this.compile(manifest.id, false);
             await this.startOrStopProcesses(manifest, true);
-            await this.startOrStopProcesses(manifest, false, false);
+            await this.startOrStopProcesses(manifest, false);
           }
           catch (error)
           {
@@ -1412,7 +1390,7 @@ export class ExtensionService
         {
           // TODO: check whether it can be mutualise with the one created above
           const duplicatedReader = new ExtensionArchiveReader(manifestPathArchive.archive);
-          await this.register(shouldExtensionBeUpdated === true ? new UpdateInstructions(duplicatedReader, manifest.id) : new InstallInstructions(duplicatedReader), true, StateChangeOptions.withState(ExtensionState.Enabled), false, true);
+          await this.register(shouldExtensionBeUpdated === true ? new UpdateInstructions(duplicatedReader, manifest.id) : new InstallInstructions(duplicatedReader), true, ExtensionState.Enabled, false, true);
         }
         catch (error)
         {
@@ -1427,7 +1405,7 @@ export class ExtensionService
     }
   }
 
-  private async register(instructions: InstallInstructions | UpdateInstructions | UnpackedInstructions, installDependencies: boolean, options: StateChangeOptions, shouldHandleProcesses: boolean, isProduction: boolean): Promise<Manifest>
+  private async register(instructions: InstallInstructions | UpdateInstructions | UnpackedInstructions, installDependencies: boolean, state: ExtensionState | undefined, shouldHandleProcesses: boolean, isProduction: boolean): Promise<Manifest>
   {
     // TODO: forbid this while a repository is synchronizing
     const idWhenUpdating: string | undefined = instructions instanceof UpdateInstructions ? instructions.id : undefined;
@@ -1571,7 +1549,7 @@ export class ExtensionService
       });
     }
 
-    if (options.state === ExtensionState.Paused)
+    if (state === ExtensionState.Paused)
     {
       if (isCurrentlyPaused === false)
       {
@@ -1580,14 +1558,13 @@ export class ExtensionService
     }
     else
     {
-      if (shouldHandleProcesses === true && (options.state === ExtensionState.Enabled || isCurrentlyPaused === false))
+      if (shouldHandleProcesses === true && (state === ExtensionState.Enabled || isCurrentlyPaused === false))
       {
         if (isCurrentlyPaused === true)
         {
           this.extensionRegistry.changeState(manifest.id, ExtensionState.Enabled);
         }
-        // We automatically synchronize the images via this extension, once it is installed
-        await this.startOrStopProcesses(manifest, false, idWhenUpdating === undefined && options.withSynchronisation === true);
+        await this.startOrStopProcesses(manifest, false);
       }
     }
     return manifest;
@@ -1821,7 +1798,7 @@ export class ExtensionService
     }
   }
 
-  private async startOrStopProcesses(manifest: Manifest, shouldStop: boolean, withSynchronisation?: boolean): Promise<void>
+  private async startOrStopProcesses(manifest: Manifest, shouldStop: boolean): Promise<void>
   {
     // TODO: forbid this while a repository is synchronizing?
     const id = manifest.id;
@@ -1838,11 +1815,6 @@ export class ExtensionService
     {
       this.extensionReportService.clear(id, true);
       await this.extensionsManager?.startProcesses([ AuthenticationGuard.registerExtensionApiKey(id) ]);
-      if (withSynchronisation === true)
-      {
-        // We synchronize the images via this extension, once it is resumed
-        await this.synchronize(id);
-      }
     }
     this.perExtensionIdStates.set(manifest.id, shouldStop === false);
     this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.State, shouldStop === true ? ActionState.Stopped : ActionState.Started, { id });

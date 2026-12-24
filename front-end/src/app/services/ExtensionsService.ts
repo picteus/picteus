@@ -204,6 +204,33 @@ export type EligibleExtensionType = {
   readonly capabilities: ManifestCapability[];
 };
 
+function hasSynchronizableCapabilities(extensionOrManifest?: Extension | Manifest): boolean
+{
+  if (extensionOrManifest === undefined)
+  {
+    return false;
+  }
+  const manifest = "manifest" in extensionOrManifest ? extensionOrManifest.manifest : extensionOrManifest;
+  for (const instructions of manifest.instructions)
+  {
+    for (const capability of instructions.capabilities ?? [])
+    {
+      if (synchronizationCapabilityIds.includes(capability.id) === true)
+      {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+function isSynchronizable(extension?: Extension): boolean
+{
+  return extension !== undefined
+    && extension.state === ExtensionState.Enabled
+    && hasSynchronizableCapabilities(extension) === true;
+}
+
 function computeCapabilities(
   extension?: Extension,
   targetCapabilityIds: ManifestCapabilityId[] = synchronizationCapabilityIds
@@ -825,6 +852,8 @@ export default {
   update,
   uninstall,
   synchronize,
+  hasSynchronizableCapabilities,
+  isSynchronizable,
   generate,
   startOrStop,
   getSettings,

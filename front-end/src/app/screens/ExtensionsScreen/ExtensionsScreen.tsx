@@ -629,7 +629,7 @@ function ExtensionsScreenContent(): ReactElement
       body: (
         <UpdateAllExtensionsModal
           targets={updatableTargets}
-          onConfirmUpdate={() => updateMarketplaceExtensions(updatableTargets)}
+          onConfirmUpdate={shouldSynchronize => updateMarketplaceExtensions(updatableTargets, shouldSynchronize)}
         />
       )
     });
@@ -735,7 +735,7 @@ function ExtensionsScreenContent(): ReactElement
           updatingIds={updatingIds}
           uninstallingIds={uninstallingIds}
           onOpen={handleOpenExtension}
-          onToggleState={extension => void toggleExtensionState(extension)}
+          onToggleState={toggleExtensionState}
           onInstall={installMarketplaceExtension}
           onMarketplaceUpdate={updateMarketplaceExtension}
           onManualUpdate={handleOpenInstallOrUpdateModal}
@@ -755,7 +755,7 @@ function ExtensionsScreenContent(): ReactElement
           uninstallingIds={uninstallingIds}
           onSort={handleHeaderSort}
           onOpen={handleOpenExtension}
-          onToggleState={extension => void toggleExtensionState(extension)}
+          onToggleState={toggleExtensionState}
           onInstall={installMarketplaceExtension}
           onMarketplaceUpdate={updateMarketplaceExtension}
           onManualUpdate={handleOpenInstallOrUpdateModal}

@@ -7,12 +7,7 @@ import { HostService } from "./hostService";
 import { RepositoryService } from "./repositoryService";
 import { CollectionService } from "./collectionService";
 import { type ExtendedManifest, type ExtensionMessage, ExtensionRegistry, type ImageEvent } from "./extensionRegistry";
-import {
-  type CapabilityResult,
-  ExtensionService,
-  ExtensionsUiServer,
-  StateChangeOptions as ExtensionStateChangeOptions
-} from "./extensionServices";
+import { type CapabilityResult, ExtensionService, ExtensionsUiServer } from "./extensionServices";
 import { ExtensionConnectionRegistry, type ExtensionConnectionRunnable } from "./extensionConnectionRegistry";
 import { ExtensionSettingsService, type ExtensionSettingsVersions } from "./extensionSettingsService";
 import { ExtensionAiModelService } from "./extensionAiModelService";
@@ -45,7 +40,6 @@ export {
   ExtensionService,
   ExtensionSettingsService,
   type ExtensionSettingsVersions,
-  ExtensionStateChangeOptions,
   ExtensionTaskExecutor,
   ExtensionsUiServer,
   GenerationService,

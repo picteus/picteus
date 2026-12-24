@@ -48,6 +48,7 @@ export { default as ImageTable } from "./ImageTable/ImageTable.tsx";
 export { default as ImagesCollection } from "./ImagesCollection/ImagesCollection.tsx";
 export { default as RunCapabilitiesConfirm } from "./RunCapabilitiesConfirm/RunCapabilitiesConfirm.tsx";
 export { default as SynchronizeExtensionConfirm } from "./SynchronizeExtensionConfirm/SynchronizeExtensionConfirm.tsx";
+export { default as ExtensionLifecycleConfirmModal } from "./ExtensionLifecycleConfirmModal/ExtensionLifecycleConfirmModal.tsx";
 export { default as EntityVisual } from "./EntityVisual/EntityVisual.tsx";
 export { default as Notification } from "./Notification/Notification.tsx";
 export { default as RefreshButton } from "./RefreshButton/RefreshButton.tsx";

@@ -151,7 +151,6 @@ import {
   ExtensionReportService,
   ExtensionService,
   ExtensionSettingsService,
-  ExtensionStateChangeOptions,
   GenerationService,
   ImageAttachmentService,
   ImageService,
@@ -692,7 +691,7 @@ export class ExtensionController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionWrite ]))
   async install(@Query("state") state: ExtensionState, @Query("asUnpacked") asUnpacked: boolean, @Body() archive: Buffer): Promise<Extension>
   {
-    return await this.extensionService.installOrUpdate(undefined, archive, ExtensionStateChangeOptions.withState(state), asUnpacked, true);
+    return await this.extensionService.installOrUpdate(undefined, archive, state, asUnpacked, true);
   }
 
   @Put(":id/update")
@@ -726,7 +725,7 @@ export class ExtensionController
   @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionWrite ]))
   async update(@Param("id") id: ExtensionIdType, @Query("state") state: ExtensionState | undefined, @Body() archive: Buffer): Promise<Extension>
   {
-    return await this.extensionService.installOrUpdate(id, archive, ExtensionStateChangeOptions.withState(state), false, true);
+    return await this.extensionService.installOrUpdate(id, archive, state, false, true);
   }
 
   @Delete(":id/uninstall")

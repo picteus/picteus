@@ -31,15 +31,20 @@ export default function useSynchronizeExtension(): (extension: Extension) => voi
   }, [ addModal, removeModal ]);
 }
 
-async function synchronizeExtension(extension: Extension): Promise<void>
+export async function runExtensionSynchronization(id: string, name: string): Promise<void>
 {
   try
   {
-    ToastService.progress(i18n.t("extension.synchronizing", { name: extension.manifest.name }));
-    await ExtensionsService.synchronize({ id: extension.manifest.id });
+    ToastService.progress(i18n.t("extension.synchronizing", { name }));
+    await ExtensionsService.synchronize({ id });
   }
   catch (error)
   {
     ToastService.apiCallError(error);
   }
+}
+
+async function synchronizeExtension(extension: Extension): Promise<void>
+{
+  await runExtensionSynchronization(extension.manifest.id, extension.manifest.name);
 }

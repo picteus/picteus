@@ -1,6 +1,18 @@
 import { type ReactElement, useRef } from "react";
 import { Trans, useTranslation } from "react-i18next";
-import { ActionIcon, Alert, Button, Flex, Group, Paper, SegmentedControl, Stack, Text, TextInput } from "@mantine/core";
+import {
+  ActionIcon,
+  Alert,
+  Button,
+  Checkbox,
+  Flex,
+  Group,
+  Paper,
+  SegmentedControl,
+  Stack,
+  Text,
+  TextInput
+} from "@mantine/core";
 import { useForm } from "@mantine/form";
 import { Dropzone } from "@mantine/dropzone";
 import "@mantine/dropzone/styles.css";
@@ -11,12 +23,14 @@ import { Extension, ExtensionState } from "@picteus/ws-client";
 import { EXTENSIONS_MANUAL_URL, formatFileSize } from "utils";
 import { useModalContext } from "app/context";
 import {
+  runExtensionSynchronization,
   useConfirmAction,
   useInstallExtensionMutation,
   useModalSubmit,
   useOpenBrowser,
   useUpdateExtensionMutation
 } from "app/hooks";
+import { ExtensionsService } from "app/services";
 import ActionLink from "../ActionLink/ActionLink.tsx";
 import Common from "../Common/Common.ts";
 import ModalActions from "../ModalActions/ModalActions.tsx";
@@ -53,12 +67,14 @@ type FormValueType = {
   source: "file" | "url";
   file: File | undefined;
   url: string;
+  shouldSynchronize: boolean;
 };
 
 const initialValues: FormValueType = {
   source: "file",
   file: undefined,
-  url: ""
+  url: "",
+  shouldSynchronize: false
 };
 
 type InstallOrUpdateExtensionPropsType =
@@ -163,6 +179,16 @@ export default function InstallOrUpdateExtension(
         body: blob
       });
     onSuccess(installedOrUpdatedExtension);
+    if (
+      values.shouldSynchronize === true
+      && ExtensionsService.isSynchronizable(installedOrUpdatedExtension) === true
+    )
+    {
+      await runExtensionSynchronization(
+        installedOrUpdatedExtension.manifest.id,
+        installedOrUpdatedExtension.manifest.name
+      );
+    }
     modalContext?.closeModal(true);
   });
 
@@ -284,6 +310,7 @@ export default function InstallOrUpdateExtension(
 
   const isFileReady = form.values.file !== undefined && isAcceptedArchiveMimeType(form.values.file) === true;
   const canSubmit = form.values.source === "url" ? form.values.url.trim().length > 0 : isFileReady;
+  const showSynchronizeOption = extension === undefined || ExtensionsService.isSynchronizable(extension) === true;
   const formId = "install-or-update-extension-form";
   const urlInputProps = form.getInputProps("url");
 
@@ -353,6 +380,16 @@ export default function InstallOrUpdateExtension(
               {t("installExtensionModal.extensionGuideHint")}
             </ActionLink>
           </Flex>
+        )}
+
+        {showSynchronizeOption === true && (
+          <Checkbox
+            checked={form.values.shouldSynchronize}
+            disabled={isPending}
+            label={t("extension.synchronizeAfterActionLabel")}
+            description={t("extension.synchronizeAfterActionDescription")}
+            onChange={event => form.setFieldValue("shouldSynchronize", event.currentTarget.checked)}
+          />
         )}
 
         {isPending === true && (

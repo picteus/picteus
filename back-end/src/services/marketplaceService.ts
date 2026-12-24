@@ -18,7 +18,7 @@ import { plainToInstanceViaJSON } from "../utils";
 import { parametersChecker, StringNature } from "./utils/parametersChecker";
 import { ExtensionArchiveReader } from "./utils/extensionArchiveReader";
 import { ExtensionRegistry, ManifestPathArchive } from "./extensionRegistry";
-import { ExtensionService, StateChangeOptions } from "./extensionServices";
+import { ExtensionService } from "./extensionServices";
 
 
 export type MarketplaceArchiveWithIcon = ManifestPathArchive & { readonly icon: string };
@@ -97,7 +97,7 @@ export class MarketplaceService implements OnModuleInit
   {
     logger.info(`Installing the extension with id '${id}' in '${state}' state`);
     const archive = await this.getArchive(id);
-    return this.extensionService.installOrUpdate(undefined, await fs.promises.readFile(archive.filePath), StateChangeOptions.withState(state), false, true);
+    return this.extensionService.installOrUpdate(undefined, await fs.promises.readFile(archive.filePath), state, false, true);
   }
 
   async update(id: string, state: ExtensionState | undefined): Promise<Extension>
@@ -113,7 +113,7 @@ export class MarketplaceService implements OnModuleInit
     {
       parametersChecker.throwBadParameterError(`The extension marketplace version '${archive.manifest.version}' is not greater than the installed version '${installedManifest.version}'`);
     }
-    return this.extensionService.installOrUpdate(id, await fs.promises.readFile(archive.filePath), StateChangeOptions.withState(state), false, true);
+    return this.extensionService.installOrUpdate(id, await fs.promises.readFile(archive.filePath), state, false, true);
   }
 
   private async getArchive(id: string): Promise<MarketplaceArchiveWithIcon>

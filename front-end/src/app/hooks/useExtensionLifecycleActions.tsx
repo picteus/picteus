@@ -6,11 +6,15 @@ import { Extension, ExtensionState, Manifest } from "@picteus/ws-client";
 import { ToastService } from "utils";
 import { useActionModalContext } from "app/context";
 import { ExtensionsService } from "app/services";
-import { EntityIcons } from "app/components/AppIcons/AppIcons.ts";
-import Common from "app/components/Common/Common.ts";
-import InstallOrUpdateExtension from "app/components/InstallOrUpdateExtension/InstallOrUpdateExtension.tsx";
-import MarketplaceUpdateModal from "app/components/MarketplaceUpdateModal/MarketplaceUpdateModal.tsx";
+import {
+  Common,
+  EntityIcons,
+  ExtensionLifecycleConfirmModal,
+  InstallOrUpdateExtension,
+  MarketplaceUpdateModal
+} from "app/components";
 import useConfirmAction from "./useConfirmAction.tsx";
+import { runExtensionSynchronization } from "./useSynchronizeExtension.tsx";
 import {
   useChangeExtensionStateMutation,
   useInstallMarketplaceExtensionMutation,
@@ -68,9 +72,12 @@ export type UseExtensionLifecycleActionsResultType =
     readonly togglingIds: ReadonlySet<string>;
     readonly uninstallingIds: ReadonlySet<string>;
     readonly installMarketplaceExtension: (manifest: Manifest) => void;
-    readonly toggleExtensionState: (extension: Extension) => Promise<void>;
+    readonly toggleExtensionState: (extension: Extension) => void;
     readonly updateMarketplaceExtension: (extension: Extension, targetVersion: string) => void;
-    readonly updateMarketplaceExtensions: (targets: readonly MarketplaceUpdateTargetType[]) => Promise<void>;
+    readonly updateMarketplaceExtensions: (
+      targets: readonly MarketplaceUpdateTargetType[],
+      shouldSynchronize?: boolean
+    ) => Promise<void>;
     readonly openInstallOrUpdateModal: (extension?: Extension, options?: OpenInstallOrUpdateModalOptionsType) => void;
     readonly uninstallExtension: (extension: Extension, onAfterUninstall?: () => void) => void;
   };
@@ -93,48 +100,79 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
 
   const installMarketplaceExtension = useCallback((manifest: Manifest): void =>
   {
-    confirmAction({
-      options: {
-        title: t("extension.confirmInstallTitle"),
-        message: t("extension.confirmInstallMessage", { name: manifest.name }),
-        content: t("extension.confirmInstallConsequences")
-      },
-      onConfirm: async (): Promise<void> =>
-      {
-        await runTracked(setInstallingIds, manifest.id, async () =>
-        {
-          try
+    const ExtensionModalIcon = EntityIcons.extension;
+    const showSynchronizeOption = ExtensionsService.hasSynchronizableCapabilities(manifest);
+    addModal({
+      title: t("extension.confirmInstallTitle"),
+      icon: { icon: <ExtensionModalIcon stroke={Common.IconStrokeSize}/> },
+      size: "s",
+      body: (
+        <ExtensionLifecycleConfirmModal
+          message={t("extension.confirmInstallMessage", { name: manifest.name })}
+          consequences={t("extension.confirmInstallConsequences")}
+          confirmLabel={t("button.install")}
+          showSynchronizeOption={showSynchronizeOption}
+          errorTitle={t("extension.errorInstall")}
+          onConfirm={async (shouldSynchronize: boolean): Promise<void> =>
           {
-            await installMarketplaceMutateAsync({ id: manifest.id, state: ExtensionState.Enabled });
-            ToastService.success(t("extension.successInstall"));
-          }
-          catch (error)
-          {
-            ToastService.apiCallI18nError(error, "extension.errorInstall");
-          }
-        });
-      }
+            await runTracked(setInstallingIds, manifest.id, async () =>
+            {
+              await installMarketplaceMutateAsync({ id: manifest.id, state: ExtensionState.Enabled });
+              ToastService.success(t("extension.successInstall"));
+              if (shouldSynchronize === true)
+              {
+                await runExtensionSynchronization(manifest.id, manifest.name);
+              }
+            });
+          }}
+        />
+      )
     });
-  }, [ confirmAction, installMarketplaceMutateAsync, t ]);
+  }, [ addModal, installMarketplaceMutateAsync, t ]);
 
-  const toggleExtensionState = useCallback(async (extension: Extension): Promise<void> =>
+  const toggleExtensionState = useCallback((extension: Extension): void =>
   {
     const id = extension.manifest.id;
-    await runTracked(setTogglingIds, id, async () =>
-    {
-      try
-      {
-        await changeStateMutateAsync({
-          id,
-          state: extension.state === ExtensionState.Enabled ? ExtensionState.Paused : ExtensionState.Enabled
-        });
-      }
-      catch (error)
-      {
-        ToastService.apiCallI18nError(error, "extension.errorToggleStatus");
-      }
+    const isCurrentlyEnabled = extension.state === ExtensionState.Enabled;
+    const targetState = isCurrentlyEnabled === true ? ExtensionState.Paused : ExtensionState.Enabled;
+    const showSynchronizeOption =
+      isCurrentlyEnabled === false && ExtensionsService.hasSynchronizableCapabilities(extension) === true;
+
+    addModal({
+      title: t(isCurrentlyEnabled === true ? "extension.confirmPauseTitle" : "extension.confirmEnableTitle"),
+      icon: { url: ExtensionsService.getIconURL(extension) },
+      size: "s",
+      body: (
+        <ExtensionLifecycleConfirmModal
+          message={t(
+            isCurrentlyEnabled === true ? "extension.confirmPauseMessage" : "extension.confirmEnableMessage",
+            { name: extension.manifest.name }
+          )}
+          consequences={t(
+            isCurrentlyEnabled === true ? "extension.confirmPauseConsequences" : "extension.confirmEnableConsequences"
+          )}
+          confirmLabel={t(isCurrentlyEnabled === true ? "extension.pause" : "extension.enable")}
+          confirmColor={isCurrentlyEnabled === true ? "orange" : "blue"}
+          showSynchronizeOption={showSynchronizeOption}
+          errorTitle={t("extension.errorToggleStatus")}
+          onConfirm={async (shouldSynchronize: boolean): Promise<void> =>
+          {
+            await runTracked(setTogglingIds, id, async () =>
+            {
+              await changeStateMutateAsync({
+                id,
+                state: targetState
+              });
+              if (shouldSynchronize === true && targetState === ExtensionState.Enabled)
+              {
+                await runExtensionSynchronization(id, extension.manifest.name);
+              }
+            });
+          }}
+        />
+      )
     });
-  }, [ changeStateMutateAsync ]);
+  }, [ addModal, changeStateMutateAsync, t ]);
 
   const updateMarketplaceExtension = useCallback((extension: Extension, targetVersion: string): void =>
   {
@@ -148,12 +186,16 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
         <MarketplaceUpdateModal
           extension={extension}
           targetVersion={targetVersion}
-          onConfirmUpdate={async (): Promise<void> =>
+          onConfirmUpdate={async (shouldSynchronize: boolean): Promise<void> =>
           {
             await runTracked(setUpdatingIds, id, async () =>
             {
-              await updateMarketplaceMutateAsync({ id });
+              const updatedExtension = await updateMarketplaceMutateAsync({ id });
               ToastService.success(t("extension.successUpdate", { version: targetVersion }));
+              if (shouldSynchronize === true && ExtensionsService.isSynchronizable(updatedExtension) === true)
+              {
+                await runExtensionSynchronization(id, updatedExtension.manifest.name);
+              }
             });
           }}
         />
@@ -162,7 +204,8 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
   }, [ addModal, updateMarketplaceMutateAsync, t ]);
 
   const updateMarketplaceExtensions = useCallback(async (
-    targets: readonly MarketplaceUpdateTargetType[]
+    targets: readonly MarketplaceUpdateTargetType[],
+    shouldSynchronize = false
   ): Promise<void> =>
   {
     if (targets.length === 0)
@@ -172,6 +215,7 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
 
     let succeededCount = 0;
     const failedNames: string[] = [];
+    const updatedExtensionsToSynchronize: Extension[] = [];
     let firstError: unknown;
 
     // We update each extension sequentially so runtime dependencies and process restarts do not contend
@@ -182,8 +226,12 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
       {
         try
         {
-          await updateMarketplaceMutateAsync({ id });
+          const updatedExtension = await updateMarketplaceMutateAsync({ id });
           succeededCount += 1;
+          if (shouldSynchronize === true && ExtensionsService.isSynchronizable(updatedExtension) === true)
+          {
+            updatedExtensionsToSynchronize.push(updatedExtension);
+          }
         }
         catch (error)
         {
@@ -199,19 +247,24 @@ export default function useExtensionLifecycleActions(): UseExtensionLifecycleAct
     if (failedNames.length === 0)
     {
       ToastService.success(t("updateAllExtensionsModal.success", { count: succeededCount }));
-      return;
     }
-
-    if (succeededCount === 0)
+    else if (succeededCount === 0)
     {
       throw firstError;
     }
+    else
+    {
+      ToastService.failure(t("updateAllExtensionsModal.partialFailure", {
+        succeeded: succeededCount,
+        total: targets.length,
+        failedNames: failedNames.join(", ")
+      }));
+    }
 
-    ToastService.failure(t("updateAllExtensionsModal.partialFailure", {
-      succeeded: succeededCount,
-      total: targets.length,
-      failedNames: failedNames.join(", ")
-    }));
+    for (const updatedExtension of updatedExtensionsToSynchronize)
+    {
+      await runExtensionSynchronization(updatedExtension.manifest.id, updatedExtension.manifest.name);
+    }
   }, [ updateMarketplaceMutateAsync, t ]);
 
   const openInstallOrUpdateModal = useCallback((

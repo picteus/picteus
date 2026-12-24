@@ -1,5 +1,5 @@
-import { type ReactElement } from "react";
-import { Badge, Button, Flex, Group, Paper, Stack, Text, ThemeIcon } from "@mantine/core";
+import { type ReactElement, useState } from "react";
+import { Badge, Button, Checkbox, Flex, Group, Paper, Stack, Text, ThemeIcon } from "@mantine/core";
 import { IconArrowRight, IconInfoCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
@@ -7,6 +7,7 @@ import { Extension } from "@picteus/ws-client";
 
 import { useModalContext } from "app/context";
 import { useModalSubmit } from "app/hooks";
+import { ExtensionsService } from "app/services";
 import Common from "../Common/Common.ts";
 import ModalActions from "../ModalActions/ModalActions.tsx";
 import ModalError from "../ModalError/ModalError.tsx";
@@ -16,7 +17,7 @@ type MarketplaceUpdateModalPropsType =
   {
     readonly extension: Extension;
     readonly targetVersion: string;
-    readonly onConfirmUpdate: () => Promise<void>;
+    readonly onConfirmUpdate: (shouldSynchronize: boolean) => Promise<void>;
   };
 
 export default function MarketplaceUpdateModal({
@@ -27,6 +28,9 @@ export default function MarketplaceUpdateModal({
 {
   const [ t ] = useTranslation();
   const modalContext = useModalContext();
+  const [ shouldSynchronize, setShouldSynchronize ] = useState<boolean>(false);
+
+  const showSynchronizeOption = ExtensionsService.isSynchronizable(extension);
 
   const {
     isSubmitting,
@@ -35,7 +39,7 @@ export default function MarketplaceUpdateModal({
     handleSubmit
   } = useModalSubmit<[]>(async (): Promise<void> =>
   {
-    await onConfirmUpdate();
+    await onConfirmUpdate(showSynchronizeOption === true ? shouldSynchronize : false);
     modalContext?.closeModal(true);
   });
 
@@ -88,6 +92,16 @@ export default function MarketplaceUpdateModal({
           {t("marketplaceUpdateModal.stopWarning", { name: extension.manifest.name })}
         </Text>
       </Group>
+
+      {showSynchronizeOption === true && (
+        <Checkbox
+          checked={shouldSynchronize}
+          disabled={isSubmitting}
+          label={t("extension.synchronizeAfterActionLabel")}
+          description={t("extension.synchronizeAfterActionDescription")}
+          onChange={event => setShouldSynchronize(event.currentTarget.checked)}
+        />
+      )}
 
       <ModalError
         error={submitError}

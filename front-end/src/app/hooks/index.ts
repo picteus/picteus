@@ -12,7 +12,7 @@ export { default as useEscapeKey } from "./useEscapeKey.tsx";
 export { default as useConfirmAction, type ConfirmOptions } from "./useConfirmAction.tsx";
 export { default as useRunCapabilities } from "./useRunCapabilities.tsx";
 export { default as useAssessExtension } from "./useAssessExtension.ts";
-export { default as useSynchronizeExtension } from "./useSynchronizeExtension.tsx";
+export { default as useSynchronizeExtension, runExtensionSynchronization } from "./useSynchronizeExtension.tsx";
 export { default as useImageNavigation } from "./useImageNavigation.tsx";
 export { default as useImageDateChanged } from "./useImageDateChanged.tsx";
 export { default as useThrottledAsyncAction } from "./useThrottledAsyncAction.tsx";
