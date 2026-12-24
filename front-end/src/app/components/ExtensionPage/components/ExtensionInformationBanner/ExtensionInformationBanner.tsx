@@ -31,7 +31,7 @@ export default function ExtensionInformationBanner({
         <Text size="xs" c="dimmed" flex="0 0 auto">
           <FormatedDate
             timestamp={information.date}
-            options={{ mode: "relative", withSeconds: true, firstCharacterCase: "upper" }}
+            options={{ mode: "relative", withSeconds: true, firstCharacterCase: "lower" }}
             withIcon
           />
         </Text>

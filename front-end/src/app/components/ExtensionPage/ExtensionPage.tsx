@@ -1,12 +1,14 @@
-import { ReactElement, useCallback, useMemo, useState } from "react";
+import { ReactElement, useCallback, useEffect, useMemo, useState } from "react";
 import { Badge, Box, Divider, Flex, Group, Tabs } from "@mantine/core";
 import { IconAdjustmentsHorizontal, IconInfoCircle, IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import { useNavigate } from "react-router-dom";
 
 import { Extension, ExtensionState, Manifest, MarketplaceExtension } from "@picteus/ws-client";
 
-import { ManualSection } from "types";
-import { stripMarkdownSection } from "utils";
+import { ChannelEnum, EventInformationType, ManualSection } from "types";
+import { ROUTES, stripMarkdownSection } from "utils";
+import { useBatchedSocketEvents } from "app/context";
 import {
   isExtensionActivityReady,
   useAiModels,
@@ -24,6 +26,7 @@ import {
 } from "app/hooks";
 import {
   AiModelInstructionsService,
+  EventService,
   ExtensionInstructionCapabilitiesType,
   ExtensionsService,
   UnifiedExtensionItemType
@@ -40,9 +43,13 @@ import {
   ExtensionManualDrawer,
   ExtensionOverviewTab,
   ExtensionPageHeader,
+  ExtensionReportStrip,
   ExtensionSettingsTab,
   type ResolvedCommandItemType
 } from "./components";
+
+
+const ASSESS_TIMEOUT_IN_MILLISECONDS = 15_000;
 
 
 export type ExtensionPageTabType = "overview" | "commands" | "settings" | "aiModels";
@@ -84,6 +91,7 @@ export default function ExtensionPage({
 }: ExtensionPagePropsType): ReactElement
 {
   const [ t ] = useTranslation();
+  const navigate = useNavigate();
   const stackNavigator = useOptionalStackNavigator();
   const confirmAction = useConfirmAction();
   const assessExtension = useAssessExtension();
@@ -112,6 +120,7 @@ export default function ExtensionPage({
   const [ manualDrawerState, setManualDrawerState ] = useState<ManualDrawerStateType>({ mode: "extension" });
   const [ isSettingsDirty, setIsSettingsDirty ] = useState<boolean>(false);
   const [ isAiModelsDirty, setIsAiModelsDirty ] = useState<boolean>(false);
+  const [ isAssessing, setIsAssessing ] = useState<boolean>(false);
 
   const installedExtension = useMemo<Extension | undefined>(() =>
       extensions.find(candidate => candidate.manifest.id === extensionId),
@@ -134,11 +143,53 @@ export default function ExtensionPage({
     [ installedExtension, allReports, extensionId ]
   );
 
-  const extensionInformation = extensionReport?.information;
   const extensionDiagnostics = useMemo(
     () => extensionReport?.diagnostics ?? [],
     [ extensionReport ]
   );
+
+  useEffect(() =>
+  {
+    setIsAssessing(false);
+  }, [ extensionId, extensionReport?.date ]);
+
+  useEffect(() =>
+  {
+    if (isAssessing === false)
+    {
+      return undefined;
+    }
+    const timeoutId = window.setTimeout(() =>
+    {
+      setIsAssessing(false);
+    }, ASSESS_TIMEOUT_IN_MILLISECONDS);
+    return () => window.clearTimeout(timeoutId);
+  }, [ isAssessing ]);
+
+  useBatchedSocketEvents((events: readonly EventInformationType[]) =>
+  {
+    if (isAssessing === false)
+    {
+      return;
+    }
+    const hasReportEvent = events.some(
+      event => event.channel === ChannelEnum.EXTENSION_REPORT && EventService.computeEventEntityId<string>(event) === extensionId
+    );
+    if (hasReportEvent === true)
+    {
+      setIsAssessing(false);
+    }
+  });
+
+  const handleAssess = useCallback(async (extension: Extension): Promise<void> =>
+  {
+    setIsAssessing(true);
+    const succeeded = await assessExtension(extension);
+    if (succeeded === false)
+    {
+      setIsAssessing(false);
+    }
+  }, [ assessExtension ]);
 
   const {
     data: installedDetails,
@@ -288,6 +339,10 @@ export default function ExtensionPage({
 
   const iconSource = installedExtension ?? marketplaceDetails ?? marketplaceExtension ?? extensionId;
   const isBusy = isInstalling === true || isUpdating === true || isUninstalling === true;
+  const canAssess = installedExtension !== undefined
+    && installedExtension.state === ExtensionState.Enabled
+    && isExtensionActivityReady(activity) === true
+    && isBusy === false;
   const showAiModelsTab = installedExtension !== undefined && instructionCapabilities.hasAnyInstructionCapability === true;
 
   return (
@@ -304,12 +359,25 @@ export default function ExtensionPage({
           onMarketplaceUpdate={updateMarketplaceExtension}
           onManualUpdate={handleManualUpdate}
           onSettings={() => handleRequestTabChange("settings")}
-          onAssess={assessExtension}
+          onAssess={extension => void handleAssess(extension)}
           onSynchronize={synchronizeExtension}
           onUninstall={handleUninstall}
         />
       </Box>
-      <Divider/>
+      {installedExtension !== undefined ? (
+        <Box px="md" pb="sm" flex="0 0 auto">
+          <ExtensionReportStrip
+            extension={installedExtension}
+            report={extensionReport}
+            isAssessing={isAssessing}
+            canAssess={canAssess}
+            onAssess={extension => void handleAssess(extension)}
+            onViewActivity={() => navigate(ROUTES.activity)}
+          />
+        </Box>
+      ) : (
+        <Divider/>
+      )}
 
       <Tabs
         value={effectiveTab}
@@ -386,8 +454,6 @@ export default function ExtensionPage({
               <ExtensionOverviewTab
                 manifest={manifest}
                 extension={installedExtension}
-                diagnostics={extensionDiagnostics}
-                information={extensionInformation}
                 manualMarkdown={extensionManualMarkdown}
                 hasSettings={canAccessSettings}
                 instructionCapabilities={instructionCapabilities}

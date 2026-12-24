@@ -1,6 +1,6 @@
 import { ReactElement } from "react";
-import { Button, Flex, Group, Stack, Switch, Text, Title } from "@mantine/core";
-import { IconCirclePlus } from "@tabler/icons-react";
+import { ActionIcon, Button, Flex, Group, Stack, Switch, Text, Title, Tooltip } from "@mantine/core";
+import { IconCirclePlus, IconRefresh } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { Extension, ExtensionState, Manifest, MarketplaceExtension } from "@picteus/ws-client";
@@ -52,6 +52,11 @@ export default function ExtensionPageHeader({
   const manifest = item.manifest;
   const extension = item.extension;
   const metaText = ExtensionsService.formatExtensionSubtitle(manifest, t);
+  const hasSynchronizationCapabilities = extension !== undefined
+    && ExtensionsService.hasSynchronizationCapabilities(extension) === true;
+  const canSynchronize = hasSynchronizationCapabilities === true
+    && extension.state === ExtensionState.Enabled
+    && isBusy === false;
 
   return (
     <Flex justify="space-between" align="center" gap="md" wrap="wrap">
@@ -80,7 +85,6 @@ export default function ExtensionPageHeader({
       <Group gap="md" align="center" wrap="nowrap">
         <ExtensionStatusPill
           status={item.status}
-          diagnostics={item.diagnostics}
           availableUpdateVersion={item.availableUpdateVersion}
           onUpdateClick={
             extension !== undefined && item.availableUpdateVersion !== undefined
@@ -88,6 +92,19 @@ export default function ExtensionPageHeader({
               : undefined
           }
         />
+        {extension !== undefined && hasSynchronizationCapabilities === true && (
+          <Tooltip label={t("button.synchronize")}>
+            <ActionIcon
+              variant="default"
+              size="md"
+              radius="sm"
+              disabled={canSynchronize === false}
+              onClick={() => onSynchronize(extension)}
+            >
+              <IconRefresh size={Common.IconSmallSize} stroke={Common.IconStrokeSize}/>
+            </ActionIcon>
+          </Tooltip>
+        )}
         {extension !== undefined ? (
           <>
             <Switch

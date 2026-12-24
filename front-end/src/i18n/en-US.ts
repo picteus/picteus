@@ -581,11 +581,19 @@ export default {
       aiModelTagsAuto: "tags on new images",
       aiModelTagsManual: "tags when you run them",
       aiModelEmbeddingsAuto: "embeddings on new images",
-      aiModelEmbeddingsManual: "embeddings when you run them",
-      showMoreDiagnostics_one: "Show {{count}} more diagnostic",
-      showMoreDiagnostics_other: "Show {{count}} more diagnostics",
-      showFewerDiagnostics: "Show fewer diagnostics",
-      diagnosticActionLabel: "Suggested action:"
+      aiModelEmbeddingsManual: "embeddings when you run them"
+    },
+    reportStrip: {
+      noProblemsFound: "No problems found",
+      notAssessedYet: "Not assessed yet",
+      pausedPrompt: "Enable the extension to assess it",
+      assessing: "Assessing…",
+      messageCount_one: "{{count}} message",
+      messageCount_other: "{{count}} messages",
+      lastAssessed: "Last assessed",
+      diagnosticActionLabel: "Suggested action:",
+      activityHint: "Errors on single images are not listed here.",
+      viewInActivity: "View in Activity"
     },
     commands: {
       headerNote: "What each command does, word for word from the extension.",

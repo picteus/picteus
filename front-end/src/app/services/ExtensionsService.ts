@@ -681,6 +681,29 @@ function summarizeExtensionDiagnostics(
   };
 }
 
+function formatDiagnosticsSummary(
+  summary: ExtensionDiagnosticsSummaryType,
+  t: TFunction
+): string | undefined
+{
+  if (summary.totalCount === 0)
+  {
+    return undefined;
+  }
+  if (summary.errorCount > 0 && summary.warningCount > 0)
+  {
+    return t("extension.diagnostics.mixedCount", {
+      errors: t("extension.diagnostics.errorCount", { count: summary.errorCount }),
+      warnings: t("extension.diagnostics.warningCount", { count: summary.warningCount })
+    });
+  }
+  if (summary.errorCount > 0)
+  {
+    return t("extension.diagnostics.errorCount", { count: summary.errorCount });
+  }
+  return t("extension.diagnostics.warningCount", { count: summary.warningCount });
+}
+
 function getDiagnosticSortRank(diagnostics: readonly ExtensionDiagnostic[] | undefined): number
 {
   if (diagnostics === undefined || diagnostics.length === 0)
@@ -788,6 +811,7 @@ export default {
   matchesSearch,
   sortExtensionDiagnostics,
   summarizeExtensionDiagnostics,
+  formatDiagnosticsSummary,
   compareItems,
   hasSettings,
   hasMissingRequiredSettings,

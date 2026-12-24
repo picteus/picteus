@@ -109,14 +109,6 @@ export default function RepositoryMenu({
       >
         {t("button.externalLinkOpen")}
       </Menu.Item>
-      {onEdit && (
-        <Menu.Item
-          leftSection={<IconEdit size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
-          onClick={() => onEdit(repository)}
-        >
-          {t("button.edit")}
-        </Menu.Item>
-      )}
       <Menu.Item
         disabled={canSynchronize === false}
         leftSection={<IconReload size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
@@ -124,6 +116,17 @@ export default function RepositoryMenu({
       >
         {t("button.synchronize")}
       </Menu.Item>
+      {onEdit !== undefined && (
+        <>
+          <Menu.Divider/>
+          <Menu.Item
+            leftSection={<IconEdit size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+            onClick={() => onEdit(repository)}
+          >
+            {t("button.edit")}
+          </Menu.Item>
+        </>
+      )}
       <Menu.Divider/>
       {isDisabled ? (
         <Menu.Item

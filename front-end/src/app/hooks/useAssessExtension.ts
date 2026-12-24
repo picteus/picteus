@@ -7,23 +7,25 @@ import { ToastService } from "utils";
 import { ExtensionsService } from "app/services";
 
 
-export default function useAssessExtension(): (extension: Extension) => void
+export default function useAssessExtension(): (extension: Extension) => Promise<boolean>
 {
-  return useCallback((extension: Extension): void =>
+  return useCallback((extension: Extension): Promise<boolean> =>
   {
-    void assessExtension(extension);
+    return assessExtension(extension);
   }, []);
 }
 
-async function assessExtension(extension: Extension): Promise<void>
+async function assessExtension(extension: Extension): Promise<boolean>
 {
   try 
   {
     ToastService.progress(i18n.t("extension.assessing", { name: extension.manifest.name }));
     await ExtensionsService.assess({ id: extension.manifest.id });
+    return true;
   }
   catch (error)
   {
     ToastService.apiCallError(error);
+    return false;
   }
 }

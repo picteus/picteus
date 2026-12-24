@@ -6,6 +6,7 @@ type ActionLinkPropsType = Omit<AnchorProps, "children"> &
   {
     readonly children: ReactNode;
     readonly leftSection?: ReactNode;
+    readonly rightSection?: ReactNode;
     readonly disabled?: boolean;
     readonly onClick: MouseEventHandler<HTMLButtonElement>;
   };
@@ -13,6 +14,7 @@ type ActionLinkPropsType = Omit<AnchorProps, "children"> &
 export default function ActionLink({
   children,
   leftSection,
+  rightSection,
   disabled = false,
   size = "sm",
   c,
@@ -23,8 +25,10 @@ export default function ActionLink({
 }: ActionLinkPropsType): ReactElement
 {
   const hasLeftSection = leftSection !== undefined;
+  const hasRightSection = rightSection !== undefined;
+  const hasSection = hasLeftSection === true || hasRightSection === true;
   const computedStyle = {
-    ...(hasLeftSection === true ? { alignItems: "center", gap: 6 } : {}),
+    ...(hasSection === true ? { alignItems: "center", gap: 4 } : {}),
     ...(disabled === true ? { cursor: "default" } : {}),
     ...style
   };
@@ -33,7 +37,7 @@ export default function ActionLink({
     <Anchor
       component="button"
       type="button"
-      display={hasLeftSection === true ? "inline-flex" : undefined}
+      display={hasSection === true ? "inline-flex" : undefined}
       disabled={disabled}
       size={size}
       fw={500}
@@ -45,10 +49,11 @@ export default function ActionLink({
       onClick={onClick}
       {...anchorProps}
     >
-      {hasLeftSection === true ? (
+      {hasSection === true ? (
         <>
           {leftSection}
           <span style={{ textDecoration: "inherit" }}>{children}</span>
+          {rightSection}
         </>
       ) : (
         children

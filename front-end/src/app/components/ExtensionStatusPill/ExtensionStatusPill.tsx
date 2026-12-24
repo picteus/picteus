@@ -45,25 +45,7 @@ export default function ExtensionStatusPill({
     [ diagnostics ]
   );
 
-  const diagnosticPillLabel = useMemo<string | undefined>(() =>
-  {
-    if (diagnosticsSummary.totalCount === 0)
-    {
-      return undefined;
-    }
-    if (diagnosticsSummary.errorCount > 0 && diagnosticsSummary.warningCount > 0)
-    {
-      return t("extension.diagnostics.mixedCount", {
-        errors: t("extension.diagnostics.errorCount", { count: diagnosticsSummary.errorCount }),
-        warnings: t("extension.diagnostics.warningCount", { count: diagnosticsSummary.warningCount })
-      });
-    }
-    if (diagnosticsSummary.errorCount > 0)
-    {
-      return t("extension.diagnostics.errorCount", { count: diagnosticsSummary.errorCount });
-    }
-    return t("extension.diagnostics.warningCount", { count: diagnosticsSummary.warningCount });
-  }, [ diagnosticsSummary.errorCount, diagnosticsSummary.totalCount, diagnosticsSummary.warningCount, t ]);
+  const diagnosticPillLabel = ExtensionsService.formatDiagnosticsSummary(diagnosticsSummary, t);
 
   const diagnosticColor = diagnosticsSummary.highestSeverity === DiagnosticSeverity.Error ? "red" : "orange";
   const tooltipDiagnostics = diagnosticsSummary.sortedDiagnostics.slice(0, MAX_TOOLTIP_DIAGNOSTIC_TITLES);

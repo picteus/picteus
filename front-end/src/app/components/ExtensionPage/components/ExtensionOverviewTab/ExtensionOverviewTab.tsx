@@ -6,8 +6,6 @@ import { useTranslation } from "react-i18next";
 import {
   Extension,
   ExtensionAiModel,
-  ExtensionDiagnostic,
-  ExtensionInformation,
   Manifest,
   ManifestCapability,
   ManifestCapabilityId,
@@ -22,8 +20,6 @@ import ActionLink from "../../../ActionLink/ActionLink.tsx";
 import Common from "../../../Common/Common.ts";
 import DetailList from "../../../DetailList/DetailList.tsx";
 import ExtensionCategories from "../../../ExtensionCategories/ExtensionCategories.tsx";
-import ExtensionDiagnosticsBanner from "../ExtensionDiagnosticsBanner/ExtensionDiagnosticsBanner.tsx";
-import ExtensionInformationBanner from "../ExtensionInformationBanner/ExtensionInformationBanner.tsx";
 import Markdown from "../../../Markdown/Markdown.tsx";
 
 
@@ -47,8 +43,6 @@ type ExtensionOverviewTabPropsType =
   {
     readonly manifest: Manifest;
     readonly extension: Extension | undefined;
-    readonly diagnostics: readonly ExtensionDiagnostic[];
-    readonly information: ExtensionInformation | undefined;
     readonly manualMarkdown: string | undefined;
     readonly hasSettings: boolean;
     readonly instructionCapabilities: ExtensionInstructionCapabilitiesType;
@@ -62,8 +56,6 @@ type ExtensionOverviewTabPropsType =
 export default function ExtensionOverviewTab({
   manifest,
   extension,
-  diagnostics,
-  information,
   manualMarkdown,
   hasSettings,
   instructionCapabilities,
@@ -227,7 +219,7 @@ export default function ExtensionOverviewTab({
 
   const runtimesText = useMemo<string>(
     () => (manifest.runtimes ?? [])
-      .map(runtime => t(`extension.runtimes.${runtime.environment}`, { defaultValue: runtime.environment }))
+      .map(runtime => t(`extension.runtimes.${runtime.environment}`))
       .join(", "),
     [ manifest.runtimes, t ]
   );
@@ -247,22 +239,8 @@ export default function ExtensionOverviewTab({
         configuredCount: configuredModelsSummary.configuredCount
       }));
 
-  const hasDiagnostics = diagnostics.length > 0;
-  const hasInformation = information !== undefined;
-
   return (
-    <>
-      {(hasDiagnostics === true || hasInformation === true) && (
-        <Stack gap="sm" mb="lg">
-          {hasDiagnostics === true && (
-            <ExtensionDiagnosticsBanner diagnostics={diagnostics}/>
-          )}
-          {hasInformation === true && (
-            <ExtensionInformationBanner information={information}/>
-          )}
-        </Stack>
-      )}
-      <Grid gap="lg" align="flex-start">
+    <Grid gap="lg" align="flex-start">
         <Grid.Col span={{ base: 12, md: 8 }}>
           <Stack gap="lg">
             <Stack gap="xs">
@@ -439,6 +417,5 @@ export default function ExtensionOverviewTab({
           </Stack>
         </Grid.Col>
       </Grid>
-    </>
   );
 }
