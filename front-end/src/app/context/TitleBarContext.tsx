@@ -6,6 +6,8 @@ export interface TitleBarContextType
 {
   readonly titleBarElement: HTMLElement | null;
   readonly setTitleBarElement: (element: HTMLElement | null) => void;
+  readonly titleBarRightElement: HTMLElement | null;
+  readonly setTitleBarRightElement: (element: HTMLElement | null) => void;
 }
 
 const TitleBarContext = createHmrStableContext<TitleBarContextType | undefined>(
@@ -32,10 +34,13 @@ interface TitleBarProviderPropsType
 export function TitleBarProvider({ children }: TitleBarProviderPropsType): ReactElement
 {
   const [ titleBarElement, setTitleBarElement ] = useState<HTMLElement | null>(null);
+  const [ titleBarRightElement, setTitleBarRightElement ] = useState<HTMLElement | null>(null);
 
   const value: TitleBarContextType = {
     titleBarElement,
-    setTitleBarElement
+    setTitleBarElement,
+    titleBarRightElement,
+    setTitleBarRightElement
   };
 
   return (

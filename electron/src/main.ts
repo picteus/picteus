@@ -853,7 +853,7 @@ export class ApplicationWrapper
   {
     const isDarwin = process.platform === "darwin";
     const trafficLightPosition: Electron.Point = { x: 14, y: 9 };
-    const otherOptions = { titleBarOverlay: { color: "#00000000", symbolColor: "#747880", height: 32 } };
+    const otherOptions = { titleBarOverlay: { color: "#00000000", symbolColor: "#747880", height: 44 } };
     return {
       ...this.computeWindowOptions(),
       titleBarStyle: "hidden",

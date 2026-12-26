@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Alert, Button, Code, Container, localStorageColorSchemeManager, MantineProvider, Text } from "@mantine/core";
+import { Alert, Button, Code, Container, localStorageColorSchemeManager, MantineProvider } from "@mantine/core";
 import { ErrorBoundary } from "react-error-boundary";
 import { useTranslation } from "react-i18next";
 import { Configuration, DefaultConfig } from "@picteus/ws-client";
@@ -98,10 +98,7 @@ function App()
   return (
     <MantineProvider colorSchemeManager={colorSchemeManager} theme={theme} cssVariablesResolver={cssVariablesResolver}>
       <ErrorBoundary FallbackComponent={ErrorFallback} onReset={() => window.location.reload()}>
-        <WindowContainer
-          showTitleBar={!bootstrapping}
-          titleBarContent={<Text size="md" c="dimmed" fw={500}>Picteus</Text>}
-        >
+        <WindowContainer showTitleBar={!bootstrapping}>
           {bootstrapping ? (<SplashScreen logs={bootstrapLogs}/>) : (<Initializer/>)}
         </WindowContainer>
       </ErrorBoundary>

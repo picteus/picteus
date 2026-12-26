@@ -19,9 +19,9 @@ export default function UniversalActionCenterAccessor(): ReactElement
       onClick={spotlight.open}
       data-no-drag
     >
-      <Group gap={6} wrap="nowrap" style={{ flex: 1, minWidth: 0, overflow: "hidden" }}>
-        <IconSearch size={14} style={{ flexShrink: 0, opacity: 0.6 }}/>
-        <Text size="xs" c="dimmed" truncate style={{ flex: 1 }}>
+      <Group gap={6} wrap="nowrap" flex={1} miw={0} className={style.labelGroup}>
+        <IconSearch size={14} className={style.searchIcon}/>
+        <Text size="xs" c="dimmed" truncate flex={1}>
           {t("actionsCenter.searchOrJump")}
         </Text>
       </Group>

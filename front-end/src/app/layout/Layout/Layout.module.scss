@@ -10,7 +10,7 @@
   top: 0;
   bottom: 0;
   left: $left-sidebar-width;
-  right: $right-sidebar-width;
+  right: 0;
 
   background: var(--mantine-color-body);
   display: flex;
@@ -24,18 +24,4 @@
     left: 0;
     right: 0;
   }
-}
-
-.rightSidebar
-{
-  position: fixed;
-  padding: 10px 0;
-  width: $right-sidebar-width;
-  height: 100%;
-  border-left: solid 1px var(--override-divider-color);
-  background: var(--mantine-color-body);
-  display: flex;
-  justify-content: center;
-  right: 0;
-  top: 0;
 }

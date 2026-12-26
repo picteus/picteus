@@ -18,7 +18,6 @@ const Common = {
   IconStrokeSize: 1.5,
   IconBorder: "1.5px solid light-dark(#FFFFFF, var(--mantine-color-dark-5))",
   ArrowSize: 15,
-  RightSideBarOffset: 15,
   HoverCloseDelayInMilliseconds: 300,
   DotSymbol: DOT_SYMBOL,
   DotSeparator: `\u00A0${DOT_SYMBOL}\u00A0`,

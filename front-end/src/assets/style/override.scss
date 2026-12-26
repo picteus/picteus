@@ -1,7 +1,7 @@
 
 :root
 {
-  --titlebar-height: 0px;
+  --titlebar-height: 44px;
   --titlebar-inset-left: 0px;
   --titlebar-inset-right: 0px;
   --toastify-font-family: "Roboto";
@@ -11,7 +11,6 @@
 
 html.electron
 {
-  --titlebar-height: 32px;
   --titlebar-inset-left: env(titlebar-area-x, 0px);
   --titlebar-inset-right: 0px;
 }

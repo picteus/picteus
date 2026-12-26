@@ -5,8 +5,9 @@
   justify-content: space-between;
   gap: 8px;
   height: 28px;
-  min-width: 230px;
-  max-width: 290px;
+  width: 360px;
+  min-width: 220px;
+  max-width: 100%;
   padding: 0 8px;
   border-radius: var(--mantine-radius-sm);
   border: 1px solid var(--mantine-color-default-border);
@@ -22,4 +23,15 @@
     background-color: var(--mantine-color-default-hover);
     border-color: var(--mantine-color-default-border);
   }
+}
+
+.labelGroup
+{
+  overflow: hidden;
+}
+
+.searchIcon
+{
+  flex-shrink: 0;
+  opacity: 0.6;
 }

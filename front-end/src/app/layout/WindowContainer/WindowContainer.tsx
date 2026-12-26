@@ -8,24 +8,18 @@ import TitleBar from "../TitleBar/TitleBar.tsx";
 interface WindowContainerPropsType
 {
   readonly children: ReactNode;
-  readonly titleBarContent?: ReactNode;
   readonly showTitleBar: boolean;
 }
 
 export default function WindowContainer({
   children,
-  titleBarContent,
   showTitleBar
 }: WindowContainerPropsType): ReactElement
 {
   return (
     <TitleBarProvider>
       <Flex direction="column" w="100vw" h="100vh" style={{ overflow: "hidden" }}>
-        {showTitleBar && (
-          <TitleBar>
-            {titleBarContent}
-          </TitleBar>
-        )}
+        {showTitleBar === true && (<TitleBar/>)}
         <Box
           flex={1}
           w="100%"

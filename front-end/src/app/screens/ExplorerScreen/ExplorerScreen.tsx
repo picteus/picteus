@@ -7,7 +7,6 @@ import { RepositoryMode } from "@picteus/ws-client";
 
 import { ExplorerNavigationStateType, ViewTabDataType } from "types";
 import { ROUTES } from "utils";
-import { TitleBarPortal } from "app/layout";
 import { useRepositories } from "app/hooks";
 import { FiltersService, RepositoriesService, StorageService } from "app/services";
 import { EmptyResults, ImagesView, StackableScreen } from "app/components";
@@ -140,9 +139,6 @@ export default function ExplorerScreen(): ReactElement
 
   return (
     <StackableScreen screen="explorer">
-      <TitleBarPortal>
-        {null}
-      </TitleBarPortal>
       <ImagesView
         viewData={viewData}
         isDefault={true}

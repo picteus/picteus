@@ -1,12 +1,12 @@
-import React, { ReactElement, useEffect, useRef, useState } from "react";
-import { ActionIcon, Divider, Flex, Indicator, Popover, Stack, Text } from "@mantine/core";
+import { type ReactElement, useEffect, useRef, useState } from "react";
+import { Anchor, Divider, Flex, Stack } from "@mantine/core";
 import { IconBell, IconBellZ } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { NotificationType } from "types";
-import { useEscapeKey } from "app/hooks";
 import { NotificationsChangeEventType, NotificationService } from "app/services";
 import { Common, EmptyResults, Notification } from "app/components";
+import TopBarPopoverButton from "../TopBarPopoverButton/TopBarPopoverButton.tsx";
 
 import style from "./Notifications.module.scss";
 
@@ -35,15 +35,16 @@ function NotificationsDropdownContent({ notifications, onOpenNotification, onCle
       ) : (
         <>
           <Flex mr="sm" align="flex-end" justify="flex-end">
-            <Text
-              style={{ cursor: "pointer" }}
+            <Anchor
+              component="button"
+              type="button"
               c="dimmed"
-              td={"underline"}
-              size={"sm"}
+              underline="always"
+              size="sm"
               onClick={onClearAll}
             >
               {t("button.clearAll")}
-            </Text>
+            </Anchor>
           </Flex>
           {notifications.map((notification, index) => (
             <div key={notification.id}>
@@ -70,10 +71,7 @@ export default function Notifications(): ReactElement
   const [ notifications, setNotifications ] = useState<NotificationType[]>([]);
   const [ isOpened, setIsOpened ] = useState<boolean>(false);
   const [ isAnimating, setIsAnimating ] = useState<boolean>(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
   const lastAnimationStartTimestampRef = useRef<number>(0);
-
-  useEscapeKey(dropdownRef, () => setIsOpened(false), isOpened);
 
   useEffect(() =>
   {
@@ -179,39 +177,21 @@ export default function Notifications(): ReactElement
     void NotificationService.deleteAllNotifications();
   }
 
-  return (<Popover
-    opened={isOpened}
-    onChange={setIsOpened}
-    closeOnEscape={false}
-    withinPortal={true}
-    position="left"
-    shadow="lg"
-    withArrow
-    arrowSize={Common.ArrowSize}
-    offset={Common.RightSideBarOffset}
-    width={460}
-  >
-    <Popover.Target>
-      <Indicator
-        inline
-        color="orange"
-        label={notifications.length}
-        size={Common.IconXSmallSize}
-        processing={isAnimating}
-        disabled={notifications.length === 0}
-        onClick={() => setIsOpened(previous => !previous)}
-      >
-        <ActionIcon variant="outline" size="md" className={isAnimating === true ? style.ringAnimation : undefined}>
-          <IconBell stroke={Common.IconStrokeSize}/>
-        </ActionIcon>
-      </Indicator>
-    </Popover.Target>
-    <Popover.Dropdown ref={dropdownRef}>
+  return (
+    <TopBarPopoverButton
+      opened={isOpened}
+      onChange={setIsOpened}
+      badgeCount={notifications.length}
+      processing={isAnimating}
+      actionIconClassName={isAnimating === true ? style.ringAnimation : undefined}
+      width={460}
+      icon={<IconBell size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+    >
       <NotificationsDropdownContent
         notifications={notifications}
         onOpenNotification={handleOnOpenNotification}
         onClearAll={handleOnClearAll}
       />
-    </Popover.Dropdown>
-  </Popover>);
+    </TopBarPopoverButton>
+  );
 }

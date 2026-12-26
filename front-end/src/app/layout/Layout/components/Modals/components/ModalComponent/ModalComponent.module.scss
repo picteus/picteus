@@ -24,11 +24,11 @@
 .innerFullScreen:global(.mantine-Modal-inner)
 {
   padding-top: var(--titlebar-height);
-  padding-right: $right-sidebar-width;
+  padding-right: 0;
   padding-bottom: $bottom-bar-width;
   padding-left: $left-sidebar-width;
   padding-inline-start: $left-sidebar-width;
-  padding-inline-end: $right-sidebar-width;
+  padding-inline-end: 0;
 }
 
 .content.contentFullScreen
