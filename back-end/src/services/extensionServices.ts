@@ -397,6 +397,8 @@ export class ExtensionService
   implements OnModuleInit, OnModuleDestroy
 {
 
+  private readonly timeoutInMilliseconds = 120_000;
+
   private extensionsManager?: ExtensionsManager;
 
   private readonly perExtensionIdStates: Map<string, boolean> = new Map<string, boolean>();
@@ -920,13 +922,16 @@ export class ExtensionService
         });
       });
     }
-    return await new Promise<CapabilityResult<T>>((resolve) =>
-    {
-      this.notifierService.emit<T>(eventEntity, action, state, value, actualExtensionId, (value: T) =>
-      {
-        resolve({ extensionId: actualExtensionId, value });
-      });
-    });
+    const result = await this.notifierService.emitAndWait<T>(
+      eventEntity,
+      action,
+      state,
+      value,
+      actualExtensionId,
+      `the extension with id '${actualExtensionId}' to handle the '${eventEntity}.${action}' capability`,
+      this.timeoutInMilliseconds
+    );
+    return { extensionId: actualExtensionId, value: result };
   }
 
   async runCommand(entity: CommandEntity.Process | CommandEntity.Images, id: string, commandId: string, commandParameters: Record<string, any> | undefined, searchParameters: SearchParameters | undefined): Promise<void>
@@ -2068,13 +2073,15 @@ export class ExtensionService
       }
       else
       {
-        return new Promise<void>(resolve =>
-        {
-          this.notifierService.emit(EventEntity.Image, action, undefined, value, id, () =>
-          {
-            resolve();
-          });
-        });
+        await this.notifierService.emitAndWait<void>(
+          EventEntity.Image,
+          action,
+          undefined,
+          value,
+          id,
+          `the extension with id '${id}' to process the '${action}' action for the image with id '${imageId}'`,
+          this.timeoutInMilliseconds
+        );
       }
     }
     else

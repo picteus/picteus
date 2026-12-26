@@ -47,7 +47,7 @@ class TypeScriptExtension extends PicteusExtension
     communicator.sendLog(`The ${this.toString()} ${versions.previous === undefined ? `has been installed with v${versions.current}` : `is upgrading from v${versions.previous} to v${versions.current}`}`, "info");
   }
 
-  protected async onSetup(communicator: Communicator, settings: SettingsValue, reason: SetupReason): Promise<void>
+  protected async onSetup(communicator: Communicator, _settings: SettingsValue, reason: SetupReason): Promise<void>
   {
     if (reason === SetupReason.Start)
     {
@@ -59,7 +59,6 @@ class TypeScriptExtension extends PicteusExtension
       communicator.sendLog(`The extension with id '${this.extensionId}' was notified that the settings have been set`, "debug");
       await this.getApiHelper().extension.deleteDiagnostics();
     }
-    await this.onAssess(communicator, settings);
   }
 
   protected async onAssess(communicator: Communicator, settings: SettingsValue): Promise<void>

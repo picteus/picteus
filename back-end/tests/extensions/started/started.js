@@ -35,6 +35,21 @@ async function main()
         console.info(`The extension receives the 'ready' event`);
         onResult(true);
       }
+      else if (channel === "extension.declareAiModels")
+      {
+        console.info(`The extension receives the 'declareAiModels' event`);
+        onResult({ success: true });
+      }
+      else if (channel === "extension.assess")
+      {
+        console.info(`The extension receives the 'assess' event`);
+        onResult(true);
+      }
+      else if (channel === "extension.settings")
+      {
+        console.info(`The extension receives the 'settings' event`);
+        onResult(true);
+      }
       else if (channel === "process.runCommand")
       {
         console.info(`Running the process command with id '${value.commandId}'`);

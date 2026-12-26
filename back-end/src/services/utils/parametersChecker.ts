@@ -15,14 +15,15 @@ import {
 } from "../../dtos/app.dtos";
 
 
-const { BAD_REQUEST, INTERNAL_SERVER_ERROR, NOT_IMPLEMENTED } = HttpCodes;
+const { BAD_REQUEST, GATEWAY_TIMEOUT, INTERNAL_SERVER_ERROR, NOT_IMPLEMENTED } = HttpCodes;
 
 export enum ErrorCodes
 {
   INTERNAL_SERVER_ERROR = -1,
   BAD_PARAMETER = 3,
   NOT_FOUND = 4,
-  NOT_IMPLEMENTED = 5
+  NOT_IMPLEMENTED = 5,
+  TIMEOUT = 6
 }
 
 export enum StringNature
@@ -310,6 +311,11 @@ export class ParametersChecker
   computeBadParameterError(message: string): ServiceError
   {
     return new ServiceError(message, BAD_REQUEST, ErrorCodes.BAD_PARAMETER);
+  }
+
+  computeTimeoutError(message: string): ServiceError
+  {
+    return new ServiceError(message, GATEWAY_TIMEOUT, ErrorCodes.TIMEOUT);
   }
 
   private computeInternalError(message: string): ServiceError

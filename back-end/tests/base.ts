@@ -1112,14 +1112,22 @@ export class Base extends Core
     payload: object,
     state?: string,
     expectedCalls: number = 1,
-    marker?: string
+    marker?: string,
+    expectsCallback: boolean = false
   ): void
   {
     expect(listener).toHaveBeenCalledTimes(expectedCalls);
     const event = NotifierService.buildEvent(entity, action, state);
     if (marker !== undefined)
     {
-      expect(listener).toHaveBeenLastCalledWith(event, payload, marker);
+      if (expectsCallback === true)
+      {
+        expect(listener).toHaveBeenLastCalledWith(event, payload, marker, expect.any(Function));
+      }
+      else
+      {
+        expect(listener).toHaveBeenLastCalledWith(event, payload, marker);
+      }
     }
     else
     {

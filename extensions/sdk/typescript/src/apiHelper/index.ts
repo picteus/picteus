@@ -6,9 +6,7 @@ import { RepositoriesApiHelper } from "./repositoriesApiHelper";
 
 
 export {
-  type DeclareAiModelsOptions,
-  ExtensionApiHelper,
-  type SetAiModelsOptions
+  ExtensionApiHelper
 } from "./extensionApiHelper";
 export {
   type BuildGenerationRecipeOptions,

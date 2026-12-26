@@ -11,7 +11,6 @@ import {
   type Diagnostic,
   DiagnosticConcern,
   DiagnosticSeverity,
-  ExtensionDiagnosticKey,
   GenerationError,
   GenerationErrorCode,
   type ImageGenerationContext,
@@ -24,7 +23,7 @@ import {
   SetupReason
 } from "@picteus/extension-sdk";
 
-import { GeminiClient, GeminiError } from "./geminiClient.js";
+import { GeminiClient } from "./geminiClient.js";
 import { GeminiImageGenerator } from "./geminiImageGenerator.js";
 import { GeminiVisionEnricher } from "./geminiVisionEnricher.js";
 
@@ -46,12 +45,9 @@ class GeminiExtension extends PicteusExtension
 
   protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    const previousApiKey: string | undefined = this.providerApiKey;
     this.providerApiKey = value["apiKey"];
     this.maximumTokens = value["maximumTokens"];
     this.providerClient = this.providerApiKey === undefined ? undefined : new GeminiClient(this.providerApiKey);
-
-    await this.onAssess(communicator, value);
 
     if (reason === SetupReason.Start)
     {
@@ -65,18 +61,6 @@ class GeminiExtension extends PicteusExtension
         communicator.sendLog(`Could not install the Chrome extension. Reason: '${PicteusError.extractMessage(error)}'`, "error");
       }
     }
-
-    if (reason === SetupReason.Settings && this.providerApiKey !== previousApiKey)
-    {
-      if (this.providerClient !== undefined)
-      {
-        await this.onDeclareAiModels(communicator, value);
-      }
-      else
-      {
-        await this.getApiHelper().extension.deleteDiagnostics(ExtensionDiagnosticKey.AiModels);
-      }
-    }
   }
 
   protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
@@ -87,23 +71,12 @@ class GeminiExtension extends PicteusExtension
       return;
     }
 
-    await this.getApiHelper().extension.declareAiModels(
-      async () =>
-      {
-        const models = await client.getAvailableModels();
-        return models.map(model =>
-          model.modalities.includes(AiModelModality.ImageGeneration) === true
-            ? { ...model, specifications: { imageGeneration: this.providerImageGenerator.computeSpecification(model.technicalId) } }
-            : model);
-      },
-      {
-        classifyConcern: (error: unknown) =>
-          error instanceof GeminiError && error.code === GenerationErrorCode.Authentication
-            ? DiagnosticConcern.Authentication
-            : DiagnosticConcern.Connectivity,
-        formatErrorExplanation: (error: unknown) =>
-          `Failed to retrieve available models from the ${GeminiExtension.providerName} API. Reason: ${PicteusError.extractMessage(error)}`
-      }
+    const models = await client.getAvailableModels();
+    await this.getApiHelper().extension.setAiModels(
+      models.map(model =>
+        model.modalities.includes(AiModelModality.ImageGeneration) === true
+          ? { ...model, specifications: { imageGeneration: this.providerImageGenerator.computeSpecification(model.technicalId) } }
+          : model)
     );
   }
 

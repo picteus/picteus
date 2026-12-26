@@ -35,25 +35,10 @@ class OllamaExtension extends PicteusExtension
     }
   }
 
-  protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
+  protected async onSetup(_communicator: Communicator, value: SettingsValue, _reason: SetupReason): Promise<void>
   {
-    const previousOllamaUrl: string | undefined = this.ollamaUrl;
     this.ollamaUrl = value["ollamaUrl"];
     this.ollamaClient = this.ollamaUrl === undefined ? undefined : new OllamaClient(this.ollamaUrl);
-
-    await this.onAssess(communicator, value);
-
-    if (reason === SetupReason.Settings && this.ollamaUrl !== previousOllamaUrl)
-    {
-      if (this.ollamaClient !== undefined)
-      {
-        await this.onDeclareAiModels(communicator, value);
-      }
-      else
-      {
-        await this.getApiHelper().extension.deleteDiagnostics();
-      }
-    }
   }
 
   protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
@@ -67,25 +52,16 @@ class OllamaExtension extends PicteusExtension
     const health = await client.checkHealth();
     if (health.isReady === false)
     {
-      await this.getApiHelper().extension.deleteDiagnostics();
-      return;
+      throw new Error(health.details ?? "Ollama server is unreachable.");
     }
-
-    await this.getApiHelper().extension.declareAiModels(
-      async () =>
-      {
-        const details = await client.getAvailableModelDetails();
-        return details.map((detail) => ({
-          technicalId: detail.id,
-          name: detail.name,
-          comment: detail.comment,
-          modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
-        }));
-      },
-      {
-        formatErrorExplanation: (error: unknown) =>
-          `Failed to retrieve available models from the Ollama server at '${client.baseUrl}'. Reason: ${error instanceof Error ? error.message : String(error)}`
-      }
+    const details = await client.getAvailableModelDetails();
+    await this.getApiHelper().extension.setAiModels(
+      details.map((detail) => ({
+        technicalId: detail.id,
+        name: detail.name,
+        comment: detail.comment,
+        modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
+      }))
     );
   }
 

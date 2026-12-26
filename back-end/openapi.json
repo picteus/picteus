@@ -891,7 +891,7 @@
     },
     "/extension/{id}/declareAiModels": {
       "put": {
-        "description": "Sends a declaration request to an extension so it can discover and register its available AI models.",
+        "description": "Sends a declaration request to an extension so it can discover and register its available AI models, and returns the declared AI models.",
         "operationId": "extension_declareAiModels",
         "parameters": [
           {
@@ -910,8 +910,18 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "No content"
+          "200": {
+            "description": "The declared extension AI models",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ExtensionAiModel"
+                  }
+                }
+              }
+            }
           }
         },
         "summary": "Requests an extension to declare its AI models",
@@ -1108,7 +1118,7 @@
     },
     "/extension/{id}/assess": {
       "put": {
-        "description": "Sends an assessment request to an extension so it can re-evaluate its runtime status and publish a fresh report.",
+        "description": "Sends an assessment request to an extension so it can re-evaluate its runtime status and publish a fresh report, and returns the updated report.",
         "operationId": "extension_assess",
         "parameters": [
           {
@@ -1127,8 +1137,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": "No content"
+          "200": {
+            "description": "The updated runtime report for the extension",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExtensionReport"
+                }
+              }
+            }
           }
         },
         "summary": "Requests an extension to reassess its health and report",

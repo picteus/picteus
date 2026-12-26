@@ -6,6 +6,7 @@ import { Injectable, OnModuleDestroy, OnModuleInit } from "@nestjs/common";
 
 import { logger } from "../logger";
 import { checkIsMainThread } from "../utils";
+import { parametersChecker } from "./utils/parametersChecker";
 
 
 export enum EventEntity
@@ -214,6 +215,31 @@ export class NotifierService
       this.offs.push(off);
     }
     return this.eventEmitter.emit(event, wrapperEvent);
+  }
+
+  emitAndWait<T>(eventEntity: EventEntity, action: EventAction, state: string | undefined, value: object, marker: string, timeoutActivity: string, timeoutInMilliseconds: number = 30_000): Promise<T>
+  {
+    return new Promise<T>((resolve, reject) =>
+    {
+      let isSettled = false;
+      const timeoutId = setTimeout(() =>
+      {
+        if (isSettled === false)
+        {
+          isSettled = true;
+          reject(parametersChecker.computeTimeoutError(`Timed out waiting after ${timeoutInMilliseconds} ms for ${timeoutActivity}`));
+        }
+      }, timeoutInMilliseconds);
+      this.emit<T>(eventEntity, action, state, value, marker, (result: T) =>
+      {
+        if (isSettled === false)
+        {
+          isSettled = true;
+          clearTimeout(timeoutId);
+          resolve(result);
+        }
+      });
+    });
   }
 
   on(eventEntity: EventEntity, action: EventAction, state: string | undefined, listener: EventListener): OffListener

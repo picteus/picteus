@@ -26,8 +26,8 @@ import {
   Software,
   TagsPlaceholder
 } from "./index";
-import { ApiHelper, ExtensionApiHelper } from "./apiHelper";
-import { ApiCallError, CallbackNotImplementedError, InstructionReturnedError } from "./errors";
+import { ApiHelper } from "./apiHelper";
+import { ApiCallError, CallbackNotImplementedError, InstructionReturnedError, PicteusError } from "./errors";
 import { ExtensionErrorHandler } from "./extensionErrorHandler";
 import { ImageGenerationContext, ImageGenerationHandler } from "./imageGenerationHandler";
 import {
@@ -44,7 +44,6 @@ import {
   EventCommand,
   EventName,
   ExtensionChannel,
-  ExtensionDiagnosticKey,
   ExtensionParameters,
   GenerationProviderState,
   ImageGenerateCancelPayload,
@@ -707,22 +706,34 @@ export class PicteusExtension
         const entity: Entity | undefined = this.computeEventEntity(channel, value);
         const communicator: Communicator = new Communicator(this.logger, sender, entity);
         const typedChannel = channel as EventName | ExtensionChannel;
-        const requiresResult = typedChannel !== ExtensionChannel.Settings && typedChannel !== ExtensionChannel.Assess && typedChannel !== ExtensionChannel.DeclareAiModels;
+        const assessmentFailureTitle = "Assessment failure";
         let result: any;
         let success = false;
         try
         {
           if (typedChannel === ExtensionChannel.Settings)
           {
-            await this.runLifecycleCallback("Settings management failure", () => this.onSetup(communicator, value.value as SettingsValue, SetupReason.Settings));
+            const settingsValue = value.value as SettingsValue;
+            await this.runLifecycleCallback("Settings management failure", () => this.onSetup(communicator, settingsValue, SetupReason.Settings));
+            result = true;
+            await this.runLifecycleCallback(assessmentFailureTitle, () => this.onAssess(communicator, settingsValue), false);
           }
           else if (typedChannel === ExtensionChannel.Assess)
           {
-            await this.runLifecycleCallback("Assessment failure", () => this.onAssess(communicator, value.value as SettingsValue));
+            await this.runLifecycleCallback(assessmentFailureTitle, () => this.onAssess(communicator, value.value as SettingsValue), false);
+            result = true;
           }
           else if (typedChannel === ExtensionChannel.DeclareAiModels)
           {
-            await this.runLifecycleCallback(ExtensionApiHelper.defaultAiModelsDeclarationErrorTitle, () => this.onDeclareAiModels(communicator, value.value as SettingsValue), ExtensionDiagnosticKey.AiModels);
+            try
+            {
+              await this.onDeclareAiModels(communicator, value.value as SettingsValue);
+              result = { success: true };
+            }
+            catch (error)
+            {
+              result = { success: false, error: PicteusError.extractMessage(error) };
+            }
           }
           else if (typedChannel === ExtensionChannel.Versions)
           {
@@ -735,9 +746,10 @@ export class PicteusExtension
           }
           else if (typedChannel === ExtensionChannel.Ready)
           {
+            const settingsValue = value.value as SettingsValue;
             try
             {
-              await this.onSetup(communicator, value.value as SettingsValue, SetupReason.Start);
+              await this.onSetup(communicator, settingsValue, SetupReason.Start);
               result = true;
             }
             catch (error)
@@ -745,6 +757,7 @@ export class PicteusExtension
               await this.errorHandler.reportCallbackError("Setup failure", error);
               this.exit(3, error, "an error occurred during the execution of the 'onSetup()' method on start: stopping the process");
             }
+            await this.runLifecycleCallback(assessmentFailureTitle, () => this.onAssess(communicator, settingsValue), false);
           }
           else if (typedChannel === ExtensionChannel.ImageGeneratePoll)
           {
@@ -764,13 +777,17 @@ export class PicteusExtension
         {
           // We want the process to continue even if an exception occurs
           success = await this.errorHandler.handleEventError(typedChannel, communicator, error);
+          if (typedChannel === ExtensionChannel.Settings)
+          {
+            result = false;
+          }
         }
         finally
         {
           const acknowledgment: AcknowledgmentInstruction = { success };
           sender.sendMessage(SocketEvent.Instructions, { acknowledgment });
         }
-        if (requiresResult === true && onResult !== undefined)
+        if (onResult !== undefined)
         {
           onResult(result);
         }
@@ -778,7 +795,7 @@ export class PicteusExtension
     );
   }
 
-  private async runLifecycleCallback(title: string, callback: () => Promise<void>, defaultDiagnosticKey?: string): Promise<void>
+  private async runLifecycleCallback(title: string, callback: () => Promise<void>, shouldRethrow: boolean = true): Promise<void>
   {
     try
     {
@@ -786,9 +803,12 @@ export class PicteusExtension
     }
     catch (error)
     {
-      await this.errorHandler.reportCallbackError(title, error, defaultDiagnosticKey);
-      // noinspection ExceptionCaughtLocallyJS
-      throw error;
+      await this.errorHandler.reportCallbackError(title, error);
+      if (shouldRethrow === true)
+      {
+        // noinspection ExceptionCaughtLocallyJS
+        throw error;
+      }
     }
   }
 

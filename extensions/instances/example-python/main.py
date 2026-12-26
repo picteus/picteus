@@ -45,7 +45,6 @@ class PythonExtension(PicteusExtension):
             communicator.send_log(
                 f"The extension with id '{self.extension_id}' was notified that the settings have been set", "debug")
             await self.get_api_helper().extension.delete_diagnostics()
-        await self.on_assess(communicator, settings)
 
     async def on_assess(self, communicator: Communicator, settings: SettingsValue) -> None:
         communicator.send_log(f"Assessing the {self.to_string()} with settings: {settings}", "debug")

@@ -28,7 +28,7 @@ export class ExtensionTaskExecutor
 
   private readonly perExtensionIdControllerMap = new Map<string, AbortController>();
 
-  private readonly gernalAbortController = new AbortController();
+  private readonly generalAbortController = new AbortController();
 
   constructor()
   {
@@ -43,7 +43,7 @@ export class ExtensionTaskExecutor
   async onModuleDestroy(): Promise<void>
   {
     logger.debug("Destroying an ExtensionTaskExecutor");
-    this.gernalAbortController.abort();
+    this.generalAbortController.abort();
     const extensionIds = [ ...this.perExtensionIdLimitersMap.keys() ];
     for (const extensionId of extensionIds)
     {
@@ -99,7 +99,7 @@ export class ExtensionTaskExecutor
 
   async run(extensionId: string | undefined, event: string, callback: (signal: AbortSignal) => Promise<void>): Promise<void>
   {
-    const controller = extensionId === undefined ? this.gernalAbortController : this.perExtensionIdControllerMap.get(extensionId);
+    const controller = extensionId === undefined ? this.generalAbortController : this.perExtensionIdControllerMap.get(extensionId);
     if (controller === undefined)
     {
       throw new Error(extensionId === undefined ? "There is no general abort controller" : ("There is no abort controller for extension '" + extensionId + "'"));

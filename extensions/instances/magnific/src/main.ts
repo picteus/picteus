@@ -8,7 +8,6 @@ import {
   type Diagnostic,
   DiagnosticConcern,
   DiagnosticSeverity,
-  ExtensionDiagnosticKey,
   GenerationError,
   GenerationErrorCode,
   type GenerationProviderState,
@@ -30,7 +29,7 @@ import {
 } from "@picteus/extension-sdk";
 
 import { computeMagnificRecipeUi } from "./instructions.js";
-import { MAGNIFIC_PROVIDER_NAME, MagnificClient, MagnificError } from "./magnificClient.js";
+import { MAGNIFIC_PROVIDER_NAME, MagnificClient } from "./magnificClient.js";
 import { MagnificImageGenerator } from "./magnificImageGenerator.js";
 
 
@@ -47,11 +46,8 @@ class MagnificExtension extends PicteusExtension
 
   protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    const previousApiKey: string | undefined = this.providerApiKey;
     this.providerApiKey = value[MagnificExtension.apiKeySettingName];
     this.providerClient = this.providerApiKey === undefined ? undefined : new MagnificClient(this.providerApiKey);
-
-    await this.onAssess(communicator, value);
 
     if (reason === SetupReason.Start)
     {
@@ -63,18 +59,6 @@ class MagnificExtension extends PicteusExtension
       catch (error: unknown)
       {
         communicator.sendLog(`Could not install the Chrome extension. Reason: '${PicteusError.extractMessage(error)}'`, "error");
-      }
-    }
-
-    if (reason === SetupReason.Settings && this.providerApiKey !== previousApiKey)
-    {
-      if (this.providerClient !== undefined)
-      {
-        await this.onDeclareAiModels(communicator, value);
-      }
-      else
-      {
-        await this.getApiHelper().extension.deleteDiagnostics(ExtensionDiagnosticKey.AiModels);
       }
     }
   }
@@ -112,23 +96,12 @@ class MagnificExtension extends PicteusExtension
       return;
     }
 
-    await this.getApiHelper().extension.declareAiModels(
-      async () =>
-      {
-        const models = client.getAvailableModels();
-        return models.map(model => ({
-          ...model,
-          specifications: { imageGeneration: this.providerImageGenerator.computeSpecification(model.technicalId) }
-        }));
-      },
-      {
-        classifyConcern: (error: unknown) =>
-          error instanceof MagnificError && error.code === GenerationErrorCode.Authentication
-            ? DiagnosticConcern.Authentication
-            : DiagnosticConcern.Connectivity,
-        formatErrorExplanation: (error: unknown) =>
-          `Failed to declare ${MAGNIFIC_PROVIDER_NAME} models. Reason: ${PicteusError.extractMessage(error)}`
-      }
+    const models = client.getAvailableModels();
+    await this.getApiHelper().extension.setAiModels(
+      models.map(model => ({
+        ...model,
+        specifications: { imageGeneration: this.providerImageGenerator.computeSpecification(model.technicalId) }
+      }))
     );
   }
 

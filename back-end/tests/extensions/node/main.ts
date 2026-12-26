@@ -51,13 +51,9 @@ class TestNodeExtension extends PicteusExtension
     {
       throw new Error("onSetupStart");
     }
-    if (reason === SetupReason.Settings)
+    if (reason === SetupReason.Settings && value["parameter"] === "failOnSetupSettings")
     {
-      if (value["parameter"] === "failOnSetupSettings")
-      {
-        throw new Error("onSetupSettings");
-      }
-      await this.onDeclareAiModels(communicator, value);
+      throw new Error("onSetupSettings");
     }
   }
 

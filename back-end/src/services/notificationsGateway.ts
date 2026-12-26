@@ -387,19 +387,7 @@ export class NotificationsGateway
           socketIds.push(socketId);
         }
         this.perExtensionsSocketSupportedEvents.set(socketId, this.computeManifestEvents(manifest, true, false));
-        void this.sendExtensionVersionsEvent(extensionId, () =>
-        {
-          this.perExtensionsSocketSupportedEvents.set(socketId, this.computeManifestEvents(manifest, false, true));
-          void this.sendExtensionReadyEvent(extensionId, () =>
-          {
-            const events = this.computeManifestEvents(manifest, false, false);
-            this.perExtensionsSocketSupportedEvents.set(socketId, events);
-            logger.debug(`The extension with id '${extensionId}' is interested in the [${events.join(", ")}] event(s)`);
-            this.extensionConnectionRegistry.onConnection(extensionId, true);
-            this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Connection, ActionState.Started, { id: extensionId });
-            void this.extensionAiModelService.triggerAiModelsDeclaration(extensionId);
-          });
-        });
+        void this.initializeExtensionConnection(socketId, extensionId, manifest);
       }
       this.activeSocketIds.add(socketId);
       return { maximumPayloadSizeInBytes: NotificationsGateway.maximumPayloadSizeInBytes };
@@ -543,56 +531,74 @@ export class NotificationsGateway
     return [ ...processEvents, ...extensionEvents, ...imageEvents, ...textEvents ];
   }
 
-  private async sendExtensionVersionsEvent(extensionId: string, onSuccess: () => void): Promise<void>
+  private async initializeExtensionConnection(socketId: string, extensionId: string, manifest: Manifest): Promise<void>
+  {
+    if (await this.sendExtensionVersionsEvent(extensionId) === false)
+    {
+      return;
+    }
+    this.perExtensionsSocketSupportedEvents.set(socketId, this.computeManifestEvents(manifest, false, true));
+    if (await this.sendExtensionReadyEvent(extensionId) === false)
+    {
+      return;
+    }
+    const events = this.computeManifestEvents(manifest, false, false);
+    this.perExtensionsSocketSupportedEvents.set(socketId, events);
+    logger.debug(`The extension with id '${extensionId}' is interested in the [${events.join(", ")}] event(s)`);
+    this.extensionConnectionRegistry.onConnection(extensionId, true);
+    this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Connection, ActionState.Started, { id: extensionId });
+    void this.extensionAiModelService.triggerAiModelsDeclaration(extensionId);
+  }
+
+  private async sendExtensionVersionsEvent(extensionId: string): Promise<boolean>
   {
     const extensionSettings = await this.extensionSettingsService.getPersistedSettings(extensionId);
     if (extensionSettings === null || extensionSettings.versions === null)
     {
       logger.error(`The settings for the extension with id '${extensionId}' are missing`);
-      return;
+      return false;
     }
 
     const versions: ExtensionSettingsVersions = JSON.parse(extensionSettings.versions);
     const upgrade = versions.upgraded === false;
-    this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Versions, undefined, {
-      previous: versions.previous, current: versions.current, upgrade
-    }, extensionId, async (isSuccess: boolean) =>
-    {
-      if (isSuccess === true)
-      {
-        if (upgrade === true)
-        {
-          logger.debug(`The extension with id '${extensionId}' has been properly upgraded to v${versions.current}`);
-          versions.upgraded = true;
-          await this.extensionSettingsService.updatePersistedSettings(extensionId, versions);
-        }
-        onSuccess();
-      }
-      else
-      {
-        logger.error(`An error occurred in the extension with id '${extensionId}' during the processing of the '${ExtensionEventAction.Versions}' event`);
-      }
+    const isSuccess = await this.sendExtensionHandshakeEvent(extensionId, ExtensionEventAction.Versions, {
+      previous: versions.previous,
+      current: versions.current,
+      upgrade
     });
+    if (isSuccess === true && upgrade === true)
+    {
+      logger.debug(`The extension with id '${extensionId}' has been properly upgraded to v${versions.current}`);
+      versions.upgraded = true;
+      await this.extensionSettingsService.updatePersistedSettings(extensionId, versions);
+    }
+    return isSuccess;
   }
 
-  private async sendExtensionReadyEvent(extensionId: string, onSuccess: () => void): Promise<void>
+  private async sendExtensionReadyEvent(extensionId: string): Promise<boolean>
   {
     const entity = await this.extensionSettingsService.getPersistedSettings(extensionId);
     const value = entity?.value == null ? {} : entity.value;
-    this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Ready, undefined, {
-      id: extensionId,
-      value
-    }, extensionId, async (isSuccess: boolean) =>
+    return await this.sendExtensionHandshakeEvent(extensionId, ExtensionEventAction.Ready, { id: extensionId, value });
+  }
+
+  private async sendExtensionHandshakeEvent(extensionId: string, action: ExtensionEventAction, value: object): Promise<boolean>
+  {
+    const isSuccess = await this.notifierService.emitAndWait<boolean>(
+      EventEntity.Extension,
+      action,
+      undefined,
+      value,
+      extensionId,
+      `the extension with id '${extensionId}' to process the '${action}' event`,
+      60_000
+    );
+    if (isSuccess === true)
     {
-      if (isSuccess === true)
-      {
-        onSuccess();
-      }
-      else
-      {
-        logger.error(`An error occurred in the extension with id '${extensionId}' during the processing of the '${ExtensionEventAction.Ready}' event`);
-      }
-    });
+      return true;
+    }
+    logger.error(`An error occurred in the extension with id '${extensionId}' during the processing of the '${action}' event`);
+    return false;
   }
 
   private get sockets(): Map<string, Socket> | undefined

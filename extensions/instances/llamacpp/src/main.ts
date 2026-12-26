@@ -28,26 +28,12 @@ class LlamaCppExtension extends PicteusExtension
 
   private llamaClient?: LlamaClient;
 
-  protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
+  protected async onSetup(_communicator: Communicator, value: SettingsValue, _reason: SetupReason): Promise<void>
   {
-    const previousLlamaUrl: string | undefined = this.llamaUrl;
     this.llamaUrl = value["llamaUrl"];
     this.temperature = value["temperature"];
     this.maximumTokens = value["maximumTokens"];
     this.llamaClient = this.llamaUrl === undefined ? undefined : new LlamaClient(this.llamaUrl);
-    await this.onAssess(communicator, value);
-
-    if (reason === SetupReason.Settings && this.llamaUrl !== previousLlamaUrl)
-    {
-      if (this.llamaClient !== undefined)
-      {
-        await this.onDeclareAiModels(communicator, value);
-      }
-      else
-      {
-        await this.getApiHelper().extension.deleteDiagnostics();
-      }
-    }
   }
 
   protected async onDeclareAiModels(_communicator: Communicator, _value: SettingsValue): Promise<void>
@@ -61,25 +47,16 @@ class LlamaCppExtension extends PicteusExtension
     const health = await client.checkHealth();
     if (health.isReady === false)
     {
-      await this.getApiHelper().extension.deleteDiagnostics();
-      return;
+      throw new Error(health.details ?? (health.isReachable === true ? `Server status is '${health.status ?? "not ready"}'.` : "Server is unreachable."));
     }
-
-    await this.getApiHelper().extension.declareAiModels(
-      async () =>
-      {
-        const details = await client.getAllModelDetails(true);
-        return details.map((detail) => ({
-          technicalId: detail.id,
-          name: detail.name,
-          comment: detail.comment,
-          modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
-        }));
-      },
-      {
-        formatErrorExplanation: (error: unknown) =>
-          `Failed to retrieve available models from the llama.cpp server at '${client.baseUrl}'. Reason: ${error instanceof Error ? error.message : String(error)}`
-      }
+    const details = await client.getAllModelDetails(true);
+    await this.getApiHelper().extension.setAiModels(
+      details.map((detail) => ({
+        technicalId: detail.id,
+        name: detail.name,
+        comment: detail.comment,
+        modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
+      }))
     );
   }
 

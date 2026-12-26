@@ -321,7 +321,7 @@ export class ExtensionReportService implements OnModuleDestroy
     this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Report, undefined, { id });
   }
 
-  async assess(id: string): Promise<void>
+  async assess(id: string): Promise<ExtensionReport>
   {
     logger.info(`Requesting assessment for the extension with id '${id}'`);
     this.extensionRegistry.checkExists(id);
@@ -329,10 +329,27 @@ export class ExtensionReportService implements OnModuleDestroy
     this.extensionConnectionRegistry.checkConnected(id);
     const settings = await this.extensionSettingsService.getSettings(id);
     this.perExtensionIdPendingAssessmentMap.add(id);
-    this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Assess, undefined, {
-      id,
-      value: settings.value
-    }, id);
+    try
+    {
+      await this.notifierService.emitAndWait<boolean>(
+        EventEntity.Extension,
+        ExtensionEventAction.Assess,
+        undefined,
+        { id, value: settings.value },
+        id,
+        `the extension with id '${id}' to complete its assessment`
+      );
+    }
+    finally
+    {
+      this.perExtensionIdPendingAssessmentMap.delete(id);
+    }
+    const stored = this.perExtensionIdReportsMap.get(id);
+    if (stored === undefined)
+    {
+      parametersChecker.throwInternalError(`The extension with id '${id}' completed its assessment without publishing a report`);
+    }
+    return this.toExtensionReport(id, stored);
   }
 
   clear(id: string, shouldEmitEvents: boolean): void

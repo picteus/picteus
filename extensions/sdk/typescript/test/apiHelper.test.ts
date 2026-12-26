@@ -5,8 +5,6 @@ import { strict as assert } from "node:assert/strict";
 
 import {
   AssetKind,
-  DiagnosticConcern,
-  ExtensionApiHelper,
   GenerationApiHelper,
   GenerationError,
   GenerationErrorCode,
@@ -380,7 +378,7 @@ describe("RepositoriesApiHelper", () =>
 describe("ExtensionApiHelper", () =>
 {
 
-  it("normalizes reports, guards empty diagnostics, and declares AI models", async (): Promise<void> =>
+  it("normalizes reports, guards empty diagnostics, and sets AI models", async (): Promise<void> =>
   {
     const context = createMockApiHelperContext();
 
@@ -405,58 +403,9 @@ describe("ExtensionApiHelper", () =>
 
     context.calls.length = 0;
     const sampleModels = [ createSampleAiModel() ];
-    const storedWithoutClear = await context.helper.extension.setAiModels(sampleModels, {
-      shouldClearDiagnostic: false
-    });
-    assert.equal(storedWithoutClear.length, 1);
+    const storedModels = await context.helper.extension.setAiModels(sampleModels);
+    assert.equal(storedModels.length, 1);
     assert.deepEqual(context.calls.map(call => call.method), [ "extensionSetAiModels" ]);
-
-    context.calls.length = 0;
-    const declared = await context.helper.extension.declareAiModels(async () => sampleModels);
-    assert.equal(declared?.length, 1);
-    assert.deepEqual(context.calls.map(call => call.method), [
-      "extensionSetAiModels",
-      "extensionDeleteDiagnostics"
-    ]);
-
-    context.calls.length = 0;
-    const customErrorTitle = "Auth failure";
-    const customAction = "Update key";
-    const customPrefix = "Custom:";
-    const failedWithCustomFormatter = await context.helper.extension.declareAiModels(
-      async () =>
-      {
-        throw new Error("401 unauthorized");
-      },
-      {
-        errorTitle: customErrorTitle,
-        classifyConcern: () => DiagnosticConcern.Authentication,
-        formatErrorExplanation: error => `${customPrefix} ${String(error)}`,
-        action: customAction
-      }
-    );
-    assert.equal(failedWithCustomFormatter, undefined);
-    const customDiagnostic = (context.calls[0].arguments as {
-      keyedDiagnostic: Array<{ concern: DiagnosticConcern; title: string; explanation: string; action?: string }>
-    }).keyedDiagnostic[0];
-    assert.equal(customDiagnostic.concern, DiagnosticConcern.Authentication);
-    assert.equal(customDiagnostic.title, customErrorTitle);
-    assert.ok(customDiagnostic.explanation.startsWith(customPrefix));
-    assert.equal(customDiagnostic.action, customAction);
-
-    context.calls.length = 0;
-    const networkErrorMessage = "Network down";
-    const failedWithDefaults = await context.helper.extension.declareAiModels(async () =>
-    {
-      throw new Error(networkErrorMessage);
-    });
-    assert.equal(failedWithDefaults, undefined);
-    const defaultDiagnostic = (context.calls[0].arguments as {
-      keyedDiagnostic: Array<{ concern: DiagnosticConcern; title: string; explanation: string }>
-    }).keyedDiagnostic[0];
-    assert.equal(defaultDiagnostic.concern, DiagnosticConcern.Connectivity);
-    assert.equal(defaultDiagnostic.title, ExtensionApiHelper.defaultAiModelsDeclarationErrorTitle);
-    assert.ok(defaultDiagnostic.explanation.includes(networkErrorMessage));
   });
 
 });

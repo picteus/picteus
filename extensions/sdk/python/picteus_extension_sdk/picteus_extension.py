@@ -16,34 +16,24 @@ import urllib3
 
 import picteus_ws_client
 from picteus_extension_sdk import get_version, FrontIntent, BackIntent
-from picteus_extension_sdk.api_helper import ApiHelper, ExtensionApiHelper
+from picteus_extension_sdk.api_helper import ApiHelper
 from picteus_extension_sdk.errors import CallbackNotImplementedError, InstructionReturnedError
 from picteus_extension_sdk.extension_error_handler import ExtensionErrorHandler
+from picteus_extension_sdk.generated import sdk_models
 from picteus_extension_sdk.generated.sdk_models import (
-    AcknowledgmentInstruction,
     ComputeImageCaption,
     ComputeImageEligibleTags,
     ComputeImageEmbedding,
-    ConnectionPayload,
-    ConnectionResult,
     Entity,
-    EventCommand,
     EventName,
-    ExtensionChannel,
-    ExtensionDiagnosticKey,
-    ExtensionParameters,
     GenerationProviderState,
     ImageGenerationPollResult,
     ImageGenerationRequest,
     ImageGenerationResult,
     ImageGenerationSubmitResult,
     InstructionReturnedErrorCause,
-    IntentCallbackResult,
-    LogInstruction,
     LogLevel,
-    RuntimeEnvironment,
     SetupReason,
-    SocketEvent,
     Versions
 )
 from picteus_extension_sdk.image_generation_handler import (
@@ -81,9 +71,9 @@ class Helper:
 
 class _ExtensionParameters:
 
-    def __init__(self, parameters: ExtensionParameters):
+    def __init__(self, parameters: sdk_models.ExtensionParameters):
         super().__init__()
-        self._parameters: ExtensionParameters = parameters
+        self._parameters: sdk_models.ExtensionParameters = parameters
         self.extension_id: str = parameters.get("extensionId", "")
         self.web_services_base_url: str = parameters.get("webServicesBaseUrl", "")
         self.api_key: str = parameters.get("apiKey", "")
@@ -133,16 +123,16 @@ class _MessageSender:
         if log_level is None:
             raise RuntimeError(f"Unhandled log level '{level}'")
         self.logger.log(log_level, message)
-        log_value: LogInstruction = {"message": message, "level": level}
+        log_value: sdk_models.LogInstruction = {"message": message, "level": level}
         if entity is not None:
             log_value["entity"] = entity
-        await self.send_message(SocketEvent.INSTRUCTIONS, {"log": log_value})
+        await self.send_message(sdk_models.SocketEvent.INSTRUCTIONS, {"log": log_value})
 
     async def send_notification(self, value: Dict[str, Any]) -> None:
-        await self.send_message(SocketEvent.INSTRUCTIONS, {"notification": value})
+        await self.send_message(sdk_models.SocketEvent.INSTRUCTIONS, {"notification": value})
 
     async def launch_intent(self, intent: Intent, future: Optional[asyncio.Future]) -> None:
-        def callback(the_value: IntentCallbackResult) -> T:
+        def callback(the_value: sdk_models.IntentCallbackResult) -> None:
             self.logger.debug(
                 f"Received a result related to the intent '{_scrub_bytes(intent)}' for {self.to_string()}")
             if future is not None:
@@ -176,14 +166,14 @@ class _MessageSender:
         intent_dictionary: Dict[str, Any] = intent.__dict__
         intent_dictionary = remove_none(intent_dictionary)
         body: Dict[str, Any] = {"intent": intent_dictionary}
-        await self.send_message(SocketEvent.INSTRUCTIONS, body, callback)
+        await self.send_message(sdk_models.SocketEvent.INSTRUCTIONS, body, callback)
 
     async def send_acknowledgment(self, success: bool) -> None:
-        acknowledgment: AcknowledgmentInstruction = {"success": success}
-        await self.send_message(SocketEvent.INSTRUCTIONS, {"acknowledgment": acknowledgment})
+        acknowledgment: sdk_models.AcknowledgmentInstruction = {"success": success}
+        await self.send_message(sdk_models.SocketEvent.INSTRUCTIONS, {"acknowledgment": acknowledgment})
 
     async def send_message(self, event: str, body: Dict[str, Any],
-                           callback: Optional[Callable[[Dict[str, Any]], T]] = None) -> None:
+                           callback: Optional[Callable[[Any], Any]] = None) -> None:
         context_id = self.context_id
         self.logger.debug(
             f"Sending the message {_scrub_bytes(body)} through the '{event}' event for {self.to_string()}" + (
@@ -246,7 +236,7 @@ class Communicator:
         return value
 
     async def _send_message(self, event: str, body: Dict[str, Any],
-                            callback: Optional[Callable[[Dict[str, Any]], T]] = None) -> None:
+                            callback: Optional[Callable[[Any], Any]] = None) -> None:
         await self._sender.send_message(event, body, callback)
 
 
@@ -418,22 +408,19 @@ class PicteusExtension:
     async def on_upgrade(self, communicator: Communicator, versions: Versions) -> None:
         pass
 
-    # noinspection PyMethodMayBeStatic,unused-parameter
     async def on_setup(self, communicator: Communicator, value: SettingsValue, reason: SetupReason) -> None:
         pass
 
-    # noinspection PyUnusedLocal
+    # noinspection unused-parameter
     async def on_assess(self, communicator: Communicator, value: SettingsValue) -> None:
         await self._api_helper.extension.set_report([])
 
-    # noinspection PyMethodMayBeStatic,unused-parameter
     async def on_declare_ai_models(self, communicator: Communicator, value: SettingsValue) -> None:
         pass
 
     async def on_terminate(self) -> None:
         pass
 
-    # noinspection PyMethodMayBeStatic
     async def on_event(self, communicator: Communicator, event: EventName, value: EventValue) -> Any | None:
         if event == EventName.IMAGE_CREATED:
             return await self.on_image_created(communicator, self._extract_event_value_id(value))
@@ -521,7 +508,6 @@ class PicteusExtension:
                                  parameters: CommandParameters) -> None:
         raise CallbackNotImplementedError("on_process_command", self.to_string())
 
-    # noinspection PyMethodMayBeStatic,unused-parameter
     async def on_compute_text_embeddings(self, communicator: Communicator, text: str,
                                          ai_model: Optional[AiModel] = None) -> list[float]:
         raise CallbackNotImplementedError("on_compute_text_embeddings", self.to_string())
@@ -593,14 +579,14 @@ class PicteusExtension:
         return self.get_extension_api().extension_get_settings(id=self.extension_id).value
 
     # noinspection PyMethodMayBeStatic
-    def _get_parameters(self) -> ExtensionParameters:
+    def _get_parameters(self) -> sdk_models.ExtensionParameters:
         with open(os.path.join(PicteusExtension.get_extension_home_directory_path(), "parameters.json"), "r") as file:
             parameters = json.load(file)
             return parameters
 
     async def _connect_socket(self, queue) -> None:
         self.logger.info(f"Connecting the {self.to_string()} to the server")
-        # The Socket.io Python documentation is available at https://python-socketio.readthedocs.io/en/latest/client.html
+        # The Socket.IO Python documentation is available at https://python-socketio.readthedocs.io/en/latest/client.html
         use_ssl: bool = self.web_services_base_url.startswith("https")
         tcp_connector = aiohttp.TCPConnector(ssl=use_ssl, verify_ssl=False if use_ssl else True)
         self.session = aiohttp.ClientSession(connector=tcp_connector)
@@ -612,18 +598,18 @@ class PicteusExtension:
         async def connect() -> None:
             self.logger.info(f"The {self.to_string()} socket is connected")
 
-            async def handle_response(result: ConnectionResult) -> None:
+            async def handle_response(result: sdk_models.ConnectionResult) -> None:
                 maximum_payload_size_in_bytes: int = result.get("maximumPayloadSizeInBytes", -1)
                 self.logger.debug(
                     f"The {self.to_string()} socket has a maximum payload size of {maximum_payload_size_in_bytes} bytes")
                 global_sender.maximum_payload_size_in_bytes = maximum_payload_size_in_bytes
 
-            connection_payload: ConnectionPayload = {
+            connection_payload: sdk_models.ConnectionPayload = {
                 "isOpen": True,
                 "sdkVersion": PicteusExtension.get_sdk_version(),
-                "environment": RuntimeEnvironment.PYTHON
+                "environment": sdk_models.RuntimeEnvironment.PYTHON
             }
-            await global_sender.send_message(SocketEvent.CONNECTION, dict(connection_payload), handle_response)
+            await global_sender.send_message(sdk_models.SocketEvent.CONNECTION, dict(connection_payload), handle_response)
 
         @sio.event
         def connect_error(_data) -> None:
@@ -633,9 +619,9 @@ class PicteusExtension:
         def disconnect() -> None:
             self.logger.info(f"The {self.to_string()} socket is disconnected")
 
-        @sio.on(SocketEvent.EVENTS)
-        async def on_message(event: EventCommand) -> Any | None:
-            command: EventCommand = event
+        @sio.on(sdk_models.SocketEvent.EVENTS)
+        async def on_message(event: sdk_models.EventCommand) -> Any | None:
+            command: sdk_models.EventCommand = event
             channel: str = command["channel"]
             milliseconds: int = command["milliseconds"]
             context_id: str = command["contextId"]
@@ -652,52 +638,63 @@ class PicteusExtension:
 
             async def handle_event() -> Any | None:
                 try:
-                    typed_channel: Union[EventName, ExtensionChannel] = ExtensionChannel(channel)
+                    typed_channel: Union[EventName, sdk_models.ExtensionChannel] = sdk_models.ExtensionChannel(channel)
                 except ValueError:
                     typed_channel = EventName(channel)
-                requires_result: bool = (
-                        typed_channel != ExtensionChannel.SETTINGS
-                        and typed_channel != ExtensionChannel.ASSESS
-                        and typed_channel != ExtensionChannel.DECLARE_AI_MODELS
-                )
+                assessment_failure_title: str = "Assessment failure"
                 result: Any | None = None
                 success: bool = False
                 try:
-                    if typed_channel == ExtensionChannel.SETTINGS:
+                    if typed_channel == sdk_models.ExtensionChannel.SETTINGS:
+                        settings_value = value["value"]
                         await self._run_lifecycle_callback(
                             "Settings management failure",
-                            lambda: self.on_setup(communicator, value["value"], SetupReason.SETTINGS)
+                            lambda: self.on_setup(communicator, settings_value, SetupReason.SETTINGS)
                         )
-                    elif typed_channel == ExtensionChannel.ASSESS:
+                        result = True
                         await self._run_lifecycle_callback(
-                            "Assessment failure",
-                            lambda: self.on_assess(communicator, value["value"])
+                            assessment_failure_title,
+                            lambda: self.on_assess(communicator, settings_value),
+                            should_rethrow=False
                         )
-                    elif typed_channel == ExtensionChannel.DECLARE_AI_MODELS:
+                    elif typed_channel == sdk_models.ExtensionChannel.ASSESS:
                         await self._run_lifecycle_callback(
-                            ExtensionApiHelper.DEFAULT_AI_MODELS_DECLARATION_ERROR_TITLE,
-                            lambda: self.on_declare_ai_models(communicator, value["value"]),
-                            default_diagnostic_key=ExtensionDiagnosticKey.AI_MODELS
+                            assessment_failure_title,
+                            lambda: self.on_assess(communicator, value["value"]),
+                            should_rethrow=False
                         )
-                    elif typed_channel == ExtensionChannel.VERSIONS:
+                        result = True
+                    elif typed_channel == sdk_models.ExtensionChannel.DECLARE_AI_MODELS:
+                        try:
+                            await self.on_declare_ai_models(communicator, value["value"])
+                            result = {"success": True}
+                        except Exception as declaration_exception:
+                            result = {"success": False, "error": str(declaration_exception)}
+                    elif typed_channel == sdk_models.ExtensionChannel.VERSIONS:
                         previous: Optional[str] = value.get("previous", None)
                         current: str = value["current"]
                         upgrade: bool = value["upgrade"]
                         if upgrade:
                             await self.on_upgrade(communicator, Versions(current, previous))
                         result = True
-                    elif typed_channel == ExtensionChannel.READY:
+                    elif typed_channel == sdk_models.ExtensionChannel.READY:
+                        settings_value = value["value"]
                         try:
-                            await self.on_setup(communicator, value["value"], SetupReason.START)
+                            await self.on_setup(communicator, settings_value, SetupReason.START)
                             result = True
                         except Exception as inner_exception:
                             await self._error_handler.report_callback_error("Setup failure", inner_exception)
                             self.exit(3, inner_exception,
                                       "an error occurred during the execution of the 'on_setup()' method on start: stopping the process")
-                    elif typed_channel == ExtensionChannel.IMAGE_GENERATE_POLL:
+                        await self._run_lifecycle_callback(
+                            assessment_failure_title,
+                            lambda: self.on_assess(communicator, settings_value),
+                            should_rethrow=False
+                        )
+                    elif typed_channel == sdk_models.ExtensionChannel.IMAGE_GENERATE_POLL:
                         await self._image_generation_handler.handle_poll(communicator,
                                                                          value)  # type: ignore[arg-type]
-                    elif typed_channel == ExtensionChannel.IMAGE_GENERATE_CANCEL:
+                    elif typed_channel == sdk_models.ExtensionChannel.IMAGE_GENERATE_CANCEL:
                         await self._image_generation_handler.handle_cancel(communicator,
                                                                            value)  # type: ignore[arg-type]
                     else:
@@ -713,12 +710,12 @@ class PicteusExtension:
                         sender,
                         inner_exception
                     )
+                    if typed_channel == sdk_models.ExtensionChannel.SETTINGS:
+                        result = False
                 finally:
                     # We use the synchronous variant because we want the events to be handled in creation order
                     communicator.send_acknowledgment(success)
-                if requires_result is True and result is not None:
-                    return result
-                return None
+                return result
 
             return await handle_event()
 
@@ -747,17 +744,14 @@ class PicteusExtension:
             title: str,
             callback: Callable[[], Awaitable[None]],
             *,
-            default_diagnostic_key: Optional[str] = None
+            should_rethrow: bool = True
     ) -> None:
         try:
             await callback()
         except Exception as callback_exception:
-            await self._error_handler.report_callback_error(
-                title,
-                callback_exception,
-                default_diagnostic_key=default_diagnostic_key
-            )
-            raise
+            await self._error_handler.report_callback_error(title, callback_exception)
+            if should_rethrow:
+                raise
 
     async def _disconnect_socket(self) -> None:
         self.logger.info(f"Disconnecting the {self.to_string()} from the server")

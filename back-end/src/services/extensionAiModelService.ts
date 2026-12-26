@@ -64,8 +64,6 @@ export class ExtensionAiModelService
   implements OnModuleInit, OnModuleDestroy
 {
 
-  private readonly pendingDeclarationExtensionIds: Set<string> = new Set<string>();
-
   constructor(private readonly regularDatabaseService: RegularDatabaseService, private readonly extensionRegistry: ExtensionRegistry, private readonly extensionConnectionRegistry: ExtensionConnectionRegistry, private readonly extensionSettingsService: ExtensionSettingsService, private readonly notifierService: NotifierService)
   {
     logger.debug("Instantiating an ExtensionAiModelService");
@@ -73,13 +71,17 @@ export class ExtensionAiModelService
 
   async onModuleInit(): Promise<void>
   {
+    this.extensionSettingsService.setOnSettingsApplied((id: string) =>
+    {
+      void this.triggerAiModelsDeclaration(id);
+    });
     logger.debug("The initializing of a ExtensionAiModelService is over");
   }
 
   onModuleDestroy(): void
   {
     logger.debug("Destroying an ExtensionAiModelService");
-    this.pendingDeclarationExtensionIds.clear();
+    this.extensionSettingsService.setOnSettingsApplied(undefined);
     logger.debug("Destroyed an ExtensionAiModelService");
   }
 
@@ -139,8 +141,7 @@ export class ExtensionAiModelService
       }
     }
 
-    const isPendingDeclaration = this.pendingDeclarationExtensionIds.delete(id);
-    if (hasModelsChanged === true || hasInstructionsChanged === true || isPendingDeclaration === true)
+    if (hasModelsChanged === true || hasInstructionsChanged === true)
     {
       this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.AiModels, undefined, { id });
     }
@@ -170,11 +171,10 @@ export class ExtensionAiModelService
   async deleteForExtension(id: string): Promise<void>
   {
     logger.debug(`Deleting AI models for the extension with id '${id}'`);
-    this.pendingDeclarationExtensionIds.delete(id);
     await this.regularDatabaseService.aiModel.deleteMany({ where: { extensionId: id } });
   }
 
-  async declareAiModels(id: string): Promise<void>
+  async declareAiModels(id: string): Promise<ExtensionAiModel[]>
   {
     logger.info(`Requesting AI models declaration for the extension with id '${id}'`);
     const manifest: ExtendedManifest = await this.extensionRegistry.getOrThrow(id);
@@ -186,11 +186,16 @@ export class ExtensionAiModelService
     this.extensionConnectionRegistry.checkConnected(id);
 
     const settings = await this.extensionSettingsService.getSettings(id);
-    this.pendingDeclarationExtensionIds.add(id);
-    this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.DeclareAiModels, undefined, {
+    type AiModelsDeclarationResult = { readonly success: true } | { readonly success: false; readonly error: string };
+    const result = await this.notifierService.emitAndWait<AiModelsDeclarationResult>(EventEntity.Extension, ExtensionEventAction.DeclareAiModels, undefined, {
       id,
       value: settings.value
-    }, id);
+    }, id, `the extension with id '${id}' to declare its AI models`);
+    if (result.success === false)
+    {
+      parametersChecker.throwInternalError(result.error);
+    }
+    return await this.findAiModels(id);
   }
 
   async triggerAiModelsDeclaration(id: string): Promise<void>

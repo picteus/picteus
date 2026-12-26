@@ -50,10 +50,8 @@ class TestPythonExtension(PicteusExtension):
         save_blotter_file("onSetup", {"reason": str(reason), "value": value})
         if reason == SetupReason.START and "--failOnSetupStart" in sys.argv:
             raise Exception("onSetupStart")
-        if reason == SetupReason.SETTINGS:
-            if value.get("parameter") == "failOnSetupSettings":
-                raise Exception("onSetupSettings")
-            await self.on_declare_ai_models(communicator, value)
+        if reason == SetupReason.SETTINGS and value.get("parameter") == "failOnSetupSettings":
+            raise Exception("onSetupSettings")
 
     async def on_declare_ai_models(self, communicator: Communicator, value: SettingsValue) -> None:
         await super().on_declare_ai_models(communicator, value)

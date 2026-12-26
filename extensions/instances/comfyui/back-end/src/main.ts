@@ -120,8 +120,6 @@ class ComfyUiExtension extends PicteusExtension
       this.temporaryDirectoryPath = undefined;
       this.comfyExtensionInstalled = false;
     }
-
-    await this.onAssess(communicator, value);
   }
 
   protected async onAssess(communicator: Communicator, _value: SettingsValue): Promise<void>

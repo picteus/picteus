@@ -6,20 +6,18 @@ import {
   type Diagnostic,
   DiagnosticConcern,
   DiagnosticSeverity,
-  ExtensionDiagnosticKey,
   GenerationError,
   GenerationErrorCode,
   type ImageGenerationContext,
   type ImageGenerationRequest,
   type ImageGenerationResult,
   type Information,
-  PicteusError,
   PicteusExtension,
   type SettingsValue,
   SetupReason
 } from "@picteus/extension-sdk";
 
-import { OpenAiClient, OpenAiError } from "./openAiClient.js";
+import { OpenAiClient } from "./openAiClient.js";
 import { OpenAiImageGenerator } from "./openAiImageGenerator.js";
 import { OpenAiVisionEnricher } from "./openAiVisionEnricher.js";
 
@@ -39,30 +37,15 @@ class OpenAiExtension extends PicteusExtension
 
   private providerClient?: OpenAiClient;
 
-  protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
+  protected async onSetup(_communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
-    const previousApiKey: string | undefined = this.providerApiKey;
     this.providerApiKey = value["apiKey"];
     this.maximumTokens = value["maximumTokens"];
     this.providerClient = this.providerApiKey === undefined ? undefined : new OpenAiClient(this.providerApiKey);
 
-    await this.onAssess(communicator, value);
-
     if (reason === SetupReason.Start)
     {
       await this.getApiHelper().repositories.ensureExtensionRepository();
-    }
-
-    if (reason === SetupReason.Settings && this.providerApiKey !== previousApiKey)
-    {
-      if (this.providerClient !== undefined)
-      {
-        await this.onDeclareAiModels(communicator, value);
-      }
-      else
-      {
-        await this.getApiHelper().extension.deleteDiagnostics(ExtensionDiagnosticKey.AiModels);
-      }
     }
   }
 
@@ -74,23 +57,12 @@ class OpenAiExtension extends PicteusExtension
       return;
     }
 
-    await this.getApiHelper().extension.declareAiModels(
-      async () =>
-      {
-        const models = await client.getAvailableModels();
-        return models.map(model =>
-          model.modalities.includes(AiModelModality.ImageGeneration) === true
-            ? { ...model, specifications: { imageGeneration: this.providerImageGenerator.computeSpecification() } }
-            : model);
-      },
-      {
-        classifyConcern: (error: unknown) =>
-          error instanceof OpenAiError && error.code === GenerationErrorCode.Authentication
-            ? DiagnosticConcern.Authentication
-            : DiagnosticConcern.Connectivity,
-        formatErrorExplanation: (error: unknown) =>
-          `Failed to retrieve available models from the ${OpenAiExtension.providerName} API. Reason: ${PicteusError.extractMessage(error)}`
-      }
+    const models = await client.getAvailableModels();
+    await this.getApiHelper().extension.setAiModels(
+      models.map(model =>
+        model.modalities.includes(AiModelModality.ImageGeneration) === true
+          ? { ...model, specifications: { imageGeneration: this.providerImageGenerator.computeSpecification() } }
+          : model)
     );
   }
 

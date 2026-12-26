@@ -2835,7 +2835,9 @@ describe("Image with application", () =>
       return JSON.parse(fs.readFileSync(eventFilePath, { encoding: "utf8" }));
     };
 
-    // With no captions, eligible tags nor embeddings configuration, features, tags and embeddings events are not emitted at startup, only plain tags are
+    // With no captions, eligible tags nor embeddings configuration, features, tags and embeddings events are not emitted on synchronize, only plain tags are
+    await base.getExtensionController().synchronize(extension1.manifest.id);
+    await base.getExtensionController().synchronize(extension2.manifest.id);
     await waitForFilePaths(extension2FunctionFilePaths);
     checkFilePaths([ extension1TagsFilePath, extension1FeaturesFilePath, extension1EmbeddingsFilePath ], false);
     checkFilePaths([ extension1FeaturesEventFilePath, extension1TagsEventFilePath, extension1EmbeddingsEventFilePath ], false);

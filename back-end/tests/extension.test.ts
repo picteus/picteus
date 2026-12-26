@@ -1988,8 +1988,12 @@ describe("Extensions", () =>
       base.expectEvent(listener, EventEntity.Extension, ExtensionEventAction.Settings, {
         id: manifest.id,
         value
-      }, undefined, 1, manifest.id);
+      }, undefined, 1, manifest.id, true);
       expect((await base.getExtensionController().getSettings(Base.allPolicyContext, manifest.id)).value).toEqual(value);
+
+      // Re-saving unchanged settings does not emit another Settings notification
+      await base.getExtensionController().setSettings(Base.allPolicyContext, manifest.id, new ExtensionSettings(value));
+      expect(listener).toHaveBeenCalledTimes(1);
 
       // We test faulty parameters
       {
@@ -2772,18 +2776,25 @@ describe("Extensions", () =>
         base.createInvalidIdError(extension1Id, "the extension is not connected")
       );
 
-      // We verify a manual assess refreshes report.date and emits an event even when the subsequent setReport is unchanged or empty
+      // We verify a manual assess refreshes report.date, emits an event, and returns the updated report even when setReport is unchanged or empty
       const extensionConnectionRegistry = base.getModuleProvider(ExtensionConnectionRegistry, true);
+      const notifierService = base.getModuleProvider(NotifierService, true);
       const assessReportEvents = createReportEventTracker();
       extensionConnectionRegistry.onConnection(extension1Id, true);
+      let nextAssessReportPayload = new Report([]);
+      const assessListener = notifierService.on(EventEntity.Extension, ExtensionEventAction.Assess, undefined, async (_event, _value, _marker, onResult) =>
+      {
+        await extensionController.setReport(Base.allPolicyContext, extension1Id, nextAssessReportPayload);
+        onResult?.(true as unknown as object);
+      });
       try
       {
         const initialHealthyReport = await extensionController.setReport(Base.allPolicyContext, extension1Id, new Report([]));
         assessReportEvents.expectNotEmitted();
 
         await base.wait(10);
-        await extensionController.assess(extension1Id);
-        const reassessedHealthyReport = await extensionController.setReport(Base.allPolicyContext, extension1Id, new Report([]));
+        nextAssessReportPayload = new Report([]);
+        const reassessedHealthyReport = await extensionController.assess(extension1Id);
         expect(reassessedHealthyReport.diagnostics).toEqual([]);
         expect(reassessedHealthyReport.date).toBeGreaterThan(initialHealthyReport.date);
         assessReportEvents.expectEmitted(extension1Id);
@@ -2796,8 +2807,8 @@ describe("Extensions", () =>
         assessReportEvents.expectEmitted(extension1Id);
 
         await base.wait(10);
-        await extensionController.assess(extension1Id);
-        const reassessedErrorReport = await extensionController.setReport(Base.allPolicyContext, extension1Id, unchangedPayload);
+        nextAssessReportPayload = unchangedPayload;
+        const reassessedErrorReport = await extensionController.assess(extension1Id);
         expect(reassessedErrorReport.date).toBeGreaterThan(firstErrorReport.date);
         expect(reassessedErrorReport.information).toEqual(firstErrorReport.information);
         expect(reassessedErrorReport.diagnostics).toEqual(firstErrorReport.diagnostics);
@@ -2811,6 +2822,7 @@ describe("Extensions", () =>
       }
       finally
       {
+        assessListener.off();
         extensionConnectionRegistry.clear(extension1Id);
       }
     }
@@ -3098,9 +3110,9 @@ describe("Extensions", () =>
         });
       });
     };
-    const expectSingleAiModel = async (name: string): Promise<void> =>
+    const expectSingleAiModel = async (name: string, models?: ExtensionAiModel[]): Promise<void> =>
     {
-      const aiModels = await extensionController.listAiModels();
+      const aiModels = models ?? await extensionController.listAiModels();
       expect(aiModels).toEqual([
         {
           extensionId,
@@ -3110,6 +3122,14 @@ describe("Extensions", () =>
           creationDate: expect.any(Number)
         }
       ]);
+    };
+    const expectHealthyReportWithExecutionDiagnostic = (report: ExtensionReport, executionKey: string): void =>
+    {
+      expect(report.extensionId).toEqual(extensionId);
+      expect(report.information?.content).toEqual("Assessed successfully");
+      expect(report.diagnostics).toHaveLength(1);
+      expect(report.diagnostics[0].origin).toEqual(DiagnosticOrigin.Execution);
+      expect(report.diagnostics[0].key).toEqual(executionKey);
     };
     const expectFallbackReportError = async (
       title: string,
@@ -3139,16 +3159,6 @@ describe("Extensions", () =>
         expect(executionDiagnostics[0].key).toEqual(options.expectedExecutionKey);
       }
     };
-    const triggerAndWaitForDeclareAiModels = async (parameter: string): Promise<void> =>
-    {
-      const declarationCountBefore = countBlotterEvents("onDeclareAiModels", entry => entry.value?.value?.parameter === parameter);
-      expect(await extensionController.declareAiModels(extensionId)).toBeUndefined();
-      await waitForExpect(() =>
-      {
-        const declarationCountAfter = countBlotterEvents("onDeclareAiModels", entry => entry.value?.value?.parameter === parameter);
-        expect(declarationCountAfter).toBeGreaterThan(declarationCountBefore);
-      });
-    };
 
     {
       const extension = await extensionController.install(ExtensionState.Enabled, false, builtArchive);
@@ -3163,6 +3173,8 @@ describe("Extensions", () =>
       {
         const startSetup = await waitForEvent("onSetup", entry => entry.value?.reason === "start");
         expect(startSetup).toEqual({ reason: "start", value: {} });
+        const startAssess = await waitForEvent("onAssess", entry => Object.keys(entry.value?.value ?? {}).length === 0);
+        expect(startAssess).toEqual({ value: {} });
       }
       {
         // Startup automatically triggers onDeclareAiModels after onSetup(..., Start) succeeds
@@ -3179,35 +3191,25 @@ describe("Extensions", () =>
         await waitForExpect(async () => expectSingleAiModel("Model value"));
       }
 
-      // Seed an execution-origin diagnostic and verify assess updates only the report bucket without erasing execution-origin diagnostics
+      // Seed an execution-origin diagnostic and verify assess updates only the report bucket without erasing execution-origin diagnostics and returns the updated report
+      const diagnosticKey = "sticky-key";
       await extensionController.addDiagnostics(Base.allPolicyContext, extensionId, [
-        new KeyedDiagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Connectivity, "Sticky execution diagnostic", "sticky-key")
+        new KeyedDiagnostic(DiagnosticSeverity.Warning, DiagnosticConcern.Connectivity, "Sticky execution diagnostic", diagnosticKey)
       ]);
-      await extensionController.assess(extensionId);
-      {
-        const assessValue = await waitForEvent("onAssess", entry => entry.value?.value?.parameter === "value");
-        expect(assessValue).toEqual({ value: { parameter: "value" } });
-      }
-      await waitForExpect(async () =>
-      {
-        const reports = await extensionController.listReports();
-        expect(reports).toHaveLength(1);
-        expect(reports[0].extensionId).toEqual(extensionId);
-        expect(reports[0].information?.content).toEqual("Assessed successfully");
-        expect(reports[0].diagnostics).toHaveLength(1);
-        expect(reports[0].diagnostics[0].origin).toEqual(DiagnosticOrigin.Execution);
-        expect(reports[0].diagnostics[0].key).toEqual("sticky-key");
-      });
+      const assessedReport = await extensionController.assess(extensionId);
+      expectHealthyReportWithExecutionDiagnostic(assessedReport, diagnosticKey);
 
       // An unhandled error inside onAssess publishes a fallback report error without killing the process or touching execution-origin diagnostics
       await extensionController.setSettings(Base.allPolicyContext, extensionId, new ExtensionSettings({ parameter: "failOnAssess" }));
       await waitForEvent("onSetup", entry => entry.value?.reason === "settings" && entry.value?.value?.parameter === "failOnAssess");
       await waitForEvent("onDeclareAiModels", entry => entry.value?.value?.parameter === "failOnAssess");
-      await extensionController.assess(extensionId);
-      await waitForExpect(async () => expectFallbackReportError("Assessment failure", "onAssess", {
+      const failedAssessReport = await extensionController.assess(extensionId);
+      expect(failedAssessReport.extensionId).toEqual(extensionId);
+      expect(failedAssessReport.information).toBeUndefined();
+      await expectFallbackReportError("Assessment failure", "onAssess", {
         expectUndefinedInformation: true,
-        expectedExecutionKey: "sticky-key"
-      }));
+        expectedExecutionKey: diagnosticKey
+      });
 
       // An unhandled error inside onSetup(..., Settings) publishes a fallback setup error report, keeps the process alive, and skips onDeclareAiModels
       await extensionController.setSettings(Base.allPolicyContext, extensionId, new ExtensionSettings({ parameter: "failOnSetupSettings" }));
@@ -3216,17 +3218,23 @@ describe("Extensions", () =>
       expect(countBlotterEvents("onDeclareAiModels", entry => entry.value?.value?.parameter === "failOnSetupSettings")).toEqual(0);
       expect((await extensionController.listAiModels())[0].name).toEqual("Model failOnAssess");
 
-      // An unhandled error inside onDeclareAiModels preserves existing models and publishes a fallback report error without touching execution-origin diagnostics; explicit declareAiModels returns immediately without throwing
+      // An unhandled error inside onDeclareAiModels preserves existing models and leaves report/execution diagnostics untouched; explicit declareAiModels rejects with the declaration error
       await extensionController.setSettings(Base.allPolicyContext, extensionId, new ExtensionSettings({ parameter: "failOnDeclareAiModels" }));
+      await waitForEvent("onAssess", entry => entry.value?.value?.parameter === "failOnDeclareAiModels");
       await waitForEvent("onDeclareAiModels", entry => entry.value?.value?.parameter === "failOnDeclareAiModels");
-      await waitForExpect(async () => expectFallbackReportError("Settings management failure", "onDeclareAiModels", {
-        expectedExecutionKey: "sticky-key"
-      }));
+      await waitForExpect(async () =>
+      {
+        const reports = await extensionController.listReports();
+        expect(reports).toHaveLength(1);
+        expectHealthyReportWithExecutionDiagnostic(reports[0], diagnosticKey);
+      });
       expect((await extensionController.listAiModels())[0].name).toEqual("Model failOnAssess");
-      await triggerAndWaitForDeclareAiModels("failOnDeclareAiModels");
-      await waitForExpect(async () => expectFallbackReportError("AI models declaration failure", "onDeclareAiModels", {
-        expectedExecutionKey: "sticky-key"
-      }));
+      await expect(extensionController.declareAiModels(extensionId)).rejects.toThrow("onDeclareAiModels");
+      {
+        const reports = await extensionController.listReports();
+        expect(reports).toHaveLength(1);
+        expectHealthyReportWithExecutionDiagnostic(reports[0], diagnosticKey);
+      }
       expect((await extensionController.listAiModels())[0].name).toEqual("Model failOnAssess");
 
       // Clearing models with [] updates the list while preserving unrelated execution diagnostics
@@ -3239,15 +3247,16 @@ describe("Extensions", () =>
         expect(reports).toHaveLength(1);
         const executionDiagnostics = reports[0].diagnostics.filter(diagnostic => diagnostic.origin === DiagnosticOrigin.Execution);
         expect(executionDiagnostics).toHaveLength(1);
-        expect(executionDiagnostics[0].key).toEqual("sticky-key");
+        expect(executionDiagnostics[0].key).toEqual(diagnosticKey);
       });
 
-      // Recovery re-declares models and explicit declareAiModels triggers declaration asynchronously without returning a body
+      // Recovery re-declares models and explicit declareAiModels returns the declared AI models synchronously
       await extensionController.setSettings(Base.allPolicyContext, extensionId, new ExtensionSettings({ parameter: "recovered" }));
       await waitForEvent("onSetup", entry => entry.value?.reason === "settings" && entry.value?.value?.parameter === "recovered");
       await waitForEvent("onDeclareAiModels", entry => entry.value?.value?.parameter === "recovered");
-      await triggerAndWaitForDeclareAiModels("recovered");
-      await waitForExpect(async () => expectSingleAiModel("Model recovered"));
+      const declaredModels = await extensionController.declareAiModels(extensionId);
+      await expectSingleAiModel("Model recovered", declaredModels);
+      await expectSingleAiModel("Model recovered");
 
       const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName);
       // We send an image command to check that the throttling bottleneck keeps not waiting for a socket response coming from the extension
@@ -3476,7 +3485,7 @@ describe("Extensions", () =>
         createExtensionEvent(ExtensionEventAction.Process, ActionState.Started),
         createExtensionEvent(ExtensionEventAction.State, ActionState.Started),
         createExtensionEvent(ExtensionEventAction.Connection, ActionState.Started),
-        ...createLogEvents(5)
+        ...createLogEvents(3)
       ]);
     }
     finally

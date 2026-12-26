@@ -6,13 +6,11 @@ import json
 import unittest
 from typing import Any, Dict, List
 
-from picteus_extension_sdk.api_helper import ExtensionApiHelper, GenerationApiHelper, PollCheckResult
+from picteus_extension_sdk.api_helper import GenerationApiHelper, PollCheckResult
 from picteus_extension_sdk.errors import GenerationError
-from picteus_extension_sdk.generated.sdk_models import ExtensionDiagnosticKey
 from picteus_extension_sdk.generated.view_kit import UiContainer
 from picteus_ws_client import (
     AssetKind,
-    DiagnosticConcern,
     GenerationErrorCode,
     GenerationInputSlotRole,
     GenerationRecipe,
@@ -363,54 +361,9 @@ class ExtensionApiHelperTestCase(unittest.IsolatedAsyncioTestCase):
 
         context.extension_api.reset_mock()
         sample_models = [create_sample_ai_model()]
-        stored_without_clear = await context.helper.extension.set_ai_models(sample_models, should_clear_diagnostic=False)
-        self.assertEqual(len(stored_without_clear), 1)
+        stored_models = await context.helper.extension.set_ai_models(sample_models)
+        self.assertEqual(len(stored_models), 1)
         context.extension_api.extension_delete_diagnostics.assert_not_called()
-
-        async def load_models() -> List[Any]:
-            return sample_models
-
-        declared = await context.helper.extension.declare_ai_models(load_models)
-        self.assertIsNotNone(declared)
-        context.extension_api.extension_delete_diagnostics.assert_called_once_with(
-            id=EXTENSION_IDENTIFIER,
-            key=ExtensionDiagnosticKey.AI_MODELS
-        )
-
-        context.extension_api.reset_mock()
-
-        async def fail_auth() -> List[Any]:
-            raise RuntimeError("401 unauthorized")
-
-        custom_error_title = "Auth failure"
-        custom_action = "Update key"
-        custom_prefix = "Custom:"
-        failed_custom = await context.helper.extension.declare_ai_models(
-            fail_auth,
-            error_title=custom_error_title,
-            classify_concern=lambda _error: DiagnosticConcern.AUTHENTICATION,
-            format_error_explanation=lambda error: f"{custom_prefix} {error}",
-            action=custom_action
-        )
-        self.assertIsNone(failed_custom)
-        custom_diagnostic = context.extension_api.extension_add_diagnostics.call_args.kwargs["keyed_diagnostic"][0]
-        self.assertEqual(custom_diagnostic.concern, DiagnosticConcern.AUTHENTICATION)
-        self.assertEqual(custom_diagnostic.title, custom_error_title)
-        self.assertTrue(custom_diagnostic.explanation.startswith(custom_prefix))
-        self.assertEqual(custom_diagnostic.action, custom_action)
-
-        context.extension_api.reset_mock()
-        network_error_message = "Network down"
-
-        async def fail_network() -> List[Any]:
-            raise RuntimeError(network_error_message)
-
-        failed_default = await context.helper.extension.declare_ai_models(fail_network)
-        self.assertIsNone(failed_default)
-        default_diagnostic = context.extension_api.extension_add_diagnostics.call_args.kwargs["keyed_diagnostic"][0]
-        self.assertEqual(default_diagnostic.concern, DiagnosticConcern.CONNECTIVITY)
-        self.assertEqual(default_diagnostic.title, ExtensionApiHelper.DEFAULT_AI_MODELS_DECLARATION_ERROR_TITLE)
-        self.assertIn(network_error_message, default_diagnostic.explanation)
 
 
 class GenerationApiHelperTestCase(unittest.IsolatedAsyncioTestCase):

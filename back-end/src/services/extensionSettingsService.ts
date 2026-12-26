@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { Prisma } from ".prisma/client";
 
 import { logger } from "../logger";
-import { deepCopy, stringify } from "../utils";
+import { canonicalizeJson, deepCopy, stringify } from "../utils";
 import { Json } from "../bos";
 import { ExtensionSettings } from "../dtos/app.dtos";
 import { ExtensionRegistry } from "./extensionRegistry";
@@ -30,9 +30,16 @@ export interface ExtensionSettingsVersions
 export class ExtensionSettingsService
 {
 
+  private onSettingsApplied?: (id: string) => void;
+
   constructor(private readonly regularDatabaseService: RegularDatabaseService, private readonly extensionRegistry: ExtensionRegistry, private readonly notifierService: NotifierService)
   {
     logger.debug("Instantiating an ExtensionSettingsService");
+  }
+
+  setOnSettingsApplied(listener?: (id: string) => void): void
+  {
+    this.onSettingsApplied = listener;
   }
 
   async getPersistedSettings(id: string): Promise<Prisma.ExtensionSettingsGetPayload<true> | null>
@@ -112,14 +119,7 @@ export class ExtensionSettingsService
     {
       parametersChecker.throwBadParameter("settings", stringify(settings, false), `it does not comply with the settings JSON schema. Reason: '${(error as Error).message}'`);
     }
-    const objectValue = { extensionId: id, value: value as Prisma.InputJsonValue };
-    await this.regularDatabaseService.extensionSettings.upsert({
-      where: { extensionId: id },
-      create: objectValue,
-      update: objectValue
-    });
-    // We indicate to the extension that its settings have changed so that it can take action
-    this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Settings, undefined, { id, value }, id);
+    await this.persistAndNotifySettingsIfChanged(id, value);
   }
 
   async resetSettings(id: string): Promise<ExtensionSettings>
@@ -129,6 +129,17 @@ export class ExtensionSettingsService
     const withStrippedUiPropertiesExtensionSettings = extension.settings;
     stripAndExtractParametersUiProperties(withStrippedUiPropertiesExtensionSettings);
     const value = computeDefaultValueFromSchema(withStrippedUiPropertiesExtensionSettings);
+    await this.persistAndNotifySettingsIfChanged(id, value);
+    return new ExtensionSettings(value);
+  }
+
+  private async persistAndNotifySettingsIfChanged(id: string, value: Json): Promise<void>
+  {
+    const existing = await this.getPersistedSettings(id);
+    if (existing !== null && existing.value !== null && canonicalizeJson(existing.value) === canonicalizeJson(value))
+    {
+      return;
+    }
     const objectValue = { extensionId: id, value: value as Prisma.InputJsonValue };
     await this.regularDatabaseService.extensionSettings.upsert({
       where: { extensionId: id },
@@ -136,8 +147,13 @@ export class ExtensionSettingsService
       update: objectValue
     });
     // We indicate to the extension that its settings have changed so that it can take action
-    this.notifierService.emit(EventEntity.Extension, ExtensionEventAction.Settings, undefined, { id, value }, id);
-    return new ExtensionSettings(value);
+    this.notifierService.emit<boolean>(EventEntity.Extension, ExtensionEventAction.Settings, undefined, { id, value }, id, (isSuccess: boolean) =>
+    {
+      if (isSuccess === true)
+      {
+        this.onSettingsApplied?.(id);
+      }
+    });
   }
 
   async deleteForExtension(id: string): Promise<void>

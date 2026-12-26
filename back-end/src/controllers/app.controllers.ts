@@ -918,16 +918,20 @@ export class ExtensionController
   @ApiOperation(
     {
       summary: "Requests an extension to declare its AI models",
-      description: "Sends a declaration request to an extension so it can discover and register its available AI models."
+      description: "Sends a declaration request to an extension so it can discover and register its available AI models, and returns the declared AI models."
     }
   )
   @ApiParam({ name: "id", description: "The extension identifier", schema: extensionIdSchema, required: true })
-  @ApiProduces(types.txt)
-  @Header(headers.response.CONTENT_TYPE, types.txt)
-  @HttpCode(NO_CONTENT)
-  @ApiResponse(noContentApiResponseOptions)
+  @ApiResponse(
+    {
+      status: OK,
+      description: "The declared extension AI models",
+      type: ExtensionAiModel,
+      isArray: true
+    }
+  )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionManage ]))
-  async declareAiModels(@Param("id") id: ExtensionIdType): Promise<void>
+  async declareAiModels(@Param("id") id: ExtensionIdType): Promise<ExtensionAiModel[]>
   {
     return await this.extensionAiModelService.declareAiModels(id);
   }
@@ -1061,16 +1065,19 @@ export class ExtensionController
   @ApiOperation(
     {
       summary: "Requests an extension to reassess its health and report",
-      description: "Sends an assessment request to an extension so it can re-evaluate its runtime status and publish a fresh report."
+      description: "Sends an assessment request to an extension so it can re-evaluate its runtime status and publish a fresh report, and returns the updated report."
     }
   )
   @ApiParam({ name: "id", description: "The extension identifier", schema: extensionIdSchema, required: true })
-  @ApiProduces(types.txt)
-  @Header(headers.response.CONTENT_TYPE, types.txt)
-  @HttpCode(NO_CONTENT)
-  @ApiResponse(noContentApiResponseOptions)
+  @ApiResponse(
+    {
+      status: OK,
+      description: "The updated runtime report for the extension",
+      type: ExtensionReport
+    }
+  )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ExtensionManage ]))
-  async assess(@Param("id") id: ExtensionIdType): Promise<void>
+  async assess(@Param("id") id: ExtensionIdType): Promise<ExtensionReport>
   {
     return await this.extensionReportService.assess(id);
   }

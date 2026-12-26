@@ -381,7 +381,13 @@ describe("WebServices", () =>
     // We clean up via the write secrets
     await reportWriteExtensionApi.extensionDeleteDiagnostics({ id: extensionId });
     await reportWriteExtensionApi.extensionSetReport({ id: extensionId, report: { diagnostics: [] } });
-    expect(await reportReadExtensionApi.extensionListReports()).toEqual([]);
+    expect(await reportReadExtensionApi.extensionListReports()).toEqual([
+      {
+        extensionId,
+        diagnostics: [],
+        date: expect.any(Number)
+      }
+    ]);
     await aiModelsWriteExtensionApi.extensionSetAiModels({ id: extensionId, aiModel: [] });
     expect(await aiModelsReadExtensionApi.extensionListAiModels()).toEqual([]);
 

@@ -40,11 +40,9 @@ class ReplicateExtension extends PicteusExtension
 
   private repository?: Repository;
 
-  protected async onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
+  protected async onSetup(_communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>
   {
     this.apiToken = value["apiToken"];
-
-    await this.onAssess(communicator, value);
 
     if (reason === SetupReason.Start)
     {

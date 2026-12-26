@@ -49,8 +49,6 @@ class McpServerExtension extends PicteusExtension
         await this.startMcpServer(communicator, portNumber);
       }
     }
-
-    await this.onAssess(communicator, value);
   }
 
   protected async onAssess(_communicator: Communicator, value: SettingsValue): Promise<void>
