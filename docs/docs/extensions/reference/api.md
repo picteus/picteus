@@ -15,12 +15,12 @@ A core strength of the extension SDK is that it embeds the entirety of the back-
 > : when your extension runs, the `PicteusExtension` base class automatically initializes all REST clients with the server's base URL and authentication credentials (`apiKey`). You do not need to configure HTTP headers, tokens, serialization, or base URLs manually — every back-end service is instantly accessible through typed methods and models.
 
 Your extension can interact with any capability and resource provided by the back-end:
-- search, filter, sort, and paginate through image libraries ;
-- download binary image blobs in various formats (`JPEG`, `PNG`, `WEBP`, `GIF`, `AVIF`, `HEIC`) with on-the-fly resizing and metadata stripping ;
-- ingest and store new images into repositories, preserving parent/child transformation lineages ;
-- extract, attach, and query structured features, tags, and vector embeddings ;
-- inspect and manage collections and storage repositories ;
-- access secure third-party credentials managed within the application via the API Secret service.
+- search, filter, sort, and paginate through image libraries;
+- download binary image blobs in various formats — `JPEG`, `PNG`, `WEBP`, `GIF`, `AVIF`, `HEIC` — with on-the-fly resizing and metadata stripping;
+- ingest and store new images into repositories, preserving parent/child transformation lineages;
+- extract, attach, and query structured features, tags, and vector embeddings;
+- inspect and manage collections and storage repositories;
+- access secure third-party credentials managed within the application via the API secret service.
 
 For the full functional description of all available endpoints and services, see the [Web services API](../../manual/webservicesapi/index.md) documentation.
 
@@ -34,45 +34,44 @@ For the most common extension operations — downloading resized images, attachi
 
 `ApiHelper` is composed of four domain sub-helpers:
 
-### `images` sub-helper (`ImagesApiHelper`)
+### `images` sub-helper — `ImagesApiHelper`
 
 | Method (TypeScript) | Method (Python) | Behavior |
 |:---|:---|:---|
 | `images.get(imageId)` | `await images.get(image_id)` | Fetches the `Image` DTO. |
 | `images.downloadBlob(imageId, options?)` | — | Downloads the image as a `Blob`. Passing `edge` defaults `width`/`height` to that edge, `resizeRender` to `Outbox`, and `stripMetadata` to `true`. |
-| `images.downloadBytes(imageId, options?)` | `await images.download_bytes(image_id, ...)` | Downloads the image as a `Buffer` (TypeScript) or `bytes` (Python), supporting `edge`. |
-| `images.downloadBase64(imageId, options?)` | `await images.download_base64(image_id, ...)` | Downloads the image and returns `{ base64, mimeType }` (`DownloadedImageBase64`). |
+| `images.downloadBytes(imageId, options?)` | `await images.download_bytes(image_id, ...)` | Downloads the image as a `Buffer` in TypeScript or `bytes` in Python, supporting `edge`. |
+| `images.downloadBase64(imageId, options?)` | `await images.download_base64(image_id, ...)` | Downloads the image and returns `DownloadedImageBase64` with `base64` and `mimeType`. |
 | `images.getTags(imageId)` | `await images.get_tags(image_id)` | Lists tags owned by this extension on the image. |
-| `images.setTags(imageId, tags)` / `ensureTags(imageId, tags)` | `await images.set_tags(image_id, tags)` / `ensure_tags(image_id, tags)` | Replaces or merges deduplicated tags for this extension (`ensure*` is a no-op when empty). |
+| `images.setTags(imageId, tags)` / `ensureTags(imageId, tags)` | `await images.set_tags(image_id, tags)` / `ensure_tags(image_id, tags)` | Replaces or merges deduplicated tags for this extension — `ensure*` is a no-op when empty. |
 | `images.setSelfTag(imageId, isEnabled)` | `await images.set_self_tag(image_id, is_enabled)` | Sets `[extensionId]` when enabled or `[]` when disabled. |
 | `images.getFeatures(imageId)` | `await images.get_features(image_id)` | Lists features owned by this extension on the image. |
 | `images.setFeatures(imageId, features)` / `ensureFeatures(imageId, features)` | `await images.set_features(image_id, features)` / `ensure_features(image_id, features)` | Replaces or merges structured `ImageFeature` items for this extension. |
 | `images.setCaptions(imageId, captions)` / `ensureCaptions(imageId, captions)` | `await images.set_captions(image_id, captions)` / `ensure_captions(image_id, captions)` | Writes `ImageFeatureType.Caption` string features from `{ modelTechnicalId, value }` inputs, skipping empty values. |
 | `images.setRecipe(imageId, recipe, options?)` / `ensureRecipe(imageId, recipe, options?)` | `await images.set_recipe(image_id, recipe, ...)` / `ensure_recipe(image_id, recipe, ...)` | Serializes a `GenerationRecipe` JSON feature, optional ViewKit `UiContainer` UI feature, and any `extraFeatures`. |
 | `images.ensureEmbeddings(imageId, embeddings)` | `await images.ensure_embeddings(image_id, embeddings)` | Upserts `ImageEmbedding` vectors for this extension. |
-| `images.getMetadata(imageId)` / `getMetadataJson(imageId)` | `await images.get_metadata(image_id)` / `get_metadata_json(image_id)` | Fetches `ImageMetadata` or parses `metadata.all` into a JSON object (`undefined` / `None` when absent). |
+| `images.getMetadata(imageId)` / `getMetadataJson(imageId)` | `await images.get_metadata(image_id)` / `get_metadata_json(image_id)` | Fetches `ImageMetadata` or parses `metadata.all` into a JSON object — `undefined` or `None` when absent. |
 | `images.getApplicationMetadata(imageId)` | `await images.get_application_metadata(image_id)` | Fetches the `ApplicationMetadata` embedded on the image. |
 
-### `repositories` sub-helper (`RepositoriesApiHelper`)
+### `repositories` sub-helper — `RepositoriesApiHelper`
 
 | Method (TypeScript) | Method (Python) | Behavior |
 |:---|:---|:---|
 | `repositories.get(repositoryId)` | `await repositories.get(repository_id)` | Fetches a `Repository` by ID. |
 | `repositories.ensureExtensionRepository(options?)` | `await repositories.ensure_extension_repository(...)` | Ensures the extension's repository — defaulting `name` to `manifest.name` and `comment` to `The <name> repository` — and caches it in memory unless `shouldForceRefresh` / `should_force_refresh` is set. |
-| `repositories.resolveSourceImageLocation(imageIdOrImage)` | `await repositories.resolve_source_image_location(image_id_or_image)` | Resolves `SourceImageLocation` (`repository`, `repositoryId`, `relativeDirectoryPath`, `nameWithoutExtension`) for storing derived images beside a source image. |
+| `repositories.resolveSourceImageLocation(imageIdOrImage)` | `await repositories.resolve_source_image_location(image_id_or_image)` | Resolves `SourceImageLocation` — `repository`, `repositoryId`, `relativeDirectoryPath`, and `nameWithoutExtension` — for storing derived images beside a source image. |
 | `repositories.storeImage(options)` | `await repositories.store_image(...)` | Stores image bytes into a repository — wrapping `recipe` or `applicationMetadataValue` into `ApplicationMetadata` — and optionally attaches tags, self-tag, JSON/UI recipe features, and `extraFeatures`. Errors from the back-end propagate directly without silent fallback. |
 
-### `extension` sub-helper (`ExtensionApiHelper`)
+### `extension` sub-helper — `ExtensionApiHelper`
 
 | Method (TypeScript) | Method (Python) | Behavior |
 |:---|:---|:---|
 | `extension.setReport(diagnostics, information?)` | `await extension.set_report(diagnostics, information=None)` | Publishes an extension health report; accepts either a plain Markdown string or an `Information` object. |
 | `extension.addDiagnostics(diagnostics)` / `addDiagnostic(diagnostic)` | `await extension.add_diagnostics(diagnostics)` / `add_diagnostic(diagnostic)` | Appends keyed runtime diagnostics. |
 | `extension.deleteDiagnostics(key?)` | `await extension.delete_diagnostics(key=None)` | Deletes keyed diagnostics or all execution diagnostics when `key` is omitted. |
-| `extension.setAiModels(models, options?)` | `await extension.set_ai_models(models, ...)` | Registers declared AI models and clears the `ExtensionDiagnosticKey.AiModels` (`"aiModels"`) diagnostic by default. |
-| `extension.declareAiModels(loader, options?)` | `await extension.declare_ai_models(loader, ...)` | Runs an async model-discovery loader, calls `setAiModels` on success, or records a keyed `ExtensionDiagnosticKey.AiModels` error diagnostic on failure while preserving previously declared models. |
+| `extension.setAiModels(models)` | `await extension.set_ai_models(models)` | Registers declared AI models for this extension and returns the stored `ExtensionAiModel[]`. |
 
-### `generation` sub-helper (`GenerationApiHelper`)
+### `generation` sub-helper — `GenerationApiHelper`
 
 | Method (TypeScript) | Method (Python) | Behavior |
 |:---|:---|:---|
@@ -96,13 +95,13 @@ When you need an endpoint that is not wrapped by `ApiHelper` — such as complex
 | `this.getCollectionApi()` | `self.get_collection_api()` | **Collections**: query, create, inspect, and organize user collections of images. |
 | `this.getExtensionApi()` | `self.get_extension_api()` | **Extensions**: manage extension-related state and query user settings stored on the server. |
 | `this.getGenerationApi()` | `self.get_generation_api()` | **Generations**: inspect generation jobs or submit/report asynchronous job status directly when not using the SDK generation hooks. |
-| `this.getApiSecretApi()` | `self.get_api_secret_api()` | **API Secrets**: securely retrieve encrypted API keys and external access tokens configured in the UI. |
+| `this.getApiSecretApi()` | `self.get_api_secret_api()` | **API secrets**: securely retrieve encrypted API keys and external access tokens configured in the UI. |
 | `this.getImageAttachmentApi()` | `self.get_image_attachment_api()` | **Attachments**: upload, download, and manage arbitrary binary attachment files associated with images. |
-| `this.getMiscellaneousApi()` | `self.get_miscellaneous_api()` | **System & Diagnostics**: query system health, runtime parameters, and server utility endpoints. |
+| `this.getMiscellaneousApi()` | `self.get_miscellaneous_api()` | **System & diagnostics**: query system health, runtime parameters, and server utility endpoints. |
 
 ---
 
-## API usage examples (TypeScript and Python)
+## API usage examples — TypeScript and Python
 
 ### 1. Searching images and querying metadata
 
@@ -256,56 +255,43 @@ await images_helper.set_features(
 ````carousel
 ```typescript
 // TypeScript example: reporting health and declaring dynamic AI models
-import { AiModelModality, DiagnosticConcern } from "@picteus/extension-sdk";
+import { AiModelModality } from "@picteus/extension-sdk";
 
 const extensionHelper = this.getApiHelper().extension;
 
 // Publish a clean health report from onAssess
 await extensionHelper.setReport([], "Connected to the **Provider** API.");
 
-// Discover and declare AI models from onDeclareAiModels (records keyed "aiModels" diagnostic on failure)
-await extensionHelper.declareAiModels(
-  async () =>
-  {
-    const remoteModels = await client.listModels();
-    return remoteModels.map((model) => ({
-      technicalId: model.id,
-      name: model.name,
-      modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
-    }));
-  },
-  {
-    classifyConcern: (error: unknown) =>
-      isAuthError(error) ? DiagnosticConcern.Authentication : DiagnosticConcern.Connectivity
-  }
+// Discover and register AI models from onDeclareAiModels (errors propagate synchronously to the caller)
+const remoteModels = await client.listModels();
+await extensionHelper.setAiModels(
+  remoteModels.map((model) => ({
+    technicalId: model.id,
+    name: model.name,
+    modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
+  }))
 );
 ```
 <!-- slide -->
 ```python
 # Python example: reporting health and declaring dynamic AI models
-from picteus_ws_client import AiModel, AiModelModality, DiagnosticConcern
+from picteus_ws_client import AiModel, AiModelModality
 
 extension_helper = self.get_api_helper().extension
 
 # Publish a clean health report from on_assess
 await extension_helper.set_report([], "Connected to the **Provider** API.")
 
-# Discover and declare AI models from on_declare_ai_models
-async def load_models() -> list[AiModel]:
-    remote_models = await client.list_models()
-    return [
-        AiModel(
-            technicalId=model.id,
-            name=model.name,
-            modalities=[AiModelModality.IMAGE_DOT_CAPTIONS, AiModelModality.IMAGE_DOT_ELIGIBLE_TAGS]
-        )
-        for model in remote_models
-    ]
-
-await extension_helper.declare_ai_models(
-    load_models,
-    classify_concern=lambda error: DiagnosticConcern.AUTHENTICATION if is_auth_error(error) else DiagnosticConcern.CONNECTIVITY
-)
+# Discover and register AI models from on_declare_ai_models (errors propagate synchronously to the caller)
+remote_models = await client.list_models()
+await extension_helper.set_ai_models([
+    AiModel(
+        technicalId=model.id,
+        name=model.name,
+        modalities=[AiModelModality.IMAGE_DOT_CAPTIONS, AiModelModality.IMAGE_DOT_ELIGIBLE_TAGS]
+    )
+    for model in remote_models
+])
 ```
 ````
 

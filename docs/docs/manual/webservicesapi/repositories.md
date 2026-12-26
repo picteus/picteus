@@ -21,35 +21,21 @@ Repository endpoints manage image storage locations, synchronization, monitoring
 | `GET` | `/repository/featureNames` | Lists repository feature names. |
 | `GET` | `/repository/embeddingsNames` | Lists repository embedding names. |
 
-## Repository modes
+## Managing modes and synchronization
 
-A repository has one of three operating modes:
-
-| Mode | Behavior |
-|:---|:---|
-| `disabled` | The repository is excluded from search and capability processing. |
-| `enabled` | The repository is available and is synchronized once when its configuration is applied. |
-| `watching` | The repository is available and its file location is monitored for ongoing changes. |
-
-Use `PUT /repository/{id}/setMode` to change the mode. Switching to `disabled` stops repository operations; switching
-to `enabled` or `watching` starts synchronization. The `watching` mode is supported for file repositories.
-
-## Repository availability and state
-
-The repository response distinguishes the configured operating mode from the runtime status:
-
-| Property | Description |
-|:---|:---|
-| `mode` | The configured operating mode: `disabled`, `enabled`, or `watching`. |
-| `available` | Whether the repository back-end storage is accessible. |
-| `state` | The synchronization state: `unindexed`, `indexing`, or `ready`. |
+Use `PUT /repository/{id}/setMode` to switch between `disabled`, `enabled`, and `watching`, `PUT /repository/{id}/synchronize`
+to trigger an on-demand scan, and `PUT /repository/startOrStop` to start or stop repository operations. See
+[Operating modes, availability, and state](../repositories.md#operating-modes-availability-and-state) and
+[Synchronization and file watching](../repositories.md#synchronization-and-file-watching) for mode semantics, runtime
+states, and operability rules.
 
 ## Extension-attached repositories
 
-Extensions can create or retrieve a dedicated repository with `PUT /repository/ensure`. The request identifies the
-extension with `extensionId`, and the repository stores that association. Repository names and comments remain user-
-visible configuration fields. The location type is `file`, and a newly created repository starts in `watching` mode.
-The `name` and optional `comment` query parameters are applied when the repository is created; they do not change an
-existing repository. Use `PUT /repository/{id}/setMode` to change the mode afterward.
+Extensions create or retrieve their dedicated repository idempotently with `PUT /repository/ensure` using `extensionId`,
+`name`, and optional `comment` — the `name` and `comment` parameters apply only when the repository is created. See
+[Extension-attached repositories](../repositories.md#extension-attached-repositories) for directory provisioning and
+ownership rules.
 
-The OpenAPI specification is authoritative for parameters, payloads, permissions, and response schemas. See [Images](images.md) for image-level enrichment endpoints.
+The OpenAPI specification is authoritative for parameters, payloads, permissions, and response schemas — see the
+[generated API reference](reference/picteus). For conceptual behavior, storage rules, and lifecycle details, see
+[Repositories](../repositories.md); see [Images](images.md) for image-level enrichment endpoints.

@@ -6,6 +6,8 @@ The user manual explains the conceptual entities that make up Picteus and how to
 
 - [Web services API](manual/webservicesapi/index.md) — use the shared API guidance and navigate to endpoint documentation by domain;
 - [Databases](manual/databases.md) — understand the relational and vector databases used to persist Picteus data;
+- [Repositories](manual/repositories.md) — register, synchronize, watch, and manage image storage locations;
+- [Collections](manual/collections.md) — organize images with reusable smart and manual `SearchFilter` definitions;
 - [Facets](manual/facets.md) — understand built-in metadata, application metadata, and the enrichment model;
 - [Application metadata](manual/application-metadata.md) — store and extract structured, extension-owned data in image files;
 - [Tags](manual/tags.md) — configure and use categorical image tags;
@@ -18,6 +20,6 @@ The user manual explains the conceptual entities that make up Picteus and how to
 
 ## Guidance
 
-Start with [Facets](manual/facets.md) to understand the conceptual entities and data model. Use [Application metadata](manual/application-metadata.md), [Tags](manual/tags.md), [Features](manual/features.md), and [Embeddings](manual/embedding.md) for the corresponding data mechanisms, [Image generation](manual/generation.md) for AI image generation and transformation workflows, and consult [Databases](manual/databases.md) when storage or maintenance details matter.
+Start with [Repositories](manual/repositories.md) and [Collections](manual/collections.md) to understand how Picteus indexes and groups images, then read [Facets](manual/facets.md) for the conceptual metadata and enrichment model. Use [Application metadata](manual/application-metadata.md), [Tags](manual/tags.md), [Features](manual/features.md), and [Embeddings](manual/embedding.md) for the corresponding data mechanisms, [Image generation](manual/generation.md) for AI image generation and transformation workflows, and consult [Databases](manual/databases.md) when storage or maintenance details matter.
 
 The [Web services API](manual/webservicesapi/index.md) is the entry point for programmatic access. Its overview contains conventions shared by all services, while its domain documentation describes the available endpoint groups. Use [Container](manual/container.md) for deployment-specific instructions.

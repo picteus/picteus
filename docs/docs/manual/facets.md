@@ -115,8 +115,8 @@ Categorical tags are flat, lightweight textual keywords attached to an image and
 - **Role and capabilities**:
     - **Fast taxonomic filtering**: tag pills in the front-end allow rapid multi-select inclusion and exclusion queries
       across repositories;
-    - **Smart collections**: user-defined smart collections can incorporate tag filters, automatically collecting newly
-      indexed images that receive matching tags;
+    - **Smart collections**: [collections](collections.md) can incorporate tag filters, automatically matching newly
+      indexed images that receive those tags;
     - **Extension command gating**: extension manifests can declare `withTags` constraints on commands, ensuring that
       specialized actions — such as loading a generation workflow in ComfyUI — are only presented on images with the
       corresponding tag.

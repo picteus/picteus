@@ -28,9 +28,9 @@ front-end can render model-specific controls:
 | `executionMode` | Declares whether the extension runs jobs in `synchronous` or `asynchronous` mode. |
 | `supportsCancel` | Indicates whether the extension supports cooperative or remote cancellation of in-flight jobs. |
 | `prompt` | Specifies whether a textual prompt is required and its optional `maximumLength`. |
-| `inputSlots` | Declares typed input media slots — each with an `id`, display `label`, semantic `role` (`source`, `reference`, `mask`, `style`, `character`, `control`, `lighting`, `background`, `other`), accepted media formats, and `minimumCount` / `maximumCount` bounds. |
+| `inputSlots` | Declares typed input media slots — each with an `id`, display `label`, semantic `role` among `source`, `reference`, `mask`, `style`, `character`, `control`, `lighting`, `background`, and `other`, accepted media formats, and `minimumCount` / `maximumCount` bounds. |
 | `output` | Lists supported output `ImageFormat` values and the `maximumCount` of images produced per job. |
-| `parameters` | Defines model-specific parameters using the shared JSON Schema form contract. |
+| `parameters` | Defines model-specific parameters using the shared JSON Schema form contract — supporting semantic `ui.role` annotations `prompt`, `aspectRatio`, `seed`, `size`, and `quality`, where `seed` requires an `integer` type. |
 
 ---
 
@@ -38,13 +38,13 @@ front-end can render model-specific controls:
 
 Generative models operate in one of two execution modes:
 
-- **synchronous (`synchronous`)**: the back-end dispatches an `image.generate` event in `"execute"` mode. The extension
-  runs the generation, optionally reports intermediate progress, stores output images into a repository, and reports
-  completion or failure;
-- **asynchronous (`asynchronous`)**: the back-end dispatches an `image.generate` event in `"submit"` mode. The
-  extension submits the task to a remote provider and calls `PUT /generation/{id}/submit` with a `providerJobId` and
-  optional opaque `providerState` — up to 16 KB serialized —, releasing its execution slot. The back-end poller then
-  periodically dispatches `image.generate.poll` events until the extension reports completion or failure.
+- **`synchronous` mode**: the back-end dispatches an `image.generate` event in `"execute"` mode. The extension runs the
+  generation, optionally reports intermediate progress, stores output images into a repository, and reports completion
+  or failure;
+- **`asynchronous` mode**: the back-end dispatches an `image.generate` event in `"submit"` mode. The extension submits
+  the task to a remote provider and calls `PUT /generation/{id}/submit` with a `providerJobId` and optional opaque
+  `providerState` — up to 16 KB serialized —, releasing its execution slot. The back-end poller then periodically
+  dispatches `image.generate.poll` events until the extension reports completion or failure.
 
 ---
 
@@ -106,5 +106,5 @@ real time.
 - [Databases](databases.md) — `GenerationJob` and `AiModel` persistence in SQLite;
 - [Extension class reference](../extensions/reference/class.md#image-generation-handlers) — SDK hooks for implementing
   synchronous and asynchronous image generation;
-- [Extension API reference](../extensions/reference/api.md#generation-sub-helper-generationapihelper) —
+- [Extension API reference](../extensions/reference/api.md#generation-sub-helper--generationapihelper) —
   `GenerationApiHelper` utilities for input slots, target repositories, recipes, and polling.

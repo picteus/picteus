@@ -50,6 +50,8 @@ const sidebars: SidebarsConfig =
         ]
       },
       "manual/databases",
+      "manual/repositories",
+      "manual/collections",
       "manual/facets",
       "manual/application-metadata",
       "manual/tags",
