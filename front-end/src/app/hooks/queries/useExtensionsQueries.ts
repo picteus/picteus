@@ -404,16 +404,22 @@ export function useAiModels(): UseQueryResult<ExtensionAiModel[], Error>
 }
 
 export function useDeclareExtensionAiModelsMutation(): UseMutationResult<
-  void,
+  ExtensionAiModel[],
   Error,
   ExtensionApiExtensionDeclareAiModelsRequest
 >
 {
+  const queryClient = useQueryClient();
+
   return useMutation(
     {
-      mutationFn: (parameters: ExtensionApiExtensionDeclareAiModelsRequest): Promise<void> =>
+      mutationFn: (parameters: ExtensionApiExtensionDeclareAiModelsRequest): Promise<ExtensionAiModel[]> =>
       {
         return ExtensionsService.declareAiModels(parameters);
+      },
+      onSuccess: async (): Promise<void> =>
+      {
+        await queryClient.invalidateQueries({ queryKey: queryKeys.extensions.aiModels });
       }
     }
   );

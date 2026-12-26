@@ -112,7 +112,7 @@ async function listReports(): Promise<ExtensionReport[]>
   return extensionApi.extensionListReports();
 }
 
-async function assess(parameters: ExtensionApiExtensionAssessRequest): Promise<void>
+async function assess(parameters: ExtensionApiExtensionAssessRequest): Promise<ExtensionReport>
 {
   return extensionApi.extensionAssess(parameters);
 }
@@ -142,7 +142,7 @@ async function listAiModels(): Promise<ExtensionAiModel[]>
   return extensionApi.extensionListAiModels();
 }
 
-async function declareAiModels(parameters: ExtensionApiExtensionDeclareAiModelsRequest): Promise<void>
+async function declareAiModels(parameters: ExtensionApiExtensionDeclareAiModelsRequest): Promise<ExtensionAiModel[]>
 {
   return extensionApi.extensionDeclareAiModels(parameters);
 }

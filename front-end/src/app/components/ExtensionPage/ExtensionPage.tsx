@@ -1,4 +1,4 @@
-import { ReactElement, useCallback, useEffect, useMemo, useState } from "react";
+import { ReactElement, useCallback, useMemo, useState } from "react";
 import { Badge, Box, Divider, Flex, Group, Tabs } from "@mantine/core";
 import { IconAdjustmentsHorizontal, IconInfoCircle, IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -6,9 +6,8 @@ import { useNavigate } from "react-router-dom";
 
 import { Extension, ExtensionState, Manifest, MarketplaceExtension } from "@picteus/ws-client";
 
-import { ChannelEnum, EventInformationType, ManualSection } from "types";
+import { ManualSection } from "types";
 import { ROUTES, stripMarkdownSection } from "utils";
-import { useBatchedSocketEvents } from "app/context";
 import {
   isExtensionActivityReady,
   useAiModels,
@@ -26,7 +25,6 @@ import {
 } from "app/hooks";
 import {
   AiModelInstructionsService,
-  EventService,
   ExtensionInstructionCapabilitiesType,
   ExtensionsService,
   UnifiedExtensionItemType
@@ -48,9 +46,6 @@ import {
   ExtensionSettingsTab,
   type ResolvedCommandItemType
 } from "./components";
-
-
-const ASSESS_TIMEOUT_IN_MILLISECONDS = 15_000;
 
 
 export type ExtensionPageTabType = "overview" | "commands" | "settings" | "aiModels";
@@ -149,44 +144,14 @@ export default function ExtensionPage({
     [ extensionReport ]
   );
 
-  useEffect(() =>
-  {
-    setIsAssessing(false);
-  }, [ extensionId, extensionReport?.date ]);
-
-  useEffect(() =>
-  {
-    if (isAssessing === false)
-    {
-      return undefined;
-    }
-    const timeoutId = window.setTimeout(() =>
-    {
-      setIsAssessing(false);
-    }, ASSESS_TIMEOUT_IN_MILLISECONDS);
-    return () => window.clearTimeout(timeoutId);
-  }, [ isAssessing ]);
-
-  useBatchedSocketEvents((events: readonly EventInformationType[]) =>
-  {
-    if (isAssessing === false)
-    {
-      return;
-    }
-    const hasReportEvent = events.some(
-      event => event.channel === ChannelEnum.EXTENSION_REPORT && EventService.computeEventEntityId<string>(event) === extensionId
-    );
-    if (hasReportEvent === true)
-    {
-      setIsAssessing(false);
-    }
-  });
-
   const handleAssess = useCallback(async (extension: Extension): Promise<void> =>
   {
     setIsAssessing(true);
-    const succeeded = await assessExtension(extension);
-    if (succeeded === false)
+    try
+    {
+      await assessExtension(extension);
+    }
+    finally
     {
       setIsAssessing(false);
     }
