@@ -1,6 +1,6 @@
 import { ReactElement, useMemo } from "react";
 import { Badge, Card, CopyButton, Grid, Group, Paper, Stack, Text, Title, Tooltip } from "@mantine/core";
-import { IconAdjustmentsHorizontal, IconBook, IconSparkles } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconBook, IconCpu } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -17,8 +17,9 @@ import {
 import { ManualSection } from "types";
 import { extractMarkdownParagraph } from "utils";
 import { ExtensionInstructionsDataType } from "app/hooks";
-import { AiModelInstructionsService, ExtensionInstructionCapabilitiesType } from "app/services";
+import { AiModelInstructionsService, ExtensionInstructionCapabilitiesType, GenerationService } from "app/services";
 import ActionLink from "../../../ActionLink/ActionLink.tsx";
+import { EntityIcons } from "../../../AppIcons/AppIcons.ts";
 import Common from "../../../Common/Common.ts";
 import DetailList from "../../../DetailList/DetailList.tsx";
 import ExtensionCategories from "../../../ExtensionCategories/ExtensionCategories.tsx";
@@ -50,11 +51,14 @@ type ExtensionOverviewTabPropsType =
     readonly reportInformation: ExtensionInformation | undefined;
     readonly hasSettings: boolean;
     readonly instructionCapabilities: ExtensionInstructionCapabilitiesType;
-    readonly extensionModels: readonly ExtensionAiModel[];
+    readonly hasImageGenerationCapability: boolean;
+    readonly enrichmentModels: readonly ExtensionAiModel[];
+    readonly generationModels: readonly ExtensionAiModel[];
     readonly instructionsData: ExtensionInstructionsDataType | undefined;
     readonly onOpenManual: () => void;
     readonly onOpenSettingsTab: () => void;
     readonly onOpenAiModelsTab: () => void;
+    readonly onOpenGenerationModelsTab: () => void;
   };
 
 export default function ExtensionOverviewTab({
@@ -64,11 +68,14 @@ export default function ExtensionOverviewTab({
   reportInformation,
   hasSettings,
   instructionCapabilities,
-  extensionModels,
+  hasImageGenerationCapability,
+  enrichmentModels,
+  generationModels,
   instructionsData,
   onOpenManual,
   onOpenSettingsTab,
-  onOpenAiModelsTab
+  onOpenAiModelsTab,
+  onOpenGenerationModelsTab
 }: ExtensionOverviewTabPropsType): ReactElement
 {
   const [ t ] = useTranslation();
@@ -143,6 +150,14 @@ export default function ExtensionOverviewTab({
           description: t("extensionCapabilities.textEmbeddings.description")
         });
       }
+      else if (capability.id === ManifestCapabilityId.ImageGeneration)
+      {
+        chips.push({
+          key: capability.id,
+          label: t("extensionCapabilities.imageGeneration.label"),
+          description: t("extensionCapabilities.imageGeneration.description")
+        });
+      }
       else
       {
         chips.push({
@@ -161,7 +176,7 @@ export default function ExtensionOverviewTab({
     const { configuredIds, autoIds } = AiModelInstructionsService.collectConfiguredInstructionModels(instructionsData);
 
     const modelsById = new Map<string, ExtensionAiModel>(
-      extensionModels.map(model => [ model.technicalId, model ])
+      enrichmentModels.map(model => [ model.technicalId, model ])
     );
     const captionById = new Map(
       (instructionsData?.captionInstructions ?? []).map(item => [ item.aiModelTechnicalId, item ])
@@ -211,7 +226,7 @@ export default function ExtensionOverviewTab({
       };
     });
 
-    const unconfiguredCount = Math.max(0, extensionModels.length - configuredIds.size);
+    const unconfiguredCount = Math.max(0, enrichmentModels.length - configuredIds.size);
     const hiddenConfiguredCount = Math.max(0, configuredModels.length - MAX_OVERVIEW_MODELS);
 
     return {
@@ -220,7 +235,22 @@ export default function ExtensionOverviewTab({
       autoCount: autoIds.size,
       moreAvailableCount: unconfiguredCount + hiddenConfiguredCount
     };
-  }, [ extensionModels, instructionsData, t ]);
+  }, [ enrichmentModels, instructionsData, t ]);
+
+  const generationModelsSummary = useMemo(() =>
+  {
+    const visibleModels = generationModels.slice(0, MAX_OVERVIEW_MODELS).map(model => ({
+      technicalId: model.technicalId,
+      name: model.name,
+      modalitiesText: GenerationService.getModelGenerationModalities(model)
+        .map(modality => t(GenerationService.getModalityTranslationKey(modality)))
+        .join(", ")
+    }));
+    return {
+      visibleModels,
+      moreAvailableCount: Math.max(0, generationModels.length - MAX_OVERVIEW_MODELS)
+    };
+  }, [ generationModels, t ]);
 
   const runtimesText = useMemo<string>(
     () => (manifest.runtimes ?? [])
@@ -236,6 +266,8 @@ export default function ExtensionOverviewTab({
     && reportInformation !== undefined
     && reportInformation.content.trim().length > 0;
   const showAiModelsSections = isInstalled === true && instructionCapabilities.hasAnyInstructionCapability === true;
+  const showGenerationModelsSection = isInstalled === true && (hasImageGenerationCapability === true || generationModels.length > 0);
+  const GenerationIcon = EntityIcons.generation;
 
   const runsOnItsOwnText = configuredModelsSummary.configuredCount === 0
     ? t("extensionPage.overview.runsOnItsOwnSummaryNone")
@@ -303,7 +335,7 @@ export default function ExtensionOverviewTab({
                   {runsOnItsOwnText}
                 </Text>
                 <ActionLink
-                  leftSection={<IconSparkles size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+                  leftSection={<IconCpu size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
                   onClick={onOpenAiModelsTab}
                 >
                   {t("extensionPage.overview.manageAiModels")}
@@ -419,10 +451,55 @@ export default function ExtensionOverviewTab({
 
                   <ActionLink
                     mt={2}
-                    leftSection={<IconSparkles size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+                    leftSection={<IconCpu size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
                     onClick={onOpenAiModelsTab}
                   >
                     {t("extensionPage.overview.manageAiModels")}
+                  </ActionLink>
+                </Stack>
+              </Paper>
+            )}
+
+            {showGenerationModelsSection === true && (
+              <Paper p="lg" radius="md" bg="var(--mantine-color-default-hover)">
+                <Stack gap="xs">
+                  <Title order={5} fw={600}>
+                    {t("extensionPage.tabs.generationModels")}
+                  </Title>
+
+                  {generationModelsSummary.visibleModels.length > 0 ? (
+                    <Stack gap={4}>
+                      {generationModelsSummary.visibleModels.map(model => (
+                        <Text key={model.technicalId} size="sm">
+                          {model.modalitiesText.length > 0
+                            ? t("extensionPage.overview.aiModelLine", {
+                              model: model.name,
+                              capabilities: model.modalitiesText
+                            })
+                            : model.name}
+                        </Text>
+                      ))}
+                    </Stack>
+                  ) : (
+                    <Text size="sm" c="dimmed">
+                      {t("extensionPage.overview.generationModelsNoneDeclared")}
+                    </Text>
+                  )}
+
+                  {generationModelsSummary.moreAvailableCount > 0 && (
+                    <Text size="sm" c="dimmed">
+                      {t("extensionPage.overview.aiModelsMoreAvailable", {
+                        count: generationModelsSummary.moreAvailableCount
+                      })}
+                    </Text>
+                  )}
+
+                  <ActionLink
+                    mt={2}
+                    leftSection={<GenerationIcon size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+                    onClick={onOpenGenerationModelsTab}
+                  >
+                    {t("extensionPage.overview.browseGenerationModels")}
                   </ActionLink>
                 </Stack>
               </Paper>

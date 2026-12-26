@@ -1,6 +1,6 @@
 import { ReactElement, useEffect, useMemo } from "react";
 import { Box, Button, Card, Flex, Grid, Stack, Text, Title } from "@mantine/core";
-import { IconBook, IconRestore, IconSparkles } from "@tabler/icons-react";
+import { IconBook, IconCpu, IconRestore } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { Extension } from "@picteus/ws-client";
@@ -197,7 +197,7 @@ export default function ExtensionSettingsTab({
                           {t("extensionPage.settings.lookingForModelsDescription")}
                         </Text>
                         <ActionLink
-                          leftSection={<IconSparkles size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+                          leftSection={<IconCpu size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
                           onClick={onOpenAiModelsTab}
                         >
                           {t("extensionPage.settings.goToAiModels")}

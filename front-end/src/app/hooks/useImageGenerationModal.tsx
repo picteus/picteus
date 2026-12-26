@@ -6,13 +6,14 @@ import { GenerationJob } from "@picteus/ws-client";
 
 import { ImageOrSummary } from "types";
 import { useActionModalContext } from "app/context";
-import { Common, ImageGenerationModal } from "app/components";
+import { Common, type ImageGenerationInitialModelType, ImageGenerationModal } from "app/components";
 
 
 export type OpenImageGenerationModalParametersType =
   {
     readonly seedImages?: readonly ImageOrSummary[];
     readonly initialJob?: GenerationJob;
+    readonly initialModel?: ImageGenerationInitialModelType;
     readonly isStackable?: boolean;
   };
 
@@ -27,6 +28,7 @@ export default function useImageGenerationModal(): OpenImageGenerationModalFunct
     ({
       seedImages,
       initialJob,
+      initialModel,
       isStackable
     }: OpenImageGenerationModalParametersType = {}): void =>
     {
@@ -42,7 +44,7 @@ export default function useImageGenerationModal(): OpenImageGenerationModalFunct
         icon: { icon: <IconSparkles stroke={Common.IconStrokeSize}/> },
         title,
         size: "m",
-        body: <ImageGenerationModal seedImages={seedImages} initialJob={initialJob}/>
+        body: <ImageGenerationModal seedImages={seedImages} initialJob={initialJob} initialModel={initialModel}/>
       });
     },
     [ addModal, t ]

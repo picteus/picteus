@@ -178,5 +178,8 @@ export {
 } from "./ImagePicker/ImagePickerUtils.ts";
 export { default as ImagePickerField } from "./ImagePickerField/ImagePickerField.tsx";
 export { default as GenerationStatusPill } from "./GenerationStatusPill/GenerationStatusPill.tsx";
-export { default as ImageGenerationModal } from "./ImageGenerationModal/ImageGenerationModal.tsx";
+export {
+  default as ImageGenerationModal,
+  type ImageGenerationInitialModelType
+} from "./ImageGenerationModal/ImageGenerationModal.tsx";
 export * from "../../generated/ViewKit.tsx";

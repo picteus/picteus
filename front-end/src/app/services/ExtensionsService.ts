@@ -357,6 +357,26 @@ function computeInstructionCapabilities(extension?: Extension): ExtensionInstruc
   };
 }
 
+function hasImageGenerationCapability(extensionOrManifest?: Extension | Manifest): boolean
+{
+  if (extensionOrManifest === undefined)
+  {
+    return false;
+  }
+  const manifest = "manifest" in extensionOrManifest ? extensionOrManifest.manifest : extensionOrManifest;
+  for (const instructions of manifest.instructions ?? [])
+  {
+    for (const capability of instructions.capabilities ?? [])
+    {
+      if (capability.id === ManifestCapabilityId.ImageGeneration)
+      {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export type CommandManualSectionsType =
   {
     readonly summary: string | undefined;
@@ -827,6 +847,7 @@ export default {
   computeCapabilities,
   computeEligibleExtensions,
   computeInstructionCapabilities,
+  hasImageGenerationCapability,
   extractManifestCommands,
   findCommandSpecification,
   findManifestCommandSpecification,

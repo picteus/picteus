@@ -87,11 +87,16 @@ function isGenerationModality(modality: AiModelModality): boolean
   return GENERATION_MODALITY_SET.has(modality) === true;
 }
 
+function getModelGenerationModalities(model: ExtensionAiModel): AiModelModality[]
+{
+  return (model.modalities ?? []).filter(isGenerationModality);
+}
+
 function filterGenerationModels(models: readonly ExtensionAiModel[]): ExtensionAiModel[]
 {
   return models.filter(model =>
     model.specifications?.imageGeneration !== undefined
-    && model.modalities.some(isGenerationModality) === true
+    && (model.modalities ?? []).some(isGenerationModality) === true
   );
 }
 
@@ -281,6 +286,7 @@ export default {
   retry,
   delete: deleteJob,
   isGenerationModality,
+  getModelGenerationModalities,
   filterGenerationModels,
   findPreferredSeedSlot,
   filterCompatibleModelsForSeedImages,

@@ -19,6 +19,7 @@ import { IconChevronDown, IconChevronRight, IconTrash } from "@tabler/icons-reac
 import { AiModelInstructionFormEntryType, AiModelInstructionsService } from "app/services";
 import CaptionInstructionSection from "../../../CaptionInstructionSection/CaptionInstructionSection.tsx";
 import Common from "../../../Common/Common.ts";
+import CopyText from "../../../CopyText/CopyText.tsx";
 import EligibleTagsInstructionSection from "../../../EligibleTagsInstructionSection/EligibleTagsInstructionSection.tsx";
 
 
@@ -114,9 +115,13 @@ export default function ModelInstructionCard({
               <Text fw={600} size="sm" truncate>
                 {modelEntry.name}
               </Text>
-              <Text size="xs" c="dimmed" truncate>
-                {modelEntry.technicalId}
-              </Text>
+              <Box onClick={event => event.stopPropagation()}>
+                <CopyText value={modelEntry.technicalId} inline={true}>
+                  <Text size="xs" c="dimmed" truncate>
+                    {modelEntry.technicalId}
+                  </Text>
+                </CopyText>
+              </Box>
             </Group>
             {summaryParts.length > 0 && (
               <Text size="xs" c="dimmed" flex="0 0 auto">

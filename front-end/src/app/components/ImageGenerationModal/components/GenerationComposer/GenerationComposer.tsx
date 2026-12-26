@@ -37,6 +37,7 @@ import ImagePickerField from "../../../ImagePickerField/ImagePickerField.tsx";
 import ModalActions from "../../../ModalActions/ModalActions.tsx";
 import RepositorySelect from "../../../RepositorySelect/RepositorySelect.tsx";
 import RjsfForm, { extractSchemaAndUiSchema } from "../../../RjsfForm/RjsfForm.tsx";
+import { type ImageGenerationInitialModelType } from "../../ImageGenerationModal.tsx";
 import AiModelSelect from "../AiModelSelect/AiModelSelect.tsx";
 
 
@@ -60,6 +61,7 @@ type GenerationComposerPropsType =
     readonly submitErrorMessage?: string;
     readonly seedImages?: readonly ImageOrSummary[];
     readonly initialJob?: GenerationJob;
+    readonly initialModel?: ImageGenerationInitialModelType;
     readonly initialTargetRepositoryId?: string;
     readonly footerLeftSection?: ReactNode;
     readonly onDismissSubmitError: () => void;
@@ -195,6 +197,7 @@ export default function GenerationComposer({
   submitErrorMessage,
   seedImages = EMPTY_SEED_IMAGES,
   initialJob,
+  initialModel: requestedInitialModel,
   initialTargetRepositoryId,
   footerLeftSection,
   onDismissSubmitError,
@@ -216,9 +219,11 @@ export default function GenerationComposer({
 
   const initialModelKey = initialJob !== undefined
     ? GenerationService.getModelKey(initialJob.extensionId, initialJob.aiModelTechnicalId)
-    : null;
+    : (requestedInitialModel !== undefined
+      ? GenerationService.getModelKey(requestedInitialModel.extensionId, requestedInitialModel.technicalId)
+      : null);
   const isInitialModelAvailable = initialModelKey !== null && modelsByKey.has(initialModelKey) === true;
-  const isInitialModelUnavailable = initialModelKey !== null && isInitialModelAvailable === false;
+  const isInitialModelUnavailable = initialJob !== undefined && initialModelKey !== null && isInitialModelAvailable === false;
   const initialModel = isInitialModelAvailable === true && initialModelKey !== null
     ? modelsByKey.get(initialModelKey)
     : models[0];

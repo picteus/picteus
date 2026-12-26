@@ -572,7 +572,8 @@ export default {
   extensionPage: {
     tabs: {
       overview: "Overview",
-      aiModels: "AI models"
+      aiModels: "Enrichment AI models",
+      generationModels: "Generation AI models"
     },
     unsavedConfirmTitle: "Unsaved changes",
     unsavedConfirmMessage: "You have unsaved changes. Discard them and leave?",
@@ -584,7 +585,9 @@ export default {
       runsOnItsOwnSummaryNone: "No AI models are configured yet. Configure models to generate captions, tags, or embeddings for your images.",
       runsOnItsOwnSummaryManualOnly: "{{configuredCount}} model(s) configured. Auto-indexing is currently off, so models only run when you trigger synchronization.",
       runsOnItsOwnSummaryAuto: "{{configuredCount}} model(s) configured, with {{autoCount}} running automatically when new images are indexed.",
-      manageAiModels: "Manage AI models →",
+      manageAiModels: "Manage enrichment AI models →",
+      browseGenerationModels: "Browse generation AI models →",
+      generationModelsNoneDeclared: "No generation models declared yet.",
       computesLabel: "Computes",
       computesCaptions: "Captions",
       aiModelsMoreAvailable: "{{count}} more available",
@@ -636,9 +639,9 @@ export default {
     settings: {
       aboutSettingsTitle: "About these settings",
       readSettingsManual: "Read the settings manual",
-      lookingForModelsTitle: "Looking for AI model settings?",
+      lookingForModelsTitle: "Looking for enrichment AI model settings?",
       lookingForModelsDescription: "Caption questions, eligible tags, and auto-indexing are configured per AI model.",
-      goToAiModels: "Go to AI models →",
+      goToAiModels: "Go to enrichment AI models →",
       resetConfirmTitle: "Reset settings",
       resetConfirmMessage: "Reset {{name}}'s settings back to their default values?"
     },
@@ -679,6 +682,25 @@ export default {
       rowSummaryEmbeddingsManual: "Embeddings when you run them",
       saveSuccess: "AI model instructions have been saved.",
       saveError: "Couldn't save AI model instructions."
+    },
+    generationModels: {
+      missingSettingsTitle: "Add your required settings to see {{name}}'s generation models",
+      missingSettingsDescription: "{{name}} lists its image generation models only once its required settings are configured.",
+      noModelsAvailableTitle: "No image generation models available from {{name}}",
+      noModelsAvailableWithSettingsDescription: "{{name}} hasn't listed any image generation models yet. Check its settings so the application can load them.",
+      noModelsAvailableDescription: "{{name}} hasn't listed any image generation models yet.",
+      noModelsDisabledTitle: "Enable {{name}} to see its generation models",
+      noModelsDisabledDescription: "{{name}} is currently disabled. Turn it on to load its available image generation models.",
+      declaredCount_one: "1 generation model declared",
+      declaredCount_other: "{{count}} generation models declared",
+      searchPlaceholder: "Search generation models…",
+      promptRequired: "Prompt required",
+      promptOptional: "Prompt optional",
+      inputsLabel: "Inputs: {{inputs}}",
+      formatsLabel: "Formats: {{formats}}",
+      maxOutputsLabel: "Up to {{count}} outputs",
+      parametersLabel: "Parameters: {{parameters}}",
+      cancellable: "Cancellable"
     }
   },
   extensionSettingsModal: {
@@ -700,7 +722,7 @@ export default {
     subtitle: "The model that wrote this caption",
     editQuestionAction: "Edit question",
     futureCaptionsNotice: "This changes the question used for future captions from this model, across the application. This caption stays as it is.",
-    allAiModelsLink: "All of {{extension}}'s AI models →",
+    allAiModelsLink: "All of {{extension}}'s enrichment AI models →",
     discardMessage: "Your changes to {{model}}'s caption question haven't been saved yet.",
     saveSuccess: "Caption question updated for {{model}}.",
     saveError: "Couldn't update the caption question."

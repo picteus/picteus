@@ -1,4 +1,5 @@
 export { default as ExtensionAiModelsTab } from "./ExtensionAiModelsTab/ExtensionAiModelsTab.tsx";
+export { default as ExtensionGenerationModelsTab } from "./ExtensionGenerationModelsTab/ExtensionGenerationModelsTab.tsx";
 export {
   default as ExtensionCommandsTab,
   type ResolvedCommandItemType

@@ -1,5 +1,5 @@
 import { Fragment, ReactElement, ReactNode } from "react";
-import { Badge, Divider, Group, Paper, Stack, Text } from "@mantine/core";
+import { Badge, Button, Divider, Group, Paper, Stack, Text } from "@mantine/core";
 import { IconPlus } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
@@ -7,15 +7,12 @@ import { ExtensionAiModel } from "@picteus/ws-client";
 
 import ActionLink from "../../../../../ActionLink/ActionLink.tsx";
 import Common from "../../../../../Common/Common.ts";
+import CopyText from "../../../../../CopyText/CopyText.tsx";
+import EmptyStateBox from "../../../../../EmptyStateBox/EmptyStateBox.tsx";
 import FormatedDate from "../../../../../FormatedDate/FormatedDate.tsx";
 import SearchInput from "../../../../../SearchInput/SearchInput.tsx";
+import { type AiModelsRefreshStatusType } from "../../../../hooks/useRefreshExtensionAiModels.ts";
 
-
-export type AiModelsRefreshStatusType =
-  | { readonly state: "idle" }
-  | { readonly state: "refreshing" }
-  | { readonly state: "completed"; readonly newCount: number }
-  | { readonly state: "error"; readonly reason: string };
 
 type AvailableModelsSectionPropsType =
   {
@@ -155,9 +152,18 @@ export default function AvailableModelsSection({
           {t("extensionConfiguration.instructions.allModelsConfigured")}
         </Text>
       ) : filteredUnconfiguredModels.length === 0 ? (
-        <Text size="xs" c="dimmed">
-          {t("extensionConfiguration.instructions.noMatchingModels")}
-        </Text>
+        <EmptyStateBox
+          title={t("extensionConfiguration.instructions.noMatchingModels")}
+          action={searchQuery.trim().length > 0 ? (
+            <Button
+              size="xs"
+              variant="default"
+              onClick={() => onSearchQueryChange("")}
+            >
+              {t("catalog.filters.clearFilters")}
+            </Button>
+          ) : undefined}
+        />
       ) : (
         <Paper withBorder radius="md" style={{ overflow: "hidden" }}>
           {filteredUnconfiguredModels.map((model, index) => (
@@ -168,9 +174,6 @@ export default function AvailableModelsSection({
                   <Group gap="xs" align="center" wrap="nowrap">
                     <Text fw={600} size="sm" truncate>
                       {model.name}
-                    </Text>
-                    <Text size="xs" c="dimmed" truncate>
-                      {model.technicalId}
                     </Text>
                     {newModelIds.has(model.technicalId) === true && (
                       <Badge variant="light" color="green" size="xs" radius="sm" tt="none" flex="0 0 auto">
@@ -183,6 +186,11 @@ export default function AvailableModelsSection({
                       {model.comment}
                     </Text>
                   )}
+                  <CopyText value={model.technicalId} inline={true}>
+                    <Text size="xs" c="dimmed" truncate>
+                      {model.technicalId}
+                    </Text>
+                  </CopyText>
                 </Stack>
                 <ActionLink
                   size="xs"

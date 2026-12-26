@@ -65,6 +65,22 @@ type ConfiguredInstructionModelsSummaryType =
     readonly autoIds: ReadonlySet<string>;
   };
 
+const ENRICHMENT_MODALITIES: ReadonlySet<AiModelModality> = new Set<AiModelModality>([
+  AiModelModality.ImageCaptions,
+  AiModelModality.ImageEligibleTags,
+  AiModelModality.ImageEmbeddings,
+  AiModelModality.TextEmbeddings
+]);
+
+function filterEnrichmentModels(models: readonly ExtensionAiModel[]): ExtensionAiModel[]
+{
+  return models.filter(model =>
+    model.modalities === undefined
+    || model.modalities.length === 0
+    || model.modalities.some(modality => ENRICHMENT_MODALITIES.has(modality) === true)
+  );
+}
+
 function modelSupportsModality(
   modalities: readonly AiModelModality[] | undefined,
   modality: AiModelModality
@@ -318,6 +334,7 @@ export default {
   DEFAULT_ELIGIBLE_TAGS_QUESTION,
   DEFAULT_ELIGIBLE_TAGS,
   QUESTION_CHARACTERS_MAXIMUM,
+  filterEnrichmentModels,
   modelSupportsModality,
   getModelSupportedCapabilities,
   buildModelInstructionEntries,

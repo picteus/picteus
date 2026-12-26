@@ -1,19 +1,6 @@
-import { Fragment, ReactElement, ReactNode, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Badge,
-  Box,
-  Button,
-  Divider,
-  Flex,
-  Group,
-  Loader as MantineLoader,
-  Paper,
-  Stack,
-  Text,
-  Title,
-  Tooltip
-} from "@mantine/core";
-import { IconAlertCircle, IconRefresh, IconSparkles } from "@tabler/icons-react";
+import { Fragment, ReactElement, useEffect, useMemo, useRef, useState } from "react";
+import { Badge, Box, Button, Divider, Flex, Group, Paper, Stack, Text, Title } from "@mantine/core";
+import { IconAlertCircle, IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import {
@@ -29,7 +16,6 @@ import {
 import { ToastService } from "utils";
 import {
   useAiModels,
-  useDeclareExtensionAiModelsMutation,
   useExtensionInstructions,
   useExtensionSettings,
   useSaveExtensionInstructionsMutation
@@ -46,58 +32,12 @@ import EmptyStateBox from "../../../EmptyStateBox/EmptyStateBox.tsx";
 import ErrorAlert from "../../../ErrorAlert/ErrorAlert.tsx";
 import FlexScrollArea from "../../../FlexScrollArea/FlexScrollArea.tsx";
 import Loader from "../../../Loader/Loader.tsx";
+import useRefreshExtensionAiModels from "../../hooks/useRefreshExtensionAiModels.ts";
+import AiModelsEmptyCallout, { RefreshAiModelsButton } from "../AiModelsEmptyCallout/AiModelsEmptyCallout.tsx";
 import ModelInstructionCard from "../ModelInstructionCard/ModelInstructionCard.tsx";
 import StickyActionFooter from "../StickyActionFooter/StickyActionFooter.tsx";
-import { type AiModelsRefreshStatusType, AvailableModelsSection, BatchInstructionAccordion } from "./components";
+import { AvailableModelsSection, BatchInstructionAccordion } from "./components";
 
-
-type EmptyAiModelsCalloutPropsType =
-  {
-    readonly title: string;
-    readonly description: string;
-    readonly actionLabel?: string;
-    readonly onAction?: () => void;
-    readonly actions?: ReactNode;
-    readonly errorAlert?: ReactNode;
-  };
-
-function EmptyAiModelsCallout({
-  title,
-  description,
-  actionLabel,
-  onAction,
-  actions,
-  errorAlert
-}: EmptyAiModelsCalloutPropsType): ReactElement
-{
-  return (
-    <Box p="md" flex={1}>
-      <Stack gap="md" maw={760} w="100%">
-        {errorAlert}
-        <Paper p="xl" radius="md" bg="var(--mantine-color-default-hover)" w="100%">
-          <Stack align="flex-start" gap="xs">
-            <Title order={4} fw={500}>
-              {title}
-            </Title>
-            <Text size="sm" c="dimmed" maw={700}>
-              {description}
-            </Text>
-            {(actions !== undefined || (actionLabel !== undefined && onAction !== undefined)) && (
-              <Group gap="sm" mt="xs">
-                {actionLabel !== undefined && onAction !== undefined && (
-                  <Button onClick={onAction}>
-                    {actionLabel}
-                  </Button>
-                )}
-                {actions}
-              </Group>
-            )}
-          </Stack>
-        </Paper>
-      </Stack>
-    </Box>
-  );
-}
 
 type ExtensionAiModelsTabPropsType =
   {
@@ -151,10 +91,11 @@ export default function ExtensionAiModelsTab({
   );
 
   const saveInstructionsMutation = useSaveExtensionInstructionsMutation();
-  const declareAiModelsMutation = useDeclareExtensionAiModelsMutation();
 
   const extensionModels = useMemo<ExtensionAiModel[]>(
-    () => allModels.filter(model => model.extensionId === extension.manifest.id),
+    () => AiModelInstructionsService.filterEnrichmentModels(
+      allModels.filter(model => model.extensionId === extension.manifest.id)
+    ),
     [ allModels, extension.manifest.id ]
   );
 
@@ -166,9 +107,6 @@ export default function ExtensionAiModelsTab({
   const [ batchEligibleTagsQuestion, setBatchEligibleTagsQuestion ] = useState<string>(AiModelInstructionsService.DEFAULT_ELIGIBLE_TAGS_QUESTION);
   const [ batchEligibleTags, setBatchEligibleTags ] = useState<string[]>(() => [ ...AiModelInstructionsService.DEFAULT_ELIGIBLE_TAGS ]);
   const [ saveErrorMessage, setSaveErrorMessage ] = useState<string | undefined>(undefined);
-  const [ refreshStatus, setRefreshStatus ] = useState<AiModelsRefreshStatusType>({ state: "idle" });
-  const [ lastRefreshedAt, setLastRefreshedAt ] = useState<number | undefined>(undefined);
-  const [ newModelIds, setNewModelIds ] = useState<ReadonlySet<string>>(() => new Set<string>());
 
   const initializedKeyRef = useRef<string | undefined>(undefined);
   const scrollViewportRef = useRef<HTMLDivElement>(null);
@@ -181,9 +119,6 @@ export default function ExtensionAiModelsTab({
     setBatchCaptionQuestion(AiModelInstructionsService.DEFAULT_CAPTION_QUESTION);
     setBatchEligibleTagsQuestion(AiModelInstructionsService.DEFAULT_ELIGIBLE_TAGS_QUESTION);
     setBatchEligibleTags([ ...AiModelInstructionsService.DEFAULT_ELIGIBLE_TAGS ]);
-    setRefreshStatus({ state: "idle" });
-    setLastRefreshedAt(undefined);
-    setNewModelIds(new Set<string>());
   }, [ extension.manifest.id ]);
 
   useEffect(() =>
@@ -214,8 +149,6 @@ export default function ExtensionAiModelsTab({
     setSaveErrorMessage(undefined);
   }, [ extension.manifest.id, extensionModels, instructionsData, isAiModelsLoading ]);
 
-  const isRefreshing = refreshStatus.state === "refreshing";
-
   const dirtyCount = useMemo<number>(
     () => AiModelInstructionsService.countInstructionChanges(
       entries,
@@ -226,6 +159,22 @@ export default function ExtensionAiModelsTab({
     ),
     [ entries, initialEntries, capabilities ]
   );
+
+  const {
+    refreshStatus,
+    lastRefreshedAt,
+    newModelIds,
+    isRefreshing,
+    isDeclareDisabled,
+    declareDisabledTooltip,
+    handleDeclareAiModels
+  } = useRefreshExtensionAiModels({
+    extensionId: extension.manifest.id,
+    currentModels: extensionModels,
+    filterDeclaredModels: AiModelInstructionsService.filterEnrichmentModels,
+    isReady,
+    hasUnsavedChanges: dirtyCount > 0
+  });
 
   const isValid = useMemo<boolean>(
     () => AiModelInstructionsService.areInstructionEntriesValid(entries, capabilities.hasEligibleTagsCapability),
@@ -492,75 +441,24 @@ export default function ExtensionAiModelsTab({
     }
   }
 
-  async function handleDeclareAiModels(): Promise<void>
-  {
-    const previousIds = new Set<string>(extensionModels.map(model => model.technicalId));
-    setRefreshStatus({ state: "refreshing" });
-    try
-    {
-      const declaredModels = await declareAiModelsMutation.mutateAsync({ id: extension.manifest.id });
-      const discoveredIds = new Set<string>();
-      for (const model of declaredModels)
-      {
-        if (previousIds.has(model.technicalId) === false)
-        {
-          discoveredIds.add(model.technicalId);
-        }
-      }
-      setNewModelIds(discoveredIds);
-      setLastRefreshedAt(Date.now());
-      setRefreshStatus({ state: "completed", newCount: discoveredIds.size });
-    }
-    catch (error)
-    {
-      const reason = await ErrorService.extractErrorReason(error);
-      setRefreshStatus({
-        state: "error",
-        reason: reason.length > 0 ? reason : t("extensionPage.aiModels.declareError")
-      });
-    }
-  }
-
-  const isDeclareDisabled = isReady === false || dirtyCount > 0 || isRefreshing === true;
-  const declareDisabledTooltip = isReady === false
-    ? t("extensionPage.aiModels.declareDisabledDisconnected")
-    : dirtyCount > 0
-      ? t("extensionPage.aiModels.declareDisabledUnsaved")
-      : undefined;
-
   function renderRefreshButton(variant: "filled" | "light" | "default", size: "xs" | "sm"): ReactElement
   {
-    const button = (
-      <Button
-        size={size}
+    return (
+      <RefreshAiModelsButton
         variant={variant}
-        leftSection={isRefreshing === true ? (
-          <MantineLoader size={Common.IconXSmallSize}/>
-        ) : (
-          <IconRefresh size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
-        )}
-        disabled={isDeclareDisabled}
+        size={size}
+        isRefreshing={isRefreshing}
+        isDisabled={isDeclareDisabled}
+        disabledTooltip={declareDisabledTooltip}
         onClick={() => void handleDeclareAiModels()}
-      >
-        {t("button.refresh")}
-      </Button>
+      />
     );
-
-    if (declareDisabledTooltip !== undefined && isRefreshing === false)
-    {
-      return (
-        <Tooltip label={declareDisabledTooltip} withArrow>
-          <span>{button}</span>
-        </Tooltip>
-      );
-    }
-    return button;
   }
 
   if (isMissingRequiredSettings === true)
   {
     return (
-      <EmptyAiModelsCallout
+      <AiModelsEmptyCallout
         title={t("extensionPage.aiModels.missingSettingsTitle", { name: extension.manifest.name })}
         description={t("extensionPage.aiModels.missingSettingsDescription", { name: extension.manifest.name })}
         actionLabel={onOpenSettingsTab !== undefined ? t("extensionPage.aiModels.openSettings") : undefined}
@@ -616,7 +514,7 @@ export default function ExtensionAiModelsTab({
     if (isEnabled === false)
     {
       return (
-        <EmptyAiModelsCallout
+        <AiModelsEmptyCallout
           title={t("extensionPage.aiModels.noModelsDisabledTitle", { name: extension.manifest.name })}
           description={t("extensionPage.aiModels.noModelsDisabledDescription", { name: extension.manifest.name })}
         />
@@ -624,7 +522,7 @@ export default function ExtensionAiModelsTab({
     }
 
     return (
-      <EmptyAiModelsCallout
+      <AiModelsEmptyCallout
         title={t("extensionPage.aiModels.noModelsAvailableTitle", { name: extension.manifest.name })}
         description={onOpenSettingsTab !== undefined
           ? t("extensionPage.aiModels.noModelsAvailableWithSettingsDescription", { name: extension.manifest.name })

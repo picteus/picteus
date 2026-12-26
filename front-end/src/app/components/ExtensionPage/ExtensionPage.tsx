@@ -1,6 +1,6 @@
 import { ReactElement, useCallback, useMemo, useState } from "react";
 import { Badge, Box, Divider, Flex, Group, Tabs } from "@mantine/core";
-import { IconAdjustmentsHorizontal, IconInfoCircle, IconSparkles } from "@tabler/icons-react";
+import { IconAdjustmentsHorizontal, IconCpu, IconInfoCircle } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { useNavigate } from "react-router-dom";
 
@@ -27,6 +27,7 @@ import {
   AiModelInstructionsService,
   ExtensionInstructionCapabilitiesType,
   ExtensionsService,
+  GenerationService,
   UnifiedExtensionItemType
 } from "app/services";
 import { EntityIcons } from "../AppIcons/AppIcons.ts";
@@ -39,6 +40,7 @@ import { useOptionalStackNavigator } from "../StackNavigator/StackNavigator.tsx"
 import {
   ExtensionAiModelsTab,
   ExtensionCommandsTab,
+  ExtensionGenerationModelsTab,
   ExtensionManualDrawer,
   ExtensionOverviewTab,
   ExtensionPageHeader,
@@ -48,7 +50,7 @@ import {
 } from "./components";
 
 
-export type ExtensionPageTabType = "overview" | "commands" | "settings" | "aiModels";
+export type ExtensionPageTabType = "overview" | "commands" | "settings" | "aiModels" | "generationModels";
 
 type ManualDrawerStateType =
   | { readonly mode: "extension" }
@@ -221,6 +223,24 @@ export default function ExtensionPage({
     [ allAiModels, extensionId ]
   );
 
+  const enrichmentModels = useMemo(
+    () => AiModelInstructionsService.filterEnrichmentModels(extensionModels),
+    [ extensionModels ]
+  );
+
+  const generationModels = useMemo(
+    () => GenerationService.filterGenerationModels(extensionModels),
+    [ extensionModels ]
+  );
+
+  const hasImageGenerationCapability = useMemo<boolean>(
+    () => ExtensionsService.hasImageGenerationCapability(installedExtension ?? manifest),
+    [ installedExtension, manifest ]
+  );
+
+  const showGenerationModelsTab = installedExtension !== undefined
+    && (hasImageGenerationCapability === true || generationModels.length > 0);
+
   const configuredModelsCount = useMemo<number>(
     () => AiModelInstructionsService.collectConfiguredInstructionModels(instructionsData).configuredIds.size,
     [ instructionsData ]
@@ -247,8 +267,12 @@ export default function ExtensionPage({
     {
       return "aiModels";
     }
+    if (activeTab === "generationModels" && showGenerationModelsTab === true)
+    {
+      return "generationModels";
+    }
     return "overview";
-  }, [ activeTab, showCommandsTab, canAccessSettings, installedExtension, instructionCapabilities.hasAnyInstructionCapability ]);
+  }, [ activeTab, showCommandsTab, canAccessSettings, installedExtension, instructionCapabilities.hasAnyInstructionCapability, showGenerationModelsTab ]);
 
   const handleRequestTabChange = useCallback((nextTab: ExtensionPageTabType): void =>
   {
@@ -377,7 +401,7 @@ export default function ExtensionPage({
         value={effectiveTab}
         onChange={value =>
         {
-          if (value === "overview" || value === "commands" || value === "settings" || value === "aiModels")
+          if (value === "overview" || value === "commands" || value === "settings" || value === "aiModels" || value === "generationModels")
           {
             handleRequestTabChange(value);
           }
@@ -430,12 +454,25 @@ export default function ExtensionPage({
           {showAiModelsTab === true && (
             <Tabs.Tab
               value="aiModels"
-              leftSection={<IconSparkles size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+              leftSection={<IconCpu size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
             >
               <Group gap={6} align="center">
                 <span>{t("extensionPage.tabs.aiModels")}</span>
                 <Badge size="xs" variant="light" color={configuredModelsCount > 0 ? "blue" : "gray"}>
                   {configuredModelsCount}
+                </Badge>
+              </Group>
+            </Tabs.Tab>
+          )}
+          {showGenerationModelsTab === true && (
+            <Tabs.Tab
+              value="generationModels"
+              leftSection={<EntityIcons.generation size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+            >
+              <Group gap={6} align="center">
+                <span>{t("extensionPage.tabs.generationModels")}</span>
+                <Badge size="xs" variant="light" color={generationModels.length > 0 ? "blue" : "gray"}>
+                  {generationModels.length}
                 </Badge>
               </Group>
             </Tabs.Tab>
@@ -452,7 +489,9 @@ export default function ExtensionPage({
                 reportInformation={extensionReport?.information}
                 hasSettings={canAccessSettings}
                 instructionCapabilities={instructionCapabilities}
-                extensionModels={extensionModels}
+                hasImageGenerationCapability={hasImageGenerationCapability}
+                enrichmentModels={enrichmentModels}
+                generationModels={generationModels}
                 instructionsData={instructionsData}
                 onOpenManual={() =>
                 {
@@ -461,6 +500,7 @@ export default function ExtensionPage({
                 }}
                 onOpenSettingsTab={() => handleRequestTabChange("settings")}
                 onOpenAiModelsTab={() => handleRequestTabChange("aiModels")}
+                onOpenGenerationModelsTab={() => handleRequestTabChange("generationModels")}
               />
             </Box>
           </FlexScrollArea>
@@ -513,6 +553,17 @@ export default function ExtensionPage({
               isReady={isExtensionActivityReady(activity)}
               onOpenSettingsTab={canAccessSettings === true ? () => handleRequestTabChange("settings") : undefined}
               onDirtyChange={setIsAiModelsDirty}
+            />
+          </Tabs.Panel>
+        )}
+
+        {showGenerationModelsTab === true && installedExtension !== undefined && (
+          <Tabs.Panel value="generationModels">
+            <ExtensionGenerationModelsTab
+              extension={installedExtension}
+              hasSettings={hasSettingsSchema}
+              isReady={isExtensionActivityReady(activity)}
+              onOpenSettingsTab={canAccessSettings === true ? () => handleRequestTabChange("settings") : undefined}
             />
           </Tabs.Panel>
         )}

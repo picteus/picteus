@@ -40,15 +40,23 @@ function extractErrorMessage(error: unknown): string
   return String(error);
 }
 
+export type ImageGenerationInitialModelType =
+  {
+    readonly extensionId: string;
+    readonly technicalId: string;
+  };
+
 type ImageGenerationModalPropsType =
   {
     readonly seedImages?: readonly ImageOrSummary[];
     readonly initialJob?: GenerationJob;
+    readonly initialModel?: ImageGenerationInitialModelType;
   };
 
 export default function ImageGenerationModal({
   seedImages = EMPTY_SEED_IMAGES,
-  initialJob
+  initialJob,
+  initialModel
 }: ImageGenerationModalPropsType): ReactElement
 {
   const [ t ] = useTranslation();
@@ -234,6 +242,7 @@ export default function ImageGenerationModal({
       submitErrorMessage={submitErrorMessage}
       seedImages={seedImages}
       initialJob={initialJob}
+      initialModel={initialModel}
       initialTargetRepositoryId={initialTargetRepositoryId}
       footerLeftSection={footerLeftSection}
       onDismissSubmitError={() => setSubmitErrorMessage(undefined)}
