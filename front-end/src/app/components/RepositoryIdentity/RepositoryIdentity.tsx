@@ -8,6 +8,8 @@ import { shortenPath } from "utils";
 import { useExtensionDisplayName } from "app/hooks";
 import { RepositoriesService } from "app/services";
 
+import Common from "../Common/Common.ts";
+import ExtensionIcon from "../ExtensionIcon/ExtensionIcon.tsx";
 import IconTile from "../IconTile/IconTile.tsx";
 import RepositoryIcon from "../RepositoryIcon/RepositoryIcon.tsx";
 
@@ -54,6 +56,8 @@ export default function RepositoryIdentity({
     ? t("repositoryScreen.addedBy", { name: extensionDisplayName ?? repository.extensionId })
     : shortenPath(displayUrl));
   const isCompact = size === "sm";
+  const plateSize = isCompact === true ? "md" : "lg";
+  const tileSize = isCompact === true ? Common.IconMediumSize : Common.IconLargeSize;
 
   return (
     <Flex
@@ -63,13 +67,17 @@ export default function RepositoryIdentity({
       miw={0}
       flex={footer !== undefined ? 1 : "0 1 auto"}
     >
-      <IconTile
-        size={isCompact === true ? 32 : 40}
-        isBordered={false}
-        bg="light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6))"
-      >
-        <RepositoryIcon repository={repository} size={isCompact === true ? "sm" : "md"}/>
-      </IconTile>
+      {isFromExtension === true && repository?.extensionId !== undefined ? (
+        <ExtensionIcon idOrExtension={repository.extensionId} size={plateSize}/>
+      ) : (
+        <IconTile
+          size={tileSize}
+          isBordered={false}
+          bg="light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6))"
+        >
+          <RepositoryIcon repository={repository} size={isCompact === true ? "xs" : "sm"}/>
+        </IconTile>
+      )}
       <Box flex={1} miw={0}>
         <Text size="sm" fw={500} truncate>{displayName}</Text>
         <Text size="xs" c="dimmed" truncate>{source}</Text>

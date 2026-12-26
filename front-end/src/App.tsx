@@ -9,7 +9,7 @@ import { WindowContainer } from "app/layout";
 import { SplashScreen } from "app/screens";
 import { EventService, NotificationService, StorageService } from "./app/services";
 import Initializer from "./Initializer.tsx";
-import theme from "./theme/theme.ts";
+import theme, { cssVariablesResolver } from "./theme/theme.ts";
 import "i18n/i18n.ts";
 import "react-toastify/dist/ReactToastify.css";
 import "@mantine/core/styles.css";
@@ -96,7 +96,7 @@ function App()
   });
 
   return (
-    <MantineProvider colorSchemeManager={colorSchemeManager} theme={theme}>
+    <MantineProvider colorSchemeManager={colorSchemeManager} theme={theme} cssVariablesResolver={cssVariablesResolver}>
       <ErrorBoundary FallbackComponent={ErrorFallback} onReset={() => window.location.reload()}>
         <WindowContainer
           showTitleBar={!bootstrapping}

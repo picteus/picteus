@@ -2,6 +2,7 @@ import { type ReactElement, type ReactNode } from "react";
 import { Divider, Flex, Stack, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
+import Common from "../Common/Common.ts";
 import CopyText from "../CopyText/CopyText.tsx";
 import DetailList from "../DetailList/DetailList.tsx";
 import Drawer from "../Drawer/Drawer.tsx";
@@ -10,7 +11,7 @@ import IconTile from "../IconTile/IconTile.tsx";
 
 
 const CATALOG_DETAIL_DRAWER_WIDTH = 480;
-const DRAWER_ICON_TILE_EDGE = 40;
+const DRAWER_ICON_TILE_EDGE = Common.IconLargeSize;
 
 const WRAP_ANYWHERE_STYLE =
   {
@@ -19,6 +20,7 @@ const WRAP_ANYWHERE_STYLE =
 
 type CatalogDetailDrawerHeaderPropsType = {
   readonly icon: ReactNode;
+  readonly isIconFramed?: boolean;
   readonly title: string;
   readonly subtitle?: ReactNode;
   readonly actions?: ReactNode;
@@ -26,6 +28,7 @@ type CatalogDetailDrawerHeaderPropsType = {
 
 export function CatalogDetailDrawerHeader({
   icon,
+  isIconFramed = true,
   title,
   subtitle,
   actions
@@ -33,13 +36,17 @@ export function CatalogDetailDrawerHeader({
 {
   return (
     <Flex gap="sm" align="flex-start" wrap="nowrap" miw={0} flex={1}>
-      <IconTile
-        size={DRAWER_ICON_TILE_EDGE}
-        isBordered={false}
-        bg="light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6))"
-      >
-        {icon}
-      </IconTile>
+      {isIconFramed === true ? (
+        <IconTile
+          size={DRAWER_ICON_TILE_EDGE}
+          isBordered={false}
+          bg="light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6))"
+        >
+          {icon}
+        </IconTile>
+      ) : (
+        icon
+      )}
       <Stack gap={2} flex={1} miw={0}>
         <Text size="lg" fw={700} lh={1.3} style={WRAP_ANYWHERE_STYLE}>
           {title}

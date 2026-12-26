@@ -135,19 +135,13 @@ export class ExtensionsUiServer
 
   private static readonly imageExtensions: string[] = computeImageFormatsExtensions(ImageFormats);
 
-  private static readonly iconEdgeInPixels = 24;
-
-  private readonly defaultIconFilePath: string;
+  private static readonly iconEdgeInPixels = 64;
 
   private readonly perIdServedBundles: Map<string, ExtensionBundleServe> = new Map<string, ExtensionBundleServe>();
 
   constructor(private readonly extensionsRegistry: ExtensionRegistry)
   {
     logger.debug("Instantiating an ExtensionsUiServer");
-    // We need to copy the default icon into a temporary directory, otherwise sharp cannot operate with a file within the ASAR archive
-    const fileName = "extension-default-icon.svg";
-    this.defaultIconFilePath = path.join(getTemporaryDirectoryPath(), fileName);
-    fs.copyFileSync(path.join(paths.serverDirectoryPath, "assets", fileName), this.defaultIconFilePath);
   }
 
   async handle(request: Request, response: Response): Promise<void>
@@ -212,9 +206,8 @@ export class ExtensionsUiServer
         }
         else
         {
-          // We use the default SVG logo
-          uiPath = iconSvg;
-          filePath = this.defaultIconFilePath;
+          response.status(HttpStatus.NOT_FOUND).type(ExtensionsUiServer.textPlain).send(`No icon available for ${logFragment}`);
+          return;
         }
       }
       else

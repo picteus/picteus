@@ -1,4 +1,13 @@
-import { Autocomplete, Combobox, createTheme, DataList, MultiSelect, Select, TagsInput } from "@mantine/core";
+import {
+  Autocomplete,
+  Combobox,
+  createTheme,
+  type CSSVariablesResolver,
+  DataList,
+  MultiSelect,
+  Select,
+  TagsInput
+} from "@mantine/core";
 
 import style from "./theme.module.scss";
 
@@ -25,6 +34,16 @@ const theme = createTheme({
           : { flex: 1, minWidth: 0 }
       })
     })
+  }
+});
+
+export const cssVariablesResolver: CSSVariablesResolver = mantineTheme => ({
+  variables: {},
+  light: {
+    "--picteus-icon-plate": mantineTheme.white
+  },
+  dark: {
+    "--picteus-icon-plate": mantineTheme.colors.gray[1]
   }
 });
 

@@ -1,24 +1,21 @@
-import React, { ReactElement } from "react";
-import { Box, Group, Image, Tooltip } from "@mantine/core";
+import { type ReactElement } from "react";
+import { Box, Group, Text, Tooltip } from "@mantine/core";
 
 import { Extension, MarketplaceExtension } from "@picteus/ws-client";
 
 import { IconSizeType } from "types";
-import { Common } from "app/components";
 import { useExtensions } from "app/hooks";
 import { ExtensionsService } from "app/services";
+import PlatedIcon from "./PlatedIcon.tsx";
 
 
-interface ExtensionIconPropsType
-{
-
+type ExtensionIconPropsType = {
   readonly idOrExtension: string | Extension | MarketplaceExtension;
   readonly size: IconSizeType;
   readonly url?: string;
   readonly withTooltip?: boolean;
   readonly withText?: boolean;
-
-}
+};
 
 function computeExtensionId(idOrExtension: string | Extension | MarketplaceExtension): string
 {
@@ -29,63 +26,73 @@ function computeExtensionId(idOrExtension: string | Extension | MarketplaceExten
   return idOrExtension.manifest.id;
 }
 
-function ExtensionIconVisual({ idOrExtension, size, url }: ExtensionIconPropsType): ReactElement
+function isMarketplaceOnlyExtension(
+  idOrExtension: string | Extension | MarketplaceExtension
+): idOrExtension is MarketplaceExtension
 {
-  const iconFromMarketplace = typeof idOrExtension === "object" && "icon" in idOrExtension ? idOrExtension.icon : undefined;
-  const imageSrc = url ?? iconFromMarketplace ?? ExtensionsService.getIconURL(computeExtensionId(idOrExtension));
-  const edge = Common.IconFromStringToNumberSize(size);
-  return <Image src={imageSrc} w={edge} h={edge} fit="contain" radius="sm"/>;
+  return typeof idOrExtension === "object" && "manifest" in idOrExtension && "state" in idOrExtension === false;
 }
 
-function ExtensionIconWithContent({
+function resolveImageSource(
+  idOrExtension: string | Extension | MarketplaceExtension,
+  url: string | undefined
+): string | undefined
+{
+  if (url !== undefined)
+  {
+    return url;
+  }
+  if (isMarketplaceOnlyExtension(idOrExtension) === true)
+  {
+    return idOrExtension.icon;
+  }
+  return ExtensionsService.getIconURL(computeExtensionId(idOrExtension));
+}
+
+export default function ExtensionIcon({
   idOrExtension,
   size,
   url,
-  withTooltip,
-  withText
+  withTooltip = false,
+  withText = false
 }: ExtensionIconPropsType): ReactElement
 {
   const { data: extensions = [] } = useExtensions();
+
   const extensionId = computeExtensionId(idOrExtension);
   const extensionName = typeof idOrExtension === "object" && "manifest" in idOrExtension
     ? idOrExtension.manifest.name
-    : (extensions.find((candidate) => candidate.manifest.id === extensionId)?.manifest.name ?? extensionId);
+    : (extensions.find(candidate => candidate.manifest.id === extensionId)?.manifest.name ?? extensionId);
 
-  const visualElement = <ExtensionIconVisual idOrExtension={idOrExtension} size={size} url={url}/>;
+  const imageSrc = resolveImageSource(idOrExtension, url);
+  const visualElement = (
+    <PlatedIcon
+      imageSrc={imageSrc}
+      size={size}
+      fallbackLabel={extensionName}
+      fallbackColorKey={extensionId}
+    />
+  );
+
+  const wrappedVisual = withTooltip === true ? (
+    <Tooltip label={extensionName}>
+      <Box display="inline-flex">
+        {visualElement}
+      </Box>
+    </Tooltip>
+  ) : (
+    visualElement
+  );
 
   if (withText === true)
   {
     return (
       <Group gap={4} wrap="nowrap" display="inline-flex" align="center">
-        {withTooltip === true ? (
-          <Tooltip label={extensionName}>
-            <Box style={{ display: "inline-flex" }}>
-              {visualElement}
-            </Box>
-          </Tooltip>
-        ) : (
-          visualElement
-        )}
-        <span>{extensionName}</span>
+        {wrappedVisual}
+        <Text span inherit>{extensionName}</Text>
       </Group>
     );
   }
 
-  return (
-    <Tooltip label={extensionName}>
-      <Box style={{ display: "inline-flex" }}>
-        {visualElement}
-      </Box>
-    </Tooltip>
-  );
-}
-
-export default function ExtensionIcon(props: ExtensionIconPropsType): ReactElement
-{
-  const shouldLoadExtensionDetails = props.withTooltip === true || props.withText === true;
-  if (shouldLoadExtensionDetails === true)
-  {
-    return <ExtensionIconWithContent {...props}/>;
-  }
-  return <ExtensionIconVisual {...props}/>;
+  return wrappedVisual;
 }

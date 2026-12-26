@@ -453,7 +453,6 @@ export default function ExtensionPage({
                   commands={manifestCommands}
                   isInstalled={installedExtension !== undefined}
                   extensionStatus={unifiedItem.status}
-                  iconSource={iconSource}
                   manualMarkdown={manualMarkdown}
                   onOpenCommandManual={item =>
                   {
@@ -502,9 +501,9 @@ export default function ExtensionPage({
           <CommandIcon
             extensionId={manifest.id}
             command={manualDrawerState.item.command}
-            size="md"
+            label={manualDrawerState.item.label}
+            size="lg"
             isInstalled={installedExtension !== undefined}
-            fallbackIconSource={iconSource}
           />
         ) : undefined}
         customTitle={manualDrawerState.mode === "command"

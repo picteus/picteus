@@ -5,7 +5,7 @@ import { Repository } from "@picteus/ws-client";
 
 import { useExtensionDisplayName } from "app/hooks";
 import { RepositoriesService } from "app/services";
-import { CatalogDetailDrawerHeader, RepositoryIcon } from "app/components";
+import { CatalogDetailDrawerHeader, ExtensionIcon, RepositoryIcon } from "app/components";
 
 import RepositoryMenu from "../RepositoryMenu/RepositoryMenu.tsx";
 
@@ -33,13 +33,19 @@ export default function RepositoryDrawerHeader({
   const [ t ] = useTranslation();
   const extensionDisplayName = useExtensionDisplayName(repository.extensionId);
 
-  const subtitle = RepositoriesService.isFromExtension(repository) === true && repository.extensionId !== undefined
+  const isFromExtension = RepositoriesService.isFromExtension(repository) === true && repository.extensionId !== undefined;
+  const subtitle = isFromExtension === true
     ? t("repositoryScreen.addedBy", { name: extensionDisplayName ?? repository.extensionId })
     : t("repositoryScreen.drawer.addedByYou");
 
   return (
     <CatalogDetailDrawerHeader
-      icon={<RepositoryIcon repository={repository} size="md"/>}
+      icon={isFromExtension === true && repository.extensionId !== undefined ? (
+        <ExtensionIcon idOrExtension={repository.extensionId} size="lg"/>
+      ) : (
+        <RepositoryIcon repository={repository} size="sm"/>
+      )}
+      isIconFramed={isFromExtension === false}
       title={repository.name}
       subtitle={subtitle}
       actions={(

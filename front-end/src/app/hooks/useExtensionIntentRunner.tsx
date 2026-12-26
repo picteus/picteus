@@ -190,7 +190,7 @@ export default function useExtensionIntentRunner(): (extensionId: string, intent
         }
         const tabId = addTab({
           extensionId,
-          icon: ui.headerContent?.icon ?? { url: ExtensionsService.getIconURL(extensionId) },
+          icon: ui.headerContent?.icon,
           label: ui.headerContent?.title ?? ui.id,
           content
         }, true);

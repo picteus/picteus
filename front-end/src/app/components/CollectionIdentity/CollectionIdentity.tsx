@@ -3,12 +3,13 @@ import { Box, Flex, Text } from "@mantine/core";
 
 import { type Collection, type ImageSummary } from "@picteus/ws-client";
 
+import Common from "../Common/Common.ts";
 import CollectionMosaic from "../CollectionMosaic/CollectionMosaic.tsx";
 import CollectionSubtitle from "../CollectionSubtitle/CollectionSubtitle.tsx";
 
 
-const COMPACT_MOSAIC_EDGE = 32;
-const REGULAR_MOSAIC_EDGE = 40;
+const COMPACT_MOSAIC_EDGE = Common.IconMediumSize;
+const REGULAR_MOSAIC_EDGE = Common.IconLargeSize;
 
 type CollectionIdentityPropsType = {
   readonly collection: Collection;

@@ -10,7 +10,6 @@ import {
   ExtensionIcon,
   FormatedDate,
   GenerationStatusPill,
-  IconTile,
   ImageThumbnailStrip,
   NoValue
 } from "app/components";
@@ -24,7 +23,6 @@ import {
 } from "..";
 
 
-const ROW_ICON_TILE_SIZE = 32;
 const ROW_THUMBNAIL_EDGE = 40;
 const ROW_THUMBNAIL_GAP = 4;
 const ROW_MAX_VISIBLE_THUMBNAILS = 4;
@@ -104,9 +102,7 @@ export default function GenerationJobRow({
     >
       <Table.Td>
         <Flex align="center" gap="sm" miw={0}>
-          <IconTile size={ROW_ICON_TILE_SIZE}>
-            <ExtensionIcon idOrExtension={extension ?? job.extensionId} size="sm"/>
-          </IconTile>
+          <ExtensionIcon idOrExtension={extension ?? job.extensionId} size="lg"/>
           <Box miw={0}>
             <Flex align="center" gap="xs" wrap="nowrap" miw={0}>
               <Text size="sm" fw={600} lineClamp={1}>

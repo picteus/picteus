@@ -29,7 +29,9 @@ export default function ExtensionIdentity({
   const manifest = isManifestOnly === true ? extension : extension.manifest;
   const resolvedSubtitle = subtitle ?? ExtensionsService.formatExtensionSubtitle(manifest, t);
   const isCompact = size === "sm";
-  const iconSize = isCompact === true ? "sm" : "md";
+  const plateSize = isCompact === true ? "md" : "lg";
+  const tileSize = isCompact === true ? Common.IconMediumSize : Common.IconLargeSize;
+  const fallbackIconSize = isCompact === true ? "xs" : "sm";
   const ExtensionFallbackIcon = EntityIcons.extension;
 
   return (
@@ -40,20 +42,20 @@ export default function ExtensionIdentity({
       miw={0}
       flex={1}
     >
-      <IconTile
-        size={isCompact === true ? 32 : 40}
-        isBordered={false}
-        bg="light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6))"
-      >
-        {isManifestOnly === true ? (
+      {isManifestOnly === true ? (
+        <IconTile
+          size={tileSize}
+          isBordered={false}
+          bg="light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6))"
+        >
           <ExtensionFallbackIcon
-            size={Common.IconFromStringToNumberSize(iconSize)}
+            size={Common.IconFromStringToNumberSize(fallbackIconSize)}
             stroke={Common.IconStrokeSize}
           />
-        ) : (
-          <ExtensionIcon idOrExtension={extension} size={iconSize}/>
-        )}
-      </IconTile>
+        </IconTile>
+      ) : (
+        <ExtensionIcon idOrExtension={extension} size={plateSize}/>
+      )}
       <Box flex={1} miw={0}>
         <Text size="sm" fw={500} truncate>{manifest.name}</Text>
         <Text size="xs" c="dimmed" truncate>{resolvedSubtitle}</Text>

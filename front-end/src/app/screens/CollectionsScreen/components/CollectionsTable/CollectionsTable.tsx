@@ -8,6 +8,7 @@ import { CollectionsSortCriterionType } from "types";
 import { CollectionSummaryStateType } from "app/hooks";
 import {
   CollectionMosaic,
+  Common,
   FormatedDate,
   ImageThumbnailStrip,
   NoValue,
@@ -69,7 +70,12 @@ export default function CollectionsTable({
         >
           <Table.Td maw={420}>
             <Group gap="sm" wrap="nowrap" miw={0}>
-              <CollectionMosaic images={previewImages} isLoading={isLoadingSummary} variant="mini"/>
+              <CollectionMosaic
+                images={previewImages}
+                isLoading={isLoadingSummary}
+                variant="mini"
+                miniEdge={Common.IconLargeSize}
+              />
               <Stack gap={2} miw={0} flex={1}>
                 <Text size="sm" fw={600} truncate="end">
                   {collection.name}

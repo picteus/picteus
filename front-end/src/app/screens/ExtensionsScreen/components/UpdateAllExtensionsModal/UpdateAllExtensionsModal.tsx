@@ -5,10 +5,8 @@ import { useTranslation } from "react-i18next";
 import { useModalContext } from "app/context";
 import { type MarketplaceUpdateTargetType, useModalSubmit } from "app/hooks";
 import { ExtensionsService } from "app/services";
-import { ExtensionIcon, IconTile, MODAL_LIST_MAX_HEIGHT, ModalActions, ModalError } from "app/components";
+import { ExtensionIcon, MODAL_LIST_MAX_HEIGHT, ModalActions, ModalError } from "app/components";
 
-
-const ICON_TILE_SIZE = 28;
 
 type UpdateAllExtensionsModalPropsType =
   {
@@ -50,9 +48,7 @@ export default function UpdateAllExtensionsModal({
               {index > 0 && <Divider/>}
               <Flex align="center" justify="space-between" gap="sm" px="sm" py="xs">
                 <Flex align="center" gap="sm" miw={0} flex={1}>
-                  <IconTile size={ICON_TILE_SIZE} radius="sm">
-                    <ExtensionIcon idOrExtension={target.extension} size="xs"/>
-                  </IconTile>
+                  <ExtensionIcon idOrExtension={target.extension} size="md"/>
                   <Text size="sm" fw={500} lineClamp={1}>
                     {target.extension.manifest.name}
                   </Text>

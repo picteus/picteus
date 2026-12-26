@@ -27,8 +27,8 @@ import { ChannelEnum, ContentIconType, EventOnResultValueType, ExtensionIntentTy
 import { ToastService } from "utils";
 import { useActionModalContext, useDeskTabsContext, useSocketEvent } from "app/context";
 import { useExtensionIntentRunner, useExtensions } from "app/hooks";
-import { ExtensionsService, ImageService, NotificationService } from "app/services";
-import { CommandForm, Common, DialogForm } from "app/components";
+import { ImageService, NotificationService } from "app/services";
+import { CommandForm, Common, DialogForm, ExtensionIcon } from "app/components";
 
 
 export default function IntentCenter()
@@ -48,7 +48,7 @@ export default function IntentCenter()
 
       function computeIcon(resourceType: ResourceType): ResourceType | ContentIconType
       {
-        return resourceType ?? { url: ExtensionsService.getIconURL(extensionId) };
+        return resourceType ?? { icon: <ExtensionIcon idOrExtension={extensionId} size="md"/> };
       }
 
       function respondWithValue(value: EventOnResultValueType = {}): void

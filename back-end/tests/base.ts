@@ -1205,16 +1205,19 @@ class ExtensionChecker
   {
     const response = await fetch(`${paths.webServicesBaseUrl}/ui/extension/${this.extensionId}/icon`);
     this.checkCacheControl(response);
-    const blob = await response.blob();
-    expect(blob.type).toEqual(`image/${shouldBePng === true ? "png" : "svg+xml"}`);
-    if (blob.type === "image/png")
+    if (shouldBePng === false)
     {
-      const buffer = Buffer.from((await blob.arrayBuffer()));
-      const metadata = await readMetadata(buffer);
-      expect(metadata.width).toEqual(24);
-      expect(metadata.height).toEqual(24);
-      expect(metadata.format).toEqual("PNG");
+      expect(response.status).toEqual(HttpCodes.NOT_FOUND);
+      return;
     }
+    expect(response.status).toEqual(HttpCodes.OK);
+    const blob = await response.blob();
+    expect(blob.type).toEqual("image/png");
+    const buffer = Buffer.from((await blob.arrayBuffer()));
+    const metadata = await readMetadata(buffer);
+    expect(metadata.width).toEqual(64);
+    expect(metadata.height).toEqual(64);
+    expect(metadata.format).toEqual("PNG");
   }
 
 }

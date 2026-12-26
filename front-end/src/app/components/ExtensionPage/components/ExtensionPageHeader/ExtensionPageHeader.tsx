@@ -12,7 +12,6 @@ import ExtensionCategories from "../../../ExtensionCategories/ExtensionCategorie
 import ExtensionIcon from "../../../ExtensionIcon/ExtensionIcon.tsx";
 import ExtensionMenu from "../../../ExtensionMenu/ExtensionMenu.tsx";
 import ExtensionStatusPill from "../../../ExtensionStatusPill/ExtensionStatusPill.tsx";
-import IconTile from "../../../IconTile/IconTile.tsx";
 
 
 type ExtensionPageHeaderPropsType =
@@ -61,9 +60,7 @@ export default function ExtensionPageHeader({
   return (
     <Flex justify="space-between" align="center" gap="md" wrap="wrap">
       <Flex align="center" gap="md" miw={0} flex={1}>
-        <IconTile size={48} radius="md">
-          <ExtensionIcon idOrExtension={iconSource} size="lg"/>
-        </IconTile>
+        <ExtensionIcon idOrExtension={iconSource} size="xl"/>
         <Stack gap={4} miw={0} flex={1}>
           <Title order={3}>{manifest.name}</Title>
           {manifest.description.trim().length > 0 && (

@@ -2,7 +2,7 @@ import { ReactElement, useCallback, useMemo, useState } from "react";
 import { Button, Group, Stack, Text, Title } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
-import { CommandEntity, Extension, Manifest, ManifestExtensionCommand, MarketplaceExtension } from "@picteus/ws-client";
+import { CommandEntity, Manifest, ManifestExtensionCommand } from "@picteus/ws-client";
 
 import { UiExtensionCommandType } from "types";
 import { useExtensionCommandRunner, useExtensionCommands, useLibraryHasImages, useProcessCommands } from "app/hooks";
@@ -31,7 +31,6 @@ type ExtensionCommandsTabPropsType =
     readonly commands: readonly ManifestExtensionCommand[];
     readonly isInstalled: boolean;
     readonly extensionStatus: ExtensionDerivedStatusType;
-    readonly iconSource: string | Extension | MarketplaceExtension;
     readonly manualMarkdown: string | undefined;
     readonly onOpenCommandManual: (item: ResolvedCommandItemType) => void;
   };
@@ -41,7 +40,6 @@ export default function ExtensionCommandsTab({
   commands,
   isInstalled,
   extensionStatus,
-  iconSource,
   manualMarkdown,
   onOpenCommandManual
 }: ExtensionCommandsTabPropsType): ReactElement
@@ -286,7 +284,6 @@ export default function ExtensionCommandsTab({
                           key={item.command.id}
                           extensionId={manifest.id}
                           isInstalled={isInstalled}
-                          iconSource={iconSource}
                           item={item}
                           canShowRun={canShowRun}
                           isRunDisabled={isRunDisabled}
@@ -318,7 +315,6 @@ export default function ExtensionCommandsTab({
                         key={item.command.id}
                         extensionId={manifest.id}
                         isInstalled={isInstalled}
-                        iconSource={iconSource}
                         item={item}
                         canShowRun={canShowRun}
                         isRunDisabled={isRunDisabled}

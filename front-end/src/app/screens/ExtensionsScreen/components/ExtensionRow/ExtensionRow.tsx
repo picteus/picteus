@@ -69,7 +69,6 @@ export default function ExtensionRow({
         <ExtensionIdentity
           extension={item.extension ?? item.marketplaceExtension ?? item.manifest}
           subtitle={item.manifest.description}
-          size="sm"
         />
       </Table.Td>
       <Table.Td>

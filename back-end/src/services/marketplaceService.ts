@@ -1,11 +1,9 @@
 import fs from "node:fs";
-import path from "node:path";
 
 import { Injectable, OnModuleInit } from "@nestjs/common";
 import semver from "semver";
 
 import { logger } from "../logger";
-import { paths } from "../paths";
 import {
   Extension,
   ExtensionManual,
@@ -21,7 +19,7 @@ import { ExtensionRegistry, ManifestPathArchive } from "./extensionRegistry";
 import { ExtensionService } from "./extensionServices";
 
 
-export type MarketplaceArchiveWithIcon = ManifestPathArchive & { readonly icon: string };
+export type MarketplaceArchiveWithIcon = ManifestPathArchive & { readonly icon?: string };
 
 @Injectable()
 export class MarketplaceService implements OnModuleInit
@@ -36,7 +34,7 @@ export class MarketplaceService implements OnModuleInit
 
   async onModuleInit(): Promise<void>
   {
-    async function extractIconDataUri(archiveBuffer: Buffer): Promise<string>
+    async function extractIconDataUri(archiveBuffer: Buffer): Promise<string | undefined>
     {
       const reader = new ExtensionArchiveReader(archiveBuffer);
       const candidates =
@@ -52,9 +50,7 @@ export class MarketplaceService implements OnModuleInit
           return `data:${candidate.mimeType};base64,${buffer.toString("base64")}`;
         }
       }
-      const defaultIconPath = path.join(paths.serverDirectoryPath, "assets", "extension-default-icon.svg");
-      const defaultBuffer = await fs.promises.readFile(defaultIconPath);
-      return `data:image/svg+xml;base64,${defaultBuffer.toString("base64")}`;
+      return undefined;
     }
 
     const manifestPathArchives = await this.extensionRegistry.listPrebuiltExtensionArchivePaths(false);

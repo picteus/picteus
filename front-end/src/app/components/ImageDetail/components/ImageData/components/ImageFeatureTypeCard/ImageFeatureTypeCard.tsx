@@ -8,6 +8,7 @@ import { useAiModels, useExtensionInstructions, useExtensions } from "app/hooks"
 import { ExtensionInstructionCapabilitiesType, ExtensionsService } from "app/services";
 import ActionLink from "../../../../../ActionLink/ActionLink.tsx";
 import CaptionModelModal from "../../../../../CaptionModelModal/CaptionModelModal.tsx";
+import ExtensionIcon from "../../../../../ExtensionIcon/ExtensionIcon.tsx";
 import ExtensionModalTitle from "../../../../../ExtensionModalTitle/ExtensionModalTitle.tsx";
 import ExtensionPage from "../../../../../ExtensionPage/ExtensionPage.tsx";
 import { useOptionalStackNavigator } from "../../../../../StackNavigator/StackNavigator.tsx";
@@ -153,7 +154,7 @@ function CaptionEditQuestionAction({
             stackNavigator.push({
               id: `extension-${targetExtension.manifest.id}-aiModels`,
               title: targetExtension.manifest.name,
-              icon: { url: ExtensionsService.getIconURL(targetExtension.manifest.id) },
+              icon: { icon: <ExtensionIcon idOrExtension={targetExtension} size="xs"/> },
               body: (
                 <ExtensionPage
                   extensionId={targetExtension.manifest.id}

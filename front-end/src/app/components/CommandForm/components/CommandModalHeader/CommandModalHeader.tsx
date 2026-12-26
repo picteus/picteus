@@ -100,18 +100,18 @@ export default function CommandModalHeader({
 
   return (
     <Flex align="flex-start" gap="md" miw={0} w="100%">
-      <IconTile
-        size={40}
-        radius="md"
-        isBordered={false}
-        bg="light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6))"
-      >
-        {dialogIcon !== undefined ? (
-          <ContentIcon icon={dialogIcon} size="md"/>
-        ) : (
-          <CommandIcon extensionId={extensionId} command={command} size="md"/>
-        )}
-      </IconTile>
+      {dialogIcon !== undefined ? (
+        <IconTile
+          size={Common.IconLargeSize}
+          radius="md"
+          isBordered={false}
+          bg="light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6))"
+        >
+          <ContentIcon icon={dialogIcon} size="sm"/>
+        </IconTile>
+      ) : (
+        <CommandIcon extensionId={extensionId} command={command} label={commandLabel} size="lg"/>
+      )}
       <Stack gap={4} flex={1} miw={0}>
         <Title order={4} fw={700} lineClamp={2}>
           {commandLabel}

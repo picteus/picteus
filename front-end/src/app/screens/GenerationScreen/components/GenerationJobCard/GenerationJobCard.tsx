@@ -10,7 +10,6 @@ import {
   ExtensionIcon,
   FormatedDate,
   GenerationStatusPill,
-  IconTile,
   ImageThumbnailStrip,
   InteractiveCard
 } from "app/components";
@@ -24,7 +23,6 @@ import {
 } from "..";
 
 
-const CARD_ICON_TILE_SIZE = 36;
 const CARD_THUMBNAIL_EDGE = 56;
 const CARD_THUMBNAIL_GAP = 6;
 
@@ -56,9 +54,7 @@ export default function GenerationJobCard({
         <Stack gap="sm">
           <Flex justify="space-between" align="flex-start" gap="sm">
             <Flex align="center" gap="sm" miw={0} flex={1}>
-              <IconTile size={CARD_ICON_TILE_SIZE}>
-                <ExtensionIcon idOrExtension={extension ?? job.extensionId} size="md"/>
-              </IconTile>
+              <ExtensionIcon idOrExtension={extension ?? job.extensionId} size="lg"/>
               <Box miw={0}>
                 <Text size="sm" fw={600} lineClamp={1}>
                   {job.aiModelName}

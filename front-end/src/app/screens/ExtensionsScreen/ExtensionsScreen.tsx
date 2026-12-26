@@ -39,6 +39,7 @@ import {
   Common,
   EmptyResults,
   EntityIcons,
+  ExtensionIcon,
   ExtensionModalTitle,
   ExtensionPage,
   ExtensionPageTabType,
@@ -65,15 +66,9 @@ function resolveExtensionBreadcrumbIcon(
   item: UnifiedExtensionItemType | undefined
 ): ContentIconType
 {
-  if (item?.isInstalled === true)
-  {
-    return { url: ExtensionsService.getIconURL(extensionId) };
-  }
-  if (item?.marketplaceExtension?.icon !== undefined)
-  {
-    return { url: item.marketplaceExtension.icon };
-  }
-  return { icon: EntityIcons.extension };
+  return {
+    icon: <ExtensionIcon idOrExtension={item?.extension ?? item?.marketplaceExtension ?? extensionId} size="xs"/>
+  };
 }
 
 export default function ExtensionsScreen(): ReactElement
@@ -503,7 +498,7 @@ function ExtensionsScreenContent(): ReactElement
       pushStackedExtension(
         extension.manifest.id,
         extension.manifest.name,
-        { url: ExtensionsService.getIconURL(extension.manifest.id) },
+        { icon: <ExtensionIcon idOrExtension={extension} size="xs"/> },
         "aiModels"
       );
       return;
@@ -530,7 +525,7 @@ function ExtensionsScreenContent(): ReactElement
             pushStackedExtension(
               extension.manifest.id,
               extension.manifest.name,
-              { url: ExtensionsService.getIconURL(extension.manifest.id) },
+              { icon: <ExtensionIcon idOrExtension={extension} size="xs"/> },
               "settings"
             );
           }}
@@ -613,7 +608,7 @@ function ExtensionsScreenContent(): ReactElement
             pushStackedExtension(
               createdExtension.manifest.id,
               createdExtension.manifest.name,
-              { url: ExtensionsService.getIconURL(createdExtension.manifest.id) }
+              { icon: <ExtensionIcon idOrExtension={createdExtension} size="xs"/> }
             );
           }}
         />

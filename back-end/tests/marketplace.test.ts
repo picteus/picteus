@@ -101,7 +101,7 @@ describe("Marketplace", () =>
     expect(marketplaceExtensions[0].manifest.author).toEqual(authorToken);
     expect(marketplaceExtensions[1].manifest.author).toEqual(utilityManifest.author);
     expect(marketplaceExtensions[0].icon).toEqual(`data:image/svg+xml;base64,${Buffer.from(iconContent, "utf8").toString("base64")}`);
-    expect(marketplaceExtensions[1].icon?.startsWith("data:image/svg+xml;base64,")).toBe(true);
+    expect(marketplaceExtensions[1].icon).toBeUndefined();
     expect((await base.getMarketplaceController().list(searchToken1.toUpperCase(), undefined)).map(extension => extension.manifest.id)).toEqual([ generationManifest.id ]);
     expect((await base.getMarketplaceController().list(authorToken.toLowerCase(), undefined)).map(extension => extension.manifest.id)).toEqual([ generationManifest.id ]);
     expect((await base.getMarketplaceController().list(undefined, [ ExtensionCategory.Other ])).map(extension => extension.manifest.id)).toEqual([ utilityManifest.id ]);

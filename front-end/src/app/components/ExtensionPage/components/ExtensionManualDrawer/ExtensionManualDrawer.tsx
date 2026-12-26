@@ -12,7 +12,6 @@ import Common from "../../../Common/Common.ts";
 import Drawer from "../../../Drawer/Drawer.tsx";
 import ExtensionIcon from "../../../ExtensionIcon/ExtensionIcon.tsx";
 import FlexScrollArea from "../../../FlexScrollArea/FlexScrollArea.tsx";
-import IconTile from "../../../IconTile/IconTile.tsx";
 import Markdown from "../../../Markdown/Markdown.tsx";
 
 
@@ -165,9 +164,7 @@ export default function ExtensionManualDrawer({
     >
       <Box flex="0 0 auto" pt="lg" pb="md" pl="lg" pr="md">
         <Flex align="center" gap="sm">
-          <IconTile size={36} radius="md">
-            {customIcon ?? <ExtensionIcon idOrExtension={iconSource} size="md"/>}
-          </IconTile>
+          {customIcon ?? <ExtensionIcon idOrExtension={iconSource} size="lg"/>}
           <Stack gap={2} miw={0} flex={1}>
             <Title order={4} fw={500} lineClamp={1}>
               {effectiveTitle}
