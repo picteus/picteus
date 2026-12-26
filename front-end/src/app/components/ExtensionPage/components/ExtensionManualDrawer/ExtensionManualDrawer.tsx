@@ -1,4 +1,4 @@
-import { ReactElement, ReactNode, useCallback, useId, useMemo, useRef, useState } from "react";
+import { ReactElement, ReactNode, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
 import { Box, Button, CloseButton, Divider, Flex, Paper, Stack, Tabs, Text, Title } from "@mantine/core";
 import { IconAdjustmentsHorizontal } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
@@ -28,6 +28,7 @@ type ExtensionManualDrawerPropsType =
     readonly customTitle?: string;
     readonly customSubtitle?: string;
     readonly headingLevelOffset?: number;
+    readonly initialHeadingId?: string;
     readonly onOpenSettings?: () => void;
   };
 
@@ -41,6 +42,7 @@ export default function ExtensionManualDrawer({
   customTitle,
   customSubtitle,
   headingLevelOffset = 3,
+  initialHeadingId,
   onOpenSettings
 }: ExtensionManualDrawerPropsType): ReactElement
 {
@@ -67,9 +69,28 @@ export default function ExtensionManualDrawer({
   );
 
   const [ activeHeadingId, setActiveHeadingId ] = useState<string | undefined>(undefined);
-  const effectiveActiveHeadingId = activeHeadingId !== undefined && headings.some(heading => heading.id === activeHeadingId)
-    ? activeHeadingId
+  const preferredHeadingId = activeHeadingId ?? initialHeadingId;
+  const effectiveActiveHeadingId = preferredHeadingId !== undefined && headings.some(heading => heading.id === preferredHeadingId)
+    ? preferredHeadingId
     : (headings[0]?.id ?? null);
+
+  useEffect(() =>
+  {
+    if (opened === false || initialHeadingId === undefined)
+    {
+      return;
+    }
+    if (headings.some(heading => heading.id === initialHeadingId) === false)
+    {
+      return;
+    }
+    const frameId = requestAnimationFrame(() =>
+    {
+      const element = document.getElementById(`${headingIdPrefix}-${initialHeadingId}`);
+      element?.scrollIntoView({ behavior: "auto", block: "start" });
+    });
+    return () => cancelAnimationFrame(frameId);
+  }, [ opened, initialHeadingId, headingIdPrefix, headings ]);
 
   const handleClose = useCallback((): void =>
   {

@@ -1,6 +1,6 @@
 import { ReactElement, useEffect, useMemo } from "react";
 import { Box, Button, Card, Flex, Grid, Stack, Text, Title } from "@mantine/core";
-import { IconRestore, IconSparkles } from "@tabler/icons-react";
+import { IconBook, IconRestore, IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { Extension } from "@picteus/ws-client";
@@ -14,7 +14,7 @@ import ErrorAlert from "../../../ErrorAlert/ErrorAlert.tsx";
 import ExtensionModalTitle from "../../../ExtensionModalTitle/ExtensionModalTitle.tsx";
 import FlexScrollArea from "../../../FlexScrollArea/FlexScrollArea.tsx";
 import Loader from "../../../Loader/Loader.tsx";
-import Manual from "../../../Manual/Manual.tsx";
+import Markdown from "../../../Markdown/Markdown.tsx";
 import RjsfForm from "../../../RjsfForm/RjsfForm.tsx";
 import StickyActionFooter from "../StickyActionFooter/StickyActionFooter.tsx";
 
@@ -24,6 +24,7 @@ type ExtensionSettingsTabPropsType =
     readonly extension: Extension;
     readonly manualMarkdown: string | undefined;
     readonly hasAiModels: boolean;
+    readonly onOpenManual: () => void;
     readonly onOpenAiModelsTab: () => void;
     readonly onDirtyChange: (isDirty: boolean) => void;
   };
@@ -32,6 +33,7 @@ export default function ExtensionSettingsTab({
   extension,
   manualMarkdown,
   hasAiModels,
+  onOpenManual,
   onOpenAiModelsTab,
   onDirtyChange
 }: ExtensionSettingsTabPropsType): ReactElement
@@ -132,12 +134,15 @@ export default function ExtensionSettingsTab({
     );
   }
 
+  const hasSettingsManual = settingsManual !== undefined && settingsManual.trim().length > 0;
+  const hasSideColumn = hasSettingsManual === true || hasAiModels === true;
+
   return (
     <Flex direction="column" flex={1} mih={0}>
       <FlexScrollArea>
         <Box p="md">
           <Grid gap="lg" align="flex-start">
-            <Grid.Col span={{ base: 12, md: hasAiModels === true ? 8 : 12 }}>
+            <Grid.Col span={{ base: 12, md: hasSideColumn === true ? 8 : 12 }}>
               <Stack gap="md">
                 {saveErrorMessage !== undefined && (
                   <ErrorAlert
@@ -146,10 +151,6 @@ export default function ExtensionSettingsTab({
                     onRetry={() => void save()}
                     isRetrying={isSaving}
                   />
-                )}
-
-                {settingsManual !== undefined && settingsManual.trim().length > 0 && (
-                  <Manual content={settingsManual}/>
                 )}
 
                 <RjsfForm
@@ -166,22 +167,45 @@ export default function ExtensionSettingsTab({
               </Stack>
             </Grid.Col>
 
-            {hasAiModels === true && (
+            {hasSideColumn === true && (
               <Grid.Col span={{ base: 12, md: 4 }}>
-                <Card withBorder padding="md" radius="md">
-                  <Stack gap="xs">
-                    <Title order={5}>{t("extensionPage.settings.lookingForModelsTitle")}</Title>
-                    <Text size="sm" c="dimmed">
-                      {t("extensionPage.settings.lookingForModelsDescription")}
-                    </Text>
-                    <ActionLink
-                      leftSection={<IconSparkles size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
-                      onClick={onOpenAiModelsTab}
+                <Stack gap="md">
+                  {hasSettingsManual === true && settingsManual !== undefined && (
+                    <Card
+                      padding="md"
+                      radius="md"
+                      bg="light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6))"
                     >
-                      {t("extensionPage.settings.goToAiModels")}
-                    </ActionLink>
-                  </Stack>
-                </Card>
+                      <Stack gap="sm">
+                        <Title order={5}>{t("extensionPage.settings.aboutSettingsTitle")}</Title>
+                        <Markdown content={settingsManual} size="sm"/>
+                        <ActionLink
+                          leftSection={<IconBook size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+                          onClick={onOpenManual}
+                        >
+                          {t("extensionPage.settings.readSettingsManual")}
+                        </ActionLink>
+                      </Stack>
+                    </Card>
+                  )}
+
+                  {hasAiModels === true && (
+                    <Card withBorder padding="md" radius="md">
+                      <Stack gap="xs">
+                        <Title order={5}>{t("extensionPage.settings.lookingForModelsTitle")}</Title>
+                        <Text size="sm" c="dimmed">
+                          {t("extensionPage.settings.lookingForModelsDescription")}
+                        </Text>
+                        <ActionLink
+                          leftSection={<IconSparkles size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+                          onClick={onOpenAiModelsTab}
+                        >
+                          {t("extensionPage.settings.goToAiModels")}
+                        </ActionLink>
+                      </Stack>
+                    </Card>
+                  )}
+                </Stack>
               </Grid.Col>
             )}
           </Grid>

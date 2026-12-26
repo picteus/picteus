@@ -7,7 +7,7 @@ import { useNavigate } from "react-router-dom";
 import { Extension, ExtensionState, Manifest, MarketplaceExtension } from "@picteus/ws-client";
 
 import { ManualSection } from "types";
-import { ROUTES, stripMarkdownSection } from "utils";
+import { extractMarkdownParagraph, ROUTES, slugifyMarkdownHeading, stripMarkdownSection } from "utils";
 import {
   isExtensionActivityReady,
   useAiModels,
@@ -52,6 +52,7 @@ export type ExtensionPageTabType = "overview" | "commands" | "settings" | "aiMod
 
 type ManualDrawerStateType =
   | { readonly mode: "extension" }
+  | { readonly mode: "settings" }
   | { readonly mode: "command"; readonly item: ResolvedCommandItemType };
 
 export type OpenExtensionNavigationStateType =
@@ -178,6 +179,26 @@ export default function ExtensionPage({
     }
     const withoutCommands = stripMarkdownSection(manualMarkdown, ManualSection.Commands);
     return withoutCommands.length > 0 ? withoutCommands : undefined;
+  }, [ manualMarkdown ]);
+
+  const settingsManualDrawerMarkdown = useMemo<string | undefined>(() =>
+  {
+    if (manualMarkdown === undefined)
+    {
+      return undefined;
+    }
+    const sections: string[] = [];
+    const prerequisitesContent = extractMarkdownParagraph(manualMarkdown, ManualSection.Prerequisites);
+    if (prerequisitesContent !== undefined && prerequisitesContent.trim().length > 0)
+    {
+      sections.push(`# ${ManualSection.Prerequisites}\n\n${prerequisitesContent}`);
+    }
+    const settingsContent = extractMarkdownParagraph(manualMarkdown, ManualSection.Settings);
+    if (settingsContent !== undefined && settingsContent.trim().length > 0)
+    {
+      sections.push(`# ${ManualSection.Settings}\n\n${settingsContent}`);
+    }
+    return sections.length > 0 ? sections.join("\n\n") : undefined;
   }, [ manualMarkdown ]);
 
   const isEnabled = installedExtension?.state === ExtensionState.Enabled;
@@ -384,6 +405,15 @@ export default function ExtensionPage({
           >
             {t("extensionPage.tabs.overview")}
           </Tabs.Tab>
+          {hasSettingsSchema === true && (
+            <Tabs.Tab
+              value="settings"
+              disabled={isEnabled === false}
+              leftSection={<IconAdjustmentsHorizontal size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+            >
+              {t("field.settings")}
+            </Tabs.Tab>
+          )}
           {showCommandsTab === true && (
             <Tabs.Tab
               value="commands"
@@ -395,15 +425,6 @@ export default function ExtensionPage({
                   {manifestCommands.length}
                 </Badge>
               </Group>
-            </Tabs.Tab>
-          )}
-          {hasSettingsSchema === true && (
-            <Tabs.Tab
-              value="settings"
-              disabled={isEnabled === false}
-              leftSection={<IconAdjustmentsHorizontal size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
-            >
-              {t("field.settings")}
             </Tabs.Tab>
           )}
           {showAiModelsTab === true && (
@@ -428,6 +449,7 @@ export default function ExtensionPage({
                 manifest={manifest}
                 extension={installedExtension}
                 manualMarkdown={extensionManualMarkdown}
+                reportInformation={extensionReport?.information}
                 hasSettings={canAccessSettings}
                 instructionCapabilities={instructionCapabilities}
                 extensionModels={extensionModels}
@@ -471,6 +493,11 @@ export default function ExtensionPage({
               extension={installedExtension}
               manualMarkdown={manualMarkdown}
               hasAiModels={showAiModelsTab}
+              onOpenManual={() =>
+              {
+                setManualDrawerState({ mode: "settings" });
+                setIsManualDrawerOpen(true);
+              }}
               onOpenAiModelsTab={() => handleRequestTabChange("aiModels")}
               onDirtyChange={setIsSettingsDirty}
             />
@@ -496,7 +523,11 @@ export default function ExtensionPage({
         onClose={() => setIsManualDrawerOpen(false)}
         manifest={manifest}
         iconSource={iconSource}
-        markdown={manualDrawerState.mode === "command" ? manualDrawerState.item.manualMarkdown : extensionManualMarkdown}
+        markdown={
+          manualDrawerState.mode === "command"
+            ? manualDrawerState.item.manualMarkdown
+            : (manualDrawerState.mode === "settings" ? settingsManualDrawerMarkdown : extensionManualMarkdown)
+        }
         customIcon={manualDrawerState.mode === "command" ? (
           <CommandIcon
             extensionId={manifest.id}
@@ -513,7 +544,12 @@ export default function ExtensionPage({
           ? t("extensionManualDrawer.commandSubtitle", { extension: manifest.name, version: manifest.version })
           : undefined}
         headingLevelOffset={manualDrawerState.mode === "command" ? 2 : 3}
-        onOpenSettings={manualDrawerState.mode !== "command" && canAccessSettings === true
+        initialHeadingId={
+          manualDrawerState.mode === "settings"
+            ? slugifyMarkdownHeading(ManualSection.Settings)
+            : undefined
+        }
+        onOpenSettings={manualDrawerState.mode === "extension" && canAccessSettings === true
           ? () => handleRequestTabChange("settings")
           : undefined}
       />

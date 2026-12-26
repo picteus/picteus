@@ -1,8 +1,10 @@
 import { ReactElement } from "react";
 import { Box, Flex, Paper, Text } from "@mantine/core";
+import { IconInfoCircle } from "@tabler/icons-react";
 
 import { ExtensionInformation } from "@picteus/ws-client";
 
+import Common from "../../../Common/Common.ts";
 import ExpandableContent from "../../../ExpandableContent/ExpandableContent.tsx";
 import FormatedDate from "../../../FormatedDate/FormatedDate.tsx";
 import Markdown from "../../../Markdown/Markdown.tsx";
@@ -18,8 +20,16 @@ export default function ExtensionInformationBanner({
 }: ExtensionInformationBannerPropsType): ReactElement
 {
   return (
-    <Paper withBorder radius="md" p="md" bg="var(--mantine-color-default-hover)">
-      <Flex justify="space-between" align="flex-start" gap="sm" wrap="wrap">
+    <Paper
+      withBorder
+      radius="md"
+      p="md"
+      bg="light-dark(var(--mantine-color-gray-0), var(--mantine-color-dark-6))"
+    >
+      <Flex justify="space-between" align="flex-start" gap="xs" wrap="nowrap">
+        <Box c="dimmed" mt={2} flex="0 0 auto">
+          <IconInfoCircle size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
+        </Box>
         <Box miw={0} flex={1}>
           <ExpandableContent
             key={information.extensionId}

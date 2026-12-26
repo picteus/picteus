@@ -634,6 +634,8 @@ export default {
       resetFilters: "Reset filters"
     },
     settings: {
+      aboutSettingsTitle: "About these settings",
+      readSettingsManual: "Read the settings manual",
       lookingForModelsTitle: "Looking for AI model settings?",
       lookingForModelsDescription: "Caption questions, eligible tags, and auto-indexing are configured per AI model.",
       goToAiModels: "Go to AI models →",

@@ -6,6 +6,8 @@ import { useTranslation } from "react-i18next";
 import {
   Extension,
   ExtensionAiModel,
+  ExtensionInformation,
+  ExtensionState,
   Manifest,
   ManifestCapability,
   ManifestCapabilityId,
@@ -21,6 +23,7 @@ import Common from "../../../Common/Common.ts";
 import DetailList from "../../../DetailList/DetailList.tsx";
 import ExtensionCategories from "../../../ExtensionCategories/ExtensionCategories.tsx";
 import Markdown from "../../../Markdown/Markdown.tsx";
+import ExtensionInformationBanner from "../ExtensionInformationBanner/ExtensionInformationBanner.tsx";
 
 
 const MAX_OVERVIEW_MODELS = 3;
@@ -44,6 +47,7 @@ type ExtensionOverviewTabPropsType =
     readonly manifest: Manifest;
     readonly extension: Extension | undefined;
     readonly manualMarkdown: string | undefined;
+    readonly reportInformation: ExtensionInformation | undefined;
     readonly hasSettings: boolean;
     readonly instructionCapabilities: ExtensionInstructionCapabilitiesType;
     readonly extensionModels: readonly ExtensionAiModel[];
@@ -57,6 +61,7 @@ export default function ExtensionOverviewTab({
   manifest,
   extension,
   manualMarkdown,
+  reportInformation,
   hasSettings,
   instructionCapabilities,
   extensionModels,
@@ -226,6 +231,10 @@ export default function ExtensionOverviewTab({
 
   const hasManual = manualMarkdown !== undefined && manualMarkdown.trim().length > 0;
   const isInstalled = extension !== undefined;
+  const hasReportInformation = extension !== undefined
+    && extension.state !== ExtensionState.Paused
+    && reportInformation !== undefined
+    && reportInformation.content.trim().length > 0;
   const showAiModelsSections = isInstalled === true && instructionCapabilities.hasAnyInstructionCapability === true;
 
   const runsOnItsOwnText = configuredModelsSummary.configuredCount === 0
@@ -243,6 +252,10 @@ export default function ExtensionOverviewTab({
     <Grid gap="lg" align="flex-start">
         <Grid.Col span={{ base: 12, md: 8 }}>
           <Stack gap="lg">
+            {hasReportInformation === true && reportInformation !== undefined && (
+              <ExtensionInformationBanner information={reportInformation}/>
+            )}
+
             <Stack gap="xs">
               <Title order={5}>{t("extensionPage.overview.whatItDoes")}</Title>
               {manualSummary !== undefined && manualSummary.trim().length > 0 ? (
