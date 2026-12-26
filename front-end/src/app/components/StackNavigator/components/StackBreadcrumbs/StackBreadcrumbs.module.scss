@@ -22,13 +22,17 @@ $bottom-bar-clearance: 8px;
   align-items: center;
 }
 
-.crumbAnchor
+.crumbAnchor,
+.menuItem
 {
-  transition: background-color 150ms ease;
+  color: light-dark(var(--mantine-color-gray-7), var(--mantine-color-dark-1));
+  transition: background-color 150ms ease, color 150ms ease;
 
-  &:hover
+  &:hover,
+  &[data-hovered]
   {
-    background-color: light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6));
+    color: light-dark(var(--mantine-color-blue-7), var(--mantine-color-blue-4));
+    background-color: var(--mantine-color-blue-light);
   }
 }
 
@@ -38,7 +42,7 @@ $bottom-bar-clearance: 8px;
 
   &:hover
   {
-    background-color: light-dark(#E2E8F0, var(--mantine-color-dark-4));
+    background-color: light-dark(var(--mantine-color-gray-2), var(--mantine-color-dark-4));
   }
 }
 
@@ -53,11 +57,6 @@ $bottom-bar-clearance: 8px;
 {
   min-width: 0;
   max-width: 100%;
-
-  &:hover
-  {
-    background-color: light-dark(#EDF2FA, var(--mantine-color-dark-5));
-  }
 }
 
 .menuItemLabel

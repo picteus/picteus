@@ -77,7 +77,7 @@ export default function StackBreadcrumbs({
         key={itemKey}
         component="button"
         type="button"
-        underline="hover"
+        underline="never"
         size="sm"
         px={6}
         py={3}
@@ -154,9 +154,10 @@ export default function StackBreadcrumbs({
               className={style.collapsedPill}
               type="button"
               flex="0 0 auto"
-              bg="light-dark(#EDF2FA, var(--mantine-color-dark-5))"
+              bg="light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-5))"
               px={6}
               py={3}
+              bdrs={5}
             >
               <Group gap={6} wrap="nowrap">
                 <Group gap={0} wrap="nowrap">
@@ -177,7 +178,7 @@ export default function StackBreadcrumbs({
                 <Text
                   size="xs"
                   fw={500}
-                  c="light-dark(#878F96, var(--mantine-color-dark-2))"
+                  c="dimmed"
                   lh={1}
                 >
                   +{collapsedComponents.length}
@@ -200,7 +201,7 @@ export default function StackBreadcrumbs({
                     <Text
                       size="sm"
                       fw={500}
-                      c="light-dark(#1C73CC, var(--mantine-color-blue-4))"
+                      c="inherit"
                       truncate="end"
                       lh={1.25}
                     >
@@ -210,7 +211,7 @@ export default function StackBreadcrumbs({
                       <Text
                         size="xs"
                         fw={400}
-                        c="light-dark(#878F96, var(--mantine-color-dark-2))"
+                        c="dimmed"
                         truncate="end"
                         lh={1.25}
                       >

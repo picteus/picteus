@@ -88,13 +88,14 @@ function StackedElement({
         <>
           <Flex align="center" px="md" py={10} gap={8} miw={0} maw="100%">
             <ActionIcon
-              variant="default"
+              variant="subtle"
+              color="gray"
               size={28}
               radius={5}
               onClick={pop}
               flex="0 0 auto"
             >
-              <IconArrowLeft size={16} stroke={Common.IconStrokeSize}/>
+              <IconArrowLeft size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
             </ActionIcon>
             <StackBreadcrumbs
               title={title}

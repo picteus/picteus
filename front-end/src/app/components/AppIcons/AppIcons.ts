@@ -5,7 +5,6 @@ import {
   IconFolders,
   IconLibrary,
   IconPhoto,
-  IconPhotoMinus,
   IconSettings,
   IconSparkles,
   IconStack2,
@@ -30,7 +29,7 @@ export const EntityIcons = {
 } as const;
 
 export const ScreenIcons = {
-  explorer: IconPhotoMinus,
+  explorer: IconPhoto,
   desk: IconStack2,
   generation: IconSparkles,
   repositories: IconFolders,
