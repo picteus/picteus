@@ -95,6 +95,8 @@ export interface ViewKitModel extends DocumentationType
 
   readonly name: string;
   readonly baseModelName?: string;
+  readonly polymorphicRootName?: string;
+  readonly isIntermediatePolymorphicBase: boolean;
   readonly isDiscriminated: boolean;
   readonly discriminatorValue?: string;
   readonly isDslRoot: boolean;
@@ -347,11 +349,27 @@ export function extractTypeSpecViewKitModel(program: Program): GrammarSpec
       const modelIsDslIgnored = isDslIgnored(program, modelType);
       const aliases = getModelAliases(program, modelType);
 
+      let polymorphicRootName: string | undefined = undefined;
+      let ancestorModel: Model | undefined = modelType.baseModel;
+      while (ancestorModel !== undefined)
+      {
+        if (Boolean(getDiscriminator(program, ancestorModel)) === true && ancestorModel.baseModel === undefined)
+        {
+          polymorphicRootName = ancestorModel.name;
+          break;
+        }
+        ancestorModel = ancestorModel.baseModel;
+      }
+
+      const isIntermediatePolymorphicBase = polymorphicRootName !== undefined && discriminatorValue === undefined;
+
       models.push(
         {
           name: modelName,
           ...extractDocumentation(program, modelType),
           baseModelName: modelType.baseModel?.name,
+          polymorphicRootName,
+          isIntermediatePolymorphicBase,
           isDiscriminated,
           discriminatorValue,
           isDslRoot: modelIsDslRoot,
@@ -375,7 +393,9 @@ export function extractTypeSpecViewKitModel(program: Program): GrammarSpec
       const discriminator = getDiscriminator(program, modelType);
       if (discriminator && modelType.baseModel === undefined)
       {
-        const derived = models.filter((model) => model.baseModelName === modelName);
+        const derived = models.filter(
+          model => model.polymorphicRootName === modelName && model.isIntermediatePolymorphicBase === false
+        );
         polymorphicRoots.push(
           {
             name: modelName,

@@ -24,6 +24,51 @@ enum TextIntensity {
   high: "high"
 }
 
+@summary("Display representation mode for scalar values.")
+enum Representation {
+  @summary("Standard inline text rendering")
+  plain: "plain",
+
+  @summary("Visual badge pill representation")
+  badge: "badge"
+}
+
+@summary("Semantic color tone for badges and status elements.")
+enum Tone {
+  @summary("Neutral gray tone")
+  neutral: "neutral",
+
+  @summary("Success green tone")
+  success: "success",
+
+  @summary("Warning yellow/orange tone")
+  warning: "warning",
+
+  @summary("Danger red tone")
+  danger: "danger"
+}
+
+@summary("Visual separator rendered between sequential elements or items.")
+enum Separator {
+  @summary("Vertical dividing bar")
+  bar: "bar",
+
+  @summary("Comma separator")
+  comma: "comma",
+
+  @summary("Bullet dot separator")
+  dot: "dot",
+
+  @summary("Forward slash separator")
+  slash: "slash",
+
+  @summary("Dash separator")
+  dash: "dash",
+
+  @summary("Space separator")
+  space: "space"
+}
+
 @summary("Geometric shape representation for visual containers and indicators.")
 enum Shape {
   @summary("Circular container shape")
@@ -54,8 +99,20 @@ enum TruncateMode {
   lines: "lines"
 }
 
+@summary("Position where ellipsis is placed when truncating text.")
+enum TruncatePosition {
+  @summary("Truncate at the start of the text (e.g. \"…/outputs/ComfyUI\")")
+  start: "start",
+
+  @summary("Truncate in the middle of the text (e.g. \"3f9c2e1a…7b07d\")")
+  middle: "middle",
+
+  @summary("Truncate at the end of the text")
+  end: "end"
+}
+
 @summary("Truncation configuration for long textual content with optional expand affordance.")
-@doc("Controls how a renderer abbreviates long text. When mode is characters, limit represents maximum character count; when mode is lines, limit represents visual line count.")
+@doc("Controls how a renderer abbreviates long text. When mode is characters, limit represents maximum character count and position controls where the ellipsis is placed; when mode is lines, limit represents visual line count.")
 model TruncateOptions {
   @summary("Maximum threshold limit before truncating")
   @doc("Threshold after which the renderer can shorten the displayed text. When mode is characters, this represents character count; when mode is lines, this represents visual line count.")
@@ -64,6 +121,10 @@ model TruncateOptions {
   @summary("Truncation measurement mode (characters or lines)")
   @doc("Whether limit represents character count or line count. Defaults to lines.")
   mode?: TruncateMode = TruncateMode.lines;
+
+  @summary("Position of the ellipsis when truncating by characters")
+  @doc("Selects start, middle, or end truncation for character-based truncation. Defaults to end.")
+  position?: TruncatePosition = TruncatePosition.end;
 
   @summary("Whether to render a \"Show more\" / \"Show less\" toggle affordance")
   @doc("When true, permits an expand/collapse control for text beyond the truncation threshold. Defaults to true.")

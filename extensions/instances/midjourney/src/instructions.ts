@@ -1,15 +1,13 @@
 import { XMLParser } from "fast-xml-parser";
 
 import {
-  BadgeVariant,
   boolean,
-  BooleanRepresentation,
   collapsibleGroup,
   createUiContainer,
   flowing,
-  identifier,
   imageRef,
   numberUnbounded,
+  Representation,
   string,
   StringRepresentation,
   stringUrl,
@@ -19,6 +17,7 @@ import {
   type TableRow,
   TextIntensity,
   TextWeight,
+  Tone,
   type UiContainerClass,
   type UiElement
 } from "@picteus/extension-sdk";
@@ -310,6 +309,7 @@ export class MidjourneyInstructions
     const secondaryRows: TableRow[] = [];
     const firstColumnOptions = { modifiers: { weight: TextWeight.heavy, intensity: TextIntensity.low } };
     const copiableOptions = { modifiers: { copyable: true } };
+    const tokenCopiableOptions = { representation: StringRepresentation.token, modifiers: { ...copiableOptions.modifiers, monospace: true } };
     const copiableAndMultilineOptions = { ...copiableOptions, representation: StringRepresentation.multiline };
 
     if (this.prompt !== undefined && this.prompt.length > 0)
@@ -358,26 +358,26 @@ export class MidjourneyInstructions
     if (this.raw !== undefined)
     {
       secondaryRows.push(tableRow([ string("Raw", firstColumnOptions), boolean(this.raw, {
-        representation: BooleanRepresentation.badge,
+        representation: Representation.badge,
         trueLabel: "Raw",
         falseLabel: "Standard",
-        variant: BadgeVariant.success
+        tone: Tone.success
       }) ]));
     }
 
     if (this.tile !== undefined)
     {
       secondaryRows.push(tableRow([ string("Tile", firstColumnOptions), boolean(this.tile, {
-        representation: BooleanRepresentation.badge,
+        representation: Representation.badge,
         trueLabel: "Tiled",
         falseLabel: "No",
-        variant: BadgeVariant.success
+        tone: Tone.success
       }) ]));
     }
 
     if (this.seed !== undefined && this.seed !== -1)
     {
-      secondaryRows.push(tableRow([ string("Seed", firstColumnOptions), identifier(String(this.seed), copiableOptions) ]));
+      secondaryRows.push(tableRow([ string("Seed", firstColumnOptions), string(String(this.seed), tokenCopiableOptions) ]));
     }
 
     if (this.profile !== undefined)
@@ -413,7 +413,7 @@ export class MidjourneyInstructions
 
     if (this.guid !== undefined && Math.random() > 1)
     {
-      secondaryRows.push(tableRow([ string("Job ID", firstColumnOptions), identifier(this.guid, copiableOptions) ]));
+      secondaryRows.push(tableRow([ string("Job ID", firstColumnOptions), string(this.guid, tokenCopiableOptions) ]));
     }
 
     const tableOptions =

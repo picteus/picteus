@@ -18,6 +18,8 @@ const RENDERERS_PROP_NAME = "renderers";
 const ON_ANCHOR_CLICK_PROP_NAME = "onAnchorClick";
 const ON_IMAGE_CLICK_PROP_NAME = "onImageClick";
 const TIMESTAMP_FORMATTER_PROP_NAME = "timestampFormatter";
+const TEXT_SIZE_PROP_NAME = "size";
+const TEXT_SIZE_TYPE_NAME = "UiElementViewTextSize";
 const ON_ACTION_PROP_NAME = "onAction";
 const UI_ELEMENT_VIEW_RENDERERS_TYPE_NAME = "UiElementViewRenderers";
 const UI_ELEMENT_VIEW_CONTEXT_TYPE_NAME = "UiElementViewContextType";
@@ -40,11 +42,12 @@ const MANTINE_IMPORTS: readonly string[] = [
   "CopyButton",
   "Divider",
   "Flex",
-  "Grid",
   "Image",
   "Loader",
+  "Paper",
   "Progress",
   "Rating",
+  "Stack",
   "Table",
   "Text",
   "Tooltip"
@@ -130,6 +133,11 @@ function generateTypographyModifiers(): string
   ].join("\n");
 }
 
+function generateBodyTextSize(): string
+{
+  return `  const { ${TEXT_SIZE_PROP_NAME}: textSize = "sm" } = ${USE_UI_ELEMENT_VIEW_CONTEXT_NAME}();`;
+}
+
 function generateComponentDefinition(
   componentName: string,
   propsTypeName: string,
@@ -190,6 +198,11 @@ function generateStyleConstants(): string
     `{`,
     `  overflowWrap: "anywhere",`,
     `  wordBreak: "break-all"`,
+    `};`,
+    ``,
+    `const MONO_TEXT_STYLE: React.CSSProperties =`,
+    `{`,
+    `  fontSize: "0.9em"`,
     `};`
   ].join("\n");
 }
@@ -199,6 +212,8 @@ function generateCopyableWrapper(): string
   const propsTypeName = `${COPYABLE_WRAPPER_NAME}${PROPS_TYPE_SUFFIX}`;
 
   return [
+    `const SurfaceContext = React.createContext<boolean>(false);`,
+    ``,
     `type ${propsTypeName} =`,
     `{`,
     `  readonly value: string;`,
@@ -207,32 +222,86 @@ function generateCopyableWrapper(): string
     ``,
     `function ${COPYABLE_WRAPPER_NAME}({ value, children }: ${propsTypeName}): ReactNode`,
     `{`,
+    `  const isSubtleSurface = React.useContext(SurfaceContext);`,
+    `  const [isActive, setIsActive] = React.useState<boolean>(false);`,
+    `  const interactionHandlers = {`,
+    `    onMouseEnter: () => setIsActive(true),`,
+    `    onMouseLeave: () => setIsActive(false),`,
+    `    onFocus: () => setIsActive(true),`,
+    `    onBlur: () => setIsActive(false)`,
+    `  };`,
+    `  const copyButton = (`,
+    `    <CopyButton value={value} timeout={1500}>`,
+    `      {({ copied, copy }) => (`,
+    `        <Tooltip label={copied ? "Copied" : "Copy"} withArrow position={isSubtleSurface ? "left" : "right"}>`,
+    `          <ActionIcon`,
+    `            color={copied ? "teal" : "gray"}`,
+    `            variant="subtle"`,
+    `            size="xs"`,
+    `            style={{`,
+    `              flexShrink: 0,`,
+    `              opacity: (isActive || copied) ? 1 : 0,`,
+    `              pointerEvents: (isActive || copied) ? "auto" : "none",`,
+    `              transition: "opacity 120ms ease"`,
+    `            }}`,
+    `            onClick={(event) =>`,
+    `            {`,
+    `              event.stopPropagation();`,
+    `              copy();`,
+    `            }}`,
+    `          >`,
+    `            {copied ? <IconCheck size={12}/> : <IconCopy size={12}/>}`,
+    `          </ActionIcon>`,
+    `        </Tooltip>`,
+    `      )}`,
+    `    </CopyButton>`,
+    `  );`,
+    ``,
+    `  if (isSubtleSurface)`,
+    `  {`,
+    `    return (`,
+    `      <Flex align="center" justify="space-between" gap={6} wrap="nowrap" style={{ width: "100%", ...CONSTRAINED_STYLE }} {...interactionHandlers}>`,
+    `        <Box style={{ ...CONSTRAINED_STYLE, ...TEXT_WRAP_STYLE, flex: 1, overflow: "hidden" }}>`,
+    `          {children}`,
+    `        </Box>`,
+    `        {copyButton}`,
+    `      </Flex>`,
+    `    );`,
+    `  }`,
+    ``,
     `  return (`,
-    `    <Flex align="center" gap={4} wrap="nowrap" component="span" style={{ display: "inline-flex", verticalAlign: "middle", ...CONSTRAINED_STYLE }}>`,
-    `      <Box component="span" style={{ ...CONSTRAINED_STYLE, ...TEXT_WRAP_STYLE, flex: "0 1 auto" }}>`,
+    `    <Flex align="center" gap={4} wrap="nowrap" component="span" style={{ display: "inline-flex", verticalAlign: "middle", ...CONSTRAINED_STYLE }} {...interactionHandlers}>`,
+    `      <Box component="span" style={{ ...CONSTRAINED_STYLE, ...TEXT_WRAP_STYLE, flex: "0 1 auto", overflow: "hidden" }}>`,
     `        {children}`,
     `      </Box>`,
-    `      <CopyButton value={value} timeout={1500}>`,
-    `        {({ copied, copy }) => (`,
-    `          <Tooltip label={copied ? "Copied" : "Copy"} withArrow position="right">`,
-    `            <ActionIcon`,
-    `              color={copied ? "teal" : "gray"}`,
-    `              variant="subtle"`,
-    `              size="xs"`,
-    `              style={{ flexShrink: 0 }}`,
-    `              onClick={(event) =>`,
-    `              {`,
-    `                event.stopPropagation();`,
-    `                copy();`,
-    `              }}`,
-    `            >`,
-    `              {copied ? <IconCheck size={12}/> : <IconCopy size={12}/>}`,
-    `            </ActionIcon>`,
-    `          </Tooltip>`,
-    `        )}`,
-    `      </CopyButton>`,
+    `      {copyButton}`,
     `    </Flex>`,
     `  );`,
+    `}`
+  ].join("\n");
+}
+
+function generateCharacterTruncateHelper(): string
+{
+  return [
+    `export function truncateCharacters(value: string, limit: number, position: TruncatePosition = TruncatePosition.end): string`,
+    `{`,
+    `  if (value.length <= limit || limit <= 0)`,
+    `  {`,
+    `    return value;`,
+    `  }`,
+    `  if (position === TruncatePosition.start)`,
+    `  {`,
+    `    return \`…\${value.slice(-limit)}\`;`,
+    `  }`,
+    `  if (position === TruncatePosition.middle)`,
+    `  {`,
+    `    const available = Math.max(2, limit - 1);`,
+    `    const prefixLength = Math.ceil(available * 0.6);`,
+    `    const suffixLength = available - prefixLength;`,
+    `    return \`\${value.slice(0, prefixLength)}…\${value.slice(-suffixLength)}\`;`,
+    `  }`,
+    `  return \`\${value.slice(0, limit)}…\`;`,
     `}`
   ].join("\n");
 }
@@ -419,12 +488,15 @@ function generateUiElementViewRenderers(spec: GrammarSpec): string
 function generateUiElementViewContextAndProvider(): string
 {
   return [
+    `export type ${TEXT_SIZE_TYPE_NAME} = "xs" | "sm";`,
+    ``,
     `export type ${UI_ELEMENT_VIEW_CONTEXT_TYPE_NAME} =`,
     `{`,
     `  readonly ${RENDERERS_PROP_NAME}?: ${UI_ELEMENT_VIEW_RENDERERS_TYPE_NAME};`,
     `  readonly ${ON_ANCHOR_CLICK_PROP_NAME}?: (event: React.MouseEvent<HTMLAnchorElement>, url: string) => void;`,
     `  readonly ${ON_IMAGE_CLICK_PROP_NAME}?: (event: React.MouseEvent<HTMLImageElement>, url: string) => void;`,
     `  readonly ${TIMESTAMP_FORMATTER_PROP_NAME}?: (timestampInMilliseconds: number, format?: TimestampFormat) => string;`,
+    `  readonly ${TEXT_SIZE_PROP_NAME}?: ${TEXT_SIZE_TYPE_NAME};`,
     `};`,
     ``,
     `const ${UI_ELEMENT_VIEW_CONTEXT_NAME} = React.createContext<${UI_ELEMENT_VIEW_CONTEXT_TYPE_NAME}>(`,
@@ -432,7 +504,8 @@ function generateUiElementViewContextAndProvider(): string
     `    ${RENDERERS_PROP_NAME}: undefined,`,
     `    ${ON_ANCHOR_CLICK_PROP_NAME}: undefined,`,
     `    ${ON_IMAGE_CLICK_PROP_NAME}: undefined,`,
-    `    ${TIMESTAMP_FORMATTER_PROP_NAME}: undefined`,
+    `    ${TIMESTAMP_FORMATTER_PROP_NAME}: undefined,`,
+    `    ${TEXT_SIZE_PROP_NAME}: "sm"`,
     `  }`,
     `);`,
     ``,
@@ -441,19 +514,15 @@ function generateUiElementViewContextAndProvider(): string
     `  return React.useContext(${UI_ELEMENT_VIEW_CONTEXT_NAME});`,
     `}`,
     ``,
-    `export type ${UI_ELEMENT_VIEW_PROVIDER_PROPS_TYPE_NAME} =`,
+    `export type ${UI_ELEMENT_VIEW_PROVIDER_PROPS_TYPE_NAME} = ${UI_ELEMENT_VIEW_CONTEXT_TYPE_NAME} &`,
     `{`,
-    `  readonly ${RENDERERS_PROP_NAME}?: ${UI_ELEMENT_VIEW_RENDERERS_TYPE_NAME};`,
-    `  readonly ${ON_ANCHOR_CLICK_PROP_NAME}?: (event: React.MouseEvent<HTMLAnchorElement>, url: string) => void;`,
-    `  readonly ${ON_IMAGE_CLICK_PROP_NAME}?: (event: React.MouseEvent<HTMLImageElement>, url: string) => void;`,
-    `  readonly ${TIMESTAMP_FORMATTER_PROP_NAME}?: (timestampInMilliseconds: number, format?: TimestampFormat) => string;`,
     `  readonly children: ReactNode;`,
     `};`,
     ``,
-    `export function ${UI_ELEMENT_VIEW_PROVIDER_NAME}({ ${RENDERERS_PROP_NAME}, ${ON_ANCHOR_CLICK_PROP_NAME}, ${ON_IMAGE_CLICK_PROP_NAME}, ${TIMESTAMP_FORMATTER_PROP_NAME}, children }: ${UI_ELEMENT_VIEW_PROVIDER_PROPS_TYPE_NAME}): ReactNode`,
+    `export function ${UI_ELEMENT_VIEW_PROVIDER_NAME}({ ${RENDERERS_PROP_NAME}, ${ON_ANCHOR_CLICK_PROP_NAME}, ${ON_IMAGE_CLICK_PROP_NAME}, ${TIMESTAMP_FORMATTER_PROP_NAME}, ${TEXT_SIZE_PROP_NAME} = "sm", children }: ${UI_ELEMENT_VIEW_PROVIDER_PROPS_TYPE_NAME}): ReactNode`,
     `{`,
     `  return (`,
-    `    <${UI_ELEMENT_VIEW_CONTEXT_NAME}.Provider value={{ ${RENDERERS_PROP_NAME}, ${ON_ANCHOR_CLICK_PROP_NAME}, ${ON_IMAGE_CLICK_PROP_NAME}, ${TIMESTAMP_FORMATTER_PROP_NAME} }}>`,
+    `    <${UI_ELEMENT_VIEW_CONTEXT_NAME}.Provider value={{ ${RENDERERS_PROP_NAME}, ${ON_ANCHOR_CLICK_PROP_NAME}, ${ON_IMAGE_CLICK_PROP_NAME}, ${TIMESTAMP_FORMATTER_PROP_NAME}, ${TEXT_SIZE_PROP_NAME} }}>`,
     `      {children}`,
     `    </${UI_ELEMENT_VIEW_CONTEXT_NAME}.Provider>`,
     `  );`,
@@ -478,20 +547,6 @@ function generateUiElementComponent(model: ViewKitModel): string
       `    return ${RENDERERS_PROP_NAME}.${slotName}(element, { ${ON_ACTION_PROP_NAME}, ${ON_ANCHOR_CLICK_PROP_NAME}, className, style });`,
       `  }`
     ];
-
-    if (model.name === "StringCodeElement")
-    {
-      delegationLines.push(
-        `  if (element.language === CodeLanguage.xml && ${RENDERERS_PROP_NAME}?.xml)`,
-        `  {`,
-        `    return ${RENDERERS_PROP_NAME}.xml({ type: "xml", value: element.value, modifiers: element.modifiers }, { ${ON_ACTION_PROP_NAME}, ${ON_ANCHOR_CLICK_PROP_NAME}, className, style });`,
-        `  }`,
-        `  if (element.language === CodeLanguage.json && ${RENDERERS_PROP_NAME}?.json)`,
-        `  {`,
-        `    return ${RENDERERS_PROP_NAME}.json({ type: "json", value: element.value, modifiers: element.modifiers }, { ${ON_ACTION_PROP_NAME}, ${ON_ANCHOR_CLICK_PROP_NAME}, className, style });`,
-        `  }`
-      );
-    }
 
     renderBody = [
       ...delegationLines,
@@ -640,6 +695,10 @@ function generateModelRenderBody(model: ViewKitModel): string
   {
     return generateFlowingLayoutBody();
   }
+  if (model.uiLayout === "surface")
+  {
+    return generateSurfaceLayoutBody();
+  }
   if (model.uiLayout === "table")
   {
     return generateTableLayoutBody();
@@ -664,14 +723,10 @@ function generateModelRenderBody(model: ViewKitModel): string
       return generateStringWidgetBody();
     case "strings":
       return generateStringsWidgetBody();
-    case "string-code":
-    case "xml":
-    case "json":
-      return generateStringCodeWidgetBody();
+    case "code":
+      return generateCodeWidgetBody();
     case "string-url":
       return generateStringUrlWidgetBody();
-    case "identifier":
-      return generateIdentifierWidgetBody();
     case "ratio":
       return generateRatioWidgetBody();
     case "dimensions":
@@ -708,10 +763,11 @@ function generateRowLayoutBody(model: ViewKitModel): string
   const withDividerCondition = dividerProperty ? `element.${dividerProperty.name}` : `false`;
 
   return [
+    generateBodyTextSize(),
     `  return (`,
     `    <Box className={className} style={{ width: "100%", ...style }}>`,
     `      <Flex align="center" gap="xs" py={4}>`,
-    `        <Text size="sm" fw={500} c="dimmed" style={{ flexShrink: 0, userSelect: "none" }}>`,
+    `        <Text size={textSize} fw={500} c="dimmed" style={{ flexShrink: 0, userSelect: "none" }}>`,
     `          {${labelExpression}}`,
     `        </Text>`,
     `        <Divider orientation="vertical"/>`,
@@ -743,6 +799,7 @@ function generateRowSlotsLayoutBody(): string
 function generateFlowingLayoutBody(): string
 {
   return [
+    generateBodyTextSize(),
     `  function renderSeparator(separator: Separator | undefined, index: number): ReactNode`,
     `  {`,
     `    switch (separator)`,
@@ -750,7 +807,7 @@ function generateFlowingLayoutBody(): string
     `      case Separator.bar:`,
     `        return <Divider key={\`sep-\${index}\`} orientation="vertical" h={12} style={{ alignSelf: "center" }}/>;`,
     `      case Separator.comma:`,
-    `        return <Text key={\`sep-\${index}\`} size="sm" c="dimmed" style={{ userSelect: "none", marginLeft: -4 }}>,</Text>;`,
+    `        return <Text key={\`sep-\${index}\`} size={textSize} c="dimmed" style={{ userSelect: "none", marginLeft: -4 }}>,</Text>;`,
     `      case Separator.dot:`,
     `        return <Text key={\`sep-\${index}\`} size="xs" c="dimmed" style={{ userSelect: "none" }}>•</Text>;`,
     `      case Separator.slash:`,
@@ -774,6 +831,56 @@ function generateFlowingLayoutBody(): string
     `      ))}`,
     `    </Flex>`,
     `  );`
+  ].join("\n");
+}
+
+function generateSurfaceLayoutBody(): string
+{
+  return [
+    `  const effectiveVariant = element.variant ?? SurfaceVariant.subtle;`,
+    `  const isPlain = effectiveVariant === SurfaceVariant.plain;`,
+    `  const isSubtle = effectiveVariant === SurfaceVariant.subtle;`,
+    `  const isOutlined = effectiveVariant === SurfaceVariant.outlined;`,
+    ``,
+    `  const childrenStack = (`,
+    `    <Stack gap="xs" style={FULL_WIDTH_CONSTRAINED_STYLE}>`,
+    `      {element.elements.map((childElement, childIndex) => (`,
+    `        <${UI_ELEMENT_VIEW_NAME} key={childIndex} element={childElement} onAction={onAction}/>`,
+    `      ))}`,
+    `    </Stack>`,
+    `  );`,
+    ``,
+    `  const body = isPlain ? childrenStack : (`,
+    `    <Paper`,
+    `      radius="sm"`,
+    `      p="sm"`,
+    `      withBorder={isOutlined}`,
+    `      className={element.title ? undefined : className}`,
+    `      style={{`,
+    `        ...(isSubtle ? { backgroundColor: "light-dark(var(--mantine-color-gray-1), var(--mantine-color-dark-6))" } : {}),`,
+    `        ...FULL_WIDTH_CONSTRAINED_STYLE,`,
+    `        ...(element.title ? {} : style)`,
+    `      }}`,
+    `    >`,
+    `      <SurfaceContext.Provider value={isSubtle}>`,
+    `        {childrenStack}`,
+    `      </SurfaceContext.Provider>`,
+    `    </Paper>`,
+    `  );`,
+    ``,
+    `  if (element.title)`,
+    `  {`,
+    `    return (`,
+    `      <Stack gap={4} className={className} style={{ ...FULL_WIDTH_CONSTRAINED_STYLE, ...style }}>`,
+    `        <Text size="xs" fw={600} c="dimmed" tt="uppercase" lh={1.2}>`,
+    `          {element.title}`,
+    `        </Text>`,
+    `        {body}`,
+    `      </Stack>`,
+    `    );`,
+    `  }`,
+    ``,
+    `  return isPlain ? <Box className={className} style={{ ...FULL_WIDTH_CONSTRAINED_STYLE, ...style }}>{body}</Box> : body;`
   ].join("\n");
 }
 
@@ -819,77 +926,119 @@ function generateStarsWidgetBody(model: ViewKitModel): string
   ].join("\n");
 }
 
+function generateShowMoreAnchor(indent: string, onClickLines: string[], styleExpression?: string): string[]
+{
+  return [
+    `${indent}<Anchor`,
+    `${indent}  component="button"`,
+    `${indent}  type="button"`,
+    `${indent}  size="xs"`,
+    `${indent}  onClick={(event: React.MouseEvent<HTMLElement>) =>`,
+    `${indent}  {`,
+    `${indent}    event.stopPropagation();`,
+    ...onClickLines.map(line => `${indent}    ${line}`),
+    `${indent}  }}`,
+    ...(styleExpression !== undefined ? [ `${indent}  style={${styleExpression}}` ] : []),
+    `${indent}>`,
+    `${indent}  {isExpanded ? "Show less" : "Show more"}`,
+    `${indent}</Anchor>`
+  ];
+}
+
 function generateStringWidgetBody(): string
 {
   const typographyLines = generateTypographyModifiers();
+  const lineModeToggleLines = [
+    `if (isExpanded === false)`,
+    `{`,
+    `  const startHeight = textRef.current?.clientHeight ?? collapsedHeight;`,
+    `  const endHeight = textRef.current?.scrollHeight ?? expandedHeight;`,
+    `  if (startHeight !== undefined && endHeight !== undefined && startHeight > 0)`,
+    `  {`,
+    `    setCollapsedHeight(startHeight);`,
+    `    setExpandedHeight(endHeight);`,
+    `    setTargetHeight(startHeight);`,
+    `    requestAnimationFrame(() => setTargetHeight(endHeight));`,
+    `  }`,
+    `  setIsClampedView(false);`,
+    `  setIsExpanded(true);`,
+    `}`,
+    `else`,
+    `{`,
+    `  const startHeight = textRef.current?.scrollHeight ?? expandedHeight;`,
+    `  const endHeight = collapsedHeight;`,
+    `  if (startHeight !== undefined && endHeight !== undefined && endHeight > 0)`,
+    `  {`,
+    `    setExpandedHeight(startHeight);`,
+    `    setTargetHeight(startHeight);`,
+    `    requestAnimationFrame(() => setTargetHeight(endHeight));`,
+    `  }`,
+    `  else`,
+    `  {`,
+    `    setIsClampedView(true);`,
+    `  }`,
+    `  setIsExpanded(false);`,
+    `}`
+  ];
   const nodeExpression = [
     `(`,
     `    isLineMode ? (`,
     `      <Box className={className} style={{ ...CONSTRAINED_STYLE, ...style }}>`,
-    `        <Text`,
-    `          ref={textRef}`,
-    `          size="sm"`,
-    `          fw={fontWeight}`,
-    `          c={textColor}`,
-    `          ff={isMono ? "monospace" : undefined}`,
-    `          lineClamp={isExpanded ? undefined : truncateLimit}`,
-    `          style={{ ...(isMultiline ? { whiteSpace: "pre-wrap" } : {}), ...TEXT_WRAP_STYLE }}`,
-    `        >`,
-    `          {element.value}`,
-    `        </Text>`,
-    `        {canShowMoreLines && (`,
-    `          <Anchor`,
-    `            component="button"`,
-    `            type="button"`,
-    `            size="xs"`,
-    `            onClick={(event: React.MouseEvent<HTMLElement>) =>`,
+    `        <Box`,
+    `          style={{`,
+    `            overflow: "hidden",`,
+    `            maxHeight: targetHeight,`,
+    `            transition: targetHeight !== undefined ? "max-height 200ms ease" : undefined`,
+    `          }}`,
+    `          onTransitionEnd={() =>`,
+    `          {`,
+    `            setTargetHeight(undefined);`,
+    `            if (isExpanded === false)`,
     `            {`,
-    `              event.stopPropagation();`,
-    `              setIsExpanded(!isExpanded);`,
-    `            }}`,
-    `            style={{ display: "inline-block", marginTop: 2 }}`,
+    `              setIsClampedView(true);`,
+    `            }`,
+    `          }}`,
+    `        >`,
+    `          <Text`,
+    `            ref={textRef}`,
+    `            size={textSize}`,
+    `            fw={fontWeight}`,
+    `            c={textColor}`,
+    `            ff={isMono ? "monospace" : undefined}`,
+    `            lineClamp={isClampedView ? truncateLimit : undefined}`,
+    `            style={{ ...(isMultiline ? { whiteSpace: "pre-wrap" } : {}), ...(isMono ? MONO_TEXT_STYLE : {}), ...TEXT_WRAP_STYLE }}`,
     `          >`,
-    `            {isExpanded ? "Show less" : "Show more"}`,
-    `          </Anchor>`,
+    `            {element.value}`,
+    `          </Text>`,
+    `        </Box>`,
+    `        {canShowMoreLines && (`,
+    ...generateShowMoreAnchor("          ", lineModeToggleLines, `{ display: "inline-block", marginTop: 2 }`),
     `        )}`,
     `      </Box>`,
-    `    ) : isChip ? (`,
+    `    ) : isBadge ? (`,
     `      canShowMoreCharacters ? (`,
     `        <Flex align="center" gap={4} component="span" style={{ display: "inline-flex", verticalAlign: "middle", ...CONSTRAINED_STYLE }}>`,
     `          <Badge size="sm" variant="light" className={className} style={style}>{displayedText}</Badge>`,
-    `          <Anchor`,
-    `            component="button"`,
-    `            type="button"`,
-    `            size="xs"`,
-    `            onClick={(event: React.MouseEvent<HTMLElement>) =>`,
-    `            {`,
-    `              event.stopPropagation();`,
-    `              setIsExpanded(!isExpanded);`,
-    `            }}`,
-    `          >`,
-    `            {isExpanded ? "Show less" : "Show more"}`,
-    `          </Anchor>`,
+    ...generateShowMoreAnchor("          ", [ `setIsExpanded(!isExpanded);` ]),
     `        </Flex>`,
     `      ) : (`,
     `        <Badge size="sm" variant="light" className={className} style={style}>{displayedText}</Badge>`,
     `      )`,
+    `    ) : isToken ? (`,
+    `      <Code`,
+    `        fw={fontWeight}`,
+    `        c={textColor}`,
+    `        ff={isMono ? "monospace" : undefined}`,
+    `        className={className}`,
+    `        style={{ ...CONSTRAINED_STYLE, ...BREAK_ALL_STYLE, ...style }}`,
+    `      >`,
+    `        {displayedText}`,
+    `      </Code>`,
     `    ) : (`,
-    `      <Text size="sm" fw={fontWeight} c={textColor} ff={isMono ? "monospace" : undefined} style={{ ...(isMultiline ? { whiteSpace: "pre-wrap" } : {}), ...TEXT_WRAP_STYLE, ...style }} className={className}>`,
+    `      <Text size={textSize} fw={fontWeight} c={textColor} ff={isMono ? "monospace" : undefined} style={{ ...(isMultiline ? { whiteSpace: "pre-wrap" } : {}), ...(isMono ? MONO_TEXT_STYLE : {}), ...TEXT_WRAP_STYLE, ...style }} className={className}>`,
     `        {displayedText}`,
     `        {canShowMoreCharacters && (`,
-    `          <Anchor`,
-    `            component="button"`,
-    `            type="button"`,
-    `            size="xs"`,
-    `            onClick={(event: React.MouseEvent<HTMLElement>) =>`,
-    `            {`,
-    `              event.stopPropagation();`,
-    `              setIsExpanded(!isExpanded);`,
-    `            }}`,
-    `            style={{ marginLeft: 4 }}`,
-    `          >`,
-    `            {isExpanded ? "Show less" : "Show more"}`,
-    `          </Anchor>`,
+    ...generateShowMoreAnchor("          ", [ `setIsExpanded(!isExpanded);` ], `{ marginLeft: 4 }`),
     `        )}`,
     `      </Text>`,
     `    )`,
@@ -897,26 +1046,32 @@ function generateStringWidgetBody(): string
   ].join("\n");
 
   return [
-    `  const isChip = element.representation === StringRepresentation.chip;`,
+    generateBodyTextSize(),
+    `  const isBadge = element.representation === StringRepresentation.badge;`,
+    `  const isToken = element.representation === StringRepresentation.token;`,
     `  const isMultiline = element.representation === StringRepresentation.multiline;`,
     `  const [isExpanded, setIsExpanded] = React.useState<boolean>(false);`,
+    `  const [isClampedView, setIsClampedView] = React.useState<boolean>(true);`,
+    `  const [targetHeight, setTargetHeight] = React.useState<number | undefined>(undefined);`,
     `  const [isClamped, setIsClamped] = React.useState<boolean>(false);`,
+    `  const [collapsedHeight, setCollapsedHeight] = React.useState<number | undefined>(undefined);`,
+    `  const [expandedHeight, setExpandedHeight] = React.useState<number | undefined>(undefined);`,
     `  const textRef = React.useRef<HTMLParagraphElement>(null);`,
     `  const truncate = element.modifiers?.truncate;`,
     `  const isDefaultMultiline = truncate === undefined && isMultiline;`,
     `  const truncateLimit = truncate?.limit ?? (isDefaultMultiline ? 5 : undefined);`,
     `  const truncateMode = truncate?.mode ?? (isDefaultMultiline ? TruncateMode.lines : TruncateMode.characters);`,
     `  const canShowMore = truncate?.showMore ?? true;`,
-    `  const isLineMode = isChip === false && truncateMode === TruncateMode.lines && typeof truncateLimit === "number" && truncateLimit > 0;`,
+    `  const isLineMode = isBadge === false && isToken === false && truncateMode === TruncateMode.lines && typeof truncateLimit === "number" && truncateLimit > 0;`,
     `  const isCharacterMode = isLineMode === false && typeof truncateLimit === "number" && truncateLimit > 0;`,
     `  const shouldTruncateCharacters = isCharacterMode && typeof element.value === "string" && element.value.length > truncateLimit;`,
     `  const canShowMoreCharacters = shouldTruncateCharacters && canShowMore;`,
     `  const canShowMoreLines = isLineMode && canShowMore && (isClamped || isExpanded);`,
-    `  const displayedText = (shouldTruncateCharacters && isExpanded === false) ? \`\${element.value.slice(0, truncateLimit)}…\` : element.value;`,
+    `  const displayedText = (shouldTruncateCharacters && isExpanded === false) ? truncateCharacters(element.value, truncateLimit, truncate?.position) : element.value;`,
     ``,
     `  React.useEffect(() =>`,
     `  {`,
-    `    if (isLineMode === false || isExpanded === true)`,
+    `    if (isLineMode === false || isClampedView === false)`,
     `    {`,
     `      return;`,
     `    }`,
@@ -925,20 +1080,38 @@ function generateStringWidgetBody(): string
     `    {`,
     `      if (textRef.current)`,
     `      {`,
-    `        setIsClamped(textRef.current.scrollHeight > textRef.current.clientHeight);`,
+    `        const clientHeight = textRef.current.clientHeight;`,
+    `        if (clientHeight === 0)`,
+    `        {`,
+    `          return;`,
+    `        }`,
+    `        const scrollHeight = textRef.current.scrollHeight;`,
+    `        setIsClamped(scrollHeight > clientHeight);`,
+    `        setCollapsedHeight(clientHeight);`,
+    `        setExpandedHeight(scrollHeight);`,
     `      }`,
     `    }`,
     ``,
     `    checkClamp();`,
+    `    const resizeObserver = typeof ResizeObserver !== "undefined" && textRef.current ? new ResizeObserver(checkClamp) : undefined;`,
+    `    if (resizeObserver && textRef.current)`,
+    `    {`,
+    `      resizeObserver.observe(textRef.current);`,
+    `    }`,
     `    if (typeof window !== "undefined")`,
     `    {`,
     `      window.addEventListener("resize", checkClamp);`,
     `      return () =>`,
     `      {`,
+    `        resizeObserver?.disconnect();`,
     `        window.removeEventListener("resize", checkClamp);`,
     `      };`,
     `    }`,
-    `  }, [isLineMode, isExpanded, element.value, truncateLimit]);`,
+    `    return () =>`,
+    `    {`,
+    `      resizeObserver?.disconnect();`,
+    `    };`,
+    `  }, [isLineMode, isClampedView, element.value, truncateLimit]);`,
     typographyLines,
     ``,
     wrapWithCopyableModifier(nodeExpression)
@@ -949,7 +1122,9 @@ function generateStringsWidgetBody(): string
 {
   const typographyLines = generateTypographyModifiers();
   return [
-    `  const isChip = element.representation === StringRepresentation.chip;`,
+    generateBodyTextSize(),
+    `  const isBadge = element.representation === StringRepresentation.badge;`,
+    `  const isToken = element.representation === StringRepresentation.token;`,
     `  const isMultiline = element.representation === StringRepresentation.multiline;`,
     typographyLines,
     ``,
@@ -976,20 +1151,26 @@ function generateStringsWidgetBody(): string
     `  const inlineSeparator = getInlineSeparator(element.separator);`,
     `  const joinedText = element.values.join(inlineSeparator);`,
     ``,
-    `  const node = isChip ? (`,
+    `  const node = isBadge ? (`,
     `    <Flex wrap="wrap" align="center" gap="xs" className={className} style={{ ...CONSTRAINED_STYLE, ...style }}>`,
     `      {element.values.map((itemValue, itemIndex) => (`,
     `        <Badge key={itemIndex} size="sm" variant="light">{itemValue}</Badge>`,
     `      ))}`,
     `    </Flex>`,
+    `  ) : isToken ? (`,
+    `    <Flex wrap="wrap" align="center" gap="xs" className={className} style={{ ...CONSTRAINED_STYLE, ...style }}>`,
+    `      {element.values.map((itemValue, itemIndex) => (`,
+    `        <Code key={itemIndex} ff={isMono ? "monospace" : undefined}>{itemValue}</Code>`,
+    `      ))}`,
+    `    </Flex>`,
     `  ) : (`,
     `    <Text`,
-    `      size="sm"`,
+    `      size={textSize}`,
     `      fw={fontWeight}`,
     `      c={textColor}`,
     `      ff={isMono ? "monospace" : undefined}`,
     `      className={className}`,
-    `      style={{ ...(isMultiline ? { whiteSpace: "pre-wrap" } : {}), ...TEXT_WRAP_STYLE, ...style }}`,
+    `      style={{ ...(isMultiline ? { whiteSpace: "pre-wrap" } : {}), ...(isMono ? MONO_TEXT_STYLE : {}), ...TEXT_WRAP_STYLE, ...style }}`,
     `    >`,
     `      {element.values.map((itemValue, itemIndex) => (`,
     `        <React.Fragment key={itemIndex}>`,
@@ -1012,7 +1193,7 @@ function generateStringsWidgetBody(): string
   ].join("\n");
 }
 
-function generateStringCodeWidgetBody(): string
+function generateCodeWidgetBody(): string
 {
   const nodeExpression = [
     `(`,
@@ -1027,58 +1208,82 @@ function generateStringCodeWidgetBody(): string
 
 function generateStringUrlWidgetBody(): string
 {
-  const nodeExpression = [
-    `(`,
+  return [
+    `  const { ${ON_ANCHOR_CLICK_PROP_NAME}, ${TEXT_SIZE_PROP_NAME}: textSize = "sm" } = ${USE_UI_ELEMENT_VIEW_CONTEXT_NAME}();`,
+    `  const isSubtleSurface = React.useContext(SurfaceContext);`,
+    `  const label = element.label ?? element.value;`,
+    `  const isSingleLineTruncate = element.modifiers?.truncate?.mode === TruncateMode.lines && element.modifiers?.truncate?.limit === 1 && element.modifiers?.truncate?.showMore === false;`,
+    `  const handleLinkClick = ${ON_ANCHOR_CLICK_PROP_NAME} ? (event: React.MouseEvent<HTMLAnchorElement>) => ${ON_ANCHOR_CLICK_PROP_NAME}(event, element.value) : undefined;`,
+    ``,
+    `  const node = (`,
     `    <Anchor`,
     `      href={element.value}`,
     `      target="_blank"`,
     `      rel="noopener noreferrer"`,
-    `      size="sm"`,
+    `      size={textSize}`,
     `      className={className}`,
-    `      style={{ ...CONSTRAINED_STYLE, ...BREAK_ALL_STYLE, ...style }}`,
-    `      onClick={${ON_ANCHOR_CLICK_PROP_NAME} ? (event) => ${ON_ANCHOR_CLICK_PROP_NAME}(event, element.value) : undefined}`,
+    `      style={{`,
+    `        ...CONSTRAINED_STYLE,`,
+    `        ...(isSingleLineTruncate`,
+    `          ? { display: isSubtleSurface ? "block" : "inline-block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" }`,
+    `          : BREAK_ALL_STYLE),`,
+    `        ...style`,
+    `      }}`,
+    `      onClick={handleLinkClick}`,
     `    >`,
-    `      <span style={{ ...BREAK_ALL_STYLE, minWidth: 0 }}>{label}</span>`,
-    `      <IconExternalLink size={12} style={{ display: "inline-block", verticalAlign: "-1px", marginLeft: 4, flexShrink: 0 }}/>`,
+    `      {label}`,
     `    </Anchor>`,
+    `  );`,
+    ``,
+    `  if (element.modifiers?.copyable)`,
+    `  {`,
+    `    return <${COPYABLE_WRAPPER_NAME} value={element.value}>{node}</${COPYABLE_WRAPPER_NAME}>;`,
+    `  }`,
+    `  return node;`
+  ].join("\n");
+}
+
+function generateRepresentableScalarBody(
+  valueVariableName: string,
+  valueSetupLine: string,
+  withTypography: boolean
+): string
+{
+  const textNode = withTypography === true
+    ? `      <Text size={textSize} fw={fontWeight} c={textColor} ff={isMono ? "monospace" : undefined} className={className} style={{ ...(isMono ? MONO_TEXT_STYLE : {}), ...TEXT_WRAP_STYLE, ...style }}>\n        {${valueVariableName}}\n      </Text>`
+    : `      <Text size={textSize} className={className} style={{ ...TEXT_WRAP_STYLE, ...style }}>\n        {${valueVariableName}}\n      </Text>`;
+
+  const nodeExpression = [
+    `(`,
+    `    isBadge ? (`,
+    `      <Badge variant="outline" size="sm" className={className} style={style}>{${valueVariableName}}</Badge>`,
+    `    ) : (`,
+    textNode,
+    `    )`,
     `  )`
   ].join("\n");
 
   return [
-    `  const { ${ON_ANCHOR_CLICK_PROP_NAME} } = ${USE_UI_ELEMENT_VIEW_CONTEXT_NAME}();`,
-    `  const label = element.label ?? element.value;`,
-    wrapWithCopyableModifier(nodeExpression)
+    generateBodyTextSize(),
+    `  const isBadge = element.representation === Representation.badge;`,
+    valueSetupLine,
+    ...(withTypography === true ? [ generateTypographyModifiers(), `` ] : []),
+    wrapWithCopyableModifier(nodeExpression, valueVariableName)
   ].join("\n");
-}
-
-function generateIdentifierWidgetBody(): string
-{
-  return wrapWithCopyableModifier(`<Code className={className} style={{ ...CONSTRAINED_STYLE, ...BREAK_ALL_STYLE, ...style }}>{element.value}</Code>`);
 }
 
 function generateRatioWidgetBody(): string
 {
-  const nodeExpression = `<Badge variant="outline" size="sm" className={className} style={style}>{formattedRatio}</Badge>`;
-  return [
-    `  const formattedRatio = formatRatio(element.value);`,
-    wrapWithCopyableModifier(nodeExpression, "formattedRatio")
-  ].join("\n");
+  return generateRepresentableScalarBody("formattedRatio", `  const formattedRatio = formatRatio(element.value);`, true);
 }
 
 function generateDimensionsWidgetBody(): string
 {
-  const nodeExpression = [
-    `(`,
-    `    <Text size="sm" className={className} style={{ ...TEXT_WRAP_STYLE, ...style }}>`,
-    `      {formattedDimensions}`,
-    `    </Text>`,
-    `  )`
-  ].join("\n");
-
-  return [
+  return generateRepresentableScalarBody(
+    "formattedDimensions",
     `  const formattedDimensions = \`\${element.width.toLocaleString()} x \${element.height.toLocaleString()}\`;`,
-    wrapWithCopyableModifier(nodeExpression, "formattedDimensions")
-  ].join("\n");
+    false
+  );
 }
 
 function generateColorWidgetBody(): string
@@ -1087,7 +1292,7 @@ function generateColorWidgetBody(): string
     `showText ? (`,
     `      <Flex align="center" gap="xs" className={className} style={style}>`,
     `        {swatchNode}`,
-    `        <Text size="sm" ff="monospace">{textContent}</Text>`,
+    `        <Text size={textSize} ff="monospace" style={MONO_TEXT_STYLE}>{textContent}</Text>`,
     `      </Flex>`,
     `    ) : (`,
     `      <Box className={className} style={{ display: "inline-flex", ...style }}>`,
@@ -1097,6 +1302,7 @@ function generateColorWidgetBody(): string
   ].join("\n");
 
   return [
+    generateBodyTextSize(),
     `  const swatchSize =`,
     `    {`,
     `      [Size.small]: 16,`,
@@ -1114,10 +1320,7 @@ function generateColorWidgetBody(): string
 
 function generateNumberUnboundedWidgetBody(): string
 {
-  return [
-    `  const text = \`\${element.value}\${element.unit ? \` \${element.unit}\` : ""}\`;`,
-    wrapWithCopyableModifier(`<Text size="sm" className={className} style={style}>{text}</Text>`, "text")
-  ].join("\n");
+  return generateRepresentableScalarBody("text", `  const text = \`\${element.value}\${element.unit ? \` \${element.unit}\` : ""}\`;`, true);
 }
 
 function generateBooleanWidgetBody(): string
@@ -1127,9 +1330,9 @@ function generateBooleanWidgetBody(): string
   const nodeExpression = [
     `(`,
     `    isBadge ? (`,
-    `      <Badge color={variantColor} size="sm" variant="light" className={className} style={style}>{label}</Badge>`,
+    `      <Badge color={toneColor} size="sm" variant="light" className={className} style={style}>{label}</Badge>`,
     `    ) : (`,
-    `      <Text size="sm" fw={fontWeight} c={textColor} ff={isMono ? "monospace" : undefined} className={className} style={{ ...TEXT_WRAP_STYLE, ...style }}>`,
+    `      <Text size={textSize} fw={fontWeight} c={textColor} ff={isMono ? "monospace" : undefined} className={className} style={{ ...(isMono ? MONO_TEXT_STYLE : {}), ...TEXT_WRAP_STYLE, ...style }}>`,
     `        {label}`,
     `      </Text>`,
     `    )`,
@@ -1137,15 +1340,16 @@ function generateBooleanWidgetBody(): string
   ].join("\n");
 
   return [
-    `  const isBadge = element.representation === BooleanRepresentation.badge;`,
+    generateBodyTextSize(),
+    `  const isBadge = element.representation === Representation.badge;`,
     `  const label = ${label};`,
-    `  const variantColor =`,
+    `  const toneColor =`,
     `    {`,
-    `      neutral: "gray",`,
-    `      success: "teal",`,
-    `      warning: "yellow",`,
-    `      danger: "red"`,
-    `    }[element.variant ?? "neutral"];`,
+    `      [Tone.neutral]: "gray",`,
+    `      [Tone.success]: "teal",`,
+    `      [Tone.warning]: "yellow",`,
+    `      [Tone.danger]: "red"`,
+    `    }[element.tone ?? Tone.neutral];`,
     typographyLines,
     ``,
     wrapWithCopyableModifier(nodeExpression, "label")
@@ -1154,9 +1358,9 @@ function generateBooleanWidgetBody(): string
 
 function generateTimestampWidgetBody(): string
 {
-  const nodeExpression = `<Text size="sm" className={className} style={style}>{formattedTimestamp}</Text>`;
+  const nodeExpression = `<Text size={textSize} className={className} style={style}>{formattedTimestamp}</Text>`;
   return [
-    `  const { ${TIMESTAMP_FORMATTER_PROP_NAME} } = ${USE_UI_ELEMENT_VIEW_CONTEXT_NAME}();`,
+    `  const { ${TIMESTAMP_FORMATTER_PROP_NAME}, ${TEXT_SIZE_PROP_NAME}: textSize = "sm" } = ${USE_UI_ELEMENT_VIEW_CONTEXT_NAME}();`,
     `  const formattedTimestamp = ${TIMESTAMP_FORMATTER_PROP_NAME}?.(element.value, element.format) ?? formatTimestamp(element.value, element.format);`,
     wrapWithCopyableModifier(nodeExpression, "formattedTimestamp")
   ].join("\n");
@@ -1221,8 +1425,19 @@ function generateImageReferenceWidgetBody(): string
 function generateTableLayoutBody(): string
 {
   return [
+    `  const isSubtleSurface = React.useContext(SurfaceContext);`,
     `  const columnCount = element.columns?.length ?? element.rows?.[0]?.cells?.length ?? 0;`,
     `  const columnsList = element.columns ?? Array.from({ length: columnCount }, () => ({ width: undefined, widthMode: undefined, align: undefined, header: undefined }));`,
+    `  const hasExplicitColumnWidths = columnsList.some(column => column.width !== undefined);`,
+    ``,
+    `  function computeColumnWidth(column: TableColumn | undefined, fillWhenFlexible: boolean = false): string | undefined`,
+    `  {`,
+    `    if (column?.width !== undefined)`,
+    `    {`,
+    `      return column.widthMode === TableColumnWidthMode.maximum ? "1%" : \`\${column.width}%\`;`,
+    `    }`,
+    `    return fillWhenFlexible && hasExplicitColumnWidths ? "100%" : undefined;`,
+    `  }`,
     ``,
     `  function renderCellContent(column: TableColumn | undefined, contentNode: ReactNode): ReactNode`,
     `  {`,
@@ -1240,17 +1455,23 @@ function generateTableLayoutBody(): string
     ``,
     `  return (`,
     `    <Box className={className} style={{ ...FULL_WIDTH_CONSTRAINED_STYLE, containerType: "inline-size", ...style }}>`,
-    `      <Table striped={element.isStriped} highlightOnHover withColumnBorders={element.withColumnSeparators} withRowBorders={element.withRowSeparators} style={FULL_WIDTH_CONSTRAINED_STYLE}>`,
+    `      <Table`,
+    `        striped={element.isStriped}`,
+    `        highlightOnHover={isSubtleSurface === false}`,
+    `        withColumnBorders={element.withColumnSeparators}`,
+    `        withRowBorders={element.withRowSeparators}`,
+    `        style={{ ...FULL_WIDTH_CONSTRAINED_STYLE, ...(isSubtleSurface ? { tableLayout: "fixed" } : {}) }}`,
+    `      >`,
     `        <colgroup>`,
     `          {columnsList.map((column, columnIndex) => (`,
-    `            <col key={columnIndex} style={{ width: column.width !== undefined ? (column.widthMode === TableColumnWidthMode.maximum ? "1%" : \`\${column.width}%\`) : undefined }}/>`,
+    `            <col key={columnIndex} style={{ width: computeColumnWidth(column) }}/>`,
     `          ))}`,
     `        </colgroup>`,
     `        {element.columns?.some((column) => Boolean(column.header)) && (`,
     `          <Table.Thead>`,
     `            <Table.Tr>`,
     `              {element.columns.map((column, columnIndex) => (`,
-    `                <Table.Th key={columnIndex} style={{ textAlign: column.align ?? "left", width: column.width !== undefined ? (column.widthMode === TableColumnWidthMode.maximum ? "1%" : \`\${column.width}%\`) : undefined, minWidth: 0, ...TEXT_WRAP_STYLE }}>`,
+    `                <Table.Th key={columnIndex} style={{ textAlign: column.align ?? "left", width: computeColumnWidth(column), minWidth: 0, ...TEXT_WRAP_STYLE }}>`,
     `                  {renderCellContent(column, column.header ?? "")}`,
     `                </Table.Th>`,
     `              ))}`,
@@ -1261,7 +1482,17 @@ function generateTableLayoutBody(): string
     `          {element.rows.map((row, rowIndex) => (`,
     `            <Table.Tr key={rowIndex}>`,
     `              {row.cells.map((cell, cellIndex) => (`,
-    `                <Table.Td key={cellIndex} style={{ textAlign: columnsList[cellIndex]?.align ?? "left", width: columnsList[cellIndex]?.width !== undefined ? (columnsList[cellIndex]?.widthMode === TableColumnWidthMode.maximum ? "1%" : \`\${columnsList[cellIndex]?.width}%\`) : undefined, minWidth: 0, ...TEXT_WRAP_STYLE }}>`,
+    `                <Table.Td`,
+    `                  key={cellIndex}`,
+    `                  style={{`,
+    `                    textAlign: columnsList[cellIndex]?.align ?? "left",`,
+    `                    width: computeColumnWidth(columnsList[cellIndex], true),`,
+    `                    ...(hasExplicitColumnWidths && columnsList[cellIndex]?.width === undefined ? { maxWidth: 0 } : {}),`,
+    `                    minWidth: 0,`,
+    `                    ...TEXT_WRAP_STYLE,`,
+    `                    ...(isSubtleSurface ? { paddingTop: rowIndex === 0 ? 0 : 5, paddingBottom: rowIndex === element.rows.length - 1 ? 0 : 5, paddingLeft: 0, paddingRight: cellIndex < row.cells.length - 1 ? 8 : 0, border: "none", verticalAlign: "middle" } : {})`,
+    `                  }}`,
+    `                >`,
     `                  {renderCellContent(columnsList[cellIndex], <${UI_ELEMENT_VIEW_NAME} element={cell} onAction={onAction}/>)}`,
     `                </Table.Td>`,
     `              ))}`,
@@ -1277,13 +1508,14 @@ function generateTableLayoutBody(): string
 function generateRepeatingGroupLayoutBody(): string
 {
   return [
+    generateBodyTextSize(),
     `  return (`,
     `    <Box className={className} style={{ ...FULL_WIDTH_CONSTRAINED_STYLE, ...style }}>`,
-    `      {element.title && <Text fw={600} size="sm" mb="xs">{element.title}</Text>}`,
+    `      {element.title && <Text fw={600} size={textSize} mb="xs">{element.title}</Text>}`,
     `      <Flex direction="column" gap="xs" style={FULL_WIDTH_CONSTRAINED_STYLE}>`,
     `        {element.entries.map((entry, entryIndex) => (`,
     `          <Box key={entryIndex} p="xs" style={{ border: "1px solid var(--mantine-color-default-border)", borderRadius: "var(--mantine-radius-sm)", ...CONSTRAINED_STYLE, ...TEXT_WRAP_STYLE }}>`,
-    `            <Text fw={500} size="sm" c="dimmed">{entry.label}</Text>`,
+    `            <Text fw={500} size={textSize} c="dimmed">{entry.label}</Text>`,
     `            {entry.value && <${UI_ELEMENT_VIEW_NAME} element={entry.value} onAction={onAction}/>}`,
     `            {entry.elements && entry.elements.map((childElement, childIndex) => (`,
     `              <${UI_ELEMENT_VIEW_NAME} key={childIndex} element={childElement} onAction={onAction}/>`,
@@ -1299,6 +1531,7 @@ function generateRepeatingGroupLayoutBody(): string
 function generateAccordionLayoutBody(): string
 {
   return [
+    generateBodyTextSize(),
     `  return (`,
     `    <Accordion`,
     `      defaultValue={element.defaultExpanded ? "group" : undefined}`,
@@ -1314,7 +1547,7 @@ function generateAccordionLayoutBody(): string
     `      <Accordion.Item value="group">`,
     `        <Accordion.Control>`,
     `          <Flex align="center" justify="space-between" pr="sm" style={{ width: "100%", minWidth: 0 }}>`,
-    `            <Text size="sm" fw={500}>{element.title}</Text>`,
+    `            <Text size={textSize} fw={500}>{element.title}</Text>`,
     `            {element.summary && <Badge size="xs" variant="light" color="gray" style={{ flexShrink: 0 }}>{element.summary}</Badge>}`,
     `          </Flex>`,
     `        </Accordion.Control>`,
@@ -1341,17 +1574,20 @@ function generateDividerWidgetBody(): string
 
 function generateMarkdownWidgetBody(): string
 {
-  return wrapWithCopyableModifier(
-    `<Text size="sm" style={{ whiteSpace: "pre-wrap", ...style }} className={className}>{element.content}</Text>`,
-    "element.content"
-  );
+  return [
+    generateBodyTextSize(),
+    wrapWithCopyableModifier(
+      `<Text size={textSize} style={{ whiteSpace: "pre-wrap", ...style }} className={className}>{element.value}</Text>`,
+      "element.value"
+    )
+  ].join("\n");
 }
 
 function generateHtmlWidgetBody(): string
 {
   return wrapWithCopyableModifier(
-    `<Box dangerouslySetInnerHTML={{ __html: element.content }} className={className} style={style}/>`,
-    "element.content"
+    `<Box dangerouslySetInnerHTML={{ __html: element.value }} className={className} style={style}/>`,
+    "element.value"
   );
 }
 
@@ -1460,7 +1696,7 @@ function generateRootContainerComponent(rootModel: ViewKitModel): string
       `  if (${RENDERERS_PROP_NAME} || ${ON_ANCHOR_CLICK_PROP_NAME})`,
       `  {`,
       `    return (`,
-      `      <${UI_ELEMENT_VIEW_PROVIDER_NAME} ${RENDERERS_PROP_NAME}={effectiveRenderers} ${ON_ANCHOR_CLICK_PROP_NAME}={effectiveOnAnchorClick}>`,
+      `      <${UI_ELEMENT_VIEW_PROVIDER_NAME} ${RENDERERS_PROP_NAME}={effectiveRenderers} ${ON_ANCHOR_CLICK_PROP_NAME}={effectiveOnAnchorClick} ${TEXT_SIZE_PROP_NAME}={context.${TEXT_SIZE_PROP_NAME}}>`,
       `        {content}`,
       `      </${UI_ELEMENT_VIEW_PROVIDER_NAME}>`,
       `    );`,
@@ -1515,7 +1751,7 @@ function generateRootContainerComponent(rootModel: ViewKitModel): string
       `  if (${RENDERERS_PROP_NAME} || ${ON_ANCHOR_CLICK_PROP_NAME})`,
       `  {`,
       `    return (`,
-      `      <${UI_ELEMENT_VIEW_PROVIDER_NAME} ${RENDERERS_PROP_NAME}={effectiveRenderers} ${ON_ANCHOR_CLICK_PROP_NAME}={effectiveOnAnchorClick}>`,
+      `      <${UI_ELEMENT_VIEW_PROVIDER_NAME} ${RENDERERS_PROP_NAME}={effectiveRenderers} ${ON_ANCHOR_CLICK_PROP_NAME}={effectiveOnAnchorClick} ${TEXT_SIZE_PROP_NAME}={context.${TEXT_SIZE_PROP_NAME}}>`,
       `        {content}`,
       `      </${UI_ELEMENT_VIEW_PROVIDER_NAME}>`,
       `    );`,
@@ -1568,6 +1804,7 @@ export function generateReactCode(spec: GrammarSpec): string
     generateUiElementViewRenderers(spec),
     generateUiElementViewContextAndProvider(),
     generateCopyableWrapper(),
+    generateCharacterTruncateHelper(),
     generateRatioFormatterHelper(),
     generateTimestampFormatterHelper(),
     ...spec.uiElements.map((elementModel) => generateUiElementComponent(elementModel)),

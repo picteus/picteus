@@ -239,3 +239,36 @@ model DividerElement extends UiElement {
   @doc("Visual stroke treatment for the separator. Defaults to a subtle hairline.")
   style?: DividerStyle = DividerStyle.hairline;
 }
+
+@summary("Visual surface treatment for grouped elements.")
+enum SurfaceVariant {
+  @summary("Plain transparent section without box background or border")
+  plain: "plain",
+
+  @summary("Subtle filled rounded surface")
+  subtle: "subtle",
+
+  @summary("Bordered rounded surface")
+  outlined: "outlined"
+}
+
+@summary("Visual surface container grouping child elements inside an optional titled panel.")
+@doc("Groups one or more elements with an optional section title and surface treatment. Use plain for a titled section without a box, subtle for low-emphasis metadata/common-field blocks, and outlined for bordered panels.")
+@uiLayout("surface")
+@dslAlias("surface")
+model SurfaceElement extends UiElement {
+  @summary("Discriminator type")
+  type: "surface";
+
+  @summary("Optional section title displayed above the surface")
+  @doc("Short heading rendered above the grouped elements.")
+  title?: string;
+
+  @summary("Visual surface treatment")
+  @doc("Controls whether the container renders plain, with a subtle filled background, or with an outlined border. Defaults to subtle.")
+  variant?: SurfaceVariant = SurfaceVariant.subtle;
+
+  @summary("Nested content elements rendered inside the surface")
+  @doc("Ordered child elements displayed within the surface.")
+  elements: UiElement[];
+}

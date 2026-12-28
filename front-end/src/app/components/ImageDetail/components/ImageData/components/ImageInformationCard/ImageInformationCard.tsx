@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 import {
   createUiContainer,
   flowing,
-  identifier,
   string,
+  StringRepresentation,
   stringUrl,
   table,
   tableColumn,
@@ -15,8 +15,6 @@ import {
   TableColumnWidthMode,
   tableRow,
   TableRow,
-  TextIntensity,
-  TextWeight,
   timestamp
 } from "@picteus/shared-core";
 import { Image } from "@picteus/ws-client";
@@ -25,6 +23,7 @@ import { ViewMode } from "types";
 import { useRepository } from "app/hooks";
 import { useActionModalContext } from "app/context";
 import { Common, freeForm, ImageItemWrapper, RepositoryIdentity, UiContainerView } from "app/components";
+import { copyableSingleLineUrlModifiers, tableLabelOptions } from "../../ImageDataComputer.ts";
 import ImageDataCard from "../ImageDataCard/ImageDataCard.tsx";
 import { RepositoryDrawerContent, RepositoryMenu } from "../../../../../../screens/RepositoriesScreen/components";
 
@@ -53,18 +52,17 @@ export default function ImageInformationCard({
   const uiContainer = useMemo(() =>
     {
       const rows: TableRow[] = [];
-      const labelOptions = { modifiers: { weight: TextWeight.heavy, intensity: TextIntensity.low } };
 
       rows.push(tableRow([
-          string(t("field.id"), labelOptions),
-          identifier(image.id, { modifiers: { copyable: true } })
+          string(t("field.id"), tableLabelOptions),
+          string(image.id, { representation: StringRepresentation.token, modifiers: { monospace: true, copyable: true } })
         ])
       );
 
       if (image.parentId)
       {
         rows.push(tableRow([
-            string(t("field.parent"), labelOptions),
+            string(t("field.parent"), tableLabelOptions),
             freeForm((
               <ImageItemWrapper idOrImage={image.parentId} viewMode={viewMode} edge={Common.ImageThumbnailSmallEdge}/>
             ))
@@ -76,7 +74,7 @@ export default function ImageInformationCard({
       {
         rows.push(
           tableRow([
-            string(t("field.repository"), labelOptions),
+            string(t("field.repository"), tableLabelOptions),
             flowing([
               string(repository.name),
               freeForm(<Tooltip
@@ -111,24 +109,24 @@ export default function ImageInformationCard({
       {
         rows.push(
           tableRow([
-            string(t("field.repository"), labelOptions),
-            identifier(image.repositoryId, { modifiers: { monospace: true, copyable: true } })
+            string(t("field.repository"), tableLabelOptions),
+            string(image.repositoryId, { representation: StringRepresentation.token, modifiers: { monospace: true, copyable: true } })
           ])
         );
       }
 
       rows.push(tableRow([
-          string(t("field.createdOn"), labelOptions),
+          string(t("field.createdOn"), tableLabelOptions),
           timestamp(image.fileDates.creationDate)
         ])
       );
       rows.push(tableRow([
-          string(t("field.modifiedOn"), labelOptions),
+          string(t("field.modifiedOn"), tableLabelOptions),
           timestamp(image.fileDates.modificationDate)
         ])
       );
       rows.push(tableRow([
-          string(t("field.importedOn"), labelOptions),
+          string(t("field.importedOn"), tableLabelOptions),
           timestamp(image.creationDate)
         ])
       );
@@ -137,8 +135,8 @@ export default function ImageInformationCard({
       {
         rows.push(
           tableRow([
-            string(t("field.sourceUrl"), labelOptions),
-            stringUrl(image.sourceUrl, { modifiers: { copyable: true } })
+            string(t("field.sourceUrl"), tableLabelOptions),
+            stringUrl(image.sourceUrl, { modifiers: copyableSingleLineUrlModifiers })
           ])
         );
       }

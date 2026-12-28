@@ -36,7 +36,7 @@ export default function ImageTop({
 {
   const [ t ] = useTranslation();
   const { data: extensions = [] } = useExtensions();
-  const { isDrawerOpened, openDrawer } = useImagePanelCustomizationContext();
+  const { openDrawer } = useImagePanelCustomizationContext();
 
   const recipeExtensions = useMemo<RecipeExtensionType[]>(() =>
   {
@@ -97,25 +97,23 @@ export default function ImageTop({
             </CopyText>
           </Box>
           <Group gap="xs" align="center" wrap="nowrap">
-            {isDrawerOpened === false && (
-              <Tooltip
-                label={t("imageDetail.settings.title")}
-                position="bottom"
-                withArrow
+            <Tooltip
+              label={t("imageDetail.settings.title")}
+              position="left"
+              withArrow
+            >
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                size="lg"
+                onClick={() =>
+                {
+                  openDrawer("cards");
+                }}
               >
-                <ActionIcon
-                  variant="subtle"
-                  color="gray"
-                  size="lg"
-                  onClick={() =>
-                  {
-                    openDrawer("cards");
-                  }}
-                >
-                  <IconAdjustmentsHorizontal size={Common.IconSmallSize}/>
-                </ActionIcon>
-              </Tooltip>
-            )}
+                <IconAdjustmentsHorizontal size={Common.IconSmallSize}/>
+              </ActionIcon>
+            </Tooltip>
             {onClose !== undefined && (
               <CloseButton size="lg" variant="subtle" onClick={onClose}/>
             )}

@@ -550,7 +550,7 @@ export function generatePythonCode(spec: GrammarSpec): string
     {
       return (
         !polymorphicRootNames.has(model.name) &&
-        (!model.baseModelName || !polymorphicRootNames.has(model.baseModelName)) &&
+        model.polymorphicRootName === undefined &&
         !model.isDslRoot &&
         !spec.rootModels.includes(model) &&
         !model.isDslIgnored
@@ -1179,7 +1179,7 @@ export function generatePythonCode(spec: GrammarSpec): string
 
   for (const model of spec.models)
   {
-    if (polymorphicRootNames.has(model.name) || model.isDslRoot || spec.rootModels.includes(model) || model.isDslIgnored)
+    if (polymorphicRootNames.has(model.name) || model.isIntermediatePolymorphicBase || model.isDslRoot || spec.rootModels.includes(model) || model.isDslIgnored)
     {
       continue;
     }

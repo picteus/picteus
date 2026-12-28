@@ -1,3 +1,5 @@
+import "./modifiers.tsp";
+
 namespace Picteus.ViewKit;
 
 @summary("Polymorphic root model for visual UI elements.")
@@ -7,6 +9,26 @@ model UiElement {
   @summary("Discriminator property identifying the concrete visual component")
   @doc("Concrete element tag. Derived models narrow this string to a literal such as string, table, or image-ref; it is used for polymorphic decoding and renderer selection.")
   type: string;
+}
+
+@summary("Intermediate base model for scalar primitives supporting plain or badge representation.")
+@doc("Shared contract for compact scalar primitives (booleans, aspect ratios, dimensions, unbounded numbers) that can render either as ordinary inline text or as a read-only badge pill.")
+model RepresentableElement extends UiElement {
+  @summary("Display representation mode")
+  @doc("Selects ordinary inline text or a badge pill. Defaults to plain when omitted.")
+  representation?: Representation = Representation.plain;
+}
+
+@summary("Intermediate base model for block-level code and markup elements.")
+@doc("Shared contract for custom-rendered block elements carrying a raw text or markup payload and optional copy affordance.")
+model ContentBlockElement extends UiElement {
+  @summary("Raw block text or markup value")
+  @doc("Source text or markup consumed by the client renderer. The schema treats it as an opaque string and does not validate syntax.")
+  value: string;
+
+  @summary("Optional visual modifiers (copyable)")
+  @uiModifiers
+  modifiers?: BaseModifiers;
 }
 
 @summary("Polymorphic base model for interactive actions.")

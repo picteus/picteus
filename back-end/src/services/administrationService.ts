@@ -10,6 +10,7 @@ import { logger } from "../logger";
 import { paths } from "../paths";
 import { PrismaClientWrapper } from "./utils/prismaClientWrapper";
 import { parametersChecker } from "./utils/parametersChecker";
+import { REGULAR_DATABASE_MIGRATIONS } from "./utils/regularDatabaseMigrations";
 
 
 @Injectable()
@@ -82,6 +83,12 @@ export class AdministrationService implements OnModuleInit
               const reason = messageMatch?.[1] ?? message ?? String(error);
               parametersChecker.throwInternalError(`The migration script '${fileFragment}' was a failure. Reason: '${reason}'`);
             }
+          }
+          const dataMigration = REGULAR_DATABASE_MIGRATIONS.get(directoryName);
+          if (dataMigration !== undefined)
+          {
+            logger.info(`Running the TypeScript data migration handler for '${directoryName}'`);
+            await dataMigration(prismaClient);
           }
           // We remember the latest migration point
           await prismaClientWrapper.setMigration(directoryName);

@@ -1,0 +1,1 @@
+-- Data migration for ViewKit UI features (identifier -> string/token, chip -> badge, xml/json/string-code -> code, markdown/html content -> value, boolean variant -> tone) is executed by AdministrationService.

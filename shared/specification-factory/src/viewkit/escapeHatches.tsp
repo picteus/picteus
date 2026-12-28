@@ -3,22 +3,40 @@ import "./modifiers.tsp";
 
 namespace Picteus.ViewKit;
 
+@summary("Supported syntax highlighting languages for formatted code blocks.")
+enum CodeLanguage {
+  @summary("XML markup syntax")
+  xml: "xml",
+
+  @summary("JSON format syntax")
+  json: "json",
+
+  @summary("YAML format syntax")
+  yaml: "yaml"
+}
+
+@summary("Monospace code block or formatted code snippet representation.")
+@doc("Use for source-like or preformatted textual content (including XML, JSON, and YAML) that should be rendered in a code-oriented style. The language is a presentation hint; the content is not parsed or validated as code by this contract.")
+@uiWidget("code")
+@dslAlias("code")
+@customRenderer
+model CodeElement extends ContentBlockElement {
+  @summary("Discriminator type")
+  type: "code";
+
+  @summary("Optional syntax highlighting language identifier")
+  @doc("Optional syntax hint for the renderer. Supported values describe highlighting modes and do not validate the snippet's syntax.")
+  language?: CodeLanguage;
+}
+
 @summary("Full Markdown fallback block rendered with core typographic hierarchy, spacing, and styling.")
 @doc("Use this custom-renderer escape hatch when the structured ViewKit elements cannot express the required rich text. Markdown rendering is a presentation fallback; prefer typed elements when consumers need to inspect individual values.")
 @uiWidget("markdown")
 @dslAlias("markdown")
 @customRenderer
-model MarkdownBlockElement extends UiElement {
+model MarkdownBlockElement extends ContentBlockElement {
   @summary("Discriminator type")
   type: "markdown";
-
-  @summary("Raw Markdown markup content")
-  @doc("Markdown source consumed by the client renderer. The schema treats it as an opaque string and does not validate the markup or its links.")
-  content: string;
-
-  @summary("Optional visual modifiers (copyable)")
-  @uiModifiers
-  modifiers?: BaseModifiers;
 }
 
 @summary("Sandboxed HTML rendering escape hatch.")
@@ -26,15 +44,7 @@ model MarkdownBlockElement extends UiElement {
 @uiWidget("html")
 @dslAlias("html")
 @customRenderer
-model HtmlBlockElement extends UiElement {
+model HtmlBlockElement extends ContentBlockElement {
   @summary("Discriminator type")
   type: "html";
-
-  @summary("Raw HTML markup content")
-  @doc("HTML source passed to the custom renderer. This is an opaque string, not a typed or sanitized DOM structure.")
-  content: string;
-
-  @summary("Optional visual modifiers (copyable)")
-  @uiModifiers
-  modifiers?: BaseModifiers;
 }

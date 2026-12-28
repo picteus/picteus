@@ -6,7 +6,6 @@ import {
   type GenerationRecipe,
   type GenerationRecipePrompt,
   Helper,
-  identifier,
   numberUnbounded,
   PromptKind,
   ratio,
@@ -180,6 +179,7 @@ export class CivitaiAnalyzer
     const secondaryRows: TableRow[] = [];
     const firstColumnOptions = { modifiers: { weight: TextWeight.heavy, intensity: TextIntensity.low } };
     const copyableOptions = { modifiers: { copyable: true } };
+    const tokenCopyableOptions = { representation: StringRepresentation.token, modifiers: { ...copyableOptions.modifiers, monospace: true } };
     const multilineOptions = { ...copyableOptions, representation: StringRepresentation.multiline };
     const commonTableOptions =
       {
@@ -264,7 +264,7 @@ export class CivitaiAnalyzer
           format: (value: unknown): UiElement | undefined =>
           {
             return value !== null && value !== undefined && value !== -1
-              ? identifier(String(value), copyableOptions)
+              ? string(String(value), tokenCopyableOptions)
               : undefined;
           }
         },
@@ -395,7 +395,7 @@ export class CivitaiAnalyzer
                 }
                 if (usedColumn.key === "modelVersionId")
                 {
-                  return identifier(formattedValue, copyableOptions);
+                  return string(formattedValue, tokenCopyableOptions);
                 }
                 return string(formattedValue, copyableOptions);
               }
@@ -450,7 +450,7 @@ export class CivitaiAnalyzer
           // Name (50% width, copyable)
           const nameValue = resourceRecord["name"] ?? resourceRecord["modelName"];
           const formattedName = nameValue !== null && nameValue !== undefined ? String(nameValue).trim() : "";
-          const nameCell = formattedName.length > 0 ? identifier(formattedName, copyableOptions) : string("");
+          const nameCell = formattedName.length > 0 ? string(formattedName, tokenCopyableOptions) : string("");
 
           // Weight (25% width, copyable)
           const weightValue = resourceRecord["weight"];
@@ -591,7 +591,7 @@ export class CivitaiAnalyzer
   private formatIdentifier(value: unknown, options: { modifiers?: { copyable?: boolean; }; }): UiElement | undefined
   {
     return typeof value === "string" && value.trim().length > 0
-      ? identifier(value.trim(), options)
+      ? string(value.trim(), { representation: StringRepresentation.token, modifiers: { ...options.modifiers, monospace: true } })
       : undefined;
   }
 

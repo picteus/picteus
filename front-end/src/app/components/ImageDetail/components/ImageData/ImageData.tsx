@@ -2,6 +2,7 @@ import React, { ReactElement, ReactNode, useEffect, useMemo, useState } from "re
 import { Accordion, Box, Stack } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
+import { CodeLanguage } from "@picteus/shared-core";
 import { ExtensionImageFeature, Image, ImageFeatureType } from "@picteus/ws-client";
 
 import { ViewMode } from "types";
@@ -259,15 +260,18 @@ export default function ImageData({ image, viewMode }: ImageDataType): ReactElem
       timestampFormatter={(timestampInMilliseconds: number) => formatDate(timestampInMilliseconds)}
       renderers={{
         markdown: (element, _context) => (
-          wrapWithCopy(<Markdown size="sm" content={element.content}/>, element.content, element.modifiers?.copyable)
+          wrapWithCopy(<Markdown size="sm" content={element.value}/>, element.value, element.modifiers?.copyable)
         ),
-        xml: (element, _context) => (
-          wrapWithCopy(<CodeViewer code={element.value} size="sm"
-                                   language="xml"/>, element.value, element.modifiers?.copyable)
-        ),
-        json: (element, _context) => (
-          wrapWithCopy(<CodeViewer code={element.value} size="sm"
-                                   language="json"/>, element.value, element.modifiers?.copyable)
+        code: (element, _context) => (
+          wrapWithCopy(
+            <CodeViewer
+              code={element.value}
+              size="sm"
+              language={element.language === CodeLanguage.xml || element.language === CodeLanguage.json ? element.language : undefined}
+            />,
+            element.value,
+            element.modifiers?.copyable
+          )
         )
       }}
     >

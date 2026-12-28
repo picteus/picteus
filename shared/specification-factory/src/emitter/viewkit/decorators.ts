@@ -9,20 +9,21 @@ export type DslAliasName =
   | "multiSlot"
   | "labelValue"
   | "flowing"
+  | "surface"
   | "color"
   | "numberStars"
   | "numberMeter"
   | "imageRef"
+  | "code"
   | "markdown"
-  | "html"
-  | "xml"
-  | "json";
+  | "html";
 
 export type UiLayoutKind =
   | "card"
   | "row"
   | "row-slots"
   | "flowing"
+  | "surface"
   | "table"
   | "repeating-group"
   | "accordion";
@@ -30,9 +31,7 @@ export type UiLayoutKind =
 export type UiWidgetKind =
   | "string"
   | "strings"
-  | "string-code"
   | "string-url"
-  | "identifier"
   | "ratio"
   | "dimensions"
   | "color"
@@ -43,10 +42,9 @@ export type UiWidgetKind =
   | "timestamp"
   | "image-ref"
   | "divider"
+  | "code"
   | "markdown"
   | "html"
-  | "xml"
-  | "json"
   | "button-action"
   | "link-action";
 

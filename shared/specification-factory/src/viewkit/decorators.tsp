@@ -14,14 +14,14 @@ extern dec dslAlias(
     | "multiSlot"
     | "labelValue"
     | "flowing"
+    | "surface"
     | "color"
     | "numberStars"
     | "numberMeter"
     | "imageRef"
+    | "code"
     | "markdown"
     | "html"
-    | "xml"
-    | "json"
   )
 );
 
@@ -36,6 +36,7 @@ extern dec uiLayout(
     | "row"
     | "row-slots"
     | "flowing"
+    | "surface"
     | "table"
     | "repeating-group"
     | "accordion"
@@ -48,9 +49,7 @@ extern dec uiWidget(
   widget: valueof (
     | "string"
     | "strings"
-    | "string-code"
     | "string-url"
-    | "identifier"
     | "ratio"
     | "dimensions"
     | "color"
@@ -61,10 +60,9 @@ extern dec uiWidget(
     | "timestamp"
     | "image-ref"
     | "divider"
+    | "code"
     | "markdown"
     | "html"
-    | "xml"
-    | "json"
     | "button-action"
     | "link-action"
   )

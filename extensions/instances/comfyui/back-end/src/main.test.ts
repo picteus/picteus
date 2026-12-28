@@ -831,7 +831,7 @@ test("ComfyUIAnalyzer extracts workflow notes from standard and custom note node
   // Check markdown element
   const firstRowCell1 = notesTable.rows[0].cells[1] as MarkdownBlockElement;
   assert.equal(firstRowCell1.type, "markdown");
-  assert.equal(firstRowCell1.content, "Use SDXL base model with refiner at step 16.");
+  assert.equal(firstRowCell1.value, "Use SDXL base model with refiner at step 16.");
   assert.equal(firstRowCell1.modifiers?.copyable, true);
 
   // Check title numbering fallback for generic titles

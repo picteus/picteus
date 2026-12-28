@@ -86,16 +86,17 @@ The ViewKit schema defines declarative user-interface structures used to render 
 It provides a normalized representation for groups, layouts, visual elements, and the values or controls presented
 around an image feature.
 
-The current ViewKit schema version is 4:
+The current ViewKit schema version is 5:
 
-- [ViewKit version 4 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v4.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v4.schema.json);
+- [ViewKit version 5 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v5.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v5.schema.json);
 - [Generated ViewKit model reference](../extensions/reference/viewkit/models-reference.md).
 
 Previous ViewKit schema versions remain available for compatibility:
 
-- [ViewKit version 1 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v1.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v1.schema.json);
-- [ViewKit version 2 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v2.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v2.schema.json);
-- [ViewKit version 3 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v3.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v3.schema.json).
+- [ViewKit version 1 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v1.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v1.schema.json) ;
+- [ViewKit version 2 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v2.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v2.schema.json) ;
+- [ViewKit version 3 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v3.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v3.schema.json) ;
+- [ViewKit version 4 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v4.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v4.schema.json).
 
 See the [ViewKit overview](../extensions/reference/viewkit/index.md) for the visual grammar and extension usage.
 

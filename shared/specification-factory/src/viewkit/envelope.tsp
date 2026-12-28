@@ -12,7 +12,7 @@ namespace Picteus.ViewKit;
 
 @summary("Base envelope containing the schema version.")
 @doc("All root ViewKit documents extend this envelope so consumers can identify the schema contract version before processing the root content.")
-model Envelop {
+model Envelope {
   @summary("Schema specification version")
   @doc("Version of the ViewKit envelope contract. It is a literal value and should be preserved when serializing or forwarding a document.")
   schemaVersion: "1.0" = "1.0";
@@ -23,7 +23,7 @@ model Envelop {
 @jsonSchema
 @dslRoot
 @uiLayout("repeating-group")
-model UiContainer extends Envelop {
+model UiContainer extends Envelope {
   @summary("Ordered list of visual elements, structures, and content")
   @doc("Top-level visual content in render order. Use a structural element to group related children and primitive elements for individual values.")
   elements: UiElement[];

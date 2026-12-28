@@ -5,18 +5,17 @@ namespace Picteus.ViewKit;
 
 @summary("Visual presentation style for string values.")
 enum StringRepresentation {
-  @summary("Standard inline text rendering")
-  plain: "plain",
+  ...Representation,
 
-  @summary("Visual chip / tag pill representation")
-  chip: "chip",
+  @summary("Compact shaded inline token (e.g. identifier, hash, seed)")
+  token: "token",
 
   @summary("Multiline text with preserved whitespace and line breaks")
   multiline: "multiline"
 }
 
-@summary("Text value primitive with selectable inline, chip, or multiline presentation.")
-@doc("Use this primitive for one textual value when a structured label/value row is unnecessary. Choose multiline for content whose line breaks should remain visible; modifiers apply presentation traits without changing the underlying value.")
+@summary("Text value primitive with selectable inline, badge, token, or multiline presentation.")
+@doc("Use this primitive for one textual value when a structured label/value row is unnecessary. Choose token for compact shaded identifiers/hashes and multiline for content whose line breaks should remain visible; modifiers apply presentation traits without changing the underlying value.")
 @uiWidget("string")
 model StringElement extends UiElement {
   @summary("Discriminator type")
@@ -27,7 +26,7 @@ model StringElement extends UiElement {
   value: string;
 
   @summary("Display representation mode")
-  @doc("Selects inline, chip, or multiline rendering. The default is plain, so callers can omit this for ordinary text.")
+  @doc("Selects inline, badge, token, or multiline rendering. The default is plain, so callers can omit this for ordinary text.")
   representation?: StringRepresentation = StringRepresentation.plain;
 
   @summary("Optional visual modifiers (copyable, truncate, emphasis, monospace)")
@@ -35,28 +34,7 @@ model StringElement extends UiElement {
   modifiers?: PrimitiveModifiers;
 }
 
-@summary("Visual separator rendered between sequential elements or items.")
-enum Separator {
-  @summary("Vertical dividing bar")
-  bar: "bar",
-
-  @summary("Comma separator")
-  comma: "comma",
-
-  @summary("Bullet dot separator")
-  dot: "dot",
-
-  @summary("Forward slash separator")
-  slash: "slash",
-
-  @summary("Dash separator")
-  dash: "dash",
-
-  @summary("Space separator")
-  space: "space"
-}
-
-@summary("Collection of textual values rendered as an inline sequence or chips.")
+@summary("Collection of textual values rendered as an inline sequence or badges.")
 @doc("Use this primitive when several related strings should be rendered as one compact sequence. The client preserves the array order and inserts the selected separator between values.")
 @uiWidget("strings")
 model StringsElement extends UiElement {
@@ -64,11 +42,11 @@ model StringsElement extends UiElement {
   type: "strings";
 
   @summary("Array of string values")
-  @doc("Values to render in order. Each array entry remains a distinct item for chip presentation and is not parsed as a delimited string.")
+  @doc("Values to render in order. Each array entry remains a distinct item for badge presentation and is not parsed as a delimited string.")
   values: string[];
 
-  @summary("Display representation mode (plain text or visual chips)")
-  @doc("Selects whether values appear as ordinary inline text or as separate visual chips. The default uses the plain representation.")
+  @summary("Display representation mode (plain text, badges, or tokens)")
+  @doc("Selects whether values appear as ordinary inline text or as separate visual badges/tokens. The default uses the plain representation.")
   representation?: StringRepresentation = StringRepresentation.plain;
 
   @summary("Optional visual separator rendered between sequential values")
@@ -78,75 +56,6 @@ model StringsElement extends UiElement {
   @summary("Optional visual modifiers (copyable, truncate, emphasis, monospace)")
   @uiModifiers
   modifiers?: PrimitiveModifiers;
-}
-
-@summary("Supported syntax highlighting languages for formatted code blocks.")
-enum CodeLanguage {
-  @summary("XML markup syntax")
-  xml: "xml",
-
-  @summary("JSON format syntax")
-  json: "json",
-
-  @summary("YAML format syntax")
-  yaml: "yaml"
-}
-
-@summary("Monospace code block or formatted code snippet representation.")
-@doc("Use for source-like or preformatted textual content that should be rendered in a code-oriented style. The language is a presentation hint; the content is not parsed or validated as code by this contract.")
-@uiWidget("string-code")
-@customRenderer
-model StringCodeElement extends UiElement {
-  @summary("Discriminator type")
-  type: "string-code";
-
-  @summary("Text value")
-  @doc("Code or text snippet to display. Include any desired line breaks in this string.")
-  value: string;
-
-  @summary("Optional syntax highlighting language identifier")
-  @doc("Optional syntax hint for the renderer. Supported values describe highlighting modes and do not validate the snippet's syntax.")
-  language?: CodeLanguage;
-
-  @summary("Optional visual modifiers (copyable)")
-  @uiModifiers
-  modifiers?: BaseModifiers;
-}
-
-@summary("XML markup code block element.")
-@doc("Specialized code-oriented element for XML content. It uses the custom XML renderer rather than requiring consumers to construct a generic code block.")
-@uiWidget("xml")
-@dslAlias("xml")
-@customRenderer
-model XmlElement extends UiElement {
-  @summary("Discriminator type")
-  type: "xml";
-
-  @summary("XML content value")
-  @doc("XML markup to render. The contract carries the source text; it does not guarantee that the document is well-formed.")
-  value: string;
-
-  @summary("Optional visual modifiers (copyable)")
-  @uiModifiers
-  modifiers?: BaseModifiers;
-}
-
-@summary("JSON data or structure representation element.")
-@doc("Specialized representation for JSON text. Supply serialized JSON when consumers should display a JSON document; this field is a string and is not structurally validated here.")
-@uiWidget("json")
-@dslAlias("json")
-@customRenderer
-model JsonElement extends UiElement {
-  @summary("Discriminator type")
-  type: "json";
-
-  @summary("JSON content value")
-  @doc("Serialized JSON text to render. No parsing or schema validation is implied by this element.")
-  value: string;
-
-  @summary("Optional visual modifiers (copyable)")
-  @uiModifiers
-  modifiers?: BaseModifiers;
 }
 
 @summary("Hyperlink representation for external or internal URL navigation.")
@@ -168,32 +77,16 @@ model StringUrlElement extends UiElement {
   modifiers?: PrimitiveModifiers;
 }
 
-@summary("Monospace semantic identifier representation.")
-@doc("Use for identifiers, hashes, and other machine-oriented strings that benefit from monospace styling. The value remains text and is not resolved as a Picteus entity.")
-@uiWidget("identifier")
-model IdentifierElement extends UiElement {
-  @summary("Discriminator type")
-  type: "identifier";
-
-  @summary("Identifier string value")
-  @doc("Identifier text to display, such as an opaque ID or hash. Avoid embedding presentation markup in the value.")
-  value: string;
-
-  @summary("Optional visual modifiers (copyable, truncate, emphasis, monospace)")
-  @uiModifiers
-  modifiers?: PrimitiveModifiers;
-}
-
 @summary("Aspect ratio representation (e.g. \"16:9\", \"4:3\", \"1:1\").")
 @doc("Displays a numeric aspect ratio as a ratio expression. Provide a positive value meaningful to the surrounding content; this type does not encode the source image dimensions.")
 @uiWidget("ratio")
-model RatioElement extends UiElement {
+model RatioElement extends RepresentableElement {
   @summary("Discriminator type")
   type: "ratio";
 
   @summary("Aspect ratio numerical expression")
   @doc("Numeric ratio value used by the renderer to produce an aspect-ratio display.")
-  value: decimal;
+  value: float64;
 
   @summary("Optional visual modifiers (copyable, truncate, emphasis, monospace)")
   @uiModifiers
@@ -203,7 +96,7 @@ model RatioElement extends UiElement {
 @summary("Image dimensions representation displaying formatted width and height in pixels.")
 @doc("Displays a width/height pair as image dimensions. Both values are positive pixel counts; together they describe dimensions, not an aspect ratio or a resize request.")
 @uiWidget("dimensions")
-model DimensionsElement extends UiElement {
+model DimensionsElement extends RepresentableElement {
   @summary("Discriminator type")
   type: "dimensions";
 
@@ -226,7 +119,7 @@ model DimensionsElement extends UiElement {
 @doc("Displays one color swatch with configurable geometry and optional adjacent text. Supply the color as a hexadecimal string; the schema leaves exact accepted hex formats to the renderer.")
 @uiWidget("color")
 @dslAlias("color")
-model ColourElement extends UiElement {
+model ColorElement extends UiElement {
   @summary("Discriminator type")
   type: "color";
 
@@ -258,7 +151,7 @@ model ColourElement extends UiElement {
 @summary("Plain unbounded numeric value primitive element.")
 @doc("Displays a numeric value without a progress scale or rating interpretation. Use unit to communicate the measurement context; no range is imposed by this model.")
 @uiWidget("number-unbounded")
-model NumberUnboundedElement extends UiElement {
+model NumberUnboundedElement extends RepresentableElement {
   @summary("Discriminator type")
   type: "number-unbounded";
 
@@ -334,34 +227,10 @@ model NumberBoundedMeterElement extends UiElement {
   modifiers?: PrimitiveModifiers;
 }
 
-@summary("Visual presentation style for boolean values.")
-enum BooleanRepresentation {
-  @summary("Standard inline text rendering (e.g. \"true\" / \"false\" or custom labels)")
-  plain: "plain",
-
-  @summary("Visual badge pill representation")
-  badge: "badge"
-}
-
-@summary("Visual color tone variants for badge pill representations.")
-enum BadgeVariant {
-  @summary("Neutral gray tone")
-  neutral: "neutral",
-
-  @summary("Success green tone")
-  success: "success",
-
-  @summary("Warning yellow/orange tone")
-  warning: "warning",
-
-  @summary("Danger red tone")
-  danger: "danger"
-}
-
 @summary("Boolean value primitive with text or badge presentation.")
-@doc("Displays a boolean state using text or a badge. The representation determines whether true/false labels or a colored badge are used; configured labels and variant are presentation choices only.")
+@doc("Displays a boolean state using text or a badge. The representation determines whether true/false labels or a colored badge are used; configured labels and tone are presentation choices only.")
 @uiWidget("boolean")
-model BooleanElement extends UiElement {
+model BooleanElement extends RepresentableElement {
   @summary("Discriminator type")
   type: "boolean";
 
@@ -369,21 +238,17 @@ model BooleanElement extends UiElement {
   @doc("State to display. This remains a boolean value in the data model even when the renderer substitutes custom labels.")
   value: boolean;
 
-  @summary("Display representation mode")
-  @doc("Selects ordinary text or a badge pill. Badge color applies only to badge presentation.")
-  representation?: BooleanRepresentation = BooleanRepresentation.plain;
-
   @summary("Custom display label when true (defaults to \"true\")")
-  @doc("Text used for the true state in plain representation. Defaults to the literal text true.")
+  @doc("Text used for the true state. Defaults to the literal text true.")
   trueLabel?: string = "true";
 
   @summary("Custom display label when false (defaults to \"false\")")
-  @doc("Text used for the false state in plain representation. Defaults to the literal text false.")
+  @doc("Text used for the false state. Defaults to the literal text false.")
   falseLabel?: string = "false";
 
-  @summary("Badge color tone when rendered as badge")
+  @summary("Semantic color tone when rendered as badge")
   @doc("Semantic color treatment for badge presentation; it has no effect in plain representation.")
-  variant?: BadgeVariant = BadgeVariant.neutral;
+  tone?: Tone = Tone.neutral;
 
   @summary("Optional visual modifiers (copyable, truncate, emphasis, monospace)")
   @uiModifiers

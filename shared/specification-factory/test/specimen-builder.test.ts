@@ -2,15 +2,15 @@ import { describe, it } from "node:test";
 import { strict as assert } from "node:assert/strict";
 
 import {
-  BadgeVariant,
   BaseUiAction,
   BaseUiElement,
   boolean,
   BooleanElementClass,
-  BooleanRepresentation,
   buttonAction,
   ButtonActionElementClass,
   ButtonVariant,
+  code,
+  CodeLanguage,
   collapsibleGroup,
   color,
   createUiCard,
@@ -18,28 +18,27 @@ import {
   dimensions,
   divider,
   DividerStyle,
-  EnvelopClass,
+  EnvelopeClass,
   externalLinkAction,
   flowing,
   html,
   isBooleanElement,
   isButtonActionElement,
-  isColourElement,
+  isCodeElement,
+  isColorElement,
   isDimensionsElement,
-  isEnvelop,
+  isEnvelope,
   isFlowingElement,
-  isJsonElement,
   isLabelValueElement,
   isMultiSlotElement,
   isStringElement,
   isStringsElement,
+  isSurfaceElement,
   isTableElement,
   isUiAction,
   isUiCard,
   isUiContainer,
   isUiElement,
-  isXmlElement,
-  json,
   labelValue,
   markdown,
   multiSlot,
@@ -49,6 +48,7 @@ import {
   parseUiContainer,
   repeatingGroup,
   repeatingGroupEntry,
+  Representation,
   Separator,
   Shape,
   Size,
@@ -58,6 +58,8 @@ import {
   StringRepresentation,
   strings,
   StringsElementClass,
+  surface,
+  SurfaceVariant,
   table,
   tableColumn,
   TableColumnAlign,
@@ -66,12 +68,12 @@ import {
   TextWeight,
   timestamp,
   TimestampFormat,
+  Tone,
   UiCard,
   UiCardClass,
   UiContainer,
   UiContainerClass,
-  ViewKitNode,
-  xml
+  ViewKitNode
 } from "../dist/viewkit/typescript/viewKit.js";
 
 
@@ -88,7 +90,7 @@ describe("TypeScript Card & Visual DSL Builder", () =>
         color("#CBD5E0", { shape: Shape.square, size: Size.small, showText: false })
       ]))
       .addLabelValue("Primary Hue", string("Slate", {
-        representation: StringRepresentation.chip,
+        representation: StringRepresentation.badge,
         modifiers: { weight: TextWeight.heavy }
       }))
       .addLabelValue("Confidence", numberMeter(92, { minimum: 0, maximum: 100, unit: "%" }))
@@ -148,9 +150,9 @@ describe("TypeScript Card & Visual DSL Builder", () =>
               labelValue("Focal Length", string("35mm")),
               labelValue("Metering Mode", string("Multi-segment")),
               labelValue("Flash Fired", boolean(false, {
-                representation: BooleanRepresentation.badge,
+                representation: Representation.badge,
                 falseLabel: "No Flash",
-                variant: BadgeVariant.neutral
+                tone: Tone.neutral
               }))
             ],
             { summary: "3 extra fields", defaultExpanded: false }
@@ -232,27 +234,34 @@ describe("TypeScript Card & Visual DSL Builder", () =>
     assert.equal(repeatingGroupElement.entries[0].label, "Layer 1");
   });
 
-  it("should support escape hatches and structured data (Markdown, HTML, XML, and JSON) with BaseModifiers", () =>
+  it("should support escape hatches and code blocks (Markdown, HTML, and Code) with BaseModifiers", () =>
   {
     const markdownElement = markdown("### Heading\n- Item 1\n- Item 2", { modifiers: { copyable: true } });
     assert.equal(markdownElement.type, "markdown");
-    assert.equal(markdownElement.content, "### Heading\n- Item 1\n- Item 2");
+    assert.equal(markdownElement.value, "### Heading\n- Item 1\n- Item 2");
     assert.equal(markdownElement.modifiers?.copyable, true);
 
     const htmlElement = html("<div class='custom-widget'>Content</div>", { modifiers: { copyable: false } });
     assert.equal(htmlElement.type, "html");
-    assert.equal(htmlElement.content, "<div class='custom-widget'>Content</div>");
+    assert.equal(htmlElement.value, "<div class='custom-widget'>Content</div>");
     assert.equal(htmlElement.modifiers?.copyable, false);
 
-    const xmlElement = xml("<root><item id='1'>Value</item></root>", { modifiers: { copyable: true } });
-    assert.equal(xmlElement.type, "xml");
+    const xmlElement = code("<root><item id='1'>Value</item></root>", { language: CodeLanguage.xml, modifiers: { copyable: true } });
+    assert.equal(xmlElement.type, "code");
+    assert.equal(xmlElement.language, CodeLanguage.xml);
     assert.equal(xmlElement.value, "<root><item id='1'>Value</item></root>");
     assert.equal(xmlElement.modifiers?.copyable, true);
 
-    const jsonElement = json("{\"key\": \"value\", \"count\": 42}", { modifiers: { copyable: true } });
-    assert.equal(jsonElement.type, "json");
+    const jsonElement = code("{\"key\": \"value\", \"count\": 42}", { language: CodeLanguage.json, modifiers: { copyable: true } });
+    assert.equal(jsonElement.type, "code");
+    assert.equal(jsonElement.language, CodeLanguage.json);
     assert.equal(jsonElement.value, "{\"key\": \"value\", \"count\": 42}");
     assert.equal(jsonElement.modifiers?.copyable, true);
+
+    const surfaceElement = surface([ string("Inside surface") ], { variant: SurfaceVariant.subtle });
+    assert.equal(surfaceElement.type, "surface");
+    assert.equal(surfaceElement.variant, SurfaceVariant.subtle);
+    assert.ok(isSurfaceElement(surfaceElement));
   });
 
   it("should validate all type guards correctly", () =>
@@ -267,17 +276,13 @@ describe("TypeScript Card & Visual DSL Builder", () =>
     assert.ok(isBooleanElement(boolElement));
     assert.equal(isBooleanElement(shortElement), false);
 
-    const xmlElement = xml("<data/>");
-    assert.ok(isXmlElement(xmlElement));
-    assert.equal(isJsonElement(xmlElement), false);
-
-    const jsonElement = json("{}");
-    assert.ok(isJsonElement(jsonElement));
-    assert.equal(isXmlElement(jsonElement), false);
+    const codeElement = code("<data/>", { language: CodeLanguage.xml });
+    assert.ok(isCodeElement(codeElement));
+    assert.equal(isStringElement(codeElement), false);
 
     const colorElement = color("#FF0000", { shape: Shape.circle, size: Size.medium, showText: true });
     assert.ok(isUiElement(colorElement));
-    assert.ok(isColourElement(colorElement));
+    assert.ok(isColorElement(colorElement));
     assert.equal(colorElement.type, "color");
     assert.equal(colorElement.shape, Shape.circle);
     assert.equal(colorElement.size, Size.medium);
@@ -311,24 +316,24 @@ describe("TypeScript Card & Visual DSL Builder", () =>
 
   it("should support instantiated classes implementing element interfaces", () =>
   {
-    const shortClass = new StringElementClass("Class Value", { representation: StringRepresentation.chip });
+    const shortClass = new StringElementClass("Class Value", { representation: StringRepresentation.badge });
     assert.ok(shortClass instanceof BaseUiElement);
     assert.ok(shortClass instanceof StringElementClass);
     assert.equal(shortClass.type, "string");
     assert.equal(shortClass.value, "Class Value");
-    assert.equal(shortClass.representation, StringRepresentation.chip);
+    assert.equal(shortClass.representation, StringRepresentation.badge);
     assert.ok(isUiElement(shortClass));
     assert.ok(isStringElement(shortClass));
 
     const boolClass = new BooleanElementClass(true, {
-      representation: BooleanRepresentation.badge,
+      representation: Representation.badge,
       trueLabel: "Active"
     });
     assert.ok(boolClass instanceof BaseUiElement);
     assert.ok(boolClass instanceof BooleanElementClass);
     assert.equal(boolClass.type, "boolean");
     assert.equal(boolClass.value, true);
-    assert.equal(boolClass.representation, BooleanRepresentation.badge);
+    assert.equal(boolClass.representation, Representation.badge);
     assert.equal(boolClass.trueLabel, "Active");
     assert.ok(isUiElement(boolClass));
     assert.ok(isBooleanElement(boolClass));
@@ -343,21 +348,21 @@ describe("TypeScript Card & Visual DSL Builder", () =>
     assert.ok(isButtonActionElement(buttonClass));
 
     const jsonString = JSON.stringify(shortClass.toJSON());
-    assert.equal(jsonString, "{\"type\":\"string\",\"value\":\"Class Value\",\"representation\":\"chip\"}");
+    assert.equal(jsonString, "{\"type\":\"string\",\"value\":\"Class Value\",\"representation\":\"badge\"}");
 
-    const envelopClass = new EnvelopClass();
-    assert.ok(envelopClass instanceof ViewKitNode);
-    assert.ok(envelopClass instanceof EnvelopClass);
-    assert.equal(envelopClass.schemaVersion, "1.0");
-    assert.ok(isEnvelop(envelopClass));
-    assert.ok(isEnvelop({ schemaVersion: "1.0" }));
+    const envelopeClass = new EnvelopeClass();
+    assert.ok(envelopeClass instanceof ViewKitNode);
+    assert.ok(envelopeClass instanceof EnvelopeClass);
+    assert.equal(envelopeClass.schemaVersion, "1.0");
+    assert.ok(isEnvelope(envelopeClass));
+    assert.ok(isEnvelope({ schemaVersion: "1.0" }));
 
     const containerClass = new UiContainerClass([ shortClass ]);
     assert.ok(containerClass instanceof ViewKitNode);
     assert.ok(containerClass instanceof UiContainerClass);
     assert.equal(containerClass.schemaVersion, "1.0");
     assert.equal(containerClass.elements.length, 1);
-    assert.ok(isEnvelop(containerClass));
+    assert.ok(isEnvelope(containerClass));
 
     const cardClass = new UiCardClass("Card Title", [ shortClass ], {
       description: "Card Subtitle",
@@ -538,7 +543,7 @@ describe("TypeScript Card & Visual DSL Builder", () =>
   it("should construct strings element and validate via type guard", () =>
   {
     const tagsElement = strings([ "portrait", "cinematic", "8k" ], {
-      representation: StringRepresentation.chip,
+      representation: StringRepresentation.badge,
       separator: Separator.dot,
       modifiers: { copyable: true }
     });
@@ -546,7 +551,7 @@ describe("TypeScript Card & Visual DSL Builder", () =>
     assert.ok(isStringsElement(tagsElement));
     assert.equal(tagsElement.type, "strings");
     assert.deepEqual(tagsElement.values, [ "portrait", "cinematic", "8k" ]);
-    assert.equal(tagsElement.representation, StringRepresentation.chip);
+    assert.equal(tagsElement.representation, StringRepresentation.badge);
     assert.equal(tagsElement.separator, Separator.dot);
     assert.equal(tagsElement.modifiers?.copyable, true);
 
@@ -624,7 +629,8 @@ describe("TypeScript Card & Visual DSL Builder", () =>
                     "intensity": "low"
                   }
                 }, {
-                  "type": "identifier",
+                  "type": "string",
+                  "representation": "token",
                   "value": "Stable-diffusion\\XL\\Kitchen_Sink_Refiner_00001_.safetensors",
                   "modifiers": {
                     "copyable": true
@@ -697,7 +703,8 @@ describe("TypeScript Card & Visual DSL Builder", () =>
                     "intensity": "low"
                   }
                 }, {
-                  "type": "identifier",
+                  "type": "string",
+                  "representation": "token",
                   "value": "1009485416280513",
                   "modifiers": {
                     "copyable": true
@@ -760,7 +767,8 @@ describe("TypeScript Card & Visual DSL Builder", () =>
                     "intensity": "low"
                   }
                 }, {
-                  "type": "identifier",
+                  "type": "string",
+                  "representation": "token",
                   "value": "VAE\\sdxl_vae.safetensors",
                   "modifiers": {
                     "copyable": true
@@ -792,7 +800,8 @@ describe("TypeScript Card & Visual DSL Builder", () =>
                 {
                   "cells": [
                     {
-                      "type": "identifier",
+                      "type": "string",
+                  "representation": "token",
                       "value": "Lora\\XL\\add-detail-xl.safetensors",
                       "modifiers": {
                         "copyable": true
@@ -814,7 +823,8 @@ describe("TypeScript Card & Visual DSL Builder", () =>
                 }, {
                   "cells": [
                     {
-                      "type": "identifier",
+                      "type": "string",
+                  "representation": "token",
                       "value": "Lora\\XL\\JuggerCineXL2.safetensors",
                       "modifiers": {
                         "copyable": true
@@ -836,7 +846,8 @@ describe("TypeScript Card & Visual DSL Builder", () =>
                 }, {
                   "cells": [
                     {
-                      "type": "identifier",
+                      "type": "string",
+                  "representation": "token",
                       "value": "Lora\\XL\\Kitchen_Sink_Lora.safetensors",
                       "modifiers": {
                         "copyable": true
@@ -858,7 +869,8 @@ describe("TypeScript Card & Visual DSL Builder", () =>
                 }, {
                   "cells": [
                     {
-                      "type": "identifier",
+                      "type": "string",
+                  "representation": "token",
                       "value": "Lora\\XL\\SDXLHighDetail_v5-000004.safetensors",
                       "modifiers": {
                         "copyable": true
@@ -880,7 +892,8 @@ describe("TypeScript Card & Visual DSL Builder", () =>
                 }, {
                   "cells": [
                     {
-                      "type": "identifier",
+                      "type": "string",
+                  "representation": "token",
                       "value": "On",
                       "modifiers": {
                         "copyable": true
@@ -902,7 +915,8 @@ describe("TypeScript Card & Visual DSL Builder", () =>
                 }, {
                   "cells": [
                     {
-                      "type": "identifier",
+                      "type": "string",
+                  "representation": "token",
                       "value": "Off",
                       "modifiers": {
                         "copyable": true
@@ -966,7 +980,8 @@ describe("TypeScript Card & Visual DSL Builder", () =>
                         "intensity": "low"
                       }
                     }, {
-                      "type": "identifier",
+                      "type": "string",
+                  "representation": "token",
                       "value": "ESRGAN\\4x_face_focus_275k.pth",
                       "modifiers": {
                         "copyable": true

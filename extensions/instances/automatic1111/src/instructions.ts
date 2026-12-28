@@ -3,7 +3,6 @@ import {
   createUiContainer,
   dimensions,
   flowing,
-  identifier,
   ratio,
   string,
   StringRepresentation,
@@ -444,7 +443,7 @@ export class Automatic1111UserComment
           String(instruction.value) !== "-1"
         )
         {
-          element = identifier(String(instruction.value), copyableOptions);
+          element = string(String(instruction.value), { representation: StringRepresentation.token, modifiers: { ...copyableOptions.modifiers, monospace: true } });
         }
       }
       else if (typeof instruction.value === "string")

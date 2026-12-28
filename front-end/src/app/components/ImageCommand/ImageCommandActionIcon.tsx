@@ -1,5 +1,5 @@
-import React, { ReactNode } from "react";
-import { ActionIcon, Tooltip } from "@mantine/core";
+import { type MouseEvent, type ReactNode } from "react";
+import { ActionIcon, Stack, Text, Tooltip } from "@mantine/core";
 
 import { useImageCommand } from "app/hooks";
 import { ImageCommandActionIconPropsType } from "./types.ts";
@@ -25,7 +25,7 @@ export default function ImageCommandActionIcon({
     return null;
   }
 
-  function handleClick(event: React.MouseEvent<HTMLButtonElement>): void
+  function handleClick(event: MouseEvent<HTMLButtonElement>): void
   {
     if (onClick)
     {
@@ -54,8 +54,25 @@ export default function ImageCommandActionIcon({
     return actionIconElement;
   }
 
+  const tooltipLabel: ReactNode = (
+    resolvedCommand.kind === "extension"
+    && resolvedCommand.subLabel !== undefined
+    && resolvedCommand.subLabel.length > 0
+  )
+    ? (
+      <Stack gap={2}>
+        <Text size="xs" fw={600} lh={1.2}>
+          {resolvedCommand.label}
+        </Text>
+        <Text size="xs" lh={1.2} opacity={0.75}>
+          {resolvedCommand.subLabel}
+        </Text>
+      </Stack>
+    )
+    : resolvedCommand.label;
+
   return (
-    <Tooltip label={resolvedCommand.label} withArrow position="bottom">
+    <Tooltip label={tooltipLabel} withArrow position="bottom">
       {actionIconElement}
     </Tooltip>
   );

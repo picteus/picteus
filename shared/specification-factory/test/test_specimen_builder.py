@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "dist", "viewkit", "python"))
 
 from view_kit import (
-    Envelop,
+    Envelope,
     UiContainer,
     UiContainerBuilder,
     UiCard,
@@ -21,9 +21,11 @@ from view_kit import (
     PrimitiveModifiers,
     TextWeight,
     TextIntensity,
+    Representation,
     StringRepresentation,
-    BooleanRepresentation,
-    BadgeVariant,
+    Tone,
+    CodeLanguage,
+    SurfaceVariant,
     TimestampFormat,
     ButtonVariant,
     TableColumnAlign,
@@ -45,13 +47,16 @@ from view_kit import (
     dimensions,
     DimensionsElement,
     color,
-    ColourElement,
+    ColorElement,
+    code,
     markdown,
     html,
     multi_slot,
     slot,
     flowing,
     FlowingElement,
+    surface,
+    SurfaceElement,
     Separator,
     strings,
     StringsElement,
@@ -64,8 +69,6 @@ from view_kit import (
     divider,
     button_action,
     external_link_action,
-    json as viewkit_json,
-    xml as viewkit_xml,
 )
 
 
@@ -82,7 +85,7 @@ class TestSpecimenBuilder(unittest.TestCase):
             ]))
             .add_label_value(
                 "Primary Hue",
-                string("Slate", representation=StringRepresentation.chip, modifiers=PrimitiveModifiers(weight=TextWeight.heavy))
+                string("Slate", representation=StringRepresentation.badge, modifiers=PrimitiveModifiers(weight=TextWeight.heavy))
             )
             .add_label_value("Confidence", number_meter(92, minimum=0, maximum=100, unit="%"))
             .add_divider(style=DividerStyle.hairline)
@@ -133,7 +136,7 @@ class TestSpecimenBuilder(unittest.TestCase):
                     elements=[
                         label_value("Focal Length", string("35mm")),
                         label_value("Metering Mode", string("Multi-segment")),
-                        label_value("Flash Fired", boolean(False, representation=BooleanRepresentation.badge, false_label="No Flash", variant=BadgeVariant.neutral)),
+                        label_value("Flash Fired", boolean(False, representation=Representation.badge, false_label="No Flash", tone=Tone.neutral)),
                     ],
                     summary="3 extra fields",
                     default_expanded=False,
@@ -213,16 +216,20 @@ class TestSpecimenBuilder(unittest.TestCase):
 
     def test_escape_hatches(self):
         markdown_element = markdown("### Heading\n- Item 1", modifiers=BaseModifiers(copyable=True))
-        self.assertEqual(markdown_element.to_dict(), {"type": "markdown", "content": "### Heading\n- Item 1", "modifiers": {"copyable": True}})
+        self.assertEqual(markdown_element.to_dict(), {"type": "markdown", "value": "### Heading\n- Item 1", "modifiers": {"copyable": True}})
 
         html_element = html("<div class='widget'>Custom</div>", modifiers=BaseModifiers(copyable=False))
-        self.assertEqual(html_element.to_dict(), {"type": "html", "content": "<div class='widget'>Custom</div>", "modifiers": {"copyable": False}})
+        self.assertEqual(html_element.to_dict(), {"type": "html", "value": "<div class='widget'>Custom</div>", "modifiers": {"copyable": False}})
 
-        xml_element = viewkit_xml("<root><val>123</val></root>", modifiers=BaseModifiers(copyable=True))
-        self.assertEqual(xml_element.to_dict(), {"type": "xml", "value": "<root><val>123</val></root>", "modifiers": {"copyable": True}})
+        xml_element = code("<root><val>123</val></root>", language=CodeLanguage.xml, modifiers=BaseModifiers(copyable=True))
+        self.assertEqual(xml_element.to_dict(), {"type": "code", "value": "<root><val>123</val></root>", "language": "xml", "modifiers": {"copyable": True}})
 
-        json_element = viewkit_json("{\"success\": true}", modifiers=BaseModifiers(copyable=True))
-        self.assertEqual(json_element.to_dict(), {"type": "json", "value": "{\"success\": true}", "modifiers": {"copyable": True}})
+        json_element = code("{\"success\": true}", language=CodeLanguage.json, modifiers=BaseModifiers(copyable=True))
+        self.assertEqual(json_element.to_dict(), {"type": "code", "value": "{\"success\": true}", "language": "json", "modifiers": {"copyable": True}})
+
+        surface_element = surface([string("Inside")], variant=SurfaceVariant.subtle)
+        self.assertTrue(isinstance(surface_element, SurfaceElement))
+        self.assertEqual(surface_element.to_dict(), {"type": "surface", "variant": "subtle", "elements": [{"type": "string", "value": "Inside", "representation": "plain"}]})
 
     def test_json_serialization(self):
         card = (
@@ -241,14 +248,14 @@ class TestSpecimenBuilder(unittest.TestCase):
         self.assertEqual(parsed["elements"][0]["value"]["value"], "Value")
 
     def test_protocols_and_inheritance(self):
-        envelop = Envelop()
-        self.assertEqual(envelop.schema_version, "1.0")
-        self.assertTrue(isinstance(envelop, Envelop))
-        self.assertTrue(isinstance(envelop, ViewKitBase))
+        envelope = Envelope()
+        self.assertEqual(envelope.schema_version, "1.0")
+        self.assertTrue(isinstance(envelope, Envelope))
+        self.assertTrue(isinstance(envelope, ViewKitBase))
 
         container = UiContainer(elements=[string("Item")])
         self.assertTrue(isinstance(container, UiContainer))
-        self.assertTrue(isinstance(container, Envelop))
+        self.assertTrue(isinstance(container, Envelope))
         self.assertTrue(isinstance(container, ViewKitBase))
         self.assertEqual(container.schema_version, "1.0")
         self.assertEqual(len(container.elements), 1)
@@ -256,7 +263,7 @@ class TestSpecimenBuilder(unittest.TestCase):
         card = UiCard(title="Test Inheritance", elements=[string("Item 2")])
         self.assertTrue(isinstance(card, UiCard))
         self.assertTrue(isinstance(card, UiContainer))
-        self.assertTrue(isinstance(card, Envelop))
+        self.assertTrue(isinstance(card, Envelope))
         self.assertTrue(isinstance(card, ViewKitBase))
         self.assertEqual(card.title, "Test Inheritance")
         self.assertEqual(card.schema_version, "1.0")
@@ -269,7 +276,7 @@ class TestSpecimenBuilder(unittest.TestCase):
         self.assertEqual(primitive_modifiers.weight, TextWeight.heavy)
         self.assertEqual(primitive_modifiers.copyable, True)
 
-        element = string("Hello", representation=StringRepresentation.chip)
+        element = string("Hello", representation=StringRepresentation.badge)
         self.assertTrue(isinstance(element, UiElementBase))
         self.assertTrue(isinstance(element, ViewKitBase))
         self.assertTrue(isinstance(element, UiElementProtocol))
@@ -392,16 +399,16 @@ class TestSpecimenBuilder(unittest.TestCase):
         self.assertEqual(spaced.separator, Separator.space)
 
     def test_strings_element(self):
-        tags = strings(["portrait", "cinematic", "8k"], representation=StringRepresentation.chip, separator=Separator.dot)
+        tags = strings(["portrait", "cinematic", "8k"], representation=StringRepresentation.badge, separator=Separator.dot)
         self.assertTrue(isinstance(tags, StringsElement))
         self.assertEqual(tags.type, "strings")
         self.assertEqual(tags.values, ["portrait", "cinematic", "8k"])
-        self.assertEqual(tags.representation, StringRepresentation.chip)
+        self.assertEqual(tags.representation, StringRepresentation.badge)
         self.assertEqual(tags.separator, Separator.dot)
         self.assertEqual(tags.to_dict(), {
             "type": "strings",
             "values": ["portrait", "cinematic", "8k"],
-            "representation": "chip",
+            "representation": "badge",
             "separator": "dot"
         })
 
@@ -423,6 +430,7 @@ class TestSpecimenBuilder(unittest.TestCase):
             "type": "dimensions",
             "width": 3840,
             "height": 2160,
+            "representation": "plain",
             "modifiers": {
                 "copyable": True,
             }

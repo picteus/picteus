@@ -3,7 +3,6 @@ import {
   createUiContainer,
   dimensions,
   flowing,
-  identifier,
   type ImageFeature,
   ImageFeatureFormat,
   ImageFeatureType,
@@ -181,6 +180,8 @@ export class ComfyUIAnalyzer
     const primaryRows: TableRow[] = [];
     const firstColumnOptions = { modifiers: { weight: TextWeight.heavy, intensity: TextIntensity.low } };
     const copyableOptions = { modifiers: { copyable: true } };
+    const tokenCopyableOptions = { representation: StringRepresentation.token, modifiers: { ...copyableOptions.modifiers, monospace: true } };
+    const firstColumnTokenCopyableOptions = { representation: StringRepresentation.token, modifiers: { ...firstColumnOptions.modifiers, ...copyableOptions.modifiers, monospace: true } };
     const multilineOptions = { ...copyableOptions, representation: StringRepresentation.multiline };
     const commonTableOptions =
       {
@@ -215,7 +216,7 @@ export class ComfyUIAnalyzer
     {
       primaryRows.push(tableRow([
         string("Model", firstColumnOptions),
-        identifier(this.samplerData.modelName, copyableOptions)
+        string(this.samplerData.modelName, tokenCopyableOptions)
       ]));
     }
 
@@ -260,7 +261,7 @@ export class ComfyUIAnalyzer
     {
       primaryRows.push(tableRow([
         string("Seed", firstColumnOptions),
-        identifier(String(this.samplerData.seed), copyableOptions)
+        string(String(this.samplerData.seed), tokenCopyableOptions)
       ]));
     }
 
@@ -291,7 +292,7 @@ export class ComfyUIAnalyzer
     {
       primaryRows.push(tableRow([
         string("VAE", firstColumnOptions),
-        identifier(this.samplerData.vaeName, copyableOptions)
+        string(this.samplerData.vaeName, tokenCopyableOptions)
       ]));
     }
 
@@ -300,10 +301,7 @@ export class ComfyUIAnalyzer
     {
       primaryRows.push(tableRow([
         string("CLIP", firstColumnOptions),
-        flowing(this.samplerData.clipNames.map(clipName => identifier(clipName, {
-          ...copyableOptions,
-          modifiers: { monospace: true }
-        })), { separator: Separator.dot })
+        flowing(this.samplerData.clipNames.map(clipName => string(clipName, tokenCopyableOptions)), { separator: Separator.dot })
       ]));
     }
 
@@ -340,7 +338,7 @@ export class ComfyUIAnalyzer
       const loraRows: TableRow[] = this.loras.map(
         (lora) =>
         {
-          const nameCell = identifier(lora.name, { ...firstColumnOptions, ...copyableOptions });
+          const nameCell = string(lora.name, firstColumnTokenCopyableOptions);
           const modelStrengthCell = lora.modelStrength !== undefined
             ? numberUnbounded(lora.modelStrength, copyableOptions)
             : string("");
@@ -401,7 +399,7 @@ export class ComfyUIAnalyzer
       const controlNetRows: TableRow[] = this.controlNets.map(
         (controlNet) =>
         {
-          const nameCell = identifier(controlNet.name, { ...firstColumnOptions, ...copyableOptions });
+          const nameCell = string(controlNet.name, firstColumnTokenCopyableOptions);
           const strengthCell = controlNet.strength !== undefined
             ? numberUnbounded(controlNet.strength, copyableOptions)
             : string("");
@@ -444,7 +442,7 @@ export class ComfyUIAnalyzer
       {
         upscaleRows.push(tableRow([
           string("Upscale Model", firstColumnOptions),
-          identifier(this.upscaleData.modelName, copyableOptions)
+          string(this.upscaleData.modelName, tokenCopyableOptions)
         ]));
       }
       if (this.upscaleData.scaleFactor !== undefined)
@@ -503,7 +501,7 @@ export class ComfyUIAnalyzer
       {
         return tableRow([
           string(`Image ${imageIndex + 1}`, firstColumnOptions),
-          identifier(imageFileName, copyableOptions)
+          string(imageFileName, tokenCopyableOptions)
         ]);
       });
 

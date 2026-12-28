@@ -322,8 +322,8 @@ function generateModelClass(
 ): void
 {
   const className = `${model.name}Class`;
-  const baseClass = (model.baseModelName && polymorphicRootNames.has(model.baseModelName))
-    ? `Base${model.baseModelName}<${model.name}>`
+  const baseClass = (model.polymorphicRootName && polymorphicRootNames.has(model.polymorphicRootName))
+    ? `Base${model.polymorphicRootName}<${model.name}>`
     : `ViewKitNode<${model.name}>`;
 
   const { requiredProperties, optionalProperties } = partitionProperties(model.properties);
@@ -681,7 +681,7 @@ export function generateTypeScriptCode(spec: GrammarSpec): string
   writer.blankLine();
   for (const model of spec.models)
   {
-    if (polymorphicRootNames.has(model.name) || model.isDslIgnored)
+    if (polymorphicRootNames.has(model.name) || model.isIntermediatePolymorphicBase || model.isDslIgnored)
     {
       continue;
     }
@@ -1103,7 +1103,7 @@ export function generateTypeScriptCode(spec: GrammarSpec): string
 
   for (const model of spec.models)
   {
-    if (polymorphicRootNames.has(model.name) || model.isDslRoot || spec.rootModels.includes(model) || model.isDslIgnored)
+    if (polymorphicRootNames.has(model.name) || model.isIntermediatePolymorphicBase || model.isDslRoot || spec.rootModels.includes(model) || model.isDslIgnored)
     {
       continue;
     }
@@ -1119,7 +1119,7 @@ export function generateTypeScriptCode(spec: GrammarSpec): string
     {
       return (
         !polymorphicRootNames.has(model.name) &&
-        (!model.baseModelName || !polymorphicRootNames.has(model.baseModelName)) &&
+        model.polymorphicRootName === undefined &&
         !model.isDslRoot &&
         !spec.rootModels.includes(model) &&
         !model.isDslIgnored

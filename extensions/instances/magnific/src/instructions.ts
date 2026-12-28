@@ -3,7 +3,6 @@ import {
   createUiContainer,
   dimensions,
   flowing,
-  identifier,
   ratio,
   Separator,
   string,
@@ -141,7 +140,7 @@ function appendIdentifierRow(rows: TableRow[], label: string, value: unknown): v
   const normalizedValue = normalizeNonEmptyString(value);
   if (normalizedValue !== undefined)
   {
-    rows.push(createRow(label, identifier(normalizedValue, COPYABLE_OPTIONS)));
+    rows.push(createRow(label, string(normalizedValue, { representation: StringRepresentation.token, modifiers: { ...COPYABLE_OPTIONS.modifiers, monospace: true } })));
   }
 }
 
@@ -234,7 +233,7 @@ export function computeMagnificRecipeUi(instructions: Record<string, unknown>): 
   const mergedTags = collectUniqueTags([ metadata?.tags, creation?.user_tags ]);
   if (mergedTags.length > 0)
   {
-    primaryRows.push(createRow("Tags", strings(mergedTags, { representation: StringRepresentation.chip })));
+    primaryRows.push(createRow("Tags", strings(mergedTags, { representation: StringRepresentation.badge })));
   }
 
   const imageReferences = extractImageReferences(metadata?.imageReferences);

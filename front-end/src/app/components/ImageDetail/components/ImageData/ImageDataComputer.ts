@@ -3,21 +3,22 @@ import i18n, { TFunction } from "i18next";
 
 import {
   boolean,
+  code,
   CodeLanguage,
   collapsibleGroup,
   createUiContainer,
-  divider,
   flowing,
   html,
-  identifier,
-  json,
   markdown,
   numberUnbounded,
   ratio,
+  Separator,
   string,
-  stringCode,
   StringRepresentation,
+  strings,
   stringUrl,
+  surface,
+  SurfaceVariant,
   table,
   tableColumn,
   TableColumnAlign,
@@ -25,11 +26,11 @@ import {
   tableRow,
   TableRow,
   TextIntensity,
-  TextWeight,
   timestamp,
+  TruncateMode,
+  TruncatePosition,
   UiContainer,
-  UiElement,
-  xml
+  UiElement
 } from "@picteus/shared-core";
 import {
   ExtensionImageEmbeddings,
@@ -101,7 +102,21 @@ export const METADATA_SOURCES_KEYS: readonly (keyof PicteusImageMetadata)[] =
     "others"
   ] as const;
 
+export const tableLabelOptions = { modifiers: { intensity: TextIntensity.low } };
+export const copyableSingleLineUrlModifiers = {
+  copyable: true,
+  truncate: {
+    limit: 1,
+    mode: TruncateMode.lines,
+    showMore: false
+  }
+};
 const copyableOptions = { modifiers: { copyable: true } };
+const copyableJsonOptions = { ...copyableOptions, language: CodeLanguage.json };
+const copyableXmlOptions = { ...copyableOptions, language: CodeLanguage.xml };
+const copyableYamlOptions = { ...copyableOptions, language: CodeLanguage.yaml };
+const RECIPE_ID_TRUNCATE_LIMIT = 14;
+const RECIPE_COMMON_LABEL_COLUMN_WIDTH_PERCENT = 32;
 
 export function isMetadataValuePresent(value: string | undefined): boolean
 {
@@ -191,17 +206,17 @@ export function inferNonUiElement(imageFeature: ExtensionImageFeature): UiElemen
     case ImageFeatureFormat.Json:
     {
       const jsonContent = typeof value === "string" ? value : JSON.stringify(value, undefined, 2);
-      element = json(jsonContent, copyableOptions);
+      element = code(jsonContent, copyableJsonOptions);
       break;
     }
     case ImageFeatureFormat.Yaml:
-      element = stringCode(String(value), { ...copyableOptions, language: CodeLanguage.yaml });
+      element = code(String(value), copyableYamlOptions);
       break;
     case ImageFeatureFormat.Markdown:
       element = markdown(String(value), copyableOptions);
       break;
     case ImageFeatureFormat.Xml:
-      element = xml(String(value), copyableOptions);
+      element = code(String(value), copyableXmlOptions);
       break;
     case ImageFeatureFormat.Html:
       element = html(String(value));
@@ -236,91 +251,6 @@ export function inferNonUiElement(imageFeature: ExtensionImageFeature): UiElemen
   }
 
   return element;
-}
-
-export function computeRecipeCommonRows(
-  generationRecipe: GenerationRecipe,
-  t: TFunction = i18n.t,
-  viewMode: ViewMode = "gallery"
-): TableRow[]
-{
-  const rows: TableRow[] = [];
-  const options = { modifiers: { weight: TextWeight.heavy, intensity: TextIntensity.low } };
-  if (generationRecipe.schemaVersion !== undefined && Math.random() > 1)
-  {
-    rows.push(tableRow([
-        string(t("field.schemaVersion"), options),
-        numberUnbounded(generationRecipe.schemaVersion)
-      ])
-    );
-  }
-
-  if (generationRecipe.id)
-  {
-    rows.push(tableRow([
-        string(t("field.id"), options),
-        identifier(generationRecipe.id, { modifiers: { monospace: true, copyable: true } })
-      ])
-    );
-  }
-
-  if (generationRecipe.url)
-  {
-    rows.push(tableRow([
-        string(t("field.url"), options),
-        stringUrl(generationRecipe.url, { modifiers: { copyable: true } })
-      ])
-    );
-  }
-
-  if (generationRecipe.software)
-  {
-    rows.push(tableRow([ string(t("field.software"), options), string(generationRecipe.software, {
-      modifiers: { monospace: true, copyable: true }
-    }) ]));
-  }
-
-  if (generationRecipe.author)
-  {
-    rows.push(tableRow([ string(t("field.author"), options), string(generationRecipe.author, {
-      modifiers: { copyable: true }
-    }) ]));
-  }
-
-  if (generationRecipe.inceptionDate)
-  {
-    rows.push(tableRow([ string(t("field.inceptionDate"), options), timestamp(generationRecipe.inceptionDate) ]));
-  }
-
-  if (generationRecipe.aspectRatio)
-  {
-    rows.push(tableRow([ string(t("field.aspectRatio"), options), ratio(generationRecipe.aspectRatio) ]));
-  }
-
-  if (generationRecipe.modelTags && generationRecipe.modelTags.length > 0)
-  {
-    rows.push(tableRow([ string(t("field.modelTags"), options), flowing(generationRecipe.modelTags.map((modelTag) => string(modelTag, { representation: StringRepresentation.chip }))) ]));
-  }
-
-  if (generationRecipe.inputAssets && generationRecipe.inputAssets.length > 0)
-  {
-    rows.push(tableRow([
-        string(t("field.assetIds"), options),
-        flowing(
-          generationRecipe.inputAssets.map((asset, index) => freeForm(
-            React.createElement(ImageItemWrapper, {
-              key: `${asset}-${index}`,
-              idOrImage: asset,
-              viewMode,
-              edge: Common.ImageThumbnailSmallEdge
-            })
-          ))
-        )
-      ])
-    );
-  }
-
-  return rows;
 }
 
 export function isDisplayedInRecipeCard(feature: ExtensionImageFeature): boolean
@@ -364,6 +294,133 @@ export function extractRecipe(feature: ExtensionImageFeature): GenerationRecipe 
   return attempt(() => GenerationRecipeFromJSON(parsed));
 }
 
+function formatDisplayUrl(url: string): string
+{
+  return url.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+}
+
+function computeRecipeCommonSurface(
+  generationRecipe: GenerationRecipe,
+  t: TFunction = i18n.t,
+  viewMode: ViewMode = "gallery"
+): UiElement | undefined
+{
+  const rows: TableRow[] = [];
+
+  if (generationRecipe.modelTags && generationRecipe.modelTags.length > 0)
+  {
+    const labelKey = generationRecipe.modelTags.length > 1 ? "field.modelTags" : "field.model";
+    const valueElement = generationRecipe.modelTags.length === 1
+      ? string(generationRecipe.modelTags[0], { modifiers: { monospace: true, copyable: true } })
+      : strings(generationRecipe.modelTags, { separator: Separator.comma, modifiers: { monospace: true, copyable: true } });
+    rows.push(tableRow([ string(t(labelKey), tableLabelOptions), valueElement ]));
+  }
+
+  if (generationRecipe.aspectRatio !== undefined)
+  {
+    rows.push(tableRow([
+      string(t("field.aspectRatio"), tableLabelOptions),
+      ratio(generationRecipe.aspectRatio, { modifiers: { copyable: true } })
+    ]));
+  }
+
+  if (generationRecipe.author)
+  {
+    rows.push(tableRow([
+      string(t("field.author"), tableLabelOptions),
+      string(generationRecipe.author)
+    ]));
+  }
+
+  if (generationRecipe.inceptionDate !== undefined)
+  {
+    rows.push(tableRow([
+      string(t("field.created"), tableLabelOptions),
+      timestamp(generationRecipe.inceptionDate)
+    ]));
+  }
+
+  if (generationRecipe.software)
+  {
+    rows.push(tableRow([
+      string(t("field.software"), tableLabelOptions),
+      string(generationRecipe.software)
+    ]));
+  }
+
+  if (generationRecipe.id)
+  {
+    rows.push(tableRow([
+      string(t("field.id"), tableLabelOptions),
+      string(generationRecipe.id, {
+        modifiers: {
+          monospace: true,
+          copyable: true,
+          truncate: {
+            limit: RECIPE_ID_TRUNCATE_LIMIT,
+            mode: TruncateMode.characters,
+            position: TruncatePosition.middle,
+            showMore: false
+          }
+        }
+      })
+    ]));
+  }
+
+  if (generationRecipe.url)
+  {
+    rows.push(tableRow([
+      string(t("field.link"), tableLabelOptions),
+      stringUrl(generationRecipe.url, {
+        label: formatDisplayUrl(generationRecipe.url),
+        modifiers: copyableSingleLineUrlModifiers
+      })
+    ]));
+  }
+
+  if (generationRecipe.inputAssets && generationRecipe.inputAssets.length > 0)
+  {
+    rows.push(tableRow([
+      string(t("field.assetIds"), tableLabelOptions),
+      flowing(
+        generationRecipe.inputAssets.map((asset, index) => freeForm(
+          React.createElement(ImageItemWrapper, {
+            key: `${asset}-${index}`,
+            idOrImage: asset,
+            viewMode,
+            edge: Common.ImageThumbnailSmallEdge
+          })
+        ))
+      )
+    ]));
+  }
+
+  if (rows.length === 0)
+  {
+    return undefined;
+  }
+
+  return surface(
+    [
+      table(rows, {
+        columns: [
+          tableColumn({ align: TableColumnAlign.left, width: RECIPE_COMMON_LABEL_COLUMN_WIDTH_PERCENT, widthMode: TableColumnWidthMode.fixed }),
+          tableColumn({ align: TableColumnAlign.left })
+        ]
+      })
+    ],
+    { variant: SurfaceVariant.subtle }
+  );
+}
+
+function createRecipePromptSurface(promptText: string, t: TFunction): UiElement
+{
+  return surface(
+    [ string(promptText, { representation: StringRepresentation.multiline, modifiers: { copyable: true } }) ],
+    { title: t("field.prompt"), variant: SurfaceVariant.plain }
+  );
+}
+
 export function convertRecipeToContainer(
   generationRecipe: GenerationRecipe | undefined,
   t: TFunction = i18n.t,
@@ -375,32 +432,35 @@ export function convertRecipeToContainer(
     return createSchemaComplianceUiContainer(t);
   }
 
-  const rows = computeRecipeCommonRows(generationRecipe, t, viewMode);
+  const elements: UiElement[] = [];
+  const commonSurface = computeRecipeCommonSurface(generationRecipe, t, viewMode);
+  if (commonSurface !== undefined)
+  {
+    elements.push(commonSurface);
+  }
+
   if (generationRecipe.prompt && typeof generationRecipe.prompt === "object")
   {
-    const options = { modifiers: { weight: TextWeight.heavy, intensity: TextIntensity.low } };
     const prompt = generationRecipe.prompt;
-    if ("text" in prompt && prompt.text)
+    if (prompt.kind === "textual" && prompt.text.length > 0)
     {
-      rows.push(tableRow([
-          string(t("field.prompt"), options),
-          string(prompt.text, { modifiers: { copyable: true }, representation: StringRepresentation.multiline })
-        ])
-      );
+      elements.push(createRecipePromptSurface(prompt.text, t));
+    }
+    else if (prompt.kind === "instructions")
+    {
+      elements.push(surface(
+        [
+          collapsibleGroup(
+            t("field.details"),
+            [ code(JSON.stringify(prompt.value, undefined, 2), copyableJsonOptions) ]
+          )
+        ],
+        { title: t("field.properties"), variant: SurfaceVariant.plain }
+      ));
     }
   }
 
-  return createUiContainer({
-    elements: [ table(
-      rows,
-      {
-        columns: [
-          tableColumn({ align: TableColumnAlign.left, width: 25, widthMode: TableColumnWidthMode.maximum }),
-          tableColumn({ align: TableColumnAlign.left })
-        ]
-      }
-    ) ]
-  });
+  return createUiContainer({ elements });
 }
 
 export function augmentRecipeUiContainer(
@@ -417,16 +477,38 @@ export function augmentRecipeUiContainer(
     const generationRecipe = extractRecipe(vectorialFeature);
     if (generationRecipe !== undefined)
     {
-      const rows = computeRecipeCommonRows(generationRecipe, t, viewMode);
-      if (rows.length > 0)
+      const prefixElements: UiElement[] = [];
+      const commonSurface = computeRecipeCommonSurface(generationRecipe, t, viewMode);
+      if (commonSurface !== undefined)
       {
-        container.elements.splice(0, 0, table(rows, {
-          withRowSeparators: true,
-          columns: [
-            tableColumn({ align: TableColumnAlign.left, width: 25, widthMode: TableColumnWidthMode.maximum }),
-            tableColumn({ align: TableColumnAlign.left })
-          ]
-        }), divider());
+        prefixElements.push(commonSurface);
+      }
+
+      if (generationRecipe.prompt && typeof generationRecipe.prompt === "object")
+      {
+        const prompt = generationRecipe.prompt;
+        if (prompt.kind === "textual" && prompt.text.length > 0)
+        {
+          prefixElements.push(createRecipePromptSurface(prompt.text, t));
+        }
+        else if (
+          prompt.kind === "instructions"
+          && container.elements.length > 0
+          && container.elements.some(element => element.type === "surface" && element.title !== undefined) === false
+        )
+        {
+          const wrappedProperties = surface(container.elements, {
+            title: t("field.properties"),
+            variant: SurfaceVariant.plain
+          });
+          container.elements.splice(0, container.elements.length, ...prefixElements, wrappedProperties);
+          return container;
+        }
+      }
+
+      if (prefixElements.length > 0)
+      {
+        container.elements.splice(0, 0, ...prefixElements);
       }
     }
   }
@@ -447,33 +529,6 @@ export function computeRecipeFeatureContainers(
   viewMode: ViewMode = "gallery"
 ): ImageFeatureContainerType[]
 {
-  const hasUiRecipeFeature = recipeFeatures.some((feature) => feature.type === ImageFeatureType.Recipe && feature.format === ImageFeatureFormat.Ui);
-
-  function appendInstructionsDetails(container: UiContainer, features: readonly ExtensionImageFeature[]): void
-  {
-    if (hasUiRecipeFeature)
-    {
-      return;
-    }
-
-    const instructionsElements = features.flatMap((feature) =>
-      {
-        if (feature.format !== ImageFeatureFormat.Json)
-        {
-          return [];
-        }
-
-        const recipe = extractRecipe(feature);
-        return recipe?.prompt?.kind === "instructions" ? [ json(JSON.stringify(recipe.prompt.value, undefined, 2), copyableOptions) ] : [];
-      }
-    );
-
-    if (instructionsElements.length > 0)
-    {
-      container.elements.push(collapsibleGroup(t("field.details"), instructionsElements));
-    }
-  }
-
   // We group recipe features by extension identifier
   const featuresByExtensionMap = new Map<string, ExtensionImageFeature[]>();
   for (const feature of recipeFeatures)
@@ -493,13 +548,9 @@ export function computeRecipeFeatureContainers(
     const uiFeatures = extensionFeatures.filter((feature) => feature.format === ImageFeatureFormat.Ui);
     if (uiFeatures.length > 0)
     {
-      for (const [ featureIndex, feature ] of uiFeatures.entries())
+      for (const feature of uiFeatures)
       {
         const container = augmentRecipeUiContainer(feature, parseFeatureUiContainer(feature, t), recipeFeatures, t, viewMode);
-        if (featureIndex === 0)
-        {
-          appendInstructionsDetails(container, extensionFeatures);
-        }
         featureContainers.push({
           extensionId: feature.id,
           type: feature.type,
@@ -515,7 +566,6 @@ export function computeRecipeFeatureContainers(
         const container = feature.format === ImageFeatureFormat.Json
           ? convertRecipeToContainer(extractRecipe(feature), t, viewMode)
           : UiContainer.builder().add(inferNonUiElement(feature)).build();
-        appendInstructionsDetails(container, [ feature ]);
         featureContainers.push({
           extensionId: feature.id,
           type: feature.type,
@@ -595,8 +645,6 @@ export function computeRawFeatureContainers(
 
 export function inferMetadataUiContainer(value: string): UiContainer
 {
-  const labelOptions = { modifiers: { weight: TextWeight.heavy, intensity: TextIntensity.low } };
-
   function convertValueToUiElement(propertyValue: unknown): UiElement
   {
     if (propertyValue === null || propertyValue === undefined)
@@ -619,7 +667,7 @@ export function inferMetadataUiContainer(value: string): UiContainer
       const trimmedValue = propertyValue.trim();
       if (trimmedValue.startsWith("<") && trimmedValue.endsWith(">"))
       {
-        return xml(propertyValue, copyableOptions);
+        return code(propertyValue, copyableXmlOptions);
       }
 
       if ((trimmedValue.startsWith("{") && trimmedValue.endsWith("}")) || (trimmedValue.startsWith("[") && trimmedValue.endsWith("]")))
@@ -627,7 +675,7 @@ export function inferMetadataUiContainer(value: string): UiContainer
         const parsedNested = tryParseJson(trimmedValue);
         if (parsedNested !== undefined)
         {
-          return json(JSON.stringify(parsedNested, undefined, 2), copyableOptions);
+          return code(JSON.stringify(parsedNested, undefined, 2), copyableJsonOptions);
         }
         // We treat unparseable JSON strings as standard text
       }
@@ -642,7 +690,7 @@ export function inferMetadataUiContainer(value: string): UiContainer
 
     if (typeof propertyValue === "object")
     {
-      return json(JSON.stringify(propertyValue, undefined, 2), copyableOptions);
+      return code(JSON.stringify(propertyValue, undefined, 2), copyableJsonOptions);
     }
 
     return string(String(propertyValue), copyableOptions);
@@ -660,7 +708,7 @@ export function inferMetadataUiContainer(value: string): UiContainer
       {
         const rows: TableRow[] = entries.map(([ propertyKey, propertyValue ]) =>
           tableRow([
-            string(propertyKey, labelOptions),
+            string(propertyKey, tableLabelOptions),
             convertValueToUiElement(propertyValue)
           ])
         );
@@ -674,12 +722,12 @@ export function inferMetadataUiContainer(value: string): UiContainer
       }
       else
       {
-        element = json("{}", copyableOptions);
+        element = code("{}", copyableJsonOptions);
       }
     }
     else if (Array.isArray(parsed))
     {
-      element = json(JSON.stringify(parsed, undefined, 2), copyableOptions);
+      element = code(JSON.stringify(parsed, undefined, 2), copyableJsonOptions);
     }
     else
     {
@@ -691,7 +739,7 @@ export function inferMetadataUiContainer(value: string): UiContainer
     const trimmedValue = value.trim();
     if (trimmedValue.startsWith("<") && trimmedValue.endsWith(">"))
     {
-      element = xml(value, copyableOptions);
+      element = code(value, copyableXmlOptions);
     }
     else
     {

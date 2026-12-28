@@ -40,6 +40,7 @@ export default function Drawer({
       onClose={onClose}
       title={title}
       closeOnEscape={false}
+      lockScroll={false}
       withCloseButton={isFlush === false}
       padding={effectivePadding}
       position="right"
