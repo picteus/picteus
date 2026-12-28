@@ -12,6 +12,7 @@ export interface OpenApiSourceMetadata
 
   readonly tsImportPath: string;
   readonly pyImportModule: string;
+  readonly backEndImportPath?: string;
 
 }
 
@@ -19,15 +20,17 @@ const openApiSources = new WeakMap<Namespace, OpenApiSourceMetadata>();
 const openApiModels = new WeakSet<Model>();
 const pythonModelKinds = new WeakMap<Model, PythonModelKind>();
 const internalDeclarations = new WeakSet<Model | Enum | Union>();
+const backEndWireDeclarations = new WeakSet<Model | Enum | Union>();
 
 export function $openApiSource(
   _context: DecoratorContext,
   target: Namespace,
   tsImportPath: string,
-  pyImportModule: string
+  pyImportModule: string,
+  backEndImportPath?: string
 ): void
 {
-  openApiSources.set(target, { tsImportPath, pyImportModule });
+  openApiSources.set(target, { tsImportPath, pyImportModule, backEndImportPath });
 }
 
 export function $openApiModel(_context: DecoratorContext, target: Model): void
@@ -43,6 +46,11 @@ export function $pythonKind(_context: DecoratorContext, target: Model, kind: Pyt
 export function $internalOnly(_context: DecoratorContext, target: Model | Enum | Union): void
 {
   internalDeclarations.add(target);
+}
+
+export function $backEndWire(_context: DecoratorContext, target: Model | Enum | Union): void
+{
+  backEndWireDeclarations.add(target);
 }
 
 export function getOpenApiSource(_program: Program, target: Namespace): OpenApiSourceMetadata | undefined
@@ -63,4 +71,9 @@ export function getPythonKind(_program: Program, target: Model): PythonModelKind
 export function isInternal(_program: Program, target: Model | Enum | Union): boolean
 {
   return internalDeclarations.has(target);
+}
+
+export function isBackEndWire(_program: Program, target: Model | Enum | Union): boolean
+{
+  return backEndWireDeclarations.has(target);
 }

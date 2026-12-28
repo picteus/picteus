@@ -224,6 +224,13 @@ export function generatePythonCode(spec: GrammarSpec): string
   writer.writeLine("from typing import Any, Dict, List, Literal, Optional, Protocol, Tuple, Union, runtime_checkable");
   writer.blankLine();
 
+  const hasGenerationRole = spec.models.some(model => model.properties.some(property => property.isSemanticRole === true));
+  if (hasGenerationRole === true)
+  {
+    writer.writeLine("from .generation_parameter_roles import GenerationParameterRole");
+    writer.blankLine();
+  }
+
   // We define base serialization dataclass
   writer.writeLine("@dataclass");
   writer.pythonBlock("class ViewKitBase:", () =>

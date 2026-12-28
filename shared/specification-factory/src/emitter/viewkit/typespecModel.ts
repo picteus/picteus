@@ -32,6 +32,7 @@ import {
   isCustomRenderer,
   isDslIgnored,
   isDslRoot,
+  isSemanticRole,
   isUiLabel,
   isUiModifiers,
   isUiValue,
@@ -87,6 +88,7 @@ export interface ViewKitProperty extends DocumentationType
   readonly uiDivider?: UiDividerOptions;
   readonly uiMeterBound?: UiMeterBoundKind;
   readonly isUiModifiers?: boolean;
+  readonly isSemanticRole?: boolean;
 
 }
 
@@ -339,7 +341,8 @@ export function extractTypeSpecViewKitModel(program: Program): GrammarSpec
             isUiValue: isUiValue(program, property),
             uiDivider: getUiDivider(program, property),
             uiMeterBound: getUiMeterBound(program, property),
-            isUiModifiers: isUiModifiers(program, property)
+            isUiModifiers: isUiModifiers(program, property),
+            isSemanticRole: isSemanticRole(program, property)
           }
         );
       }

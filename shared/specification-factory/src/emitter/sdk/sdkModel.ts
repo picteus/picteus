@@ -14,6 +14,7 @@ import {
 import {
   getOpenApiSource,
   getPythonKind,
+  isBackEndWire,
   isInternal,
   isOpenApiModel,
   OpenApiSourceMetadata,
@@ -63,6 +64,7 @@ export interface SdkModel extends DocumentationType
   readonly baseModelName?: string;
   readonly pythonKind: PythonModelKind;
   readonly isInternal: boolean;
+  readonly isBackEndWire?: boolean;
   readonly isRecordAlias?: boolean;
   readonly properties: SdkProperty[];
 
@@ -75,6 +77,7 @@ export interface SdkEnum extends DocumentationType
 
   readonly name: string;
   readonly isInternal: boolean;
+  readonly isBackEndWire?: boolean;
   readonly members: SdkEnumMember[];
 
 }
@@ -84,6 +87,7 @@ export interface SdkUnion extends DocumentationType
 
   readonly name: string;
   readonly isInternal: boolean;
+  readonly isBackEndWire?: boolean;
   readonly variants: SdkType[];
 
 }
@@ -225,6 +229,7 @@ export function extractTypeSpecSdk(program: Program): SdkSpec
         name: enumName,
         ...extractDocumentation(program, enumType),
         isInternal: isInternal(program, enumType),
+        isBackEndWire: isBackEndWire(program, enumType),
         members: extractEnumMembers(program, enumType)
       }
     );
@@ -237,6 +242,7 @@ export function extractTypeSpecSdk(program: Program): SdkSpec
         name: unionName,
         ...extractDocumentation(program, unionType),
         isInternal: isInternal(program, unionType),
+        isBackEndWire: isBackEndWire(program, unionType),
         variants: resolveUnionVariants(program, unionType)
       }
     );
@@ -262,6 +268,7 @@ export function extractTypeSpecSdk(program: Program): SdkSpec
           ...extractDocumentation(program, model),
           pythonKind: "typedDict",
           isInternal: isInternal(program, model),
+          isBackEndWire: isBackEndWire(program, model),
           isRecordAlias: true,
           properties: []
         }
@@ -276,6 +283,7 @@ export function extractTypeSpecSdk(program: Program): SdkSpec
         baseModelName: model.baseModel?.name,
         pythonKind: getPythonKind(program, model) ?? "typedDict",
         isInternal: isInternal(program, model),
+        isBackEndWire: isBackEndWire(program, model),
         properties: getModelProperties(program, model)
       }
     );

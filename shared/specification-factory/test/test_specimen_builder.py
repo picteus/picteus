@@ -3,10 +3,10 @@ import os
 import sys
 import unittest
 
-# Add dist/python to sys.path
-sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "dist", "viewkit", "python"))
+# Add dist/viewkit to sys.path so dist/viewkit/python is importable as a package
+sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "dist", "viewkit"))
 
-from view_kit import (
+from python.view_kit import (
     Envelope,
     UiContainer,
     UiContainerBuilder,
@@ -446,6 +446,20 @@ class TestSpecimenBuilder(unittest.TestCase):
         self.assertTrue(isinstance(card_dims, DimensionsElement))
         self.assertEqual(card_dims.width, 1920)
         self.assertEqual(card_dims.height, 1080)
+
+    def test_generation_parameter_roles_and_viewkit_integration(self):
+        from python.generation_parameter_roles import (
+            GENERATION_PARAMETER_ROLES,
+            GENERATION_PARAMETER_ROLES_SET,
+            GENERATION_PARAMETER_ROLE_CONSTRAINTS,
+            GenerationParameterRole,
+        )
+
+        self.assertEqual(GENERATION_PARAMETER_ROLES, tuple(GenerationParameterRole))
+        self.assertEqual(GENERATION_PARAMETER_ROLES_SET, frozenset(role.value for role in GenerationParameterRole))
+        self.assertEqual(set(GENERATION_PARAMETER_ROLE_CONSTRAINTS.keys()), set(GenerationParameterRole))
+        seed_element = number_unbounded(42, role=GenerationParameterRole.SEED)
+        self.assertEqual(seed_element.to_dict()["role"], "seed")
 
 
 if __name__ == "__main__":

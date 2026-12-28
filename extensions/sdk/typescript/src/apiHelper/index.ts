@@ -10,10 +10,12 @@ export {
 } from "./extensionApiHelper";
 export {
   type BuildGenerationRecipeOptions,
+  type BuildGenerationRecipeUiOptions,
   type DownloadedSlotImage,
   GenerationApiHelper,
   type PollCheckResult,
   type PollUntilOptions,
+  type RecipeUiExtraField,
   type ResolveTargetRepositoryOptions
 } from "./generationApiHelper";
 export {

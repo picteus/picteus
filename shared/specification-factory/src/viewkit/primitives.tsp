@@ -32,6 +32,8 @@ model StringElement extends UiElement {
   @summary("Optional visual modifiers (copyable, truncate, emphasis, monospace)")
   @uiModifiers
   modifiers?: PrimitiveModifiers;
+
+  ...WithGenerationRole;
 }
 
 @summary("Collection of textual values rendered as an inline sequence or badges.")
@@ -56,6 +58,8 @@ model StringsElement extends UiElement {
   @summary("Optional visual modifiers (copyable, truncate, emphasis, monospace)")
   @uiModifiers
   modifiers?: PrimitiveModifiers;
+
+  ...WithGenerationRole;
 }
 
 @summary("Hyperlink representation for external or internal URL navigation.")
@@ -80,7 +84,7 @@ model StringUrlElement extends UiElement {
 @summary("Aspect ratio representation (e.g. \"16:9\", \"4:3\", \"1:1\").")
 @doc("Displays a numeric aspect ratio as a ratio expression. Provide a positive value meaningful to the surrounding content; this type does not encode the source image dimensions.")
 @uiWidget("ratio")
-model RatioElement extends RepresentableElement {
+model RatioElement extends UiElement {
   @summary("Discriminator type")
   type: "ratio";
 
@@ -91,12 +95,15 @@ model RatioElement extends RepresentableElement {
   @summary("Optional visual modifiers (copyable, truncate, emphasis, monospace)")
   @uiModifiers
   modifiers?: PrimitiveModifiers;
+
+  ...RepresentableElement;
+  ...WithGenerationRole;
 }
 
 @summary("Image dimensions representation displaying formatted width and height in pixels.")
 @doc("Displays a width/height pair as image dimensions. Both values are positive pixel counts; together they describe dimensions, not an aspect ratio or a resize request.")
 @uiWidget("dimensions")
-model DimensionsElement extends RepresentableElement {
+model DimensionsElement extends UiElement {
   @summary("Discriminator type")
   type: "dimensions";
 
@@ -113,6 +120,9 @@ model DimensionsElement extends RepresentableElement {
   @summary("Optional visual modifiers (copyable)")
   @uiModifiers
   modifiers?: BaseModifiers;
+
+  ...RepresentableElement;
+  ...WithGenerationRole;
 }
 
 @summary("Single color representation with hex value, shape/size styling, text display toggle, and copy affordance.")
@@ -151,7 +161,7 @@ model ColorElement extends UiElement {
 @summary("Plain unbounded numeric value primitive element.")
 @doc("Displays a numeric value without a progress scale or rating interpretation. Use unit to communicate the measurement context; no range is imposed by this model.")
 @uiWidget("number-unbounded")
-model NumberUnboundedElement extends RepresentableElement {
+model NumberUnboundedElement extends UiElement {
   @summary("Discriminator type")
   type: "number-unbounded";
 
@@ -166,6 +176,9 @@ model NumberUnboundedElement extends RepresentableElement {
   @summary("Optional visual modifiers (copyable, truncate, emphasis, monospace)")
   @uiModifiers
   modifiers?: PrimitiveModifiers;
+
+  ...RepresentableElement;
+  ...WithGenerationRole;
 }
 
 @summary("Bounded numeric rating represented as visual stars.")
@@ -225,12 +238,14 @@ model NumberBoundedMeterElement extends UiElement {
   @summary("Optional visual modifiers (copyable, truncate, emphasis, monospace)")
   @uiModifiers
   modifiers?: PrimitiveModifiers;
+
+  ...WithGenerationRole;
 }
 
 @summary("Boolean value primitive with text or badge presentation.")
 @doc("Displays a boolean state using text or a badge. The representation determines whether true/false labels or a colored badge are used; configured labels and tone are presentation choices only.")
 @uiWidget("boolean")
-model BooleanElement extends RepresentableElement {
+model BooleanElement extends UiElement {
   @summary("Discriminator type")
   type: "boolean";
 
@@ -253,6 +268,9 @@ model BooleanElement extends RepresentableElement {
   @summary("Optional visual modifiers (copyable, truncate, emphasis, monospace)")
   @uiModifiers
   modifiers?: PrimitiveModifiers;
+
+  ...RepresentableElement;
+  ...WithGenerationRole;
 }
 
 @summary("Presentation format styles for timestamp elements.")

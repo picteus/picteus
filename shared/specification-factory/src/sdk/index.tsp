@@ -4,11 +4,11 @@ using TypeSpec.Reflection;
 
 @summary("Extension SDK shared data structures, enums, and Socket.IO wire-protocol envelopes.")
 @doc("Defines the shared types used by the TypeScript and Python extension SDKs.")
-@openApiSource("../picteus-ws-client", "picteus_ws_client")
+@openApiSource("../picteus-ws-client", "picteus_ws_client", "../dtos/app.dtos")
 namespace Picteus.Sdk;
 
-@summary("Declares the OpenAPI client import locations for TypeScript and Python.")
-extern dec openApiSource(target: Namespace, tsImportPath: valueof string, pyImportModule: valueof string);
+@summary("Declares the OpenAPI client import locations for TypeScript, Python, and optionally the back-end.")
+extern dec openApiSource(target: Namespace, tsImportPath: valueof string, pyImportModule: valueof string, backEndImportPath?: valueof string);
 
 @summary("Marks a model stub as an externally generated OpenAPI model.")
 extern dec openApiModel(target: Model);
@@ -18,6 +18,9 @@ extern dec pythonKind(target: Model, kind: valueof "typedDict" | "dataclass");
 
 @summary("Marks a declaration as internal to the SDK wire protocol and excluded from public barrel exports.")
 extern dec internalOnly(target: Model | Enum | Union);
+
+@summary("Marks a declaration as part of the back-end Socket.IO wire contract emitted into the back-end.")
+extern dec backEndWire(target: Model | Enum | Union);
 
 @openApiModel
 model AiModel {}
@@ -288,6 +291,7 @@ model SourceImageLocation {
   nameWithoutExtension: string;
 }
 
+@backEndWire
 @summary("Normalized image generation request dispatched to an extension.")
 @pythonKind("typedDict")
 model ImageGenerationRequest {
@@ -343,6 +347,7 @@ model ImageGenerationResult {
   usage?: GenerationJobUsage;
 }
 
+@backEndWire
 @summary("Opaque extension-owned polling context persisted between asynchronous generation requests.")
 model GenerationProviderState is Record<unknown>;
 
@@ -595,6 +600,7 @@ model TextComputeEmbeddingsPayload {
 }
 
 @internalOnly
+@backEndWire
 @summary("Dispatch mode carried by the image.generate Socket.IO event.")
 union ImageGenerateDispatchMode {
   "execute",
@@ -602,6 +608,7 @@ union ImageGenerateDispatchMode {
 }
 
 @internalOnly
+@backEndWire
 @summary("Payload for the image.generate event.")
 @pythonKind("typedDict")
 model ImageGeneratePayload {
@@ -613,6 +620,7 @@ model ImageGeneratePayload {
 }
 
 @internalOnly
+@backEndWire
 @summary("Payload for the image.generate.poll event.")
 @pythonKind("typedDict")
 model ImageGeneratePollPayload {
@@ -627,6 +635,7 @@ model ImageGeneratePollPayload {
 }
 
 @internalOnly
+@backEndWire
 @summary("Payload for the image.generate.cancel event.")
 @pythonKind("typedDict")
 model ImageGenerateCancelPayload {

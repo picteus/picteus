@@ -3,32 +3,19 @@ import {
   AiModelModality,
   type ApiHelper,
   AssetKind,
-  createUiContainer,
-  dimensions,
   GenerationError,
   GenerationErrorCode,
   GenerationExecutionMode,
   GenerationInputSlotRole,
+  GenerationParameterRole,
   type GenerationRecipe,
   ImageFormat,
   type ImageGenerationContext,
   type ImageGenerationRequest,
   type ImageGenerationResult,
   numberMeter,
-  numberUnbounded,
   PicteusError,
-  string,
-  StringRepresentation,
-  table,
-  tableColumn,
-  TableColumnAlign,
-  TableColumnWidthMode,
-  tableRow,
-  type TableRow,
-  TextIntensity,
-  TextWeight,
-  type UiContainer,
-  type UiElement
+  type UiContainer
 } from "@picteus/extension-sdk";
 
 import {
@@ -59,21 +46,6 @@ export class OpenAiImageGenerator
       format: ImageFormat.Png,
       stripMetadata: true
     } as const;
-
-  private static readonly labelColumnOptions =
-    {
-      modifiers: { weight: TextWeight.heavy, intensity: TextIntensity.low }
-    } as const;
-
-  private static readonly recipeTableOptions =
-    {
-      withRowSeparators: true,
-      columns:
-        [
-          tableColumn({ align: TableColumnAlign.left, width: 25, widthMode: TableColumnWidthMode.maximum }),
-          tableColumn({ align: TableColumnAlign.left })
-        ]
-    };
 
   constructor(private readonly apiHelper: ApiHelper)
   {
@@ -121,7 +93,7 @@ export class OpenAiImageGenerator
                   description: "Output image dimensions, or 'auto' to let the model decide.",
                   enum: [ "auto", "1024x1024", "1536x1024", "1024x1536" ],
                   default: "auto",
-                  ui: { role: "size" }
+                  semantics: { role: GenerationParameterRole.Dimensions }
                 },
               [OpenAiImageGenerator.qualityParameterName]:
                 {
@@ -130,7 +102,7 @@ export class OpenAiImageGenerator
                   description: "Rendering quality of the generated image.",
                   enum: [ "auto", "low", "medium", "high" ],
                   default: "auto",
-                  ui: { role: "quality" }
+                  semantics: { role: GenerationParameterRole.Quality }
                 },
               [OpenAiImageGenerator.backgroundParameterName]:
                 {
@@ -138,7 +110,8 @@ export class OpenAiImageGenerator
                   title: "Background",
                   description: "Background transparency mode (transparent requires PNG or WebP output).",
                   enum: [ "auto", "opaque", "transparent" ],
-                  default: "auto"
+                  default: "auto",
+                  semantics: { role: GenerationParameterRole.Background }
                 },
               [OpenAiImageGenerator.outputCompressionParameterName]:
                 {
@@ -256,9 +229,19 @@ export class OpenAiImageGenerator
         ...(Object.keys(extraInstructions).length > 0 ? { extraInstructions } : {})
       }
     );
-    const uiContainer: UiContainer = this.buildRecipeUi(
-      request.prompt!,
-      { size, quality, background, outputFormat, outputCompression, outputCount: request.outputCount }
+    const uiContainer: UiContainer = generationHelper.buildRecipeUi(
+      request,
+      {
+        outputFormat,
+        shouldIncludeOutputCount: true,
+        parameterOverrides:
+          {
+            [OpenAiImageGenerator.outputCompressionParameterName]:
+              outputCompression !== undefined && (outputFormat === "jpeg" || outputFormat === "webp")
+                ? numberMeter(outputCompression, { minimum: 0, maximum: 100, unit: "%" })
+                : undefined
+          }
+      }
     );
     const outputImageIds: string[] = [];
     for (const generatedImage of result.images)
@@ -301,69 +284,6 @@ export class OpenAiImageGenerator
       default:
         return undefined;
     }
-  }
-
-  private buildRecipeUi(
-    prompt: string,
-    options: {
-      readonly size?: OpenAiImageSize;
-      readonly quality?: OpenAiImageQuality;
-      readonly background?: OpenAiImageBackground;
-      readonly outputFormat?: OpenAiImageOutputFormat;
-      readonly outputCompression?: number;
-      readonly outputCount: number;
-    }
-  ): UiContainer
-  {
-    const rows: TableRow[] = [
-      this.createRecipeRow("Prompt", string(prompt, { representation: StringRepresentation.multiline, modifiers: { copyable: true } }))
-    ];
-
-    if (options.size !== undefined)
-    {
-      const parsedDimensions = this.parseSizeDimensions(options.size);
-      const sizeElement: UiElement = parsedDimensions !== undefined
-        ? dimensions(parsedDimensions.width, parsedDimensions.height)
-        : string(this.capitalizeLabel(options.size));
-      rows.push(this.createRecipeRow("Size", sizeElement));
-    }
-
-    if (options.quality !== undefined)
-    {
-      rows.push(this.createRecipeRow("Quality", string(this.capitalizeLabel(options.quality))));
-    }
-
-    if (options.background !== undefined)
-    {
-      rows.push(this.createRecipeRow("Background", string(this.capitalizeLabel(options.background))));
-    }
-
-    if (options.outputFormat !== undefined)
-    {
-      rows.push(this.createRecipeRow("Output format", string(options.outputFormat.toUpperCase())));
-    }
-
-    if (options.outputCompression !== undefined && (options.outputFormat === "jpeg" || options.outputFormat === "webp"))
-    {
-      rows.push(this.createRecipeRow("Output compression", numberMeter(options.outputCompression, { minimum: 0, maximum: 100, unit: "%" })));
-    }
-
-    if (options.outputCount > 1)
-    {
-      rows.push(this.createRecipeRow("Output count", numberUnbounded(options.outputCount)));
-    }
-
-    return createUiContainer({ elements: [ table(rows, OpenAiImageGenerator.recipeTableOptions) ] });
-  }
-
-  private createRecipeRow(label: string, valueElement: UiElement): TableRow
-  {
-    return tableRow([ string(label, OpenAiImageGenerator.labelColumnOptions), valueElement ]);
-  }
-
-  private capitalizeLabel(value: string): string
-  {
-    return value.length > 0 ? `${value[0].toUpperCase()}${value.slice(1)}` : value;
   }
 
   private parseSizeDimensions(size: OpenAiImageSize | undefined): { readonly width: number; readonly height: number } | undefined

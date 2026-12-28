@@ -6,7 +6,8 @@ from picteus_extension_sdk.api_helper.extension_api_helper import ExtensionApiHe
 from picteus_extension_sdk.api_helper.generation_api_helper import (
     DownloadedSlotImage,
     GenerationApiHelper,
-    PollCheckResult
+    PollCheckResult,
+    RecipeUiExtraField
 )
 from picteus_extension_sdk.api_helper.images_api_helper import ExecutorRunner, ImagesApiHelper
 from picteus_extension_sdk.api_helper.repositories_api_helper import RepositoriesApiHelper
@@ -44,5 +45,6 @@ __all__ = [
     "GenerationApiHelper",
     "ImagesApiHelper",
     "PollCheckResult",
+    "RecipeUiExtraField",
     "RepositoriesApiHelper"
 ]

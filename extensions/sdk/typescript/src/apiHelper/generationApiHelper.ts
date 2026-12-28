@@ -11,7 +11,26 @@ import {
   PromptKind,
   Software
 } from "../picteus-ws-client";
+import { GENERATION_PARAMETER_ROLES_SET, GenerationParameterRole } from "../generated/generationParameterRoles";
 import { type DownloadImageOptions, type ImageGenerationRequest } from "../generated/sdkModels";
+import {
+  boolean,
+  createUiContainer,
+  dimensions,
+  numberUnbounded,
+  string,
+  StringRepresentation,
+  surface,
+  SurfaceVariant,
+  table,
+  tableColumn,
+  TableColumnAlign,
+  tableRow,
+  type TableRow,
+  TextIntensity,
+  type UiContainer,
+  type UiElement
+} from "../generated/viewKit";
 import { GenerationError } from "../errors";
 import { ImagesApiHelper } from "./imagesApiHelper";
 import { RepositoriesApiHelper } from "./repositoriesApiHelper";
@@ -41,6 +60,30 @@ export interface BuildGenerationRecipeOptions extends Readonly<Omit<GenerationRe
   readonly shouldUseInstructionsPrompt?: boolean;
 
   readonly extraInstructions?: Record<string, unknown>;
+
+}
+
+export interface RecipeUiExtraField
+{
+
+  readonly label: string;
+
+  readonly element: UiElement;
+
+}
+
+export interface BuildGenerationRecipeUiOptions
+{
+
+  readonly excludedParameterKeys?: readonly string[];
+
+  readonly parameterOverrides?: Readonly<Record<string, UiElement | undefined>>;
+
+  readonly extraFields?: readonly RecipeUiExtraField[];
+
+  readonly outputFormat?: string;
+
+  readonly shouldIncludeOutputCount?: boolean;
 
 }
 
@@ -78,6 +121,26 @@ export class GenerationApiHelper
   private static readonly pollBackoffFactor = 1.5;
 
   private static readonly pollingCancelledMessage = "Polling was cancelled";
+
+  private static readonly dimensionsPattern = /^([1-9]\d*)x([1-9]\d*)$/;
+
+  private static readonly labelColumnOptions =
+    {
+      modifiers:
+        {
+          intensity: TextIntensity.low
+        }
+    };
+
+  private static readonly recipeTableOptions =
+    {
+      isStriped: true,
+      columns:
+        [
+          tableColumn(),
+          tableColumn({ align: TableColumnAlign.right })
+        ]
+    };
 
   constructor(private readonly imagesHelper: ImagesApiHelper, private readonly repositoriesHelper: RepositoriesApiHelper)
   {
@@ -229,14 +292,14 @@ export class GenerationApiHelper
       }
     }
 
-    const shouldUseInstructions = shouldUseInstructionsPrompt === true || extraInstructions !== undefined || request.prompt === undefined || request.prompt.length === 0;
+    const shouldUseInstructions = shouldUseInstructionsPrompt === true || extraInstructions !== undefined || request.prompt === undefined;
 
     let prompt: GenerationRecipePrompt;
     if (shouldUseInstructions === true)
     {
       const instructions: Record<string, unknown> =
         {
-          ...(request.prompt !== undefined && request.prompt.length > 0 ? { prompt: request.prompt } : {}),
+          ...(request.prompt !== undefined ? { prompt: request.prompt } : {}),
           ...request.parameters,
           ...(extraInstructions ?? {})
         };
@@ -264,6 +327,228 @@ export class GenerationApiHelper
       ...(inputAssetIds.length > 0 ? { inputAssets: inputAssetIds } : {}),
       prompt
     };
+  }
+
+  buildRecipeUi(request: ImageGenerationRequest, options?: BuildGenerationRecipeUiOptions): UiContainer
+  {
+    const elements: UiElement[] = [];
+
+    if (request.prompt !== undefined)
+    {
+      elements.push(
+        surface(
+          [
+            string(request.prompt, {
+              representation: StringRepresentation.multiline,
+              modifiers: { copyable: true },
+              role: GenerationParameterRole.Prompt
+            })
+          ],
+          { title: "Prompt", variant: SurfaceVariant.plain }
+        )
+      );
+    }
+
+    const rows: TableRow[] = [];
+    const excludedKeys = new Set<string>(options?.excludedParameterKeys ?? []);
+    const parameterOverrides = options?.parameterOverrides;
+    const schemaProperties = GenerationApiHelper.getParameterSchemaProperties(request);
+    const orderedKeys = GenerationApiHelper.computeOrderedParameterKeys(schemaProperties, request.parameters);
+    let hasOutputFormatRow = false;
+
+    for (const key of orderedKeys)
+    {
+      if (excludedKeys.has(key) === true)
+      {
+        continue;
+      }
+
+      const propertySchema = schemaProperties?.[key];
+      const label = GenerationApiHelper.resolveParameterLabel(key, propertySchema);
+      const semanticRole = GenerationApiHelper.extractParameterRole(propertySchema);
+
+      if (parameterOverrides !== undefined && Object.prototype.hasOwnProperty.call(parameterOverrides, key) === true)
+      {
+        const overrideElement = parameterOverrides[key];
+        if (overrideElement !== undefined)
+        {
+          rows.push(GenerationApiHelper.createRecipeUiRow(label, overrideElement));
+          if (semanticRole === GenerationParameterRole.OutputFormat)
+          {
+            hasOutputFormatRow = true;
+          }
+        }
+        continue;
+      }
+
+      const value = request.parameters[key];
+      const element = GenerationApiHelper.buildParameterUiElement(value, semanticRole);
+      if (element !== undefined)
+      {
+        rows.push(GenerationApiHelper.createRecipeUiRow(label, element));
+        if (semanticRole === GenerationParameterRole.OutputFormat)
+        {
+          hasOutputFormatRow = true;
+        }
+      }
+    }
+
+    const resolvedOutputFormat = options?.outputFormat ?? request.outputFormat;
+    if (hasOutputFormatRow === false && resolvedOutputFormat !== undefined && resolvedOutputFormat.trim().length > 0)
+    {
+      rows.push(
+        GenerationApiHelper.createRecipeUiRow(
+          "Output format",
+          string(resolvedOutputFormat.toUpperCase(), { role: GenerationParameterRole.OutputFormat })
+        )
+      );
+    }
+
+    if (options?.shouldIncludeOutputCount === true && request.outputCount > 1)
+    {
+      rows.push(GenerationApiHelper.createRecipeUiRow("Output count", numberUnbounded(request.outputCount)));
+    }
+
+    for (const extraField of options?.extraFields ?? [])
+    {
+      rows.push(GenerationApiHelper.createRecipeUiRow(extraField.label, extraField.element));
+    }
+
+    if (rows.length > 0)
+    {
+      elements.push(
+        surface(
+          [ table(rows, GenerationApiHelper.recipeTableOptions) ],
+          { title: "Parameters", variant: SurfaceVariant.outlined }
+        )
+      );
+    }
+
+    return createUiContainer({ elements });
+  }
+
+  private static createRecipeUiRow(label: string, valueElement: UiElement): TableRow
+  {
+    return tableRow([ string(label, GenerationApiHelper.labelColumnOptions), valueElement ]);
+  }
+
+  private static getParameterSchemaProperties(request: ImageGenerationRequest): Readonly<Record<string, Record<string, unknown>>> | undefined
+  {
+    const parametersSchema = request.aiModel.specifications?.imageGeneration?.parameters;
+    if (parametersSchema === undefined || parametersSchema === null || typeof parametersSchema !== "object")
+    {
+      return undefined;
+    }
+    const rawProperties = (parametersSchema as Record<string, unknown>)["properties"];
+    if (rawProperties === undefined || rawProperties === null || typeof rawProperties !== "object" || Array.isArray(rawProperties) === true)
+    {
+      return undefined;
+    }
+    return rawProperties as Readonly<Record<string, Record<string, unknown>>>;
+  }
+
+  private static computeOrderedParameterKeys(
+    schemaProperties: Readonly<Record<string, Record<string, unknown>>> | undefined,
+    parameters: Readonly<Record<string, unknown>>
+  ): string[]
+  {
+    const orderedKeys: string[] = [];
+    const seenKeys = new Set<string>();
+    if (schemaProperties !== undefined)
+    {
+      for (const key of Object.keys(schemaProperties))
+      {
+        seenKeys.add(key);
+        orderedKeys.push(key);
+      }
+    }
+    for (const key of Object.keys(parameters))
+    {
+      if (seenKeys.has(key) === false)
+      {
+        orderedKeys.push(key);
+      }
+    }
+    return orderedKeys;
+  }
+
+  private static resolveParameterLabel(key: string, propertySchema?: Readonly<Record<string, unknown>>): string
+  {
+    const title = propertySchema?.["title"];
+    if (typeof title === "string" && title.trim().length > 0)
+    {
+      return title.trim();
+    }
+    const spaced = key.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/[_-]+/g, " ").trim();
+    return spaced.length > 0 ? `${spaced[0].toUpperCase()}${spaced.slice(1)}` : key;
+  }
+
+  private static extractParameterRole(propertySchema?: Readonly<Record<string, unknown>>): GenerationParameterRole | undefined
+  {
+    const rawSemantics = propertySchema?.["semantics"];
+    if (rawSemantics === undefined || rawSemantics === null || typeof rawSemantics !== "object")
+    {
+      return undefined;
+    }
+    const rawRole = (rawSemantics as Record<string, unknown>)["role"];
+    if (typeof rawRole === "string" && GENERATION_PARAMETER_ROLES_SET.has(rawRole) === true)
+    {
+      return rawRole as GenerationParameterRole;
+    }
+    return undefined;
+  }
+
+  private static buildParameterUiElement(value: unknown, role?: GenerationParameterRole): UiElement | undefined
+  {
+    if (typeof value === "string")
+    {
+      const trimmedValue = value.trim();
+      if (trimmedValue.length === 0)
+      {
+        return undefined;
+      }
+      if (role === GenerationParameterRole.NegativePrompt)
+      {
+        return string(value, {
+          representation: StringRepresentation.multiline,
+          modifiers: { copyable: true },
+          role
+        });
+      }
+      if (role === GenerationParameterRole.Dimensions)
+      {
+        const match = GenerationApiHelper.dimensionsPattern.exec(trimmedValue);
+        if (match !== null)
+        {
+          return dimensions(Number.parseInt(match[1], 10), Number.parseInt(match[2], 10), { role });
+        }
+      }
+      if (role === GenerationParameterRole.OutputFormat)
+      {
+        return string(trimmedValue.toUpperCase(), { role });
+      }
+      return string(value, role === undefined ? undefined : { role });
+    }
+
+    if (typeof value === "number" && Number.isFinite(value) === true)
+    {
+      if (role === GenerationParameterRole.Width || role === GenerationParameterRole.Height)
+      {
+        return numberUnbounded(value, { unit: "px", role });
+      }
+      if (role === GenerationParameterRole.Seed)
+      {
+        return numberUnbounded(value, { modifiers: { copyable: true }, role });
+      }
+      return numberUnbounded(value, role === undefined ? undefined : { role });
+    }
+
+    if (typeof value === "boolean")
+    {
+      return boolean(value, role === undefined ? undefined : { role });
+    }
+
+    return undefined;
   }
 
   private getSlotIdsForRole(request: ImageGenerationRequest, role: GenerationInputSlotRole): Set<string>

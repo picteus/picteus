@@ -1,3 +1,5 @@
+import "../generation/index.tsp";
+import "./decorators.tsp";
 import "./modifiers.tsp";
 
 namespace Picteus.ViewKit;
@@ -11,17 +13,29 @@ model UiElement {
   type: string;
 }
 
-@summary("Intermediate base model for scalar primitives supporting plain or badge representation.")
-@doc("Shared contract for compact scalar primitives (booleans, aspect ratios, dimensions, unbounded numbers) that can render either as ordinary inline text or as a read-only badge pill.")
-model RepresentableElement extends UiElement {
+@summary("Reusable mixin adding an optional semantic generation parameter role to recipe-bearing ViewKit elements.")
+@doc("Spread onto UiElement models that can represent a generation instruction parameter in recipe presentations.")
+@dslIgnore
+model WithGenerationRole {
+  @summary("Optional semantic generation parameter role.")
+  @doc("Identifies which canonical image generation parameter this element represents in a recipe presentation.")
+  @semanticRole
+  role?: Picteus.Generation.GenerationParameterRole;
+}
+
+@summary("Reusable mixin for scalar primitives supporting plain or badge representation.")
+@doc("Spread onto UiElement models for compact scalar primitives (booleans, aspect ratios, dimensions, unbounded numbers) that can render either as ordinary inline text or as a read-only badge pill.")
+@dslIgnore
+model RepresentableElement {
   @summary("Display representation mode")
   @doc("Selects ordinary inline text or a badge pill. Defaults to plain when omitted.")
   representation?: Representation = Representation.plain;
 }
 
-@summary("Intermediate base model for block-level code and markup elements.")
-@doc("Shared contract for custom-rendered block elements carrying a raw text or markup payload and optional copy affordance.")
-model ContentBlockElement extends UiElement {
+@summary("Reusable mixin for block-level code and markup elements.")
+@doc("Spread onto UiElement models for custom-rendered block elements carrying a raw text or markup payload and optional copy affordance.")
+@dslIgnore
+model ContentBlockElement {
   @summary("Raw block text or markup value")
   @doc("Source text or markup consumed by the client renderer. The schema treats it as an opaque string and does not validate syntax.")
   value: string;

@@ -1,6 +1,14 @@
 export * from "./picteus-ws-client";
 export * from "./generated/backEndIntents";
 export * from "./generated/frontEndIntents";
+export {
+  GENERATION_PARAMETER_ROLE_CONSTRAINTS,
+  GENERATION_PARAMETER_ROLES,
+  GENERATION_PARAMETER_ROLES_SET,
+  type GenerationParameterJsonSchemaType,
+  GenerationParameterRole,
+  type GenerationParameterRoleConstraint
+} from "./generated/generationParameterRoles";
 export * from "./generated/viewKit";
 export {
   ApiCallErrorDetails,

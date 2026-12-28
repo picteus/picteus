@@ -5,6 +5,7 @@ import {
   type CollapsibleGroupElement,
   type DimensionsElement,
   type FlowingElement,
+  GenerationParameterRole,
   type IdentifierElement,
   isUiContainer,
   type RatioElement,
@@ -12,6 +13,7 @@ import {
   StringRepresentation,
   type StringsElement,
   type StringUrlElement,
+  type SurfaceElement,
   type TableElement,
   type TableRow,
   type UiElement
@@ -79,21 +81,30 @@ test("Keeps Prompt, distinct Input Prompt, Resolution, Tags, and Image Reference
   const serialized = container.toString();
 
   assert.equal(isUiContainer(JSON.parse(serialized), true), true);
-  assert.equal(container.elements.length, 2);
+  assert.equal(container.elements.length, 3);
 
-  const primaryTable = container.elements[0] as TableElement;
-  assert.equal(primaryTable.type, "table");
-  assert.deepEqual(getRowLabels(primaryTable), [ "Prompt", "Input Prompt", "Resolution", "Tags", "Image References" ]);
-
-  const promptElement = getRowValueByLabel(primaryTable, "Prompt") as StringElement;
+  const promptSurface = container.elements[0] as SurfaceElement;
+  assert.equal(promptSurface.type, "surface");
+  assert.equal(promptSurface.title, "Prompt");
+  const promptElement = promptSurface.elements[0] as StringElement;
   assert.equal(promptElement.value, "Cinematic rain-soaked neon street at night");
   assert.equal(promptElement.representation, StringRepresentation.multiline);
+  assert.equal(promptElement.role, GenerationParameterRole.Prompt);
+
+  const parametersSurface = container.elements[1] as SurfaceElement;
+  assert.equal(parametersSurface.type, "surface");
+  assert.equal(parametersSurface.title, "Parameters");
+  const primaryTable = parametersSurface.elements[0] as TableElement;
+  assert.equal(primaryTable.type, "table");
+  assert.deepEqual(getRowLabels(primaryTable), [ "Input Prompt", "Resolution", "Tags", "Image References" ]);
 
   const inputPromptElement = getRowValueByLabel(primaryTable, "Input Prompt") as StringElement;
   assert.equal(inputPromptElement.value, "neon street at night");
   assert.equal(inputPromptElement.representation, StringRepresentation.multiline);
 
-  assert.equal((getRowValueByLabel(primaryTable, "Resolution") as StringElement).value, "2K");
+  const resolutionElement = getRowValueByLabel(primaryTable, "Resolution") as StringElement;
+  assert.equal(resolutionElement.value, "2K");
+  assert.equal(resolutionElement.role, GenerationParameterRole.Resolution);
   assert.deepEqual((getRowValueByLabel(primaryTable, "Tags") as StringsElement).values, [ "neon", "cyberpunk", "city", "rain" ]);
 
   const imageReferencesFlow = getRowValueByLabel(primaryTable, "Image References") as FlowingElement;
@@ -110,7 +121,7 @@ test("Keeps Prompt, distinct Input Prompt, Resolution, Tags, and Image Reference
   assert.equal(secondReference.value, "https://www.magnific.com/app/creation/def-456");
   assert.equal(secondReference.label, "def-456");
 
-  const detailsSection = container.elements[1] as CollapsibleGroupElement;
+  const detailsSection = container.elements[2] as CollapsibleGroupElement;
   assert.equal(detailsSection.type, "collapsible-group");
   assert.equal(detailsSection.title, "Details");
   assert.equal(detailsSection.summary, "6 properties");
@@ -168,9 +179,10 @@ test("Omits Input Prompt and File Name when equal to creation.metadata.prompt, a
   assert.equal(isUiContainer(JSON.parse(container.toString()), true), true);
   assert.equal(container.elements.length, 2);
 
-  const primaryTable = container.elements[0] as TableElement;
-  assert.deepEqual(getRowLabels(primaryTable), [ "Prompt" ]);
-  assert.equal((getRowValueByLabel(primaryTable, "Prompt") as StringElement).value, "Shared prompt text");
+  const promptSurface = container.elements[0] as SurfaceElement;
+  assert.equal(promptSurface.type, "surface");
+  assert.equal(promptSurface.title, "Prompt");
+  assert.equal((promptSurface.elements[0] as StringElement).value, "Shared prompt text");
 
   const detailsSection = container.elements[1] as CollapsibleGroupElement;
   assert.equal(detailsSection.title, "Details");

@@ -8,6 +8,7 @@ import {
   collapsibleGroup,
   createUiContainer,
   flowing,
+  GenerationParameterRole,
   html,
   markdown,
   numberUnbounded,
@@ -312,7 +313,10 @@ function computeRecipeCommonSurface(
     const labelKey = generationRecipe.modelTags.length > 1 ? "field.modelTags" : "field.model";
     const valueElement = generationRecipe.modelTags.length === 1
       ? string(generationRecipe.modelTags[0], { modifiers: { monospace: true, copyable: true } })
-      : strings(generationRecipe.modelTags, { separator: Separator.comma, modifiers: { monospace: true, copyable: true } });
+      : strings(generationRecipe.modelTags, {
+        separator: Separator.comma,
+        modifiers: { monospace: true, copyable: true }
+      });
     rows.push(tableRow([ string(t(labelKey), tableLabelOptions), valueElement ]));
   }
 
@@ -404,7 +408,11 @@ function computeRecipeCommonSurface(
     [
       table(rows, {
         columns: [
-          tableColumn({ align: TableColumnAlign.left, width: RECIPE_COMMON_LABEL_COLUMN_WIDTH_PERCENT, widthMode: TableColumnWidthMode.fixed }),
+          tableColumn({
+            align: TableColumnAlign.left,
+            width: RECIPE_COMMON_LABEL_COLUMN_WIDTH_PERCENT,
+            widthMode: TableColumnWidthMode.fixed
+          }),
           tableColumn({ align: TableColumnAlign.left })
         ]
       })
@@ -416,7 +424,11 @@ function computeRecipeCommonSurface(
 function createRecipePromptSurface(promptText: string, t: TFunction): UiElement
 {
   return surface(
-    [ string(promptText, { representation: StringRepresentation.multiline, modifiers: { copyable: true } }) ],
+    [ string(promptText, {
+      representation: StringRepresentation.multiline,
+      modifiers: { copyable: true },
+      role: GenerationParameterRole.Prompt
+    }) ],
     { title: t("field.prompt"), variant: SurfaceVariant.plain }
   );
 }
@@ -448,15 +460,12 @@ export function convertRecipeToContainer(
     }
     else if (prompt.kind === "instructions")
     {
-      elements.push(surface(
-        [
-          collapsibleGroup(
-            t("field.details"),
-            [ code(JSON.stringify(prompt.value, undefined, 2), copyableJsonOptions) ]
-          )
-        ],
-        { title: t("field.properties"), variant: SurfaceVariant.plain }
-      ));
+      elements.push(
+        collapsibleGroup(
+          t("field.details"),
+          [ code(JSON.stringify(prompt.value, undefined, 2), copyableJsonOptions) ]
+        )
+      );
     }
   }
 
@@ -484,26 +493,9 @@ export function augmentRecipeUiContainer(
         prefixElements.push(commonSurface);
       }
 
-      if (generationRecipe.prompt && typeof generationRecipe.prompt === "object")
+      if (generationRecipe.prompt && typeof generationRecipe.prompt === "object" && generationRecipe.prompt.kind === "textual")
       {
-        const prompt = generationRecipe.prompt;
-        if (prompt.kind === "textual" && prompt.text.length > 0)
-        {
-          prefixElements.push(createRecipePromptSurface(prompt.text, t));
-        }
-        else if (
-          prompt.kind === "instructions"
-          && container.elements.length > 0
-          && container.elements.some(element => element.type === "surface" && element.title !== undefined) === false
-        )
-        {
-          const wrappedProperties = surface(container.elements, {
-            title: t("field.properties"),
-            variant: SurfaceVariant.plain
-          });
-          container.elements.splice(0, container.elements.length, ...prefixElements, wrappedProperties);
-          return container;
-        }
+        prefixElements.push(createRecipePromptSurface(generationRecipe.prompt.text, t));
       }
 
       if (prefixElements.length > 0)

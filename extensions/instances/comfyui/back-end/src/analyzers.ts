@@ -3,24 +3,24 @@ import {
   createUiContainer,
   dimensions,
   flowing,
+  GenerationParameterRole,
   type ImageFeature,
   ImageFeatureFormat,
   ImageFeatureType,
   markdown,
   numberUnbounded,
-  ratio,
   Separator,
   string,
   StringRepresentation,
   strings,
+  surface,
+  SurfaceVariant,
   table,
   tableColumn,
   TableColumnAlign,
-  TableColumnWidthMode,
   type TableRow,
   tableRow,
   TextIntensity,
-  TextWeight,
   type UiContainer,
   type UiElement
 } from "@picteus/extension-sdk";
@@ -57,7 +57,16 @@ export interface ComfyUISamplerData
   clipNames?: string[];
   width?: number;
   height?: number;
+  isDimensionsDirect?: boolean;
   batchSize?: number;
+}
+
+interface ResolvedLatentDimensions
+{
+  readonly width: number;
+  readonly height: number;
+  readonly isDirect: boolean;
+  readonly batchSize?: number;
 }
 
 /**
@@ -177,29 +186,32 @@ export class ComfyUIAnalyzer
 
   toUiContainer(): UiContainer
   {
+    const elements: UiElement[] = [];
     const primaryRows: TableRow[] = [];
-    const firstColumnOptions = { modifiers: { weight: TextWeight.heavy, intensity: TextIntensity.low } };
+    const firstColumnOptions = { modifiers: { intensity: TextIntensity.low } };
     const copyableOptions = { modifiers: { copyable: true } };
     const tokenCopyableOptions = { representation: StringRepresentation.token, modifiers: { ...copyableOptions.modifiers, monospace: true } };
     const firstColumnTokenCopyableOptions = { representation: StringRepresentation.token, modifiers: { ...firstColumnOptions.modifiers, ...copyableOptions.modifiers, monospace: true } };
     const multilineOptions = { ...copyableOptions, representation: StringRepresentation.multiline };
     const commonTableOptions =
       {
-        withRowSeparators: true,
+        isStriped: true,
         columns:
           [
-            tableColumn({ align: TableColumnAlign.left, width: 25, widthMode: TableColumnWidthMode.maximum }),
-            tableColumn({ align: TableColumnAlign.left })
+            tableColumn(),
+            tableColumn({ align: TableColumnAlign.right })
           ]
       };
 
     // 1. Positive Prompt
     if (this.samplerData.positivePrompt !== undefined && this.samplerData.positivePrompt.trim().length > 0)
     {
-      primaryRows.push(tableRow([
-        string("Prompt", firstColumnOptions),
-        string(this.samplerData.positivePrompt.trim(), multilineOptions)
-      ]));
+      elements.push(
+        surface(
+          [ string(this.samplerData.positivePrompt.trim(), { ...multilineOptions, role: GenerationParameterRole.Prompt }) ],
+          { title: "Prompt", variant: SurfaceVariant.plain }
+        )
+      );
     }
 
     // 2. Negative Prompt
@@ -207,7 +219,7 @@ export class ComfyUIAnalyzer
     {
       primaryRows.push(tableRow([
         string("Negative Prompt", firstColumnOptions),
-        string(this.samplerData.negativePrompt.trim(), multilineOptions)
+        string(this.samplerData.negativePrompt.trim(), { ...multilineOptions, role: GenerationParameterRole.NegativePrompt })
       ]));
     }
 
@@ -234,7 +246,7 @@ export class ComfyUIAnalyzer
       }
       primaryRows.push(tableRow([
         string("Sampler", firstColumnOptions),
-        string(samplerParts.join(" "), copyableOptions)
+        string(samplerParts.join(" "), { ...copyableOptions, role: GenerationParameterRole.Sampler })
       ]));
     }
 
@@ -243,7 +255,7 @@ export class ComfyUIAnalyzer
     {
       primaryRows.push(tableRow([
         string("Steps", firstColumnOptions),
-        numberUnbounded(this.samplerData.steps, copyableOptions)
+        numberUnbounded(this.samplerData.steps, { ...copyableOptions, role: GenerationParameterRole.InferenceSteps })
       ]));
     }
 
@@ -252,7 +264,7 @@ export class ComfyUIAnalyzer
     {
       primaryRows.push(tableRow([
         string("CFG Scale", firstColumnOptions),
-        numberUnbounded(this.samplerData.cfg, copyableOptions)
+        numberUnbounded(this.samplerData.cfg, { ...copyableOptions, role: GenerationParameterRole.GuidanceScale })
       ]));
     }
 
@@ -261,20 +273,22 @@ export class ComfyUIAnalyzer
     {
       primaryRows.push(tableRow([
         string("Seed", firstColumnOptions),
-        string(String(this.samplerData.seed), tokenCopyableOptions)
+        string(String(this.samplerData.seed), { ...copyableOptions, role: GenerationParameterRole.Seed })
       ]));
     }
 
-    // 8. Dimensions & Aspect Ratio
-    if (this.samplerData.width !== undefined && this.samplerData.height !== undefined && this.samplerData.width > 0 && this.samplerData.height > 0)
+    // 8. Dimensions (only when directly declared, not computed via LatentUpscaleBy or workflow fallback)
+    if (
+      this.samplerData.isDimensionsDirect === true
+      && this.samplerData.width !== undefined
+      && this.samplerData.height !== undefined
+      && this.samplerData.width > 0
+      && this.samplerData.height > 0
+    )
     {
-      const aspectRatio = this.samplerData.width / this.samplerData.height;
       primaryRows.push(tableRow([
         string("Dimensions", firstColumnOptions),
-        flowing([
-          dimensions(this.samplerData.width, this.samplerData.height, copyableOptions),
-          ratio(aspectRatio)
-        ])
+        dimensions(this.samplerData.width, this.samplerData.height, { ...copyableOptions, role: GenerationParameterRole.Dimensions })
       ]));
     }
 
@@ -283,7 +297,7 @@ export class ComfyUIAnalyzer
     {
       primaryRows.push(tableRow([
         string("Denoise", firstColumnOptions),
-        numberUnbounded(this.samplerData.denoise, copyableOptions)
+        numberUnbounded(this.samplerData.denoise, { ...copyableOptions, role: GenerationParameterRole.Strength })
       ]));
     }
 
@@ -305,12 +319,15 @@ export class ComfyUIAnalyzer
       ]));
     }
 
-    const elements: UiElement[] = [];
-
     // Primary Table
     if (primaryRows.length > 0)
     {
-      elements.push(table(primaryRows, commonTableOptions));
+      elements.push(
+        surface(
+          [ table(primaryRows, commonTableOptions) ],
+          { title: "Parameters", variant: SurfaceVariant.outlined }
+        )
+      );
     }
 
     // Collapsible: LoRAs
@@ -695,6 +712,7 @@ export class ComfyUIAnalyzer
           {
             samplerData.width = dimensions.width;
             samplerData.height = dimensions.height;
+            samplerData.isDimensionsDirect = dimensions.isDirect;
             samplerData.batchSize = dimensions.batchSize;
           }
         }
@@ -759,6 +777,7 @@ export class ComfyUIAnalyzer
             {
               samplerData.width = dimensions.width;
               samplerData.height = dimensions.height;
+              samplerData.isDimensionsDirect = true;
               samplerData.batchSize = dimensions.batchSize;
               break;
             }
@@ -797,6 +816,7 @@ export class ComfyUIAnalyzer
         {
           samplerData.width = workflowDimensions.width;
           samplerData.height = workflowDimensions.height;
+          samplerData.isDimensionsDirect = false;
           samplerData.batchSize = workflowDimensions.batchSize;
         }
       }
@@ -1319,11 +1339,7 @@ export class ComfyUIAnalyzer
     return undefined;
   }
 
-  private traceLatentDimensionsFromPromptDag(linkTarget: unknown): {
-    width: number;
-    height: number;
-    batchSize?: number;
-  } | undefined
+  private traceLatentDimensionsFromPromptDag(linkTarget: unknown): ResolvedLatentDimensions | undefined
   {
     if (!Array.isArray(linkTarget) || linkTarget.length < 1 || !this.prompt)
     {
@@ -1333,7 +1349,7 @@ export class ComfyUIAnalyzer
     const targetNodeId: string = String(linkTarget[0]);
     const visitedNodeIds = new Set<string>();
 
-    const resolveDimensions = (nodeId: string): { width: number; height: number; batchSize?: number; } | undefined =>
+    const resolveDimensions = (nodeId: string): ResolvedLatentDimensions | undefined =>
     {
       if (visitedNodeIds.has(nodeId))
       {
@@ -1354,7 +1370,7 @@ export class ComfyUIAnalyzer
       const directDimensions = this.extractDimensionsFromNode(targetNode);
       if (directDimensions)
       {
-        return directDimensions;
+        return { ...directDimensions, isDirect: true };
       }
 
       // 2. UpscaleBy: multiplies upstream dimensions by scale factor
@@ -1372,6 +1388,7 @@ export class ComfyUIAnalyzer
               return {
                 width: Math.round(upstreamDimensions.width * scaleBy),
                 height: Math.round(upstreamDimensions.height * scaleBy),
+                isDirect: false,
                 batchSize: upstreamDimensions.batchSize
               };
             }
@@ -1732,6 +1749,23 @@ export class ComfyUIAnalyzer
     return undefined;
   }
 
+  private static extractResourceName(value: unknown): string | undefined
+  {
+    if (typeof value === "string")
+    {
+      return value.length > 0 ? value : undefined;
+    }
+    if (value !== null && typeof value === "object")
+    {
+      const content = (value as Record<string, unknown>)["content"];
+      if (typeof content === "string" && content.length > 0)
+      {
+        return content;
+      }
+    }
+    return undefined;
+  }
+
   private extractLoras(): ComfyUILoraData[]
   {
     const loras: ComfyUILoraData[] = [];
@@ -1745,8 +1779,8 @@ export class ComfyUIAnalyzer
         if (classType.includes("lora"))
         {
           const inputs = node["inputs"] || {};
-          const loraName: string | undefined = inputs["lora_name"] ?? inputs["name"];
-          if (loraName && !seenLoraNames.has(loraName))
+          const loraName = ComfyUIAnalyzer.extractResourceName(inputs["lora_name"] ?? inputs["name"]);
+          if (loraName !== undefined && !seenLoraNames.has(loraName))
           {
             seenLoraNames.add(loraName);
             loras.push({
@@ -1767,10 +1801,10 @@ export class ComfyUIAnalyzer
         if (nodeType.includes("lora"))
         {
           const widgetsValues: unknown = node["widgets_values"];
-          if (Array.isArray(widgetsValues) && typeof widgetsValues[0] === "string")
+          if (Array.isArray(widgetsValues))
           {
-            const loraName: string = widgetsValues[0];
-            if (!seenLoraNames.has(loraName))
+            const loraName = ComfyUIAnalyzer.extractResourceName(widgetsValues[0]);
+            if (loraName !== undefined && !seenLoraNames.has(loraName))
             {
               seenLoraNames.add(loraName);
               loras.push({

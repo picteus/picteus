@@ -2,23 +2,22 @@ import {
   collapsibleGroup,
   createUiContainer,
   dimensions,
-  flowing,
+  GenerationParameterRole,
   type GenerationRecipe,
   type GenerationRecipePrompt,
   Helper,
   numberUnbounded,
   PromptKind,
-  ratio,
   string,
   StringRepresentation,
+  surface,
+  SurfaceVariant,
   table,
   tableColumn,
   TableColumnAlign,
-  TableColumnWidthMode,
   tableRow,
   type TableRow,
   TextIntensity,
-  TextWeight,
   type UiContainer,
   type UiElement
 } from "@picteus/extension-sdk";
@@ -70,40 +69,7 @@ export class CivitaiAnalyzer
         modelTags.push(meta["baseModel"]);
       }
     }
-    let aspectRatio: number | undefined;
-    const rawAspectRatio: string | CivitaiAspectRatio | null | undefined = meta?.aspectRatio;
-    if (rawAspectRatio !== null && rawAspectRatio !== undefined)
-    {
-      if (typeof rawAspectRatio === "object")
-      {
-        const width = typeof rawAspectRatio.width === "number" ? rawAspectRatio.width : parseInt(String(rawAspectRatio.width).trim(), 10);
-        const height = typeof rawAspectRatio.height === "number" ? rawAspectRatio.height : parseInt(String(rawAspectRatio.height).trim(), 10);
-        if (Number.isNaN(width) === false && Number.isNaN(height) === false && height > 0)
-        {
-          aspectRatio = width / height;
-        }
-        else if (typeof rawAspectRatio.value === "string")
-        {
-          const [ widthPart, heightPart ] = rawAspectRatio.value.split(":").map((dimensionPart) => parseInt(dimensionPart, 10));
-          if (Number.isNaN(widthPart) === false && Number.isNaN(heightPart) === false && heightPart > 0)
-          {
-            aspectRatio = widthPart / heightPart;
-          }
-        }
-      }
-      else if (typeof rawAspectRatio === "string")
-      {
-        const [ widthPart, heightPart ] = rawAspectRatio.split(":").map((dimensionPart) => parseInt(dimensionPart, 10));
-        if (Number.isNaN(widthPart) === false && Number.isNaN(heightPart) === false && heightPart > 0)
-        {
-          aspectRatio = widthPart / heightPart;
-        }
-      }
-      else if (typeof rawAspectRatio === "number")
-      {
-        aspectRatio = rawAspectRatio;
-      }
-    }
+    const aspectRatio = this.extractRecipeAspectRatio(meta, image);
     const sanitizedModelTags = modelTags.map(tag => tag.replaceAll(" ", "_"));
     let prompt: GenerationRecipePrompt;
     let uiContainer: UiContainer | undefined;
@@ -131,7 +97,7 @@ export class CivitaiAnalyzer
           catch (error)
           {
             value = meta;
-            uiContainer = this.toUiContainer(meta);
+            uiContainer = this.toUiContainer(meta, { hasRecipeAspectRatio: aspectRatio !== undefined });
           }
         }
         prompt = { kind: PromptKind.Instructions, value };
@@ -146,7 +112,7 @@ export class CivitaiAnalyzer
         else
         {
           prompt = { kind: PromptKind.Instructions, value: meta };
-          uiContainer = this.toUiContainer(meta);
+          uiContainer = this.toUiContainer(meta, { hasRecipeAspectRatio: aspectRatio !== undefined });
         }
       }
     }
@@ -173,23 +139,31 @@ export class CivitaiAnalyzer
     };
   }
 
-  toUiContainer(meta: CivitaiImageMeta): UiContainer
+  toUiContainer(meta: CivitaiImageMeta, options?: { readonly hasRecipeAspectRatio?: boolean }): UiContainer
   {
+    const elements: UiElement[] = [];
     const primaryRows: TableRow[] = [];
     const secondaryRows: TableRow[] = [];
-    const firstColumnOptions = { modifiers: { weight: TextWeight.heavy, intensity: TextIntensity.low } };
+    const firstColumnOptions = { modifiers: { intensity: TextIntensity.low } };
     const copyableOptions = { modifiers: { copyable: true } };
     const tokenCopyableOptions = { representation: StringRepresentation.token, modifiers: { ...copyableOptions.modifiers, monospace: true } };
     const multilineOptions = { ...copyableOptions, representation: StringRepresentation.multiline };
     const commonTableOptions =
       {
-        withRowSeparators: true,
+        isStriped: true,
         columns:
           [
-            tableColumn({ align: TableColumnAlign.left, width: 25, widthMode: TableColumnWidthMode.maximum }),
-            tableColumn({ align: TableColumnAlign.left })
+            tableColumn(),
+            tableColumn({ align: TableColumnAlign.right })
           ]
       };
+    const hasRecipeAspectRatio = options?.hasRecipeAspectRatio ?? (this.extractRecipeAspectRatio(meta) !== undefined);
+
+    const promptElement = this.formatText(meta.prompt, { ...multilineOptions, role: GenerationParameterRole.Prompt });
+    if (promptElement !== undefined)
+    {
+      elements.push(surface([ promptElement ], { title: "Prompt", variant: SurfaceVariant.plain }));
+    }
 
     // Primary generation parameters in defined display order
     const primaryFieldDefinitions: ReadonlyArray<{
@@ -199,19 +173,11 @@ export class CivitaiAnalyzer
     }> =
       [
         {
-          keys: [ "prompt" ],
-          label: "Prompt",
-          format: (value: unknown): UiElement | undefined =>
-          {
-            return this.formatText(value, multilineOptions);
-          }
-        },
-        {
           keys: [ "negativePrompt" ],
           label: "Negative Prompt",
           format: (value: unknown): UiElement | undefined =>
           {
-            return this.formatText(value, multilineOptions);
+            return this.formatText(value, { ...multilineOptions, role: GenerationParameterRole.NegativePrompt });
           }
         },
         {
@@ -239,7 +205,7 @@ export class CivitaiAnalyzer
           label: "Sampler",
           format: (value: unknown): UiElement | undefined =>
           {
-            return this.formatText(value, copyableOptions);
+            return this.formatText(value, { ...copyableOptions, role: GenerationParameterRole.Sampler });
           }
         },
         {
@@ -247,7 +213,7 @@ export class CivitaiAnalyzer
           label: "Steps",
           format: (value: unknown): UiElement | undefined =>
           {
-            return this.formatInteger(value, copyableOptions);
+            return this.formatInteger(value, { ...copyableOptions, role: GenerationParameterRole.InferenceSteps });
           }
         },
         {
@@ -255,7 +221,7 @@ export class CivitaiAnalyzer
           label: "CFG Scale",
           format: (value: unknown): UiElement | undefined =>
           {
-            return this.formatFloat(value, copyableOptions);
+            return this.formatFloat(value, { ...copyableOptions, role: GenerationParameterRole.GuidanceScale });
           }
         },
         {
@@ -264,7 +230,7 @@ export class CivitaiAnalyzer
           format: (value: unknown): UiElement | undefined =>
           {
             return value !== null && value !== undefined && value !== -1
-              ? string(String(value), tokenCopyableOptions)
+              ? string(String(value), { ...copyableOptions, role: GenerationParameterRole.Seed })
               : undefined;
           }
         },
@@ -286,11 +252,7 @@ export class CivitaiAnalyzer
 
             if (Number.isNaN(width) === false && Number.isNaN(height) === false && width > 0 && height > 0)
             {
-              const aspectRatio = width / height;
-              return flowing([
-                dimensions(width, height, copyableOptions),
-                ratio(aspectRatio)
-              ]);
+              return dimensions(width, height, { ...copyableOptions, role: GenerationParameterRole.Dimensions });
             }
 
             return undefined;
@@ -307,19 +269,17 @@ export class CivitaiAnalyzer
       ];
 
     const handledKeys = new Set<string>([
+      "prompt",
       "comfy",
       "models",
-      "aspectRatio",
+      ...(hasRecipeAspectRatio === true ? [ "aspectRatio", "aspect_ratio", "Aspect Ratio" ] : []),
       "Model hash",
       "modelHash",
       "hashes",
       "Created Date",
       "civitaiResources",
       "resources",
-      ...primaryFieldDefinitions.flatMap((definition) =>
-      {
-        return definition.keys;
-      })
+      ...primaryFieldDefinitions.flatMap(definition => definition.keys)
     ]);
 
     const metaRecord = meta as Record<string, unknown>;
@@ -539,10 +499,14 @@ export class CivitaiAnalyzer
       }
     }
 
-    const elements: UiElement[] = [];
     if (primaryRows.length > 0)
     {
-      elements.push(table(primaryRows, commonTableOptions));
+      elements.push(
+        surface(
+          [ table(primaryRows, commonTableOptions) ],
+          { title: "Parameters", variant: SurfaceVariant.outlined }
+        )
+      );
     }
 
     if (civitaiResourcesTable !== undefined)
@@ -581,21 +545,109 @@ export class CivitaiAnalyzer
     return createUiContainer({ elements });
   }
 
-  private formatText(value: unknown, options: { modifiers?: { copyable?: boolean; }; }): UiElement | undefined
+  private static parsePositiveInteger(value: unknown): number | undefined
+  {
+    if (value === null || value === undefined)
+    {
+      return undefined;
+    }
+    const parsedValue = typeof value === "number" ? value : Number.parseInt(String(value).trim(), 10);
+    return Number.isNaN(parsedValue) === false && parsedValue > 0 ? parsedValue : undefined;
+  }
+
+  private static parseRatioFromDelimitedString(value: string, delimiter: string): number | undefined
+  {
+    const parts = value.split(delimiter);
+    if (parts.length !== 2)
+    {
+      return undefined;
+    }
+    const width = CivitaiAnalyzer.parsePositiveInteger(parts[0]);
+    const height = CivitaiAnalyzer.parsePositiveInteger(parts[1]);
+    return width !== undefined && height !== undefined ? width / height : undefined;
+  }
+
+  private extractRecipeAspectRatio(meta: CivitaiImageMeta | undefined, image?: CivitaiImage): number | undefined
+  {
+    const metaRecord = meta as Record<string, unknown> | undefined;
+    const rawAspectRatio: unknown = meta?.aspectRatio ?? metaRecord?.["aspect_ratio"] ?? metaRecord?.["Aspect Ratio"];
+    if (rawAspectRatio !== null && rawAspectRatio !== undefined)
+    {
+      if (typeof rawAspectRatio === "object")
+      {
+        const aspectRatioObject = rawAspectRatio as CivitaiAspectRatio;
+        const width = CivitaiAnalyzer.parsePositiveInteger(aspectRatioObject.width);
+        const height = CivitaiAnalyzer.parsePositiveInteger(aspectRatioObject.height);
+        if (width !== undefined && height !== undefined)
+        {
+          return width / height;
+        }
+        if (typeof aspectRatioObject.value === "string")
+        {
+          const parsedRatio = CivitaiAnalyzer.parseRatioFromDelimitedString(aspectRatioObject.value, ":");
+          if (parsedRatio !== undefined)
+          {
+            return parsedRatio;
+          }
+        }
+      }
+      else if (typeof rawAspectRatio === "string")
+      {
+        const parsedRatio = CivitaiAnalyzer.parseRatioFromDelimitedString(rawAspectRatio, ":");
+        if (parsedRatio !== undefined)
+        {
+          return parsedRatio;
+        }
+      }
+      else if (typeof rawAspectRatio === "number" && Number.isFinite(rawAspectRatio) === true && rawAspectRatio > 0)
+      {
+        return rawAspectRatio;
+      }
+    }
+
+    const metaWidth = CivitaiAnalyzer.parsePositiveInteger(metaRecord?.["width"]);
+    const metaHeight = CivitaiAnalyzer.parsePositiveInteger(metaRecord?.["height"]);
+    if (metaWidth !== undefined && metaHeight !== undefined)
+    {
+      return metaWidth / metaHeight;
+    }
+
+    const rawSize = meta?.Size ?? metaRecord?.["size"];
+    if (typeof rawSize === "string")
+    {
+      const parsedRatio = CivitaiAnalyzer.parseRatioFromDelimitedString(rawSize, "x");
+      if (parsedRatio !== undefined)
+      {
+        return parsedRatio;
+      }
+    }
+
+    if (typeof image?.width === "number" && typeof image?.height === "number" && image.width > 0 && image.height > 0)
+    {
+      return image.width / image.height;
+    }
+
+    return undefined;
+  }
+
+  private formatText(
+    value: unknown,
+    options: { representation?: StringRepresentation; modifiers?: { copyable?: boolean }; role?: GenerationParameterRole }
+  ): UiElement | undefined
   {
     return typeof value === "string" && value.trim().length > 0
       ? string(value.trim(), options)
       : undefined;
   }
 
-  private formatIdentifier(value: unknown, options: { modifiers?: { copyable?: boolean; }; }): UiElement | undefined
+  private formatIdentifier(value: unknown, options: { modifiers?: { copyable?: boolean } }): UiElement | undefined
   {
     return typeof value === "string" && value.trim().length > 0
       ? string(value.trim(), { representation: StringRepresentation.token, modifiers: { ...options.modifiers, monospace: true } })
       : undefined;
   }
 
-  private formatInteger(value: unknown, options: { modifiers?: { copyable?: boolean; }; }): UiElement | undefined
+  private formatInteger(value: unknown, options: { modifiers?: { copyable?: boolean }; role?: GenerationParameterRole }): UiElement | undefined
   {
     const integerNumber = typeof value === "number" ? value : parseInt(String(value), 10);
     return Number.isNaN(integerNumber) === false
@@ -603,7 +655,7 @@ export class CivitaiAnalyzer
       : undefined;
   }
 
-  private formatFloat(value: unknown, options: { modifiers?: { copyable?: boolean; }; }): UiElement | undefined
+  private formatFloat(value: unknown, options: { modifiers?: { copyable?: boolean }; role?: GenerationParameterRole }): UiElement | undefined
   {
     const floatNumber = typeof value === "number" ? value : parseFloat(String(value));
     return Number.isNaN(floatNumber) === false

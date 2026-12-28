@@ -2,18 +2,17 @@ import {
   collapsibleGroup,
   createUiContainer,
   dimensions,
-  flowing,
-  ratio,
+  GenerationParameterRole,
   string,
   StringRepresentation,
+  surface,
+  SurfaceVariant,
   table,
   tableColumn,
   TableColumnAlign,
-  TableColumnWidthMode,
   tableRow,
   type TableRow,
   TextIntensity,
-  TextWeight,
   type UiContainer,
   type UiElement
 } from "@picteus/extension-sdk";
@@ -36,6 +35,16 @@ type UserCommentElements =
     negative: string | undefined,
     unexpected: string | undefined,
     rest: string
+  };
+
+const ROLE_BY_INSTRUCTION_KEY: Readonly<Record<string, GenerationParameterRole>> =
+  {
+    Steps: GenerationParameterRole.InferenceSteps,
+    Sampler: GenerationParameterRole.Sampler,
+    "CFG scale": GenerationParameterRole.GuidanceScale,
+    "CFG Scale": GenerationParameterRole.GuidanceScale,
+    "Denoising strength": GenerationParameterRole.Strength,
+    "Schedule type": GenerationParameterRole.Scheduler
   };
 
 /**
@@ -341,10 +350,12 @@ export class Automatic1111UserComment
 
   computeRecipeAttributes(): {
     inceptionDate?: number;
+    aspectRatio?: number;
   }
   {
     const attributes: {
       inceptionDate?: number;
+      aspectRatio?: number;
     } = {};
 
     const inceptionDate = this.getInceptionDate();
@@ -353,37 +364,66 @@ export class Automatic1111UserComment
       attributes.inceptionDate = inceptionDate;
     }
 
+    const aspectRatio = this.getAspectRatio();
+    if (aspectRatio !== undefined)
+    {
+      attributes.aspectRatio = aspectRatio;
+    }
+
     return attributes;
+  }
+
+  private static parseSizeDimensions(value: unknown): { readonly width: number; readonly height: number } | undefined
+  {
+    if (typeof value !== "string")
+    {
+      return undefined;
+    }
+    const parts = value.split("x");
+    if (parts.length !== 2)
+    {
+      return undefined;
+    }
+    const width = parseInt(parts[0].trim(), 10);
+    const height = parseInt(parts[1].trim(), 10);
+    if (Number.isNaN(width) === false && Number.isNaN(height) === false && width > 0 && height > 0)
+    {
+      return { width, height };
+    }
+    return undefined;
   }
 
   toUiContainer(): UiContainer
   {
+    const elements: UiElement[] = [];
     const primaryRows: TableRow[] = [];
     const secondaryRows: TableRow[] = [];
-    const firstColumnOptions = { modifiers: { weight: TextWeight.heavy, intensity: TextIntensity.low } };
+    const firstColumnOptions = { modifiers: { intensity: TextIntensity.low } };
     const copyableOptions = { modifiers: { copyable: true } };
     const multilineOptions = { ...copyableOptions, representation: StringRepresentation.multiline };
     const commonTableOptions =
       {
-        withRowSeparators: true,
-        columns: [
-          tableColumn({
-            align: TableColumnAlign.left,
-            width: 25,
-            widthMode: TableColumnWidthMode.maximum
-          }),
-          tableColumn({ align: TableColumnAlign.left })
-        ]
+        isStriped: true,
+        columns:
+          [
+            tableColumn(),
+            tableColumn({ align: TableColumnAlign.right })
+          ]
       };
 
-    if (this.positive !== undefined)
+    if (this.positive !== undefined && this.positive.trim().length > 0)
     {
-      primaryRows.push(tableRow([ string("Prompt", firstColumnOptions), string(this.positive, multilineOptions) ]));
+      elements.push(
+        surface(
+          [ string(this.positive, { ...multilineOptions, role: GenerationParameterRole.Prompt }) ],
+          { title: "Prompt", variant: SurfaceVariant.plain }
+        )
+      );
     }
 
-    if (this.negative !== undefined)
+    if (this.negative !== undefined && this.negative.trim().length > 0)
     {
-      primaryRows.push(tableRow([ string("Negative Prompt", firstColumnOptions), string(this.negative, multilineOptions) ]));
+      primaryRows.push(tableRow([ string("Negative Prompt", firstColumnOptions), string(this.negative, { ...multilineOptions, role: GenerationParameterRole.NegativePrompt }) ]));
     }
 
     const primaryKeys = new Set([
@@ -412,26 +452,14 @@ export class Automatic1111UserComment
       if (instruction.key === "Size")
       {
         label = "Dimensions";
-        if (typeof instruction.value === "string")
+        const parsedSize = Automatic1111UserComment.parseSizeDimensions(instruction.value);
+        if (parsedSize !== undefined)
         {
-          const parts = instruction.value.split("x");
-          if (parts.length === 2)
-          {
-            const width = parseInt(parts[0].trim(), 10);
-            const height = parseInt(parts[1].trim(), 10);
-            if (Number.isNaN(width) === false && Number.isNaN(height) === false && width > 0 && height > 0)
-            {
-              const aspectRatio = width / height;
-              element = flowing([
-                dimensions(width, height, copyableOptions),
-                ratio(aspectRatio)
-              ]);
-            }
-          }
+          element = dimensions(parsedSize.width, parsedSize.height, { ...copyableOptions, role: GenerationParameterRole.Dimensions });
         }
         if (element === undefined && typeof instruction.value === "string" && instruction.value.length > 0)
         {
-          element = string(instruction.value, copyableOptions);
+          element = string(instruction.value, { ...copyableOptions, role: GenerationParameterRole.Dimensions });
         }
       }
       else if (instruction.key === "Seed")
@@ -443,14 +471,15 @@ export class Automatic1111UserComment
           String(instruction.value) !== "-1"
         )
         {
-          element = string(String(instruction.value), { representation: StringRepresentation.token, modifiers: { ...copyableOptions.modifiers, monospace: true } });
+          element = string(String(instruction.value), { ...copyableOptions, role: GenerationParameterRole.Seed });
         }
       }
       else if (typeof instruction.value === "string")
       {
         if (instruction.value.length > 0)
         {
-          element = string(instruction.value, copyableOptions);
+          const role = ROLE_BY_INSTRUCTION_KEY[instruction.key];
+          element = string(instruction.value, role === undefined ? copyableOptions : { ...copyableOptions, role });
         }
       }
       else if (Array.isArray(instruction.value) === true)
@@ -518,10 +547,14 @@ export class Automatic1111UserComment
       }
     }
 
-    const elements: UiElement[] = [];
     if (primaryRows.length > 0)
     {
-      elements.push(table(primaryRows, commonTableOptions));
+      elements.push(
+        surface(
+          [ table(primaryRows, commonTableOptions) ],
+          { title: "Parameters", variant: SurfaceVariant.outlined }
+        )
+      );
     }
 
     if (secondaryRows.length > 0)
@@ -580,21 +613,8 @@ export class Automatic1111UserComment
 
   getAspectRatio(): number | undefined
   {
-    const sizeValue = this.getInstructionValue("Size");
-    if (typeof sizeValue === "string")
-    {
-      const parts = sizeValue.split("x");
-      if (parts.length === 2)
-      {
-        const width = parseInt(parts[0].trim(), 10);
-        const height = parseInt(parts[1].trim(), 10);
-        if (Number.isNaN(width) === false && Number.isNaN(height) === false && width > 0 && height > 0)
-        {
-          return width / height;
-        }
-      }
-    }
-    return undefined;
+    const parsedSize = Automatic1111UserComment.parseSizeDimensions(this.getInstructionValue("Size"));
+    return parsedSize === undefined ? undefined : parsedSize.width / parsedSize.height;
   }
 
 }

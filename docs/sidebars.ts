@@ -108,6 +108,7 @@ const sidebars: SidebarsConfig =
               "extensions/reference/intents/models-reference"
             ]
           },
+          "extensions/reference/generation/parameter-roles",
           "extensions/reference/manual"
         ]
       },

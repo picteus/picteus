@@ -58,6 +58,7 @@ Extends [UiElement](#uielement).
 | `value` | string | Yes |  | Text value Text to render. Supply plain text; this field is not a Markdown or HTML document. |
 | `representation` | [StringRepresentation](#stringrepresentation) | No | `plain` | Display representation mode Selects inline, badge, token, or multiline rendering. The default is plain, so callers can omit this for ordinary text. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 
 ### StringsElement
@@ -77,6 +78,7 @@ Extends [UiElement](#uielement).
 | `representation` | [StringRepresentation](#stringrepresentation) | No | `plain` | Display representation mode (plain text, badges, or tokens) Selects whether values appear as ordinary inline text or as separate visual badges/tokens. The default uses the plain representation. |
 | `separator` | [Separator](#separator) | No |  | Optional visual separator rendered between sequential values Separator inserted between adjacent values in plain representation. It does not become part of any value. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 
 ### StringUrlElement
@@ -103,7 +105,7 @@ Aspect ratio representation (e.g. "16:9", "4:3", "1:1").
 
 Displays a numeric aspect ratio as a ratio expression. Provide a positive value meaningful to the surrounding content; this type does not encode the source image dimensions.
 
-Extends [RepresentableElement](#representableelement).
+Extends [UiElement](#uielement).
 
 - Widget: `ratio`
 
@@ -113,6 +115,7 @@ Extends [RepresentableElement](#representableelement).
 | `value` | float | Yes |  | Aspect ratio numerical expression Numeric ratio value used by the renderer to produce an aspect-ratio display. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
 | `representation` | [Representation](#representation) | No | `plain` | Display representation mode Selects ordinary inline text or a badge pill. Defaults to plain when omitted. |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 
 ### DimensionsElement
@@ -121,7 +124,7 @@ Image dimensions representation displaying formatted width and height in pixels.
 
 Displays a width/height pair as image dimensions. Both values are positive pixel counts; together they describe dimensions, not an aspect ratio or a resize request.
 
-Extends [RepresentableElement](#representableelement).
+Extends [UiElement](#uielement).
 
 - Widget: `dimensions`
 
@@ -132,6 +135,7 @@ Extends [RepresentableElement](#representableelement).
 | `height` | int | Yes |  | Height in pixels Vertical pixel count. Values below one are rejected by the schema constraint. |
 | `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
 | `representation` | [Representation](#representation) | No | `plain` | Display representation mode Selects ordinary inline text or a badge pill. Defaults to plain when omitted. |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 
 ### ColorElement
@@ -162,7 +166,7 @@ Plain unbounded numeric value primitive element.
 
 Displays a numeric value without a progress scale or rating interpretation. Use unit to communicate the measurement context; no range is imposed by this model.
 
-Extends [RepresentableElement](#representableelement).
+Extends [UiElement](#uielement).
 
 - Widget: `number-unbounded`
 
@@ -173,6 +177,7 @@ Extends [RepresentableElement](#representableelement).
 | `unit` | string | No |  | Optional unit suffix (e.g. "px", "ms", "MB") Short unit label appended or otherwise associated with the displayed value. Include only the unit text, not a second copy of the number. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
 | `representation` | [Representation](#representation) | No | `plain` | Display representation mode Selects ordinary inline text or a badge pill. Defaults to plain when omitted. |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 
 ### NumberBoundedStarsElement
@@ -214,6 +219,7 @@ Extends [UiElement](#uielement).
 | `label` | string | No |  | Optional custom text label override (e.g. "68 / 100") Optional readout text to use instead of a renderer-generated value and range label. — Meter bound: `label` |
 | `unit` | string | No |  | Optional unit suffix (e.g. "%") Unit associated with the value, such as a percent sign. This affects display only and does not convert the numeric value. — Meter bound: `unit` |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 
 ### BooleanElement
@@ -222,7 +228,7 @@ Boolean value primitive with text or badge presentation.
 
 Displays a boolean state using text or a badge. The representation determines whether true/false labels or a colored badge are used; configured labels and tone are presentation choices only.
 
-Extends [RepresentableElement](#representableelement).
+Extends [UiElement](#uielement).
 
 - Widget: `boolean`
 
@@ -235,6 +241,7 @@ Extends [RepresentableElement](#representableelement).
 | `tone` | [Tone](#tone) | No | `neutral` | Semantic color tone when rendered as badge Semantic color treatment for badge presentation; it has no effect in plain representation. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
 | `representation` | [Representation](#representation) | No | `plain` | Display representation mode Selects ordinary inline text or a badge pill. Defaults to plain when omitted. |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 
 ### TimestampElement
@@ -284,7 +291,7 @@ Monospace code block or formatted code snippet representation.
 
 Use for source-like or preformatted textual content (including XML, JSON, and YAML) that should be rendered in a code-oriented style. The language is a presentation hint; the content is not parsed or validated as code by this contract.
 
-Extends [ContentBlockElement](#contentblockelement).
+Extends [UiElement](#uielement).
 
 - Widget: `code`
 - Aliases: `code`
@@ -293,9 +300,9 @@ Extends [ContentBlockElement](#contentblockelement).
 | Property | Type | Required | Default | Details |
 | --- | --- | --- | --- | --- |
 | `type` | "code" | Yes |  | Discriminator type |
-| `language` | [CodeLanguage](#codelanguage) | No |  | Optional syntax highlighting language identifier Optional syntax hint for the renderer. Supported values describe highlighting modes and do not validate the snippet's syntax. |
 | `value` | string | Yes |  | Raw block text or markup value Source text or markup consumed by the client renderer. The schema treats it as an opaque string and does not validate syntax. |
 | `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
+| `language` | [CodeLanguage](#codelanguage) | No |  | Optional syntax highlighting language identifier Optional syntax hint for the renderer. Supported values describe highlighting modes and do not validate the snippet's syntax. |
 
 
 ### MarkdownBlockElement
@@ -304,7 +311,7 @@ Full Markdown fallback block rendered with core typographic hierarchy, spacing, 
 
 Use this custom-renderer escape hatch when the structured ViewKit elements cannot express the required rich text. Markdown rendering is a presentation fallback; prefer typed elements when consumers need to inspect individual values.
 
-Extends [ContentBlockElement](#contentblockelement).
+Extends [UiElement](#uielement).
 
 - Widget: `markdown`
 - Aliases: `markdown`
@@ -323,7 +330,7 @@ Sandboxed HTML rendering escape hatch.
 
 Use only when structured elements or Markdown cannot represent the required content. Rendering occurs in a sandboxed host context, but callers should still avoid embedding untrusted content and should not assume access to application privileges.
 
-Extends [ContentBlockElement](#contentblockelement).
+Extends [UiElement](#uielement).
 
 - Widget: `html`
 - Aliases: `html`
@@ -530,35 +537,6 @@ Every concrete visual element carries a type discriminator whose literal value s
 
 | Property | Type | Required | Default | Details |
 | --- | --- | --- | --- | --- |
-| `type` | string | Yes |  | Discriminator property identifying the concrete visual component Concrete element tag. Derived models narrow this string to a literal such as string, table, or image-ref; it is used for polymorphic decoding and renderer selection. |
-
-
-### RepresentableElement
-
-Intermediate base model for scalar primitives supporting plain or badge representation.
-
-Shared contract for compact scalar primitives (booleans, aspect ratios, dimensions, unbounded numbers) that can render either as ordinary inline text or as a read-only badge pill.
-
-Extends [UiElement](#uielement).
-
-| Property | Type | Required | Default | Details |
-| --- | --- | --- | --- | --- |
-| `representation` | [Representation](#representation) | No | `plain` | Display representation mode Selects ordinary inline text or a badge pill. Defaults to plain when omitted. |
-| `type` | string | Yes |  | Discriminator property identifying the concrete visual component Concrete element tag. Derived models narrow this string to a literal such as string, table, or image-ref; it is used for polymorphic decoding and renderer selection. |
-
-
-### ContentBlockElement
-
-Intermediate base model for block-level code and markup elements.
-
-Shared contract for custom-rendered block elements carrying a raw text or markup payload and optional copy affordance.
-
-Extends [UiElement](#uielement).
-
-| Property | Type | Required | Default | Details |
-| --- | --- | --- | --- | --- |
-| `value` | string | Yes |  | Raw block text or markup value Source text or markup consumed by the client renderer. The schema treats it as an opaque string and does not validate syntax. |
-| `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
 | `type` | string | Yes |  | Discriminator property identifying the concrete visual component Concrete element tag. Derived models narrow this string to a literal such as string, table, or image-ref; it is used for polymorphic decoding and renderer selection. |
 
 

@@ -1,11 +1,13 @@
 import {
   type AiModelImageGenerationSpecification,
   type ApiHelper,
+  boolean,
   createUiContainer,
   GenerationError,
   GenerationErrorCode,
   GenerationExecutionMode,
   type GenerationInputSlotRole,
+  GenerationParameterRole,
   type GenerationProviderState,
   type ImageFeature,
   ImageFeatureFormat,
@@ -18,8 +20,13 @@ import {
   numberUnbounded,
   string,
   StringRepresentation,
+  surface,
+  SurfaceVariant,
   table,
+  tableColumn,
+  TableColumnAlign,
   type TableRow,
+  TextIntensity,
   type UiContainer,
   type UiElement
 } from "@picteus/extension-sdk";
@@ -183,32 +190,73 @@ export class MagnificImageGenerator
 
   public buildRecipeUi(instructions: Record<string, unknown>): UiContainer
   {
+    const elements: UiElement[] = [];
     const rows: TableRow[] = [];
     for (const field of RECIPE_UI_FIELDS)
     {
       const value = instructions[field.key];
+      const roleOptions = field.role === undefined ? {} : { role: field.role };
+      if (field.role === GenerationParameterRole.Prompt && typeof value === "string" && value.trim().length > 0)
+      {
+        const promptOptions =
+          {
+            representation: StringRepresentation.multiline,
+            modifiers: { copyable: true },
+            role: GenerationParameterRole.Prompt
+          };
+        elements.push(
+          surface(
+            [ string(value, promptOptions) ],
+            { title: "Prompt", variant: SurfaceVariant.plain }
+          )
+        );
+        continue;
+      }
+
       if (typeof value === "string" && value.trim().length > 0)
       {
         rows.push(this.createRecipeRow(
           field.label,
           field.isMultiline === true
-            ? string(value, { representation: StringRepresentation.multiline, modifiers: { copyable: true } })
-            : string(value)
+            ? string(value, { representation: StringRepresentation.multiline, modifiers: { copyable: true }, ...roleOptions })
+            : string(value, field.role === undefined ? undefined : roleOptions)
         ));
       }
       else if (typeof value === "number" && Number.isFinite(value) === true)
       {
-        rows.push(this.createRecipeRow(field.label, numberUnbounded(value, field.unit === undefined ? undefined : { unit: field.unit })));
+        const numberOptions =
+          {
+            ...(field.unit === undefined ? {} : { unit: field.unit }),
+            ...roleOptions
+          };
+        rows.push(this.createRecipeRow(field.label, numberUnbounded(value, numberOptions)));
       }
       else if (typeof value === "boolean")
       {
-        rows.push(this.createRecipeRow(field.label, string(value === true ? "Yes" : "No")));
+        rows.push(this.createRecipeRow(field.label, boolean(value, field.role === undefined ? undefined : roleOptions)));
       }
     }
 
-    return createUiContainer({
-      elements: rows.length > 0 ? [ table(rows, { isStriped: false, withColumnSeparators: false, withRowSeparators: true }) ] : []
-    });
+    if (rows.length > 0)
+    {
+      const tableOptions =
+        {
+          isStriped: true,
+          columns:
+            [
+              tableColumn(),
+              tableColumn({ align: TableColumnAlign.right })
+            ]
+        };
+      elements.push(
+        surface(
+          [ table(rows, tableOptions) ],
+          { title: "Parameters", variant: SurfaceVariant.outlined }
+        )
+      );
+    }
+
+    return createUiContainer({ elements });
   }
 
   private async downloadDeclaredSlots(
@@ -295,8 +343,7 @@ export class MagnificImageGenerator
         shouldUseInstructionsPrompt: true,
         extraInstructions: { model: modelTag }
       });
-      const recipeInstructions = recipe.prompt.kind === "instructions" ? recipe.prompt.value : {};
-      const uiContainer = this.buildRecipeUi(recipeInstructions);
+      const uiContainer = this.apiHelper.generation.buildRecipeUi(request);
       const extraFeatures: ImageFeature[] = [];
       if (request.prompt !== undefined && request.prompt.length > 0)
       {
@@ -333,7 +380,7 @@ export class MagnificImageGenerator
 
   private createRecipeRow(label: string, value: UiElement): TableRow
   {
-    return { cells: [ string(label), value ] };
+    return { cells: [ string(label, { modifiers: { intensity: TextIntensity.low } }), value ] };
   }
 
   private toGenerationError(error: unknown): GenerationError

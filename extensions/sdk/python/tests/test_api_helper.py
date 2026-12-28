@@ -547,6 +547,86 @@ class GenerationApiHelperTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(mid_sleep_context.exception.code, GenerationErrorCode.CANCELLED)
         self.assertEqual(mid_sleep_attempts, 1)
 
+    def test_build_recipe_ui_uses_parameter_schema_semantics_and_overrides(self) -> None:
+        from picteus_extension_sdk.api_helper.generation_api_helper import RecipeUiExtraField
+        from picteus_extension_sdk.generated.generation_parameter_roles import GenerationParameterRole
+        from picteus_extension_sdk.generated.view_kit import number_meter, string
+
+        context = create_mock_api_helper_context()
+        request = create_sample_generation_request(
+            prompt="A lighthouse at dusk",
+            outputFormat="webp",
+            outputCount=2,
+            aiModel={
+                "technicalId": "sample-model",
+                "name": "Sample Model",
+                "modalities": [],
+                "specifications": {
+                    "imageGeneration": {
+                        "parameters": {
+                            "type": "object",
+                            "properties": {
+                                "size": {"type": "string", "title": "Size", "semantics": {"role": "dimensions"}},
+                                "width": {"type": "integer", "title": "Width", "semantics": {"role": "width"}},
+                                "seed": {"type": "integer", "title": "Seed", "semantics": {"role": "seed"}},
+                                "enhancePrompt": {"type": "boolean", "title": "Enhance prompt", "semantics": {"role": "promptEnhancement"}},
+                                "outputCompression": {"type": "integer", "title": "Output compression"},
+                                "hiddenField": {"type": "string", "title": "Hidden field"}
+                            }
+                        }
+                    }
+                }
+            },
+            parameters={
+                "size": "1024x768",
+                "width": 1024,
+                "seed": 42,
+                "enhancePrompt": True,
+                "outputCompression": 85,
+                "hiddenField": "skip-me"
+            }
+        )
+
+        ui_container = context.helper.generation.build_recipe_ui(
+            request,
+            excluded_parameter_keys=["hiddenField"],
+            should_include_output_count=True,
+            parameter_overrides={
+                "outputCompression": number_meter(value=85.0, minimum=0.0, maximum=100.0, unit="%")
+            },
+            extra_fields=[RecipeUiExtraField(label="Upsampled prompt", element=string(value="Expanded prompt"))]
+        )
+
+        self.assertEqual(len(ui_container.elements), 2)
+        prompt_surface = ui_container.elements[0]
+        self.assertEqual(prompt_surface.type, "surface")
+        self.assertEqual(prompt_surface.title, "Prompt")
+        self.assertEqual(prompt_surface.elements[0].value, "A lighthouse at dusk")
+        self.assertEqual(prompt_surface.elements[0].role, GenerationParameterRole.PROMPT)
+
+        parameters_surface = ui_container.elements[1]
+        self.assertEqual(parameters_surface.type, "surface")
+        self.assertEqual(parameters_surface.title, "Parameters")
+        table_element = parameters_surface.elements[0]
+        rows_by_label = {row.cells[0].value: row.cells[1] for row in table_element.rows}
+
+        self.assertNotIn("Prompt", rows_by_label)
+        self.assertEqual(rows_by_label["Size"].type, "dimensions")
+        self.assertEqual(rows_by_label["Size"].width, 1024)
+        self.assertEqual(rows_by_label["Size"].height, 768)
+        self.assertEqual(rows_by_label["Size"].role, GenerationParameterRole.DIMENSIONS)
+        self.assertEqual(rows_by_label["Width"].unit, "px")
+        self.assertEqual(rows_by_label["Width"].role, GenerationParameterRole.WIDTH)
+        self.assertEqual(rows_by_label["Seed"].role, GenerationParameterRole.SEED)
+        self.assertEqual(rows_by_label["Enhance prompt"].type, "boolean")
+        self.assertEqual(rows_by_label["Enhance prompt"].role, GenerationParameterRole.PROMPT_ENHANCEMENT)
+        self.assertEqual(rows_by_label["Output compression"].type, "number-meter")
+        self.assertNotIn("Hidden field", rows_by_label)
+        self.assertEqual(rows_by_label["Output format"].value, "WEBP")
+        self.assertEqual(rows_by_label["Output format"].role, GenerationParameterRole.OUTPUT_FORMAT)
+        self.assertEqual(rows_by_label["Output count"].value, 2.0)
+        self.assertEqual(rows_by_label["Upsampled prompt"].value, "Expanded prompt")
+
 
 if __name__ == "__main__":
     unittest.main()

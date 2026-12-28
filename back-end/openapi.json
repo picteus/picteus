@@ -6764,6 +6764,49 @@
         ],
         "description": "The task modalities the AI model is compatible with"
       },
+      "GenerationParameterRole": {
+        "type": "string",
+        "enum": [
+          "prompt",
+          "negativePrompt",
+          "promptEnhancement",
+          "aspectRatio",
+          "dimensions",
+          "width",
+          "height",
+          "resolution",
+          "quality",
+          "seed",
+          "inferenceSteps",
+          "guidanceScale",
+          "strength",
+          "sampler",
+          "scheduler",
+          "style",
+          "outputFormat",
+          "background",
+          "safetyTolerance",
+          "upscaleFactor"
+        ],
+        "description": "Canonical semantic role of this generation parameter"
+      },
+      "GenerationParameterSemantics": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "description": "Canonical semantic role of this generation parameter",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationParameterRole"
+              }
+            ]
+          }
+        },
+        "description": "Semantic role metadata of an AI model generation parameter",
+        "required": [
+          "role"
+        ]
+      },
       "GenerationExecutionMode": {
         "type": "string",
         "enum": [
@@ -7001,8 +7044,23 @@
           },
           "parameters": {
             "type": "object",
-            "description": "Model-specific generation parameter schema following the shared form-parameters JSON Schema contract",
-            "additionalProperties": true
+            "description": "Model-specific generation parameter schema following the shared form-parameters JSON Schema contract; each input property may declare an optional \"semantics\" object with a canonical \"role\".",
+            "additionalProperties": true,
+            "properties": {
+              "properties": {
+                "type": "object",
+                "description": "Map of input parameter names to their Draft-07 JSON Schema definitions",
+                "additionalProperties": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "properties": {
+                    "semantics": {
+                      "$ref": "#/components/schemas/GenerationParameterSemantics"
+                    }
+                  }
+                }
+              }
+            }
           }
         },
         "description": "Image generation specification and parameter schema for an AI model",

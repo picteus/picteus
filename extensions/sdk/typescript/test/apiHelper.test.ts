@@ -9,14 +9,20 @@ import {
   GenerationError,
   GenerationErrorCode,
   GenerationInputSlotRole,
+  GenerationParameterRole,
   type GenerationRecipe,
   GenerationRecipeVersion,
   ImageFeatureFormat,
   ImageFeatureType,
   ImageFormat,
   ImageResizeRender,
+  numberMeter,
   PromptKind,
   Software,
+  string,
+  type StringElement,
+  type SurfaceElement,
+  type TableElement,
   type UiContainer
 } from "../dist/index.js";
 import {
@@ -607,6 +613,93 @@ describe("GenerationApiHelper", () =>
       (error: unknown) => error instanceof GenerationError && error.code === GenerationErrorCode.Cancelled
     );
     assert.equal(midSleepAttempts, 1);
+  });
+
+  it("buildRecipeUi renders schema-driven rows with semantic roles, overrides, and extra fields", (): void =>
+  {
+    const { helper } = createMockApiHelperContext();
+    const request = createSampleGenerationRequest({
+      prompt: "A lighthouse at dusk",
+      outputFormat: ImageFormat.Webp,
+      outputCount: 2,
+      aiModel: createSampleAiModel({
+        specifications:
+          {
+            imageGeneration:
+              {
+                executionMode: "synchronous" as never,
+                parameters:
+                  {
+                    type: "object",
+                    properties:
+                      {
+                        size: { type: "string", title: "Size", semantics: { role: GenerationParameterRole.Dimensions } },
+                        width: { type: "integer", title: "Width", semantics: { role: GenerationParameterRole.Width } },
+                        seed: { type: "integer", title: "Seed", semantics: { role: GenerationParameterRole.Seed } },
+                        enhancePrompt: { type: "boolean", title: "Enhance prompt", semantics: { role: GenerationParameterRole.PromptEnhancement } },
+                        outputCompression: { type: "integer", title: "Output compression" },
+                        hiddenField: { type: "string", title: "Hidden field" }
+                      }
+                  }
+              }
+          }
+      }),
+      parameters:
+        {
+          size: "1024x768",
+          width: 1024,
+          seed: 42,
+          enhancePrompt: true,
+          outputCompression: 85,
+          hiddenField: "skip-me"
+        }
+    });
+
+    const uiContainer = helper.generation.buildRecipeUi(request, {
+      excludedParameterKeys: [ "hiddenField" ],
+      shouldIncludeOutputCount: true,
+      parameterOverrides:
+        {
+          outputCompression: numberMeter(85, { minimum: 0, maximum: 100, unit: "%" })
+        },
+      extraFields:
+        [
+          { label: "Upsampled prompt", element: string("Expanded prompt") }
+        ]
+    });
+
+    assert.equal(uiContainer.elements.length, 2);
+    const promptSurface = uiContainer.elements[0] as SurfaceElement;
+    assert.equal(promptSurface.type, "surface");
+    assert.equal(promptSurface.title, "Prompt");
+    assert.equal(promptSurface.elements.length, 1);
+    const promptElement = promptSurface.elements[0] as StringElement;
+    assert.equal(promptElement.value, "A lighthouse at dusk");
+    assert.equal(promptElement.role, GenerationParameterRole.Prompt);
+
+    const parametersSurface = uiContainer.elements[1] as SurfaceElement;
+    assert.equal(parametersSurface.type, "surface");
+    assert.equal(parametersSurface.title, "Parameters");
+    const tableElement = parametersSurface.elements[0] as TableElement;
+    assert.equal(tableElement.type, "table");
+    const rowByLabel = new Map(tableElement.rows.map(row => [ (row.cells[0] as { value: string }).value, row.cells[1] as Record<string, unknown> ]));
+
+    assert.equal(rowByLabel.has("Prompt"), false);
+    assert.equal(rowByLabel.get("Size")?.["type"], "dimensions");
+    assert.equal(rowByLabel.get("Size")?.["width"], 1024);
+    assert.equal(rowByLabel.get("Size")?.["height"], 768);
+    assert.equal(rowByLabel.get("Size")?.["role"], GenerationParameterRole.Dimensions);
+    assert.equal(rowByLabel.get("Width")?.["unit"], "px");
+    assert.equal(rowByLabel.get("Width")?.["role"], GenerationParameterRole.Width);
+    assert.equal(rowByLabel.get("Seed")?.["role"], GenerationParameterRole.Seed);
+    assert.equal(rowByLabel.get("Enhance prompt")?.["type"], "boolean");
+    assert.equal(rowByLabel.get("Enhance prompt")?.["role"], GenerationParameterRole.PromptEnhancement);
+    assert.equal(rowByLabel.get("Output compression")?.["type"], "number-meter");
+    assert.equal(rowByLabel.has("Hidden field"), false);
+    assert.equal(rowByLabel.get("Output format")?.["value"], "WEBP");
+    assert.equal(rowByLabel.get("Output format")?.["role"], GenerationParameterRole.OutputFormat);
+    assert.equal(rowByLabel.get("Output count")?.["value"], 2);
+    assert.equal(rowByLabel.get("Upsampled prompt")?.["value"], "Expanded prompt");
   });
 
 });

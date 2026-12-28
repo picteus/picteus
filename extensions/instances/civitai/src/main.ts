@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -21,7 +22,7 @@ import {
   SetupReason
 } from "@picteus/extension-sdk";
 
-import { CivitaiClient, CivitaiImage, CivitaiRetrieveImageOptions } from "./civitaiClient.js";
+import { CivitaiApiError, CivitaiClient, CivitaiImage, CivitaiRetrieveImageOptions } from "./civitaiClient.js";
 import { CitivaiImageData, CivitaiAnalyzer } from "./civitaiAnalyzer.js";
 
 
@@ -29,6 +30,16 @@ class CivitaiExtension extends PicteusExtension
 {
 
   private static readonly IDENTITY_FEATURE_NAME = "id";
+
+  private static readonly GET_IMAGE_DELAY_MILLISECONDS = 500;
+
+  private static readonly TOO_MANY_REQUESTS_STATUS_CODE = 429;
+
+  private static readonly MAXIMUM_RATE_LIMIT_RETRIES = 4;
+
+  private static readonly INITIAL_RETRY_DELAY_MILLISECONDS = 2_000;
+
+  private static readonly MAXIMUM_RETRY_DELAY_MILLISECONDS = 30_000;
 
   private repository?: Repository;
 
@@ -96,7 +107,7 @@ class CivitaiExtension extends PicteusExtension
     let civitaiImages: CivitaiImage[];
     if (isFromImage === true)
     {
-      const civitaiImage = await client.getImage(Number.parseInt(sourceIdentifier, 10));
+      const civitaiImage = await this.fetchCivitaiImage(communicator, client, Number.parseInt(sourceIdentifier, 10));
       if (civitaiImage === undefined)
       {
         communicator.sendLog(`The Civitai image with id '${sourceIdentifier}' was not found`, "warn");
@@ -212,20 +223,13 @@ class CivitaiExtension extends PicteusExtension
     const imagesHelper = this.getApiHelper().images;
     for (const imageId of imageIds)
     {
-      const metadataJson = await imagesHelper.getMetadataJson(imageId);
-      const targetPrinterMetadataRaw = metadataJson?.["TargetPrinter"];
-      if (typeof targetPrinterMetadataRaw === "string")
+      const applicationMetadata = await imagesHelper.getApplicationMetadata(imageId);
+      const civitaiMetadataItem = applicationMetadata.items.find(item => item.extensionId === this.extensionId);
+      const rawId = civitaiMetadataItem?.value?.id;
+      const civitaiIdentity = typeof rawId === "number" ? rawId : (typeof rawId === "string" ? Number.parseInt(rawId, 10) : Number.NaN);
+      if (Number.isNaN(civitaiIdentity) === false)
       {
-        const targetPrinterMetadata = JSON.parse(targetPrinterMetadataRaw);
-        const picteusMetadataItems = targetPrinterMetadata["picteus"];
-        if (picteusMetadataItems !== undefined)
-        {
-          const picteusMetadata: { id: number } = picteusMetadataItems["civitai"];
-          if (picteusMetadata !== undefined)
-          {
-            await this.reindexCivitaiImage(communicator, client, retriever, picteusMetadata.id, imageId);
-          }
-        }
+        await this.reindexCivitaiImage(communicator, client, retriever, civitaiIdentity, imageId);
       }
     }
   }
@@ -247,17 +251,55 @@ class CivitaiExtension extends PicteusExtension
     }
   }
 
+  private async fetchCivitaiImage(communicator: Communicator, client: CivitaiClient, civitaiImageId: number): Promise<CivitaiImage | undefined>
+  {
+    await sleep(CivitaiExtension.GET_IMAGE_DELAY_MILLISECONDS);
+    for (let attemptIndex = 0; attemptIndex <= CivitaiExtension.MAXIMUM_RATE_LIMIT_RETRIES; attemptIndex++)
+    {
+      try
+      {
+        return await client.getImage(civitaiImageId);
+      }
+      catch (error: unknown)
+      {
+        const isRateLimited = error instanceof CivitaiApiError && error.statusCode === CivitaiExtension.TOO_MANY_REQUESTS_STATUS_CODE;
+        if (isRateLimited === false || attemptIndex >= CivitaiExtension.MAXIMUM_RATE_LIMIT_RETRIES)
+        {
+          throw error;
+        }
+        const computedBackoffMilliseconds = Math.min(
+          CivitaiExtension.INITIAL_RETRY_DELAY_MILLISECONDS * (2 ** attemptIndex),
+          CivitaiExtension.MAXIMUM_RETRY_DELAY_MILLISECONDS
+        );
+        const retryDelayMilliseconds = error.retryAfterMilliseconds === undefined
+          ? computedBackoffMilliseconds
+          : Math.min(Math.max(error.retryAfterMilliseconds, CivitaiExtension.GET_IMAGE_DELAY_MILLISECONDS), CivitaiExtension.MAXIMUM_RETRY_DELAY_MILLISECONDS);
+        communicator.sendLog(
+          `Civitai API rate limit reached (HTTP 429) for image '${civitaiImageId}'; retrying in ${retryDelayMilliseconds} ms (attempt ${attemptIndex + 1}/${CivitaiExtension.MAXIMUM_RATE_LIMIT_RETRIES})`,
+          "warn"
+        );
+        await sleep(retryDelayMilliseconds);
+      }
+    }
+    return undefined;
+  }
+
   private async reindexCivitaiImage(communicator: Communicator, client: CivitaiClient, retriever: CivitaiAnalyzer, civitaiIdentity: number, imageId: string): Promise<void>
   {
-    const civitaiImage = await client.getImage(civitaiIdentity);
+    const civitaiImage = await this.fetchCivitaiImage(communicator, client, civitaiIdentity);
     if (civitaiImage !== undefined)
     {
       communicator.forEntity({ type: "image", id: imageId });
       communicator.sendLog(`Reindexing the image with id '${civitaiIdentity}'`, "info");
       const data: CitivaiImageData = retriever.computeData(civitaiImage);
-      await this.getApiHelper().images.ensureRecipe(imageId, data.recipe, {
+      await this.getApiHelper().images.setRecipe(imageId, data.recipe, {
         uiContainer: data.uiContainer,
         extraFeatures: this.computeExtraFeatures(data)
+      });
+      await this.getImageApi().imageSetApplicationMetadata({
+        id: imageId,
+        extensionId: this.extensionId,
+        imageSetApplicationMetadataRequestInner: [ data.recipe ]
       });
     }
   }
@@ -349,7 +391,7 @@ class CivitaiExtension extends PicteusExtension
       try
       {
         communicator.sendLog(`Fetching Civitai metadata for image with ID '${civitaiImageId}'...`, "debug");
-        const civitaiImage = await client.getImage(civitaiImageId);
+        const civitaiImage = await this.fetchCivitaiImage(communicator, client, civitaiImageId);
         if (civitaiImage === undefined || !civitaiImage.url)
         {
           communicator.sendLog(`Image with ID '${civitaiImageId}' was not found on Civitai or has no URL`, "warn");

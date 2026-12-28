@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert/strict";
 
-import type { CollapsibleGroupElement, FlowingElement, TableElement } from "@picteus/extension-sdk";
+import type { CollapsibleGroupElement, StringElement, SurfaceElement, TableElement } from "@picteus/extension-sdk";
 
 import { type CivitaiAspectRatio, type CivitaiImageMeta as ImageMeta } from "./civitaiClient.js";
 import { CivitaiAnalyzer } from "./civitaiAnalyzer.js";
@@ -70,10 +70,19 @@ test("toUiContainer creates expected primary table and collapsible details", () 
   const uiContainer = retriever.toUiContainer(meta);
 
   assert.ok(uiContainer);
-  assert.equal(uiContainer.elements.length, 3);
+  assert.equal(uiContainer.elements.length, 4);
 
-  // 1. Primary section: Table
-  const primaryElement = uiContainer.elements[0] as TableElement;
+  // 0. Prompt section: Surface
+  const promptSurface = uiContainer.elements[0] as SurfaceElement;
+  assert.equal(promptSurface.type, "surface");
+  assert.equal(promptSurface.title, "Prompt");
+  assert.equal((promptSurface.elements[0] as StringElement).role, "prompt");
+
+  // 1. Primary section: Parameters Surface -> Table
+  const parametersSurface = uiContainer.elements[1] as SurfaceElement;
+  assert.equal(parametersSurface.type, "surface");
+  assert.equal(parametersSurface.title, "Parameters");
+  const primaryElement = parametersSurface.elements[0] as TableElement;
   assert.equal(primaryElement.type, "table");
   assert.ok(primaryElement.rows.length > 0);
 
@@ -85,13 +94,9 @@ test("toUiContainer creates expected primary table and collapsible details", () 
     }
   );
 
-  // Prompt must be present and immediately precede Negative Prompt
-  assert.ok(primaryRowLabels.includes("Prompt"));
-  const promptIndex = primaryRowLabels.indexOf("Prompt");
-  const negativePromptIndex = primaryRowLabels.indexOf("Negative Prompt");
-  assert.ok(promptIndex !== -1);
-  assert.ok(negativePromptIndex !== -1);
-  assert.equal(promptIndex + 1, negativePromptIndex);
+  // Prompt is in its dedicated surface, Negative Prompt starts the parameters table
+  assert.equal(primaryRowLabels.includes("Prompt"), false);
+  assert.equal(primaryRowLabels[0], "Negative Prompt");
 
   // Core parameters must be present
   assert.ok(primaryRowLabels.includes("Negative Prompt"));
@@ -110,10 +115,7 @@ test("toUiContainer creates expected primary table and collapsible details", () 
   // Check Dimension cell content
   const dimensionRowIndex = primaryRowLabels.indexOf("Dimensions");
   const dimensionRow = primaryElement.rows[dimensionRowIndex];
-  const dimensionValueCell = dimensionRow.cells[1] as FlowingElement;
-  assert.equal(dimensionValueCell.type, "flowing");
-  assert.equal(dimensionValueCell.elements.length, 2);
-  const dimensionTextElement = dimensionValueCell.elements[0] as {
+  const dimensionTextElement = dimensionRow.cells[1] as {
     type: string;
     width: number;
     height: number;
@@ -123,12 +125,9 @@ test("toUiContainer creates expected primary table and collapsible details", () 
   assert.equal(dimensionTextElement.width, 1024);
   assert.equal(dimensionTextElement.height, 1024);
   assert.equal(dimensionTextElement.modifiers?.copyable, true);
-  const dimensionRatioElement = dimensionValueCell.elements[1] as { type: string; value: number; };
-  assert.equal(dimensionRatioElement.type, "ratio");
-  assert.equal(dimensionRatioElement.value, 1);
 
   // 2. Civitai Resources section: Collapsible Group
-  const resourcesElement = uiContainer.elements[1] as CollapsibleGroupElement;
+  const resourcesElement = uiContainer.elements[2] as CollapsibleGroupElement;
   assert.equal(resourcesElement.type, "collapsible-group");
   assert.equal(resourcesElement.title, "Civitai Resources");
   assert.equal(resourcesElement.defaultExpanded, false);
@@ -160,7 +159,7 @@ test("toUiContainer creates expected primary table and collapsible details", () 
   assert.equal(row1Cells[1].modifiers?.copyable, true);
 
   // 3. Secondary section: Collapsible Group
-  const secondaryElement = uiContainer.elements[2] as CollapsibleGroupElement;
+  const secondaryElement = uiContainer.elements[3] as CollapsibleGroupElement;
   assert.equal(secondaryElement.type, "collapsible-group");
   assert.equal(secondaryElement.title, "Details");
   assert.equal(secondaryElement.defaultExpanded, false);
@@ -206,11 +205,13 @@ test("toUiContainer handles empty and minimal metadata gracefully", () =>
   const emptyContainer = retriever.toUiContainer({});
   assert.equal(emptyContainer.elements.length, 0);
 
-  // Minimal metadata with only prompt produces 1 table element with Prompt
+  // Minimal metadata with only prompt produces 1 Prompt surface
   const promptOnlyContainer = retriever.toUiContainer({ prompt: "lone prompt" });
   assert.equal(promptOnlyContainer.elements.length, 1);
-  const promptTable = promptOnlyContainer.elements[0] as TableElement;
-  assert.equal((promptTable.rows[0].cells[0] as { value?: string }).value, "Prompt");
+  const promptSurface = promptOnlyContainer.elements[0] as SurfaceElement;
+  assert.equal(promptSurface.type, "surface");
+  assert.equal(promptSurface.title, "Prompt");
+  assert.equal((promptSurface.elements[0] as StringElement).value, "lone prompt");
 
   // Partial metadata with invalid/default seed (-1)
   const partialContainer = retriever.toUiContainer({
@@ -220,7 +221,10 @@ test("toUiContainer handles empty and minimal metadata gracefully", () =>
   });
 
   assert.equal(partialContainer.elements.length, 1);
-  const tableElement = partialContainer.elements[0] as TableElement;
+  const partialSurface = partialContainer.elements[0] as SurfaceElement;
+  assert.equal(partialSurface.type, "surface");
+  assert.equal(partialSurface.title, "Parameters");
+  const tableElement = partialSurface.elements[0] as TableElement;
   const labels = tableElement.rows.map((row) => (row.cells[0] as { value?: string; }).value);
   assert.ok(labels.includes("Model"));
   assert.ok(labels.includes("Steps"));
@@ -247,14 +251,18 @@ test("toUiContainer handles dynamic extra properties and resources list", () =>
     };
 
   const uiContainer = retriever.toUiContainer(meta);
-  assert.equal(uiContainer.elements.length, 3);
+  assert.equal(uiContainer.elements.length, 4);
 
-  const primaryTable = uiContainer.elements[0] as TableElement;
+  const promptSurface = uiContainer.elements[0] as SurfaceElement;
+  assert.equal(promptSurface.type, "surface");
+  assert.equal(promptSurface.title, "Prompt");
+
+  const primaryTable = (uiContainer.elements[1] as SurfaceElement).elements[0] as TableElement;
   const primaryLabels = primaryTable.rows.map((row) => (row.cells[0] as { value?: string; }).value);
   assert.ok(primaryLabels.includes("Model"));
-  assert.ok(primaryLabels.includes("Prompt"));
+  assert.equal(primaryLabels.includes("Prompt"), false);
 
-  const resourcesGroup = uiContainer.elements[1] as CollapsibleGroupElement;
+  const resourcesGroup = uiContainer.elements[2] as CollapsibleGroupElement;
   assert.equal(resourcesGroup.type, "collapsible-group");
   assert.equal(resourcesGroup.title, "Resources");
   assert.equal(resourcesGroup.defaultExpanded, false);
@@ -284,7 +292,7 @@ test("toUiContainer handles dynamic extra properties and resources list", () =>
   assert.equal(resourceRow0Cells[2].value, 0.6);
   assert.equal(resourceRow0Cells[2].modifiers?.copyable, true);
 
-  const secondaryGroup = uiContainer.elements[2] as CollapsibleGroupElement;
+  const secondaryGroup = uiContainer.elements[3] as CollapsibleGroupElement;
   assert.equal(secondaryGroup.type, "collapsible-group");
   assert.equal(secondaryGroup.title, "Details");
   const secondaryTable = secondaryGroup.elements[0] as TableElement;
@@ -365,7 +373,7 @@ test("toUiContainer handles resources table with Type, Name, Weight columns igno
     resources: []
   });
   assert.equal(emptyContainer.elements.length, 1);
-  assert.equal(emptyContainer.elements[0].type, "table");
+  assert.equal(emptyContainer.elements[0].type, "surface");
 
   // Resources with extra ignored fields, modelName fallback, and missing weight
   const container = retriever.toUiContainer({
@@ -433,10 +441,10 @@ test("toUiContainer shifts width and height into Dimension entry with ratio and 
     };
 
   const uiContainer = retriever.toUiContainer(meta);
-  assert.equal(uiContainer.elements.length, 2);
+  assert.equal(uiContainer.elements.length, 3);
 
-  // 1. Primary table
-  const primaryTable = uiContainer.elements[0] as TableElement;
+  // 1. Primary table inside Parameters surface
+  const primaryTable = (uiContainer.elements[1] as SurfaceElement).elements[0] as TableElement;
   const primaryLabels = primaryTable.rows.map((row) => (row.cells[0] as { value?: string; }).value);
   assert.ok(primaryLabels.includes("Dimensions"));
   assert.equal(primaryLabels.includes("width"), false);
@@ -445,11 +453,7 @@ test("toUiContainer shifts width and height into Dimension entry with ratio and 
 
   const dimensionRowIndex = primaryLabels.indexOf("Dimensions");
   const dimensionRow = primaryTable.rows[dimensionRowIndex];
-  const dimensionCell = dimensionRow.cells[1] as FlowingElement;
-  assert.equal(dimensionCell.type, "flowing");
-  assert.equal(dimensionCell.elements.length, 2);
-
-  const textElement = dimensionCell.elements[0] as {
+  const textElement = dimensionRow.cells[1] as {
     type: string;
     width: number;
     height: number;
@@ -460,12 +464,8 @@ test("toUiContainer shifts width and height into Dimension entry with ratio and 
   assert.equal(textElement.height, 768);
   assert.equal(textElement.modifiers?.copyable, true);
 
-  const ratioElement = dimensionCell.elements[1] as { type: string; value: number; };
-  assert.equal(ratioElement.type, "ratio");
-  assert.equal(ratioElement.value, 1024 / 768);
-
   // 2. Secondary collapsible table
-  const secondaryGroup = uiContainer.elements[1] as CollapsibleGroupElement;
+  const secondaryGroup = uiContainer.elements[2] as CollapsibleGroupElement;
   assert.equal(secondaryGroup.type, "collapsible-group");
   assert.equal(secondaryGroup.title, "Details");
   const secondaryTable = secondaryGroup.elements[0] as TableElement;
@@ -515,19 +515,15 @@ test("toUiContainer extracts Dimensions from aspectRatio object when top-level w
     };
 
   const uiContainer = analyzer.toUiContainer(meta);
-  assert.equal(uiContainer.elements.length, 1);
+  assert.equal(uiContainer.elements.length, 2);
 
-  const primaryTable = uiContainer.elements[0] as TableElement;
+  const primaryTable = (uiContainer.elements[1] as SurfaceElement).elements[0] as TableElement;
   const primaryLabels = primaryTable.rows.map((row) => (row.cells[0] as { value?: string; }).value);
   assert.ok(primaryLabels.includes("Dimensions"));
 
   const dimensionRowIndex = primaryLabels.indexOf("Dimensions");
   const dimensionRow = primaryTable.rows[dimensionRowIndex];
-  const dimensionCell = dimensionRow.cells[1] as FlowingElement;
-  assert.equal(dimensionCell.type, "flowing");
-  assert.equal(dimensionCell.elements.length, 2);
-
-  const textElement = dimensionCell.elements[0] as {
+  const textElement = dimensionRow.cells[1] as {
     type: string;
     width: number;
     height: number;
@@ -537,9 +533,41 @@ test("toUiContainer extracts Dimensions from aspectRatio object when top-level w
   assert.equal(textElement.width, 768);
   assert.equal(textElement.height, 1376);
   assert.equal(textElement.modifiers?.copyable, true);
+});
 
-  const ratioElement = dimensionCell.elements[1] as { type: string; value: number; };
-  assert.equal(ratioElement.type, "ratio");
-  assert.equal(ratioElement.value, 768 / 1376);
+test("computeData infers aspectRatio from meta.width/height, meta.Size, and image.width/height", () =>
+{
+  const analyzer = new CivitaiAnalyzer();
+
+  const fromMetaDimensions = analyzer.computeData({
+    id: 1,
+    url: "https://civitai.com/images/1",
+    meta: { prompt: "test", width: 1024, height: 768 }
+  });
+  assert.equal(fromMetaDimensions.recipe.aspectRatio, 1024 / 768);
+
+  const fromMetaSize = analyzer.computeData({
+    id: 2,
+    url: "https://civitai.com/images/2",
+    meta: { prompt: "test", Size: "832x1216" }
+  });
+  assert.equal(fromMetaSize.recipe.aspectRatio, 832 / 1216);
+
+  const fromImageDimensions = analyzer.computeData({
+    id: 3,
+    url: "https://civitai.com/images/3",
+    width: 1920,
+    height: 1080,
+    meta: { prompt: "test" }
+  });
+  assert.equal(fromImageDimensions.recipe.aspectRatio, 1920 / 1080);
+
+  const fromSnakeCaseAspectRatio = analyzer.computeData({
+    id: 4,
+    url: "https://civitai.com/images/4",
+    meta: { prompt: "test", Model: "SDXL", aspect_ratio: "16:9" }
+  });
+  assert.equal(fromSnakeCaseAspectRatio.recipe.aspectRatio, 16 / 9);
+  assert.equal(fromSnakeCaseAspectRatio.uiContainer?.toString().includes("aspect_ratio"), false);
 });
 

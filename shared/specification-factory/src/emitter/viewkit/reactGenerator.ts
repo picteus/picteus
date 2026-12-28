@@ -93,10 +93,13 @@ function computeTypeScriptImports(spec: GrammarSpec): string[]
     importNames.add(actionModel.name);
   }
 
-  // We include all standalone models
+  // We include all standalone models (excluding @dslIgnore mixins)
   for (const model of spec.models)
   {
-    importNames.add(model.name);
+    if (model.isDslIgnored !== true)
+    {
+      importNames.add(model.name);
+    }
   }
 
   return Array.from(importNames);
@@ -203,7 +206,40 @@ function generateStyleConstants(): string
     `const MONO_TEXT_STYLE: React.CSSProperties =`,
     `{`,
     `  fontSize: "0.9em"`,
+    `};`,
+    ``,
+    `const TABLE_HEADER_CELL_STYLE: React.CSSProperties =`,
+    `{`,
+    `  verticalAlign: "top",`,
+    `  minWidth: 0,`,
+    `  fontSize: "var(--mantine-font-size-xs)",`,
+    `  fontWeight: 600,`,
+    `  color: "var(--mantine-color-dimmed)",`,
+    `  paddingTop: 4,`,
+    `  paddingBottom: 4,`,
+    `  ...TEXT_WRAP_STYLE`,
     `};`
+  ].join("\n");
+}
+
+function generateTableCellAlignHelpers(): string
+{
+  return [
+    `const TableCellAlignContext = React.createContext<TableColumnAlign | undefined>(undefined);`,
+    ``,
+    `function useTableCellFlexJustify(): "flex-end" | "center" | undefined`,
+    `{`,
+    `  const align = React.useContext(TableCellAlignContext);`,
+    `  if (align === TableColumnAlign.right)`,
+    `  {`,
+    `    return "flex-end";`,
+    `  }`,
+    `  if (align === TableColumnAlign.center)`,
+    `  {`,
+    `    return "center";`,
+    `  }`,
+    `  return undefined;`,
+    `}`
   ].join("\n");
 }
 
@@ -821,8 +857,10 @@ function generateFlowingLayoutBody(): string
     `    }`,
     `  }`,
     ``,
+    `  const flexJustify = useTableCellFlexJustify();`,
+    ``,
     `  return (`,
-    `    <Flex wrap="wrap" align="center" gap="xs" className={className} style={{ width: "100%", ...style }}>`,
+    `    <Flex wrap="wrap" align="center" justify={flexJustify} gap="xs" className={className} style={{ width: "100%", ...style }}>`,
     `      {element.elements.map((childElement, childIndex) => (`,
     `        <React.Fragment key={childIndex}>`,
     `          {childIndex > 0 && renderSeparator(element.separator, childIndex)}`,
@@ -1151,14 +1189,15 @@ function generateStringsWidgetBody(): string
     `  const inlineSeparator = getInlineSeparator(element.separator);`,
     `  const joinedText = element.values.join(inlineSeparator);`,
     ``,
+    `  const flexJustify = useTableCellFlexJustify();`,
     `  const node = isBadge ? (`,
-    `    <Flex wrap="wrap" align="center" gap="xs" className={className} style={{ ...CONSTRAINED_STYLE, ...style }}>`,
+    `    <Flex wrap="wrap" align="center" justify={flexJustify} gap="xs" className={className} style={{ ...CONSTRAINED_STYLE, ...style }}>`,
     `      {element.values.map((itemValue, itemIndex) => (`,
     `        <Badge key={itemIndex} size="sm" variant="light">{itemValue}</Badge>`,
     `      ))}`,
     `    </Flex>`,
     `  ) : isToken ? (`,
-    `    <Flex wrap="wrap" align="center" gap="xs" className={className} style={{ ...CONSTRAINED_STYLE, ...style }}>`,
+    `    <Flex wrap="wrap" align="center" justify={flexJustify} gap="xs" className={className} style={{ ...CONSTRAINED_STYLE, ...style }}>`,
     `      {element.values.map((itemValue, itemIndex) => (`,
     `        <Code key={itemIndex} ff={isMono ? "monospace" : undefined}>{itemValue}</Code>`,
     `      ))}`,
@@ -1471,7 +1510,14 @@ function generateTableLayoutBody(): string
     `          <Table.Thead>`,
     `            <Table.Tr>`,
     `              {element.columns.map((column, columnIndex) => (`,
-    `                <Table.Th key={columnIndex} style={{ textAlign: column.align ?? "left", width: computeColumnWidth(column), minWidth: 0, ...TEXT_WRAP_STYLE }}>`,
+    `                <Table.Th`,
+    `                  key={columnIndex}`,
+    `                  style={{`,
+    `                    textAlign: column.align ?? "left",`,
+    `                    width: computeColumnWidth(column),`,
+    `                    ...TABLE_HEADER_CELL_STYLE`,
+    `                  }}`,
+    `                >`,
     `                  {renderCellContent(column, column.header ?? "")}`,
     `                </Table.Th>`,
     `              ))}`,
@@ -1493,7 +1539,9 @@ function generateTableLayoutBody(): string
     `                    ...(isSubtleSurface ? { paddingTop: rowIndex === 0 ? 0 : 5, paddingBottom: rowIndex === element.rows.length - 1 ? 0 : 5, paddingLeft: 0, paddingRight: cellIndex < row.cells.length - 1 ? 8 : 0, border: "none", verticalAlign: "middle" } : {})`,
     `                  }}`,
     `                >`,
-    `                  {renderCellContent(columnsList[cellIndex], <${UI_ELEMENT_VIEW_NAME} element={cell} onAction={onAction}/>)}`,
+    `                  <TableCellAlignContext.Provider value={columnsList[cellIndex]?.align}>`,
+    `                    {renderCellContent(columnsList[cellIndex], <${UI_ELEMENT_VIEW_NAME} element={cell} onAction={onAction}/>)}`,
+    `                  </TableCellAlignContext.Provider>`,
     `                </Table.Td>`,
     `              ))}`,
     `            </Table.Tr>`,
@@ -1771,31 +1819,21 @@ function generateRootContainerComponent(rootModel: ViewKitModel): string
   return `${propsTypeBlock}\n\n${componentFunctionBlock}`;
 }
 
+function filterUsedImports(imports: readonly string[], bodyContent: string): string[]
+{
+  return imports.filter(importSpecifier =>
+  {
+    const aliasTokens = importSpecifier.split(/\s+as\s+/);
+    const localIdentifier = aliasTokens[aliasTokens.length - 1].trim();
+    return new RegExp(`\\b${localIdentifier}\\b`).test(bodyContent);
+  });
+}
+
 export function generateReactCode(spec: GrammarSpec): string
 {
   const writer = new CodeWriter({ indentSize: 2 });
 
   writer.writeLines(createGeneratedFileHeader("//"));
-  writer.blankLine();
-
-  // We assemble file header with exact imports
-  const typeImports = computeTypeScriptImports(spec);
-
-  const headerLines: string[] = [
-    `import React, { ReactNode } from "react";`,
-    `import {`,
-    MANTINE_IMPORTS.map((importName) => `  ${importName}`).join(",\n"),
-    `} from "@mantine/core";`,
-    `import {`,
-    TABLER_ICON_IMPORTS.map((iconName) => `  ${iconName}`).join(",\n"),
-    `} from "@tabler/icons-react";`,
-    ``,
-    `import {`,
-    typeImports.map((typeName) => `  ${typeName}`).join(",\n"),
-    `} from "${SHARED_CORE_PACKAGE}";`
-  ];
-
-  writer.writeLines(headerLines);
   writer.blankLine();
 
   const componentBlocks: string[] = [
@@ -1804,16 +1842,45 @@ export function generateReactCode(spec: GrammarSpec): string
     generateUiElementViewRenderers(spec),
     generateUiElementViewContextAndProvider(),
     generateCopyableWrapper(),
+    generateTableCellAlignHelpers(),
     generateCharacterTruncateHelper(),
     generateRatioFormatterHelper(),
     generateTimestampFormatterHelper(),
-    ...spec.uiElements.map((elementModel) => generateUiElementComponent(elementModel)),
+    ...spec.uiElements.map(elementModel => generateUiElementComponent(elementModel)),
     generateFreeFormElementComponent(),
-    ...spec.actionElements.map((actionModel) => generateActionElementComponent(actionModel)),
+    ...spec.actionElements.map(actionModel => generateActionElementComponent(actionModel)),
     generatePolymorphicDispatcher(ACTION_ELEMENT_ROOT_NAME, "action", spec.actionElements),
     generatePolymorphicDispatcher(UI_ELEMENT_ROOT_NAME, "element", spec.uiElements),
-    ...spec.rootModels.map((rootModel) => generateRootContainerComponent(rootModel))
+    ...spec.rootModels.map(rootModel => generateRootContainerComponent(rootModel))
   ];
+
+  const bodyContent = componentBlocks.join("\n\n");
+  const usedMantineImports = filterUsedImports(MANTINE_IMPORTS, bodyContent);
+  const usedTablerIconImports = filterUsedImports(TABLER_ICON_IMPORTS, bodyContent);
+  const usedTypeImports = filterUsedImports(computeTypeScriptImports(spec), bodyContent);
+
+  const headerLines: string[] = [
+    `import React, { ReactNode } from "react";`,
+    ...(usedMantineImports.length > 0 ? [
+      `import {`,
+      usedMantineImports.map(importName => `  ${importName}`).join(",\n"),
+      `} from "@mantine/core";`
+    ] : []),
+    ...(usedTablerIconImports.length > 0 ? [
+      `import {`,
+      usedTablerIconImports.map(iconName => `  ${iconName}`).join(",\n"),
+      `} from "@tabler/icons-react";`
+    ] : []),
+    ...(usedTypeImports.length > 0 ? [
+      ``,
+      `import {`,
+      usedTypeImports.map(typeName => `  ${typeName}`).join(",\n"),
+      `} from "${SHARED_CORE_PACKAGE}";`
+    ] : [])
+  ];
+
+  writer.writeLines(headerLines);
+  writer.blankLine();
 
   for (const block of componentBlocks)
   {

@@ -14,6 +14,7 @@ import {
 import { IconAlertTriangle, IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
+import { GenerationParameterRole } from "@picteus/shared-core";
 import {
   AiModelGenerationInputSlot,
   AiModelImageGenerationSpecification,
@@ -36,7 +37,7 @@ import FlexScrollArea from "../../../FlexScrollArea/FlexScrollArea.tsx";
 import ImagePickerField from "../../../ImagePickerField/ImagePickerField.tsx";
 import ModalActions from "../../../ModalActions/ModalActions.tsx";
 import RepositorySelect from "../../../RepositorySelect/RepositorySelect.tsx";
-import RjsfForm, { extractSchemaAndUiSchema } from "../../../RjsfForm/RjsfForm.tsx";
+import RjsfForm, { extractParameterRoles, extractSchemaAndUiSchema } from "../../../RjsfForm/RjsfForm.tsx";
 import { type ImageGenerationInitialModelType } from "../../ImageGenerationModal.tsx";
 import AiModelSelect from "../AiModelSelect/AiModelSelect.tsx";
 
@@ -51,6 +52,102 @@ const SLOT_INFERABLE_MODALITIES: ReadonlySet<AiModelModality> = new Set<AiModelM
     AiModelModality.ImageInpainting
   ]
 );
+
+function isRecord(value: unknown): value is Record<string, unknown>
+{
+  return value !== null && typeof value === "object" && Array.isArray(value) === false;
+}
+
+function isCarriedOverValueCompatible(value: unknown, targetPropertySchema: unknown): boolean
+{
+  if (isRecord(targetPropertySchema) === false)
+  {
+    return false;
+  }
+  if (Array.isArray(targetPropertySchema.enum) === true && targetPropertySchema.enum.includes(value) === false)
+  {
+    return false;
+  }
+  const expectedType = targetPropertySchema.type;
+  if (expectedType === "string" && typeof value !== "string")
+  {
+    return false;
+  }
+  if (expectedType === "boolean" && typeof value !== "boolean")
+  {
+    return false;
+  }
+  if (expectedType === "integer" && (typeof value !== "number" || Number.isInteger(value) === false))
+  {
+    return false;
+  }
+  if (expectedType === "number" && typeof value !== "number")
+  {
+    return false;
+  }
+  if (typeof value === "number")
+  {
+    if (typeof targetPropertySchema.minimum === "number" && value < targetPropertySchema.minimum)
+    {
+      return false;
+    }
+    if (typeof targetPropertySchema.maximum === "number" && value > targetPropertySchema.maximum)
+    {
+      return false;
+    }
+  }
+  return true;
+}
+
+function carryOverParametersByRole(
+  previousParametersSchema: Record<string, unknown> | undefined,
+  nextParametersSchema: Record<string, unknown> | undefined,
+  previousValues: Record<string, unknown>
+): Record<string, unknown>
+{
+  if (previousParametersSchema === undefined || nextParametersSchema === undefined)
+  {
+    return {};
+  }
+  const previousRoles = extractParameterRoles(previousParametersSchema);
+  const nextRoles = extractParameterRoles(nextParametersSchema);
+  if (previousRoles.size === 0 || nextRoles.size === 0)
+  {
+    return {};
+  }
+
+  const valuesByRole = new Map<GenerationParameterRole, unknown>();
+  for (const [ propertyName, role ] of previousRoles.entries())
+  {
+    const value = previousValues[propertyName];
+    if (value !== undefined)
+    {
+      valuesByRole.set(role, value);
+    }
+  }
+
+  const nextProperties = nextParametersSchema.properties;
+  if (isRecord(nextProperties) === false)
+  {
+    return {};
+  }
+
+  const carriedOver: Record<string, unknown> = {};
+  for (const [ propertyName, role ] of nextRoles.entries())
+  {
+    if (valuesByRole.has(role) === false)
+    {
+      continue;
+    }
+    const candidateValue = valuesByRole.get(role);
+    const targetPropertySchema = nextProperties[propertyName];
+    if (isCarriedOverValueCompatible(candidateValue, targetPropertySchema) === true)
+    {
+      carriedOver[propertyName] = candidateValue;
+    }
+  }
+  return carriedOver;
+}
 
 type GenerationComposerPropsType =
   {
@@ -318,19 +415,28 @@ export default function GenerationComposer({
   }, [ specification ]);
 
   const previousModelKeyRef = useRef<string | null>(effectiveModelKey);
+  const previousSpecificationRef = useRef<AiModelImageGenerationSpecification | undefined>(specification);
+  const parametersDataRef = useRef<Record<string, unknown>>(parametersData);
+  parametersDataRef.current = parametersData;
 
-  // We reset model-specific controls only when the user actively switches to a different model
+  // We reset model-specific controls only when the user actively switches to a different model, carrying over compatible values sharing the same ui.role
   useEffect(() =>
   {
     if (previousModelKeyRef.current === effectiveModelKey)
     {
       return;
     }
+    const previousSpecification = previousSpecificationRef.current;
     previousModelKeyRef.current = effectiveModelKey;
+    previousSpecificationRef.current = specification;
     setSlotImageIds(buildInitialSlotImageIds(specification, seedImages));
     setOutputCount(1);
     setOutputFormat(null);
-    setParametersData({});
+    setParametersData(carryOverParametersByRole(
+      previousSpecification?.parameters as Record<string, unknown> | undefined,
+      specification?.parameters as Record<string, unknown> | undefined,
+      parametersDataRef.current
+    ));
     setIsParametersValid(true);
   }, [ effectiveModelKey, specification, seedImages ]);
 

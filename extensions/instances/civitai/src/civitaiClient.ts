@@ -139,6 +139,22 @@ export interface CivitaiRetrieveImageOptions extends CivitaiGetImagesOptions
 
 }
 
+export class CivitaiApiError extends Error
+{
+
+  constructor(
+    readonly statusCode: number,
+    readonly statusText: string,
+    readonly responseBody: string,
+    readonly retryAfterMilliseconds?: number
+  )
+  {
+    super(`Failed to fetch images from Civitai API (status: ${statusCode} ${statusText}): ${responseBody}`);
+    this.name = "CivitaiApiError";
+  }
+
+}
+
 export class CivitaiClient
 {
 
@@ -220,9 +236,34 @@ export class CivitaiClient
     if (!response.ok)
     {
       const responseBody = await response.text().catch(() => "");
-      throw new Error(`Failed to fetch images from Civitai API (status: ${response.status} ${response.statusText}): ${responseBody}`);
+      const retryAfterMilliseconds = CivitaiClient.parseRetryAfterMilliseconds(response.headers.get("retry-after"));
+      throw new CivitaiApiError(response.status, response.statusText, responseBody, retryAfterMilliseconds);
     }
     return (await response.json()) as CivitaiImagesResponse;
+  }
+
+  private static parseRetryAfterMilliseconds(headerValue: string | null): number | undefined
+  {
+    if (headerValue === null)
+    {
+      return undefined;
+    }
+    const trimmedValue = headerValue.trim();
+    if (trimmedValue.length === 0)
+    {
+      return undefined;
+    }
+    const delaySeconds = Number(trimmedValue);
+    if (Number.isFinite(delaySeconds) === true && delaySeconds >= 0)
+    {
+      return Math.ceil(delaySeconds * 1_000);
+    }
+    const retryDateTimestamp = Date.parse(trimmedValue);
+    if (Number.isNaN(retryDateTimestamp) === false)
+    {
+      return Math.max(0, retryDateTimestamp - Date.now());
+    }
+    return undefined;
   }
 
 }

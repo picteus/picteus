@@ -472,6 +472,15 @@ export function generateTypeScriptCode(spec: GrammarSpec): string
   writer.writeLines(createGeneratedFileHeader("//"));
   writer.blankLine();
 
+  const hasGenerationRole = spec.models.some(model => model.properties.some(property => property.isSemanticRole === true));
+  if (hasGenerationRole === true)
+  {
+    writer.writeLine("import { GenerationParameterRole } from \"./generationParameterRoles\";");
+    writer.blankLine();
+    writer.writeLine("export { GenerationParameterRole };");
+    writer.blankLine();
+  }
+
   // We define the generic base serialization class
   writer.writeTsDoc(
     {

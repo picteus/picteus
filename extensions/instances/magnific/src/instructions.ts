@@ -3,20 +3,21 @@ import {
   createUiContainer,
   dimensions,
   flowing,
+  GenerationParameterRole,
   ratio,
   Separator,
   string,
   StringRepresentation,
   strings,
   stringUrl,
+  surface,
+  SurfaceVariant,
   table,
   tableColumn,
   TableColumnAlign,
-  TableColumnWidthMode,
   tableRow,
   type TableRow,
   TextIntensity,
-  TextWeight,
   type UiContainer,
   type UiElement
 } from "@picteus/extension-sdk";
@@ -37,7 +38,7 @@ const MAGNIFIC_CREATION_URL_PREFIX = "https://www.magnific.com/app/creation/";
 
 const FIRST_COLUMN_OPTIONS =
   {
-    modifiers: { weight: TextWeight.heavy, intensity: TextIntensity.low }
+    modifiers: { intensity: TextIntensity.low }
   };
 
 const COPYABLE_OPTIONS =
@@ -53,11 +54,11 @@ const MULTILINE_OPTIONS =
 
 const COMMON_TABLE_OPTIONS =
   {
-    withRowSeparators: true,
+    isStriped: true,
     columns:
       [
-        tableColumn({ align: TableColumnAlign.left, width: 25, widthMode: TableColumnWidthMode.maximum }),
-        tableColumn({ align: TableColumnAlign.left })
+        tableColumn(),
+        tableColumn({ align: TableColumnAlign.right })
       ]
   };
 
@@ -215,12 +216,21 @@ export function computeMagnificRecipeUi(instructions: Record<string, unknown>): 
   const metadata = creation.metadata;
   const sourceMetadata = metadata?.source_metadata;
 
+  const elements: UiElement[] = [];
   const primaryRows: TableRow[] = [];
   const secondaryRows: TableRow[] = [];
 
-  // We populate the primary section with Prompt, distinct Input Prompt, Resolution, Tags, and Image References.
+  // We populate the Prompt surface and the primary Parameters section.
   const prompt = normalizeNonEmptyString(metadata?.prompt);
-  appendMultilineTextRow(primaryRows, "Prompt", prompt);
+  if (prompt !== undefined)
+  {
+    elements.push(
+      surface(
+        [ string(prompt, { ...MULTILINE_OPTIONS, role: GenerationParameterRole.Prompt }) ],
+        { title: "Prompt", variant: SurfaceVariant.plain }
+      )
+    );
+  }
 
   const inputPrompt = normalizeNonEmptyString(metadata?.inputPrompt);
   if (inputPrompt !== undefined && inputPrompt !== prompt)
@@ -228,7 +238,11 @@ export function computeMagnificRecipeUi(instructions: Record<string, unknown>): 
     appendMultilineTextRow(primaryRows, "Input Prompt", inputPrompt);
   }
 
-  appendTextRow(primaryRows, "Resolution", metadata?.resolution);
+  const resolution = normalizeNonEmptyString(metadata?.resolution);
+  if (resolution !== undefined)
+  {
+    primaryRows.push(createRow("Resolution", string(resolution, { ...COPYABLE_OPTIONS, role: GenerationParameterRole.Resolution })));
+  }
 
   const mergedTags = collectUniqueTags([ metadata?.tags, creation?.user_tags ]);
   if (mergedTags.length > 0)
@@ -260,14 +274,17 @@ export function computeMagnificRecipeUi(instructions: Record<string, unknown>): 
     secondaryRows.push(createRow(
       "Dimensions",
       flowing([
-        dimensions(resolvedWidth, resolvedHeight, COPYABLE_OPTIONS),
-        ratio(resolvedWidth / resolvedHeight)
+        dimensions(resolvedWidth, resolvedHeight, { ...COPYABLE_OPTIONS, role: GenerationParameterRole.Dimensions }),
+        ratio(resolvedWidth / resolvedHeight, { role: GenerationParameterRole.AspectRatio })
       ])
     ));
   }
 
   const seed = normalizeSeed(metadata?.seed) ?? normalizeSeed(sourceMetadata?.seed);
-  appendIdentifierRow(secondaryRows, "Seed", seed);
+  if (seed !== undefined)
+  {
+    secondaryRows.push(createRow("Seed", string(seed, { ...COPYABLE_OPTIONS, role: GenerationParameterRole.Seed })));
+  }
 
   const fileName = normalizeNonEmptyString(metadata?.name);
   if (fileName !== undefined && fileName !== prompt)
@@ -279,10 +296,14 @@ export function computeMagnificRecipeUi(instructions: Record<string, unknown>): 
   appendIdentifierRow(secondaryRows, "Creation ID", creation.identifier);
   appendIdentifierRow(secondaryRows, "ID", typeof creation.id === "number" ? creation.id.toString(10) : undefined);
 
-  const elements: UiElement[] = [];
   if (primaryRows.length > 0)
   {
-    elements.push(table(primaryRows, COMMON_TABLE_OPTIONS));
+    elements.push(
+      surface(
+        [ table(primaryRows, COMMON_TABLE_OPTIONS) ],
+        { title: "Parameters", variant: SurfaceVariant.outlined }
+      )
+    );
   }
   if (secondaryRows.length > 0)
   {

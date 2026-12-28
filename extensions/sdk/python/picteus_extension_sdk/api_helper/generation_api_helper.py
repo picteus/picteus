@@ -1,14 +1,35 @@
 from __future__ import annotations
 
 import asyncio
+import math
+import re
 import time
 from dataclasses import dataclass
-from typing import Any, Awaitable, Callable, Dict, Generic, List, Optional, Sequence, Set, TypeVar
+from typing import Any, Awaitable, Callable, Dict, Generic, List, Mapping, Optional, Sequence, Set, Tuple, TypeVar
 
 from picteus_extension_sdk.api_helper.images_api_helper import ImagesApiHelper
 from picteus_extension_sdk.api_helper.repositories_api_helper import RepositoriesApiHelper
 from picteus_extension_sdk.errors import GenerationError
+from picteus_extension_sdk.generated.generation_parameter_roles import GENERATION_PARAMETER_ROLES_SET, GenerationParameterRole
 from picteus_extension_sdk.generated.sdk_models import ImageGenerationRequest
+from picteus_extension_sdk.generated.view_kit import (
+    PrimitiveModifiers,
+    StringRepresentation,
+    SurfaceVariant,
+    TableColumnAlign,
+    TableRow,
+    TextIntensity,
+    UiContainer,
+    UiElement,
+    boolean,
+    dimensions,
+    number_unbounded,
+    string,
+    surface,
+    table,
+    table_column,
+    table_row
+)
 from picteus_ws_client import (
     AssetKind,
     GenerationErrorCode,
@@ -41,6 +62,14 @@ class PollCheckResult(Generic[T]):
 
     is_done: bool
     value: Optional[T] = None
+
+
+@dataclass
+class RecipeUiExtraField:
+    """Additional label/element row appended to a generated recipe UI table."""
+
+    label: str
+    element: UiElement
 
 
 class GenerationApiHelper:
@@ -215,12 +244,11 @@ class GenerationApiHelper:
                 should_use_instructions_prompt
                 or extra_instructions is not None
                 or request_prompt is None
-                or len(request_prompt) == 0
         )
 
         if should_use_instructions:
             instructions: Dict[str, Any] = {}
-            if request_prompt is not None and len(request_prompt) > 0:
+            if request_prompt is not None:
                 instructions["prompt"] = request_prompt
             request_parameters = request.get("parameters")
             if isinstance(request_parameters, dict):
@@ -247,6 +275,188 @@ class GenerationApiHelper:
             inputAssets=input_asset_ids if len(input_asset_ids) > 0 else None,
             prompt=prompt
         )
+
+    _DIMENSIONS_PATTERN = re.compile(r"^([1-9]\d*)x([1-9]\d*)$")
+    _LABEL_COLUMN_MODIFIERS = PrimitiveModifiers(intensity=TextIntensity.low)
+
+    def build_recipe_ui(
+            self,
+            request: ImageGenerationRequest,
+            *,
+            excluded_parameter_keys: Optional[Sequence[str]] = None,
+            parameter_overrides: Optional[Mapping[str, Optional[UiElement]]] = None,
+            extra_fields: Optional[Sequence[RecipeUiExtraField]] = None,
+            output_format: Optional[str] = None,
+            should_include_output_count: bool = False
+    ) -> UiContainer:
+        """Builds a ViewKit UiContainer for a generation recipe using the model's parameter schema and semantics."""
+        elements: List[UiElement] = []
+
+        request_prompt: Optional[str] = request.get("prompt")
+        if request_prompt is not None:
+            elements.append(
+                surface(
+                    elements=[
+                        string(
+                            value=request_prompt,
+                            representation=StringRepresentation.multiline,
+                            modifiers=PrimitiveModifiers(copyable=True),
+                            role=GenerationParameterRole.PROMPT
+                        )
+                    ],
+                    title="Prompt",
+                    variant=SurfaceVariant.plain
+                )
+            )
+
+        rows: List[TableRow] = []
+        excluded_keys: Set[str] = set(excluded_parameter_keys) if excluded_parameter_keys is not None else set()
+        schema_properties = self._get_parameter_schema_properties(request)
+        parameters: Mapping[str, Any] = request.get("parameters") or {}
+        ordered_keys = self._compute_ordered_parameter_keys(schema_properties, parameters)
+        has_output_format_row = False
+
+        for key in ordered_keys:
+            if key in excluded_keys:
+                continue
+
+            property_schema = schema_properties.get(key) if schema_properties is not None else None
+            label = self._resolve_parameter_label(key, property_schema)
+            semantic_role = self._extract_parameter_role(property_schema)
+
+            if parameter_overrides is not None and key in parameter_overrides:
+                override_element = parameter_overrides[key]
+                if override_element is not None:
+                    rows.append(self._create_recipe_ui_row(label, override_element))
+                    if semantic_role == GenerationParameterRole.OUTPUT_FORMAT:
+                        has_output_format_row = True
+                continue
+
+            value = parameters.get(key)
+            element = self._build_parameter_ui_element(value, semantic_role)
+            if element is not None:
+                rows.append(self._create_recipe_ui_row(label, element))
+                if semantic_role == GenerationParameterRole.OUTPUT_FORMAT:
+                    has_output_format_row = True
+
+        resolved_output_format = output_format if output_format is not None else request.get("outputFormat")
+        resolved_output_format_value = self._enum_value(resolved_output_format)
+        if not has_output_format_row and isinstance(resolved_output_format_value, str) and len(resolved_output_format_value.strip()) > 0:
+            rows.append(
+                self._create_recipe_ui_row(
+                    "Output format",
+                    string(value=resolved_output_format_value.strip().upper(), role=GenerationParameterRole.OUTPUT_FORMAT)
+                )
+            )
+
+        output_count = request.get("outputCount")
+        if should_include_output_count and isinstance(output_count, int) and output_count > 1:
+            rows.append(self._create_recipe_ui_row("Output count", number_unbounded(value=float(output_count))))
+
+        if extra_fields is not None:
+            for extra_field in extra_fields:
+                rows.append(self._create_recipe_ui_row(extra_field.label, extra_field.element))
+
+        if len(rows) > 0:
+            elements.append(
+                surface(
+                    elements=[
+                        table(
+                            rows=rows,
+                            is_striped=True,
+                            columns=[
+                                table_column(),
+                                table_column(align=TableColumnAlign.right)
+                            ]
+                        )
+                    ],
+                    title="Parameters",
+                    variant=SurfaceVariant.outlined
+                )
+            )
+        return UiContainer(elements=elements)
+
+    @classmethod
+    def _create_recipe_ui_row(cls, label: str, value_element: UiElement) -> TableRow:
+        return table_row([string(value=label, modifiers=cls._LABEL_COLUMN_MODIFIERS), value_element])
+
+    @staticmethod
+    def _get_parameter_schema_properties(request: ImageGenerationRequest) -> Optional[Mapping[str, Mapping[str, Any]]]:
+        ai_model = request.get("aiModel")
+        specifications = GenerationApiHelper._read_field(ai_model, "specifications")
+        image_generation = GenerationApiHelper._read_field(specifications, "imageGeneration", "image_generation")
+        parameters_schema = GenerationApiHelper._read_field(image_generation, "parameters")
+        if not isinstance(parameters_schema, dict):
+            return None
+        raw_properties = parameters_schema.get("properties")
+        return raw_properties if isinstance(raw_properties, dict) else None
+
+    @staticmethod
+    def _compute_ordered_parameter_keys(
+            schema_properties: Optional[Mapping[str, Mapping[str, Any]]],
+            parameters: Mapping[str, Any]
+    ) -> List[str]:
+        ordered_keys: List[str] = []
+        seen_keys: Set[str] = set()
+        if schema_properties is not None:
+            for key in schema_properties.keys():
+                seen_keys.add(key)
+                ordered_keys.append(key)
+        for key in parameters.keys():
+            if key not in seen_keys:
+                ordered_keys.append(key)
+        return ordered_keys
+
+    @staticmethod
+    def _resolve_parameter_label(key: str, property_schema: Optional[Mapping[str, Any]]) -> str:
+        if isinstance(property_schema, dict):
+            title = property_schema.get("title")
+            if isinstance(title, str) and len(title.strip()) > 0:
+                return title.strip()
+        spaced = re.sub(r"[_-]+", " ", re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", key)).strip()
+        return f"{spaced[0].upper()}{spaced[1:]}" if len(spaced) > 0 else key
+
+    @classmethod
+    def _extract_parameter_role(cls, property_schema: Optional[Mapping[str, Any]]) -> Optional[GenerationParameterRole]:
+        if not isinstance(property_schema, dict):
+            return None
+        raw_semantics = property_schema.get("semantics")
+        if not isinstance(raw_semantics, dict):
+            return None
+        raw_role = raw_semantics.get("role")
+        if isinstance(raw_role, str) and raw_role in GENERATION_PARAMETER_ROLES_SET:
+            return GenerationParameterRole(raw_role)
+        return None
+
+    @classmethod
+    def _build_parameter_ui_element(cls, value: Any, role: Optional[GenerationParameterRole]) -> Optional[UiElement]:
+        if isinstance(value, bool):
+            return boolean(value=value, role=role)
+        if isinstance(value, str):
+            trimmed_value = value.strip()
+            if len(trimmed_value) == 0:
+                return None
+            if role == GenerationParameterRole.NEGATIVE_PROMPT:
+                return string(
+                    value=value,
+                    representation=StringRepresentation.multiline,
+                    modifiers=PrimitiveModifiers(copyable=True),
+                    role=role
+                )
+            if role == GenerationParameterRole.DIMENSIONS:
+                match = cls._DIMENSIONS_PATTERN.match(trimmed_value)
+                if match is not None:
+                    return dimensions(width=int(match.group(1)), height=int(match.group(2)), role=role)
+            if role == GenerationParameterRole.OUTPUT_FORMAT:
+                return string(value=trimmed_value.upper(), role=role)
+            return string(value=value, role=role)
+        if isinstance(value, (int, float)) and math.isfinite(value):
+            if role in (GenerationParameterRole.WIDTH, GenerationParameterRole.HEIGHT):
+                return number_unbounded(value=float(value), unit="px", role=role)
+            if role == GenerationParameterRole.SEED:
+                return number_unbounded(value=float(value), modifiers=PrimitiveModifiers(copyable=True), role=role)
+            return number_unbounded(value=float(value), role=role)
+        return None
 
     @staticmethod
     def _read_field(container: Any, camel_name: str, snake_name: Optional[str] = None) -> Any:
@@ -303,5 +513,6 @@ class GenerationApiHelper:
 __all__ = [
     "DownloadedSlotImage",
     "GenerationApiHelper",
-    "PollCheckResult"
+    "PollCheckResult",
+    "RecipeUiExtraField"
 ]

@@ -38,6 +38,13 @@ import {
   ManifestCapabilityId,
   ManifestEvent
 } from "../dtos/app.dtos";
+import {
+  type ImageGenerateCancelPayload,
+  type ImageGenerateDispatchMode,
+  type ImageGeneratePayload,
+  type ImageGeneratePollPayload,
+  type ImageGenerationRequest
+} from "../generated/extensionWireModels";
 import { ExtensionConnectionRegistry } from "./extensionConnectionRegistry";
 import { ExtensionAiModelService, GENERATION_MODALITIES } from "./extensionAiModelService";
 import { ExtensionRegistry } from "./extensionRegistry";
@@ -55,6 +62,7 @@ import { RegularDatabaseService } from "./regularDatabaseService";
 import {
   addJsonSchemaAdditionalProperties,
   computeAjv,
+  stripAndExtractParametersSemanticsProperties,
   stripAndExtractParametersUiProperties,
   validateSchema
 } from "./utils/ajvWrapper";
@@ -92,29 +100,6 @@ export interface ListGenerationJobsOptions
   readonly skip?: number;
 
   readonly take?: number;
-
-}
-
-interface ImageGenerationDispatchRequest
-{
-
-  readonly jobId: string;
-
-  readonly aiModel: AiModel;
-
-  readonly modality: AiModelModality;
-
-  readonly prompt?: string;
-
-  readonly outputFormat?: ImageFormat;
-
-  readonly outputCount: number;
-
-  readonly inputSlots: GenerationJobInputSlot[];
-
-  readonly targetRepositoryId?: string;
-
-  readonly parameters: Json;
 
 }
 
@@ -816,8 +801,9 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
       });
       this.emitJobEvent(GenerationEventAction.Updated, runningJob);
 
-      const mode = runningJob.executionMode === GenerationExecutionMode.Asynchronous ? "submit" : "execute";
+      const mode: ImageGenerateDispatchMode = runningJob.executionMode === GenerationExecutionMode.Asynchronous ? "submit" : "execute";
       const request = this.buildDispatchRequest(runningJob, aiModel);
+      const payload: ImageGeneratePayload = { mode, request };
 
       // We hold the ExtensionTaskExecutor concurrency slot until the job leaves the running state
       await new Promise<void>((resolve) =>
@@ -834,10 +820,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
           this.activeSlotResolvers.delete(jobId);
           resolve();
         });
-        this.notifierService.emit(EventEntity.Image, ImageEventAction.Generate, undefined, {
-          mode,
-          request
-        }, extensionId);
+        this.notifierService.emit(EventEntity.Image, ImageEventAction.Generate, undefined, payload, extensionId);
       });
     };
 
@@ -1003,11 +986,13 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
       this.inFlightPollJobIds.add(job.id);
 
       const request = this.buildDispatchRequest(job, aiModel);
-      this.notifierService.emit(EventEntity.Image, ImageEventAction.GeneratePoll, undefined, {
-        providerJobId: job.providerJobId,
-        providerState: job.providerState === null ? undefined : (job.providerState as Json),
-        request
-      }, job.extensionId);
+      const pollPayload: ImageGeneratePollPayload =
+        {
+          providerJobId: job.providerJobId,
+          providerState: job.providerState === null ? undefined : (job.providerState as Json),
+          request
+        };
+      this.notifierService.emit(EventEntity.Image, ImageEventAction.GeneratePoll, undefined, pollPayload, job.extensionId);
     }
   }
 
@@ -1051,7 +1036,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
     this.releaseSlot(jobId);
   }
 
-  private buildDispatchRequest(job: PersistedGenerationJob, extensionAiModel: ExtensionAiModel): ImageGenerationDispatchRequest
+  private buildDispatchRequest(job: PersistedGenerationJob, extensionAiModel: ExtensionAiModel): ImageGenerationRequest
   {
     const aiModel = new AiModel(
       extensionAiModel.technicalId,
@@ -1075,11 +1060,13 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
 
   private emitCancelChannel(job: PersistedGenerationJob): void
   {
-    this.notifierService.emit(EventEntity.Image, ImageEventAction.GenerateCancel, undefined, {
-      jobId: job.id,
-      providerJobId: job.providerJobId === null ? undefined : job.providerJobId,
-      providerState: job.providerState === null ? undefined : (job.providerState as Json)
-    }, job.extensionId);
+    const cancelPayload: ImageGenerateCancelPayload =
+      {
+        jobId: job.id,
+        providerJobId: job.providerJobId === null ? undefined : job.providerJobId,
+        providerState: job.providerState === null ? undefined : (job.providerState as Json)
+      };
+    this.notifierService.emit(EventEntity.Image, ImageEventAction.GenerateCancel, undefined, cancelPayload, job.extensionId);
   }
 
   private startCancellationGraceTimer(jobId: string): void
@@ -1341,6 +1328,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
 
     const schemaCopy = deepCopy<Json>(specification.parameters);
     stripAndExtractParametersUiProperties(schemaCopy);
+    stripAndExtractParametersSemanticsProperties(schemaCopy);
     addJsonSchemaAdditionalProperties(schemaCopy);
     const parametersCopy = parameters === undefined ? {} : deepCopy<Json>(parameters);
     try

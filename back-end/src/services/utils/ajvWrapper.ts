@@ -2,6 +2,12 @@ import Ajv, { ErrorObject, Schema } from "ajv";
 import addFormats from "ajv-formats";
 
 import { ServiceError } from "../../app.exceptions";
+import {
+  GENERATION_PARAMETER_ROLE_CONSTRAINTS,
+  GENERATION_PARAMETER_ROLES,
+  GENERATION_PARAMETER_ROLES_SET,
+  GenerationParameterRole
+} from "../../generated/generationParameterRoles";
 import { deepCopy } from "../../utils";
 import { parametersChecker } from "./parametersChecker";
 
@@ -172,21 +178,25 @@ export const perWidgetSupportedTypes: Record<string, string[]> =
     hidden: [ "string", "number", "integer", "boolean", "array", "object" ]
   };
 
-const supportedUiRoles: readonly string[] = [ "prompt", "aspectRatio", "seed", "size", "quality" ];
-
-const perRoleSupportedTypesMap: Partial<Record<string, readonly string[]>> =
+export type SemanticsProperty =
   {
-    seed: [ "integer" ]
+    property: string;
+    semantics: Record<string, any>;
+    propertySchema?: Record<string, any>;
   };
 
 const uiPropertyName = "ui";
+const semanticsPropertyName = "semantics";
 
-export function stripAndExtractParametersUiProperties(parameters: Record<string, any>): UIProperty[]
+function stripNamedSchemaProperties(
+  parameters: Record<string, any>,
+  targetPropertyName: string
+): Array<{ property: string; value: Record<string, any>; propertySchema?: Record<string, any> }>
 {
-  const uis: UIProperty[] = [];
+  const extracted: Array<{ property: string; value: Record<string, any>; propertySchema?: Record<string, any> }> = [];
   if (parameters === null || typeof parameters !== "object")
   {
-    return uis;
+    return extracted;
   }
 
   function traverse(schemaNode: unknown, pathPrefix: string): void
@@ -198,13 +208,13 @@ export function stripAndExtractParametersUiProperties(parameters: Record<string,
 
     const node = schemaNode as Record<string, any>;
 
-    if (pathPrefix.length > 0 && uiPropertyName in node)
+    if (pathPrefix.length > 0 && targetPropertyName in node)
     {
-      const ui = node[uiPropertyName];
-      delete node[uiPropertyName];
-      if (ui !== undefined)
+      const extractedValue = node[targetPropertyName];
+      delete node[targetPropertyName];
+      if (extractedValue !== undefined)
       {
-        uis.push({ property: pathPrefix, ui, propertySchema: node });
+        extracted.push({ property: pathPrefix, value: extractedValue, propertySchema: node });
       }
     }
 
@@ -256,7 +266,93 @@ export function stripAndExtractParametersUiProperties(parameters: Record<string,
   }
 
   traverse(parameters, "");
-  return uis;
+  return extracted;
+}
+
+export function stripAndExtractParametersUiProperties(parameters: Record<string, any>): UIProperty[]
+{
+  return stripNamedSchemaProperties(parameters, uiPropertyName).map(entry => ({
+    property: entry.property,
+    ui: entry.value,
+    propertySchema: entry.propertySchema
+  }));
+}
+
+export function stripAndExtractParametersSemanticsProperties(parameters: Record<string, any>): SemanticsProperty[]
+{
+  return stripNamedSchemaProperties(parameters, semanticsPropertyName).map(entry => ({
+    property: entry.property,
+    semantics: entry.value,
+    propertySchema: entry.propertySchema
+  }));
+}
+
+function checkSchemaValuesForRole<TValue extends number | string>(
+  propertyPath: string,
+  role: GenerationParameterRole,
+  propertySchema: Record<string, any>,
+  valueType: "number" | "string",
+  isValid: (value: TValue) => boolean,
+  formatReason: (source: "default" | "enum value", value: TValue) => string
+): void
+{
+  if (typeof propertySchema.default === valueType && isValid(propertySchema.default as TValue) === false)
+  {
+    parametersChecker.throwBadParameter(`${semanticsPropertyName}.role on '${propertyPath}'`, role, formatReason("default", propertySchema.default as TValue));
+  }
+  if (Array.isArray(propertySchema.enum) === true)
+  {
+    for (const enumValue of propertySchema.enum)
+    {
+      if (typeof enumValue === valueType && isValid(enumValue as TValue) === false)
+      {
+        parametersChecker.throwBadParameter(`${semanticsPropertyName}.role on '${propertyPath}'`, role, formatReason("enum value", enumValue as TValue));
+      }
+    }
+  }
+}
+
+function checkRoleConstraints(propertyPath: string, role: GenerationParameterRole, propertySchema: Record<string, any>): void
+{
+  const constraint = GENERATION_PARAMETER_ROLE_CONSTRAINTS[role];
+  const rawType = propertySchema.type;
+  const normalizedTypes = rawType === undefined ? [] : (Array.isArray(rawType) ? rawType : [ rawType ]).filter((aType: string) => aType !== "null").map((aType: string) => (aType === "float" || aType === "double") ? "number" : aType);
+  const isCompatible = normalizedTypes.length > 0 && normalizedTypes.every((aType: string) => aType === constraint.type || (aType === "integer" && constraint.type === "number"));
+  if (isCompatible === false)
+  {
+    parametersChecker.throwBadParameter(`${semanticsPropertyName}.role on '${propertyPath}'`, role, `the role '${role}' is not compatible with property type '${rawType}'. Expected type: '${constraint.type}'`);
+  }
+
+  if (constraint.minimum !== undefined)
+  {
+    const minimum = constraint.minimum;
+    if (typeof propertySchema.minimum === "number" && propertySchema.minimum < minimum)
+    {
+      parametersChecker.throwBadParameter(`${semanticsPropertyName}.role on '${propertyPath}'`, role, `the schema minimum (${propertySchema.minimum}) must be at least ${minimum} for role '${role}'`);
+    }
+    checkSchemaValuesForRole<number>(propertyPath, role, propertySchema, "number", value => value >= minimum, (source, value) => `the schema ${source} (${value}) must be at least ${minimum} for role '${role}'`);
+  }
+
+  if (constraint.exclusiveMinimum !== undefined)
+  {
+    const exclusiveMinimum = constraint.exclusiveMinimum;
+    if (typeof propertySchema.minimum === "number" && propertySchema.minimum <= exclusiveMinimum)
+    {
+      parametersChecker.throwBadParameter(`${semanticsPropertyName}.role on '${propertyPath}'`, role, `the schema minimum (${propertySchema.minimum}) must be greater than ${exclusiveMinimum} for role '${role}'`);
+    }
+    if (typeof propertySchema.exclusiveMinimum === "number" && propertySchema.exclusiveMinimum < exclusiveMinimum)
+    {
+      parametersChecker.throwBadParameter(`${semanticsPropertyName}.role on '${propertyPath}'`, role, `the schema exclusiveMinimum (${propertySchema.exclusiveMinimum}) must be at least ${exclusiveMinimum} for role '${role}'`);
+    }
+    checkSchemaValuesForRole<number>(propertyPath, role, propertySchema, "number", value => value > exclusiveMinimum, (source, value) => `the schema ${source} (${value}) must be greater than ${exclusiveMinimum} for role '${role}'`);
+  }
+
+  if (constraint.pattern !== undefined)
+  {
+    const pattern = constraint.pattern;
+    const patternRegExp = new RegExp(pattern);
+    checkSchemaValuesForRole<string>(propertyPath, role, propertySchema, "string", value => patternRegExp.test(value), (source, value) => `the schema ${source} '${value}' does not match pattern '${pattern}' for role '${role}'`);
+  }
 }
 
 export function checkUiProperties(uiProperties: UIProperty[]): void
@@ -310,34 +406,41 @@ export function checkUiProperties(uiProperties: UIProperty[]): void
           }
           break;
         }
-        case "role":
-        {
-          const role = ui.role;
-          if (typeof role !== "string")
-          {
-            parametersChecker.throwBadParameter(`${uiPropertyName}.role on '${uiProperty.property}'`, role, "it must be a string");
-          }
-          if (supportedUiRoles.includes(role) === false)
-          {
-            parametersChecker.throwBadParameter(`${uiPropertyName}.role on '${uiProperty.property}'`, role, `the role '${role}' is not supported. Expected one of: [${supportedUiRoles.join(", ")}]`);
-          }
-          const supportedTypes = perRoleSupportedTypesMap[role];
-          const propertySchema = uiProperty.propertySchema;
-          if (supportedTypes !== undefined && propertySchema !== undefined)
-          {
-            const rawType = propertySchema.type;
-            const normalizedTypes = rawType === undefined ? [] : (Array.isArray(rawType) ? rawType : [ rawType ]).filter((aType: string) => aType !== "null").map((aType: string) => (aType === "float" || aType === "double") ? "number" : aType);
-            const isCompatible = normalizedTypes.length > 0 && normalizedTypes.every((aType: string) => supportedTypes.includes(aType));
-            if (isCompatible === false)
-            {
-              parametersChecker.throwBadParameter(`${uiPropertyName}.role on '${uiProperty.property}'`, role, `the role '${role}' is not compatible with property type '${rawType}'. Expected type(s): [${supportedTypes.join(", ")}]`);
-            }
-          }
-          break;
-        }
         default:
           parametersChecker.throwBadParameter(uiPropertyName, property, "this property is not supported");
       }
+    }
+  }
+}
+
+export function checkSemanticsProperties(semanticsProperties: SemanticsProperty[]): void
+{
+  for (const semanticsProperty of semanticsProperties)
+  {
+    const semantics = semanticsProperty.semantics;
+    if (semantics === null || typeof semantics !== "object" || Array.isArray(semantics) === true)
+    {
+      parametersChecker.throwBadParameter(`${semanticsPropertyName} on '${semanticsProperty.property}'`, semantics, "it must be an object");
+    }
+    for (const property in semantics)
+    {
+      if (property !== "role")
+      {
+        parametersChecker.throwBadParameter(semanticsPropertyName, property, "this property is not supported");
+      }
+    }
+    const role = semantics.role;
+    if (typeof role !== "string")
+    {
+      parametersChecker.throwBadParameter(`${semanticsPropertyName}.role on '${semanticsProperty.property}'`, role, "it must be a string");
+    }
+    if (GENERATION_PARAMETER_ROLES_SET.has(role) === false)
+    {
+      parametersChecker.throwBadParameter(`${semanticsPropertyName}.role on '${semanticsProperty.property}'`, role, `the role '${role}' is not supported. Expected one of: [${GENERATION_PARAMETER_ROLES.join(", ")}]`);
+    }
+    if (semanticsProperty.propertySchema !== undefined)
+    {
+      checkRoleConstraints(semanticsProperty.property, role as GenerationParameterRole, semanticsProperty.propertySchema);
     }
   }
 }
@@ -355,12 +458,14 @@ export function prepareAndValidateJsonSchema(schema: Json, options: PrepareAndVa
 {
   const strippedSchema = deepCopy(schema);
   const uiProperties = stripAndExtractParametersUiProperties(strippedSchema);
+  const semanticsProperties = stripAndExtractParametersSemanticsProperties(strippedSchema);
   if (options.forbidAdditionalProperties === true)
   {
     addJsonSchemaAdditionalProperties(strippedSchema);
   }
   validateJsonSchema(options.ajv ?? computeAjv(), strippedSchema);
   checkUiProperties(uiProperties);
+  checkSemanticsProperties(semanticsProperties);
   return strippedSchema;
 }
 

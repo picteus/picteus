@@ -7,6 +7,7 @@ import {
   GenerationErrorCode,
   type GenerationExecutionMode,
   GenerationInputSlotRole,
+  GenerationParameterRole,
   type ImageGenerationRequest
 } from "@picteus/extension-sdk";
 
@@ -48,6 +49,8 @@ export interface MagnificRecipeUiField
 
   readonly unit?: string;
 
+  readonly role?: GenerationParameterRole;
+
 }
 
 export interface MagnificModelDescriptor
@@ -57,7 +60,7 @@ export interface MagnificModelDescriptor
 
   readonly executionMode: GenerationExecutionMode;
 
-  readonly prompt: { readonly required: boolean };
+  readonly prompt: { readonly required: boolean; readonly maximumLength?: number };
 
   readonly inputSlots: readonly AiModelGenerationInputSlot[];
 
@@ -296,13 +299,22 @@ export function createBooleanProperty(title: string, description: string, defaul
   };
 }
 
+export function withSemanticRole(schema: Record<string, unknown>, role: GenerationParameterRole): Record<string, unknown>
+{
+  return {
+    ...schema,
+    semantics: { role }
+  };
+}
+
 export function createSeedProperty(description = "Optional seed for reproducible generation."): Record<string, unknown>
 {
   return {
     type: "integer",
     title: "Seed",
     description,
-    minimum: 0
+    minimum: 0,
+    semantics: { role: GenerationParameterRole.Seed }
   };
 }
 
@@ -311,7 +323,8 @@ export function createNegativePromptProperty(): Record<string, unknown>
   return {
     type: "string",
     title: "Negative prompt",
-    description: "Optional attributes to avoid in the generated image."
+    description: "Optional attributes to avoid in the generated image.",
+    semantics: { role: GenerationParameterRole.NegativePrompt }
   };
 }
 

@@ -1,7 +1,8 @@
 import {
   type AiModelGenerationInputSlot,
   GenerationExecutionMode,
-  GenerationInputSlotRole
+  GenerationInputSlotRole,
+  GenerationParameterRole
 } from "@picteus/extension-sdk";
 
 import {
@@ -117,7 +118,8 @@ import {
   readOptionalString,
   RECIPE_TAG_PREFIX,
   REFERENCE_IMAGE_REQUIRED_LABEL,
-  REFERENCE_SLOT_ID
+  REFERENCE_SLOT_ID,
+  withSemanticRole
 } from "./magnificDescriptorHelpers.js";
 
 
@@ -168,22 +170,22 @@ function createUploadedReferenceSlot(modelName: string): AiModelGenerationInputS
 
 function createAspectRatioProperty(values: readonly string[], defaultValue = values[0]): Record<string, unknown>
 {
-  return createEnumProperty("Aspect ratio", DESCRIPTIONS.aspectRatio, values, defaultValue);
+  return withSemanticRole(createEnumProperty("Aspect ratio", DESCRIPTIONS.aspectRatio, values, defaultValue), GenerationParameterRole.AspectRatio);
 }
 
 function createResolutionProperty(values: readonly string[], defaultValue = values[0]): Record<string, unknown>
 {
-  return createEnumProperty("Resolution", DESCRIPTIONS.resolution, values, defaultValue, true);
+  return withSemanticRole(createEnumProperty("Resolution", DESCRIPTIONS.resolution, values, defaultValue, true), GenerationParameterRole.Resolution);
 }
 
 function createOutputFormatProperty(values: readonly string[], defaultValue = values[0]): Record<string, unknown>
 {
-  return createEnumProperty("Output format", DESCRIPTIONS.outputFormat, values, defaultValue, true);
+  return withSemanticRole(createEnumProperty("Output format", DESCRIPTIONS.outputFormat, values, defaultValue, true), GenerationParameterRole.OutputFormat);
 }
 
 function createQualityProperty(values: readonly string[], defaultValue: string): Record<string, unknown>
 {
-  return createEnumProperty("Quality", DESCRIPTIONS.quality, values, defaultValue, true);
+  return withSemanticRole(createEnumProperty("Quality", DESCRIPTIONS.quality, values, defaultValue, true), GenerationParameterRole.Quality);
 }
 
 function createThinkingLevelProperty(values: readonly string[], defaultValue = values[0]): Record<string, unknown>
@@ -203,12 +205,12 @@ function createSafetyCheckerProperty(): Record<string, unknown>
 
 function createSafetyToleranceProperty(): Record<string, unknown>
 {
-  return createIntegerRangeProperty("Safety tolerance", DESCRIPTIONS.safetyTolerance, 0, 6, 2);
+  return withSemanticRole(createIntegerRangeProperty("Safety tolerance", DESCRIPTIONS.safetyTolerance, 0, 6, 2), GenerationParameterRole.SafetyTolerance);
 }
 
 function createPromptUpsamplingProperty(): Record<string, unknown>
 {
-  return createBooleanProperty("Prompt upsampling", DESCRIPTIONS.promptUpsampling, false);
+  return withSemanticRole(createBooleanProperty("Prompt upsampling", DESCRIPTIONS.promptUpsampling, false), GenerationParameterRole.PromptEnhancement);
 }
 
 function createGoogleSearchProperty(): Record<string, unknown>
@@ -223,24 +225,24 @@ function createNumImagesProperty(): Record<string, unknown>
 
 function createGuidanceScaleProperty(maximum = 20, defaultValue = 2.5, description: string = DESCRIPTIONS.guidanceScale): Record<string, unknown>
 {
-  return createNumberRangeProperty("Guidance scale", description, 0, maximum, defaultValue);
+  return withSemanticRole(createNumberRangeProperty("Guidance scale", description, 0, maximum, defaultValue), GenerationParameterRole.GuidanceScale);
 }
 
 function createGuidanceProperty(minimum: number, maximum: number, defaultValue: number): Record<string, unknown>
 {
-  return createNumberRangeProperty("Guidance", DESCRIPTIONS.guidance, minimum, maximum, defaultValue);
+  return withSemanticRole(createNumberRangeProperty("Guidance", DESCRIPTIONS.guidance, minimum, maximum, defaultValue), GenerationParameterRole.GuidanceScale);
 }
 
 function createStepsProperty(): Record<string, unknown>
 {
-  return createIntegerRangeProperty("Steps", DESCRIPTIONS.steps, 1, 50, 28);
+  return withSemanticRole(createIntegerRangeProperty("Steps", DESCRIPTIONS.steps, 1, 50, 28), GenerationParameterRole.InferenceSteps);
 }
 
 function createDimensionsProperties(minimumPixels: number): Record<string, Record<string, unknown>>
 {
   return {
-    [PARAMETER_KEYS.width]: createIntegerRangeProperty("Width", "Output image width in pixels.", minimumPixels, 2048, 1024),
-    [PARAMETER_KEYS.height]: createIntegerRangeProperty("Height", "Output image height in pixels.", minimumPixels, 2048, 1024)
+    [PARAMETER_KEYS.width]: withSemanticRole(createIntegerRangeProperty("Width", "Output image width in pixels.", minimumPixels, 2048, 1024), GenerationParameterRole.Width),
+    [PARAMETER_KEYS.height]: withSemanticRole(createIntegerRangeProperty("Height", "Output image height in pixels.", minimumPixels, 2048, 1024), GenerationParameterRole.Height)
   };
 }
 
@@ -272,6 +274,7 @@ function createAsyncTextToImageDescriptor(options: {
   readonly properties?: Record<string, unknown>;
   readonly requiredParameters?: readonly string[];
   readonly isPromptRequired?: boolean;
+  readonly maximumPromptLength?: number;
   readonly submitCall: (api: TextToImageApi, context: MagnificSubmitContext) => Promise<MagnificRawTaskResponse>;
   readonly pollCall: (api: TextToImageApi, taskId: string) => Promise<MagnificRawTaskResponse>;
 }): MagnificModelDescriptor
@@ -279,7 +282,11 @@ function createAsyncTextToImageDescriptor(options: {
   return {
     technicalId: options.technicalId,
     executionMode: GenerationExecutionMode.Asynchronous,
-    prompt: { required: options.isPromptRequired ?? true },
+    prompt:
+      {
+        required: options.isPromptRequired ?? true,
+        ...(options.maximumPromptLength === undefined ? {} : { maximumLength: options.maximumPromptLength })
+      },
     inputSlots: options.inputSlots ?? [],
     parameters: options.properties === undefined
       ? undefined
@@ -402,7 +409,10 @@ function createGptImageDescriptor(options: {
   properties[PARAMETER_KEYS.quality] = createQualityProperty(options.qualities, "high");
   properties[PARAMETER_KEYS.numImages] = createNumImagesProperty();
   properties[PARAMETER_KEYS.outputFormat] = createOutputFormatProperty(options.outputFormats);
-  properties[PARAMETER_KEYS.background] = createEnumProperty("Background", "Background transparency mode.", options.backgrounds, AUTO_VALUE, true);
+  properties[PARAMETER_KEYS.background] = withSemanticRole(
+    createEnumProperty("Background", "Background transparency mode.", options.backgrounds, AUTO_VALUE, true),
+    GenerationParameterRole.Background
+  );
   properties[PARAMETER_KEYS.outputCompression] = createIntegerRangeProperty("Output compression", "Compression percentage for JPEG/WebP outputs.", 0, 100, 100);
   properties[PARAMETER_KEYS.moderation] = createEnumProperty("Moderation", "Content moderation strictness.", options.moderations, options.moderations[0], true);
 
@@ -490,7 +500,10 @@ function createRecraftDescriptor(options: {
   const properties: Record<string, unknown> =
     {
       [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(options.aspectRatios),
-      [PARAMETER_KEYS.enhancePrompt]: createBooleanProperty("Enhance prompt", "Automatically enhances the prompt before rendering.", false)
+      [PARAMETER_KEYS.enhancePrompt]: withSemanticRole(
+        createBooleanProperty("Enhance prompt", "Automatically enhances the prompt before rendering.", false),
+        GenerationParameterRole.PromptEnhancement
+      )
     };
   if (options.tiers !== undefined)
   {
@@ -579,8 +592,14 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
         {
           [PARAMETER_KEYS.mode]: createEnumProperty("Mode", "Quality produces one finished image; draft produces a sheet of quick variations.", Object.values(MagnificOneRequestContentModeEnum), MagnificOneRequestContentModeEnum.Quality, true),
           [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(decodeAspectRatioValues(Object.values(MagnificOneRequestContentAspectRatioEnum)), "1:1"),
-          [PARAMETER_KEYS.quality]: createEnumProperty("Quality", "Render quality in quality mode.", Object.values(MagnificOneRequestContentQualityEnum), MagnificOneRequestContentQualityEnum.High, true),
-          [PARAMETER_KEYS.resolution]: createEnumProperty("Resolution", "Resolution tier in quality mode.", Object.values(MagnificOneRequestContentResolutionEnum), MagnificOneRequestContentResolutionEnum._2k, true),
+          [PARAMETER_KEYS.quality]: withSemanticRole(
+            createEnumProperty("Quality", "Render quality in quality mode.", Object.values(MagnificOneRequestContentQualityEnum), MagnificOneRequestContentQualityEnum.High, true),
+            GenerationParameterRole.Quality
+          ),
+          [PARAMETER_KEYS.resolution]: withSemanticRole(
+            createEnumProperty("Resolution", "Resolution tier in quality mode.", Object.values(MagnificOneRequestContentResolutionEnum), MagnificOneRequestContentResolutionEnum._2k, true),
+            GenerationParameterRole.Resolution
+          ),
           [PARAMETER_KEYS.tiles]: createEnumProperty("Tiles", "Number of variations returned in draft mode.", Object.values(MagnificOneRequestContentTilesEnum), MagnificOneRequestContentTilesEnum.NUMBER_8, true)
         },
       submitCall: async (api, context) =>
@@ -1275,6 +1294,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
     createAsyncTextToImageDescriptor({
       technicalId: MagnificModelTechnicalId.Runway,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.runway, "text-to-image"),
+      maximumPromptLength: 1_000,
       properties:
         {
           [PARAMETER_KEYS.ratio]: createEnumProperty("Ratio", "Output resolution ratio.", Object.values(TtirunwayRequestContentRatioEnum), TtirunwayRequestContentRatioEnum._10241024),
@@ -1297,7 +1317,10 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       properties:
         {
           [PARAMETER_KEYS.imageSize]: createEnumProperty("Image size", "Output image size preset.", Object.values(TtiziRequestContentImageSizeEnum), TtiziRequestContentImageSizeEnum.SquareHd),
-          [PARAMETER_KEYS.numInferenceSteps]: createIntegerRangeProperty("Inference steps", "Number of denoising inference steps.", 1, 50, 8),
+          [PARAMETER_KEYS.numInferenceSteps]: withSemanticRole(
+            createIntegerRangeProperty("Inference steps", "Number of denoising inference steps.", 1, 50, 8),
+            GenerationParameterRole.InferenceSteps
+          ),
           [PARAMETER_KEYS.outputFormat]: createOutputFormatProperty(Object.values(TtiziRequestContentOutputFormatEnum), TtiziRequestContentOutputFormatEnum.Png),
           [PARAMETER_KEYS.enableSafetyChecker]: createSafetyCheckerProperty(),
           [PARAMETER_KEYS.seed]: createSeedProperty()

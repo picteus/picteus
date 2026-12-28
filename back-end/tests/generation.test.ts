@@ -130,13 +130,13 @@ function createAsynchronousImageModel(
               type: "string",
               enum: [ "1:1", "16:9" ],
               default: "1:1",
-              ui: { widget: "aspectRatio", role: "aspectRatio" }
+              semantics: { role: "aspectRatio" }
             },
           seed:
             {
               type: "integer",
               minimum: 0,
-              ui: { role: "seed" }
+              semantics: { role: "seed" }
             }
         }
     }
@@ -336,7 +336,7 @@ describe("Generation with module", () =>
           type: "object",
           properties:
             {
-              field: { type: "string", ui: { role: "unsupportedRole" } }
+              field: { type: "string", semantics: { role: "unsupportedRole" } }
             }
         },
         {
@@ -357,21 +357,21 @@ describe("Generation with module", () =>
           type: "object",
           properties:
             {
-              seed: { type: "string", ui: { role: "seed" } }
+              seed: { type: "string", semantics: { role: "seed" } }
             }
         },
         {
           type: "object",
           properties:
             {
-              seed: { type: "number", ui: { role: "seed" } }
+              seed: { type: "number", semantics: { role: "seed" } }
             }
         },
         {
           type: "object",
           properties:
             {
-              seed: { ui: { role: "seed" } }
+              seed: { semantics: { role: "seed" } }
             }
         }
       ];
@@ -443,27 +443,28 @@ describe("Generation with module", () =>
               {
                 type: "string",
                 title: "Negative prompt",
-                ui: { widget: "textarea", role: "prompt" }
+                ui: { widget: "textarea" },
+                semantics: { role: "negativePrompt" }
               },
             aspectRatio:
               {
                 type: "string",
                 enum: [ "1:1", "4:3", "16:9" ],
                 default: "4:3",
-                ui: { widget: "aspectRatio", role: "aspectRatio" }
+                semantics: { role: "aspectRatio" }
               },
             seed:
               {
                 type: "integer",
                 minimum: 0,
-                ui: { role: "seed" }
+                semantics: { role: "seed" }
               },
             quality:
               {
                 type: "string",
                 enum: [ "standard", "high" ],
                 default: "standard",
-                ui: { role: "quality" }
+                semantics: { role: "quality" }
               }
           }
       };
@@ -510,27 +511,28 @@ describe("Generation with module", () =>
           {
             quality:
               {
-                ui: { role: "quality" },
+                semantics: { role: "quality" },
                 default: "standard",
                 enum: [ "standard", "high" ],
                 type: "string"
               },
             seed:
               {
-                ui: { role: "seed" },
+                semantics: { role: "seed" },
                 minimum: 0,
                 type: "integer"
               },
             aspectRatio:
               {
-                ui: { role: "aspectRatio", widget: "aspectRatio" },
+                semantics: { role: "aspectRatio" },
                 default: "4:3",
                 enum: [ "1:1", "4:3", "16:9" ],
                 type: "string"
               },
             negativePrompt:
               {
-                ui: { role: "prompt", widget: "textarea" },
+                semantics: { role: "negativePrompt" },
+                ui: { widget: "textarea" },
                 title: "Negative prompt",
                 type: "string"
               }

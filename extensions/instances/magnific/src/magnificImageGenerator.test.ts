@@ -4,6 +4,7 @@ import { test } from "node:test";
 
 import {
   type ApiHelper,
+  GenerationApiHelper,
   GenerationError,
   GenerationErrorCode,
   GenerationExecutionMode,
@@ -81,7 +82,8 @@ function createMockApiHelper(
                     ...(request.prompt === undefined ? {} : { prompt: request.prompt })
                   }
               }
-          })
+          }),
+          buildRecipeUi: GenerationApiHelper.prototype.buildRecipeUi
         },
       repositories:
         {
@@ -109,6 +111,15 @@ function createGenerationRequest(
     ...overrides
   } as ImageGenerationRequest;
 }
+
+test("Declares the Runway API's maximum prompt length", () =>
+{
+  const { apiHelper } = createMockApiHelper();
+  const generator = new MagnificImageGenerator(apiHelper);
+  const specification = generator.computeSpecification(MagnificModelTechnicalId.Runway);
+
+  assert.equal(specification.prompt?.maximumLength, 1000);
+});
 
 async function withMockedFetch(
   responder: (url: string, requestInit?: RequestInit) => Response,

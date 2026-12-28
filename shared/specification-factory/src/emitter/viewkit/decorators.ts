@@ -70,6 +70,7 @@ const uiValues = new WeakSet<ModelProperty>();
 const uiDividers = new WeakMap<ModelProperty, UiDividerOptions>();
 const uiMeterBounds = new WeakMap<ModelProperty, UiMeterBoundKind>();
 const uiModifiersProps = new WeakSet<ModelProperty>();
+const semanticRoleProps = new WeakSet<ModelProperty>();
 const customRendererModels = new WeakSet<Model>();
 
 export function $dslRoot(_context: DecoratorContext, target: Model): void
@@ -122,6 +123,11 @@ export function $uiMeterBound(_context: DecoratorContext, target: ModelProperty,
 export function $uiModifiers(_context: DecoratorContext, target: ModelProperty): void
 {
   uiModifiersProps.add(target);
+}
+
+export function $semanticRole(_context: DecoratorContext, target: ModelProperty): void
+{
+  semanticRoleProps.add(target);
 }
 
 export function $customRenderer(_context: DecoratorContext, target: Model): void
@@ -182,6 +188,11 @@ export function getUiMeterBound(_program: Program, target: ModelProperty): UiMet
 export function isUiModifiers(_program: Program, target: ModelProperty): boolean
 {
   return uiModifiersProps.has(target);
+}
+
+export function isSemanticRole(_program: Program, target: ModelProperty): boolean
+{
+  return semanticRoleProps.has(target);
 }
 
 export function isCustomRenderer(_program: Program, target: Model): boolean

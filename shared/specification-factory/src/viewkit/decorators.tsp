@@ -89,5 +89,8 @@ extern dec uiMeterBound(
 /** Marks a property as carrying common primitive modifiers (copyable, truncate, emphasis, monospace). */
 extern dec uiModifiers(target: ModelProperty);
 
+/** Marks a property as carrying the optional semantic generation parameter role. */
+extern dec semanticRole(target: ModelProperty);
+
 /** Marks an element model as having delegated rendering in host applications. */
 extern dec customRenderer(target: Model);

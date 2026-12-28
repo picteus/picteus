@@ -2,7 +2,8 @@ import {
   GenerationError,
   GenerationErrorCode,
   GenerationExecutionMode,
-  GenerationInputSlotRole
+  GenerationInputSlotRole,
+  GenerationParameterRole
 } from "@picteus/extension-sdk";
 
 import {
@@ -62,12 +63,20 @@ import {
   readOptionalString,
   RECIPE_TAG_PREFIX,
   STYLE_SLOT_ID,
-  toBase64
+  toBase64,
+  withSemanticRole
 } from "./magnificDescriptorHelpers.js";
 import { createTextToImageModelDescriptors } from "./magnificTextToImageDescriptors.js";
 
 
 const DEFAULT_UPSCALE_ENGINE = ImageUpscaleRequestContentEngineEnum.Automatic;
+const DEFAULT_SCALE_FACTOR_NUMBER = 2;
+const SCALE_FACTOR_BY_NUMBER: ReadonlyMap<number, ImageUpscaleRequestContentScaleFactorEnum> = new Map([
+  [ 2, ImageUpscaleRequestContentScaleFactorEnum._2x ],
+  [ 4, ImageUpscaleRequestContentScaleFactorEnum._4x ],
+  [ 8, ImageUpscaleRequestContentScaleFactorEnum._8x ],
+  [ 16, ImageUpscaleRequestContentScaleFactorEnum._16x ]
+]);
 const DEFAULT_SCALE_FACTOR = ImageUpscaleRequestContentScaleFactorEnum._2x;
 const DEFAULT_OPTIMIZED_FOR = ImageUpscaleRequestContentOptimizedForEnum.Standard;
 const EXPAND_MODEL_TAG = createRecipeTag(RECIPE_TAG_PREFIX.blackForestLabs, "fluxpro");
@@ -77,35 +86,35 @@ const MYSTIC_ASPECT_RATIOS: readonly string[] = Object.values(MysticRequestAspec
 
 export const RECIPE_UI_FIELDS: readonly MagnificRecipeUiField[] =
   [
-    { key: PARAMETER_KEYS.prompt, label: "Prompt", isMultiline: true },
-    { key: PARAMETER_KEYS.negativePrompt, label: "Negative prompt", isMultiline: true },
+    { key: PARAMETER_KEYS.prompt, label: "Prompt", isMultiline: true, role: GenerationParameterRole.Prompt },
+    { key: PARAMETER_KEYS.negativePrompt, label: "Negative prompt", isMultiline: true, role: GenerationParameterRole.NegativePrompt },
     { key: PARAMETER_KEYS.mode, label: "Mode" },
     { key: PARAMETER_KEYS.variant, label: "Variant" },
     { key: PARAMETER_KEYS.tier, label: "Tier" },
     { key: PARAMETER_KEYS.engine, label: "Engine" },
     { key: PARAMETER_KEYS.flavor, label: "Flavor" },
-    { key: PARAMETER_KEYS.style, label: "Style" },
-    { key: PARAMETER_KEYS.styleType, label: "Style type" },
-    { key: PARAMETER_KEYS.aspectRatio, label: "Aspect ratio" },
+    { key: PARAMETER_KEYS.style, label: "Style", role: GenerationParameterRole.Style },
+    { key: PARAMETER_KEYS.styleType, label: "Style type", role: GenerationParameterRole.Style },
+    { key: PARAMETER_KEYS.aspectRatio, label: "Aspect ratio", role: GenerationParameterRole.AspectRatio },
     { key: PARAMETER_KEYS.ratio, label: "Ratio" },
     { key: PARAMETER_KEYS.imageSize, label: "Image size" },
-    { key: PARAMETER_KEYS.resolution, label: "Resolution" },
-    { key: PARAMETER_KEYS.width, label: "Width", unit: "px" },
-    { key: PARAMETER_KEYS.height, label: "Height", unit: "px" },
-    { key: PARAMETER_KEYS.quality, label: "Quality" },
+    { key: PARAMETER_KEYS.resolution, label: "Resolution", role: GenerationParameterRole.Resolution },
+    { key: PARAMETER_KEYS.width, label: "Width", unit: "px", role: GenerationParameterRole.Width },
+    { key: PARAMETER_KEYS.height, label: "Height", unit: "px", role: GenerationParameterRole.Height },
+    { key: PARAMETER_KEYS.quality, label: "Quality", role: GenerationParameterRole.Quality },
     { key: PARAMETER_KEYS.thinkingLevel, label: "Thinking level" },
-    { key: PARAMETER_KEYS.background, label: "Background" },
+    { key: PARAMETER_KEYS.background, label: "Background", role: GenerationParameterRole.Background },
     { key: PARAMETER_KEYS.moderation, label: "Moderation" },
     { key: PARAMETER_KEYS.numImages, label: "Number of images" },
     { key: PARAMETER_KEYS.outputCompression, label: "Output compression" },
     { key: PARAMETER_KEYS.tiles, label: "Tiles" },
-    { key: PARAMETER_KEYS.scaleFactor, label: "Scale factor" },
+    { key: PARAMETER_KEYS.scaleFactor, label: "Scale factor", role: GenerationParameterRole.UpscaleFactor },
     { key: PARAMETER_KEYS.optimizedFor, label: "Optimize for" },
-    { key: PARAMETER_KEYS.guidance, label: "Guidance" },
-    { key: PARAMETER_KEYS.guidanceScale, label: "Guidance scale" },
-    { key: PARAMETER_KEYS.steps, label: "Steps" },
-    { key: PARAMETER_KEYS.numInferenceSteps, label: "Inference steps" },
-    { key: PARAMETER_KEYS.safetyTolerance, label: "Safety tolerance" },
+    { key: PARAMETER_KEYS.guidance, label: "Guidance", role: GenerationParameterRole.GuidanceScale },
+    { key: PARAMETER_KEYS.guidanceScale, label: "Guidance scale", role: GenerationParameterRole.GuidanceScale },
+    { key: PARAMETER_KEYS.steps, label: "Steps", role: GenerationParameterRole.InferenceSteps },
+    { key: PARAMETER_KEYS.numInferenceSteps, label: "Inference steps", role: GenerationParameterRole.InferenceSteps },
+    { key: PARAMETER_KEYS.safetyTolerance, label: "Safety tolerance", role: GenerationParameterRole.SafetyTolerance },
     { key: PARAMETER_KEYS.creativity, label: "Creativity" },
     { key: PARAMETER_KEYS.hdr, label: "HDR" },
     { key: PARAMETER_KEYS.resemblance, label: "Resemblance" },
@@ -125,14 +134,14 @@ export const RECIPE_UI_FIELDS: readonly MagnificRecipeUiField[] =
     { key: PARAMETER_KEYS.horizontalAngle, label: "Horizontal angle", unit: "°" },
     { key: PARAMETER_KEYS.verticalAngle, label: "Vertical angle", unit: "°" },
     { key: PARAMETER_KEYS.zoom, label: "Zoom" },
-    { key: PARAMETER_KEYS.outputFormat, label: "Output format" },
+    { key: PARAMETER_KEYS.outputFormat, label: "Output format", role: GenerationParameterRole.OutputFormat },
     { key: PARAMETER_KEYS.left, label: "Left", unit: "px" },
     { key: PARAMETER_KEYS.right, label: "Right", unit: "px" },
     { key: PARAMETER_KEYS.top, label: "Top", unit: "px" },
     { key: PARAMETER_KEYS.bottom, label: "Bottom", unit: "px" },
-    { key: PARAMETER_KEYS.seed, label: "Seed" },
-    { key: PARAMETER_KEYS.promptUpsampling, label: "Prompt upsampling" },
-    { key: PARAMETER_KEYS.enhancePrompt, label: "Enhance prompt" },
+    { key: PARAMETER_KEYS.seed, label: "Seed", role: GenerationParameterRole.Seed },
+    { key: PARAMETER_KEYS.promptUpsampling, label: "Prompt upsampling", role: GenerationParameterRole.PromptEnhancement },
+    { key: PARAMETER_KEYS.enhancePrompt, label: "Enhance prompt", role: GenerationParameterRole.PromptEnhancement },
     { key: PARAMETER_KEYS.useGoogleSearchTool, label: "Use Google Search" },
     { key: PARAMETER_KEYS.enableSafetyChecker, label: "Safety checker" },
     { key: PARAMETER_KEYS.isPortrait, label: "Portrait" },
@@ -173,7 +182,10 @@ function createPrecisionUpscaleParameters(isVersion2: boolean): Record<string, u
   if (isVersion2 === true)
   {
     properties[PARAMETER_KEYS.flavor] = createEnumProperty("Flavor", "Upscaling style preset.", Object.values(Flavor), Flavor.Sublime, true);
-    properties[PARAMETER_KEYS.scaleFactor] = createIntegerRangeProperty("Scale factor", "Image scaling factor from 2 to 16.", 2, 16, 2);
+    properties[PARAMETER_KEYS.scaleFactor] = withSemanticRole(
+      createIntegerRangeProperty("Scale factor", "Image scaling factor from 2 to 16.", 2, 16, 2),
+      GenerationParameterRole.UpscaleFactor
+    );
   }
   return createObjectSchema(properties);
 }
@@ -258,12 +270,15 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
             DEFAULT_UPSCALE_ENGINE,
             true
           ),
-          [PARAMETER_KEYS.scaleFactor]: createEnumProperty(
-            "Scale factor",
-            "Indicates the scale factor of the image. For higher scales, the image will take longer to process.",
-            Object.values(ImageUpscaleRequestContentScaleFactorEnum),
-            DEFAULT_SCALE_FACTOR,
-            true
+          [PARAMETER_KEYS.scaleFactor]: withSemanticRole(
+            createEnumProperty(
+              "Scale factor",
+              "Indicates the scale factor of the image. For higher scales, the image will take longer to process.",
+              [ ...SCALE_FACTOR_BY_NUMBER.keys() ],
+              DEFAULT_SCALE_FACTOR_NUMBER,
+              true
+            ),
+            GenerationParameterRole.UpscaleFactor
           ),
           [PARAMETER_KEYS.optimizedFor]: createEnumProperty(
             "Optimize for",
@@ -294,11 +309,12 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
       submit: async context =>
       {
         const sourceImage = getRequiredSourceImage(context);
+        const scaleFactorNumber = readOptionalNumber(context.parameters, PARAMETER_KEYS.scaleFactor);
         return await context.client.submitUpscale({
           image: toBase64(sourceImage),
           prompt: context.prompt,
           engine: readOptionalString<ImageUpscaleRequestContentEngineEnum>(context.parameters, PARAMETER_KEYS.engine) ?? DEFAULT_UPSCALE_ENGINE,
-          scaleFactor: readOptionalString<ImageUpscaleRequestContentScaleFactorEnum>(context.parameters, PARAMETER_KEYS.scaleFactor) ?? DEFAULT_SCALE_FACTOR,
+          scaleFactor: (scaleFactorNumber === undefined ? undefined : SCALE_FACTOR_BY_NUMBER.get(scaleFactorNumber)) ?? DEFAULT_SCALE_FACTOR,
           optimizedFor: readOptionalString<ImageUpscaleRequestContentOptimizedForEnum>(context.parameters, PARAMETER_KEYS.optimizedFor) ?? DEFAULT_OPTIMIZED_FOR,
           creativity: Number(context.parameters[PARAMETER_KEYS.creativity] ?? 0),
           hdr: Number(context.parameters[PARAMETER_KEYS.hdr] ?? 0),
@@ -397,11 +413,14 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
           RequestContent9MagicPromptEnum.Auto,
           true
         ),
-        [PARAMETER_KEYS.styleType]: createEnumProperty(
-          "Style type",
-          "Visual style preset for the edited region.",
-          Object.values(RequestContent9StyleTypeEnum),
-          RequestContent9StyleTypeEnum.Auto
+        [PARAMETER_KEYS.styleType]: withSemanticRole(
+          createEnumProperty(
+            "Style type",
+            "Visual style preset for the edited region.",
+            Object.values(RequestContent9StyleTypeEnum),
+            RequestContent9StyleTypeEnum.Auto
+          ),
+          GenerationParameterRole.Style
         ),
         [PARAMETER_KEYS.seed]: createSeedProperty()
       }),
@@ -450,7 +469,10 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
         ],
       parameters: createObjectSchema({
         [PARAMETER_KEYS.lightTransferStrength]: createIntegerRangeProperty("Light transfer strength", "Strength of the applied lighting transfer.", 0, 100, 100),
-        [PARAMETER_KEYS.style]: createEnumProperty("Style", "Visual lighting style preset.", Object.values(RelightRequestStyleEnum), RelightRequestStyleEnum.Standard),
+        [PARAMETER_KEYS.style]: withSemanticRole(
+          createEnumProperty("Style", "Visual lighting style preset.", Object.values(RelightRequestStyleEnum), RelightRequestStyleEnum.Standard),
+          GenerationParameterRole.Style
+        ),
         [PARAMETER_KEYS.interpolateFromOriginal]: createBooleanProperty("Interpolate from original", "Blends the relit output with the original image.", false),
         [PARAMETER_KEYS.changeBackground]: createBooleanProperty("Change background", "Allows modifying the background during relighting.", true),
         [PARAMETER_KEYS.preserveDetails]: createBooleanProperty("Preserve details", "Preserves fine details from the original image.", true)
@@ -523,7 +545,10 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
         [PARAMETER_KEYS.horizontalAngle]: createIntegerRangeProperty("Horizontal angle", "Horizontal rotation angle in degrees around the subject.", 0, 360, 0),
         [PARAMETER_KEYS.verticalAngle]: createIntegerRangeProperty("Vertical angle", "Vertical tilt angle in degrees relative to the subject.", -30, 90, 0),
         [PARAMETER_KEYS.zoom]: createIntegerRangeProperty("Zoom", "Camera zoom level from wide shot (0) to close-up (10).", 0, 10, 5),
-        [PARAMETER_KEYS.outputFormat]: createEnumProperty("Output format", "Output image file format.", Object.values(OutputFormat1), OutputFormat1.Png, true),
+        [PARAMETER_KEYS.outputFormat]: withSemanticRole(
+          createEnumProperty("Output format", "Output image file format.", Object.values(OutputFormat1), OutputFormat1.Png, true),
+          GenerationParameterRole.OutputFormat
+        ),
         [PARAMETER_KEYS.seed]: createSeedProperty()
       }),
       resolveRecipeModelTag: () => createRecipeTag(RECIPE_TAG_PREFIX.magnific, "change-camera"),
@@ -614,11 +639,14 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
           ReimagineFluxRequestImaginationEnum.Subtle,
           true
         ),
-        [PARAMETER_KEYS.aspectRatio]: createEnumProperty(
-          "Aspect ratio",
-          "Output aspect ratio.",
-          Object.values(ReimagineFluxRequestAspectRatioEnum),
-          ReimagineFluxRequestAspectRatioEnum.Original
+        [PARAMETER_KEYS.aspectRatio]: withSemanticRole(
+          createEnumProperty(
+            "Aspect ratio",
+            "Output aspect ratio.",
+            Object.values(ReimagineFluxRequestAspectRatioEnum),
+            ReimagineFluxRequestAspectRatioEnum.Original
+          ),
+          GenerationParameterRole.AspectRatio
         )
       }),
       resolveRecipeModelTag: () => createRecipeTag(RECIPE_TAG_PREFIX.magnific, "reimagine-flux"),
@@ -644,8 +672,14 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
         ],
       parameters: createObjectSchema({
         [PARAMETER_KEYS.model]: createEnumProperty("Model", "Mystic model preset.", Object.values(MysticRequestModelEnum), MysticRequestModelEnum.Realism),
-        [PARAMETER_KEYS.resolution]: createEnumProperty("Resolution", "Output image resolution.", Object.values(MysticRequestResolutionEnum), MysticRequestResolutionEnum._2k, true),
-        [PARAMETER_KEYS.aspectRatio]: createEnumProperty("Aspect ratio", "Output image aspect ratio.", MYSTIC_ASPECT_RATIOS, MysticRequestAspectRatioEnum.Square11),
+        [PARAMETER_KEYS.resolution]: withSemanticRole(
+          createEnumProperty("Resolution", "Output image resolution.", Object.values(MysticRequestResolutionEnum), MysticRequestResolutionEnum._2k, true),
+          GenerationParameterRole.Resolution
+        ),
+        [PARAMETER_KEYS.aspectRatio]: withSemanticRole(
+          createEnumProperty("Aspect ratio", "Output image aspect ratio.", MYSTIC_ASPECT_RATIOS, MysticRequestAspectRatioEnum.Square11),
+          GenerationParameterRole.AspectRatio
+        ),
         [PARAMETER_KEYS.engine]: createEnumProperty("Engine", `${MAGNIFIC_PROVIDER_NAME} detail engine.`, Object.values(MysticRequestEngineEnum), MysticRequestEngineEnum.Automatic),
         [PARAMETER_KEYS.structureStrength]: createIntegerRangeProperty("Structure strength", "Strength of the optional structure reference.", 0, 100, 50),
         [PARAMETER_KEYS.adherence]: createIntegerRangeProperty("Adherence", "Prompt adherence level.", 0, 100, 50),

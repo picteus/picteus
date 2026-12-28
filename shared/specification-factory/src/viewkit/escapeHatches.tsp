@@ -20,9 +20,11 @@ enum CodeLanguage {
 @uiWidget("code")
 @dslAlias("code")
 @customRenderer
-model CodeElement extends ContentBlockElement {
+model CodeElement extends UiElement {
   @summary("Discriminator type")
   type: "code";
+
+  ...ContentBlockElement;
 
   @summary("Optional syntax highlighting language identifier")
   @doc("Optional syntax hint for the renderer. Supported values describe highlighting modes and do not validate the snippet's syntax.")
@@ -34,9 +36,11 @@ model CodeElement extends ContentBlockElement {
 @uiWidget("markdown")
 @dslAlias("markdown")
 @customRenderer
-model MarkdownBlockElement extends ContentBlockElement {
+model MarkdownBlockElement extends UiElement {
   @summary("Discriminator type")
   type: "markdown";
+
+  ...ContentBlockElement;
 }
 
 @summary("Sandboxed HTML rendering escape hatch.")
@@ -44,7 +48,9 @@ model MarkdownBlockElement extends ContentBlockElement {
 @uiWidget("html")
 @dslAlias("html")
 @customRenderer
-model HtmlBlockElement extends ContentBlockElement {
+model HtmlBlockElement extends UiElement {
   @summary("Discriminator type")
   type: "html";
+
+  ...ContentBlockElement;
 }

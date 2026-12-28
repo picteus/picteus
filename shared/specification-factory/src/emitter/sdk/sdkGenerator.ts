@@ -142,16 +142,19 @@ function writeTypeScriptModel(
   writer.blankLine();
 }
 
-export function generateSdkTypeScriptCode(specification: SdkSpec): string
+function generateTypeScriptDeclarations(
+  specification: SdkSpec,
+  openApiImportPath?: string,
+  referencedOpenApiModels: readonly string[] = collectReferencedOpenApiModels(specification)
+): string
 {
   const writer = new CodeWriter({ indentSize: 2 });
   writer.writeLines(createGeneratedFileHeader("//"));
   writer.blankLine();
 
-  const referencedOpenApiModels = collectReferencedOpenApiModels(specification);
-  if (referencedOpenApiModels.length > 0 && specification.openApiSource !== undefined)
+  if (referencedOpenApiModels.length > 0 && openApiImportPath !== undefined)
   {
-    writer.writeLine(`import { ${referencedOpenApiModels.join(", ")} } from ${JSON.stringify(specification.openApiSource.tsImportPath)};`);
+    writer.writeLine(`import { ${referencedOpenApiModels.join(", ")} } from ${JSON.stringify(openApiImportPath)};`);
     writer.blankLine();
   }
 
@@ -174,6 +177,33 @@ export function generateSdkTypeScriptCode(specification: SdkSpec): string
   }
 
   return writer.toString();
+}
+
+export function generateSdkTypeScriptCode(specification: SdkSpec): string
+{
+  return generateTypeScriptDeclarations(specification, specification.openApiSource?.tsImportPath);
+}
+
+export function generateBackEndWireTypeScriptCode(specification: SdkSpec): string | undefined
+{
+  const filteredSpecification: SdkSpec =
+    {
+      ...specification,
+      enums: specification.enums.filter(sdkEnum => sdkEnum.isBackEndWire === true),
+      unions: specification.unions.filter(sdkUnion => sdkUnion.isBackEndWire === true),
+      models: specification.models.filter(model => model.isBackEndWire === true)
+    };
+  if (filteredSpecification.enums.length === 0 && filteredSpecification.unions.length === 0 && filteredSpecification.models.length === 0)
+  {
+    return undefined;
+  }
+  const referencedOpenApiModels = collectReferencedOpenApiModels(filteredSpecification);
+  const backEndImportPath = specification.openApiSource?.backEndImportPath;
+  if (referencedOpenApiModels.length > 0 && backEndImportPath === undefined)
+  {
+    throw new Error("The Picteus.Sdk namespace declares @backEndWire types referencing @openApiModel types, but @openApiSource is missing the back-end import path.");
+  }
+  return generateTypeScriptDeclarations(filteredSpecification, backEndImportPath, referencedOpenApiModels);
 }
 
 function isLiteralUnion(variants: readonly SdkType[]): boolean

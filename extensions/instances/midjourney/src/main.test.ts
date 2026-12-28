@@ -5,6 +5,8 @@ import type {
   CollapsibleGroupElement,
   FlowingElement,
   ImageReferenceElement,
+  StringElement,
+  SurfaceElement,
   TableElement,
   TableRow,
   UiContainerClass
@@ -40,17 +42,31 @@ function findTableRow(table: TableElement, label: string): TableRow | undefined
   return table.rows.find((row: TableRow) => getTableRowLabel(row) === label);
 }
 
+function findSurfaceByTitle(uiContainer: UiContainerClass, title: string): SurfaceElement | undefined
+{
+  return uiContainer.elements.find(element => element.type === "surface" && (element as SurfaceElement).title === title) as SurfaceElement | undefined;
+}
+
+function getPromptSurface(uiContainer: UiContainerClass): SurfaceElement
+{
+  const promptSurface = findSurfaceByTitle(uiContainer, "Prompt");
+  assert.ok(promptSurface);
+  return promptSurface;
+}
+
 function getPrimaryTable(uiContainer: UiContainerClass): TableElement
 {
-  const primaryElement = uiContainer.elements[0] as TableElement;
+  const propertiesSurface = findSurfaceByTitle(uiContainer, "Properties");
+  assert.ok(propertiesSurface);
+  const primaryElement = propertiesSurface.elements[0] as TableElement;
   assert.equal(primaryElement?.type, "table");
   return primaryElement;
 }
 
 function getSecondaryTable(uiContainer: UiContainerClass): TableElement
 {
-  const collapsibleGroup = uiContainer.elements[1] as CollapsibleGroupElement;
-  assert.equal(collapsibleGroup?.type, "collapsible-group");
+  const collapsibleGroup = uiContainer.elements.find(element => element.type === "collapsible-group") as CollapsibleGroupElement | undefined;
+  assert.ok(collapsibleGroup);
   const secondaryTable = collapsibleGroup.elements[0] as TableElement;
   assert.equal(secondaryTable?.type, "table");
   return secondaryTable;
@@ -117,38 +133,40 @@ test("All", () =>
     assert.equal(uiContainer.schemaVersion, "1.0");
 
     const elements = uiContainer.elements;
-    assert.equal(elements.length, 2);
+    assert.equal(elements.length, 3);
 
-    // Primary section is a 2-column table
+    // Prompt section is a dedicated Prompt surface
+    const promptSurface = getPromptSurface(uiContainer);
+    assert.equal(promptSurface.elements.length, 1);
+    assert.equal((promptSurface.elements[0] as StringElement).role, "prompt");
+
+    // Primary section is a 2-column table inside a Properties surface
     const primaryTable = getPrimaryTable(uiContainer);
     assert.ok(primaryTable.rows.length > 0);
     assert.equal(primaryTable.rows[0].cells.length, 2);
 
     const primaryPropertyNames = getTablePropertyNames(primaryTable);
-    assert.ok(primaryPropertyNames.includes("Prompt"));
+    assert.equal(primaryPropertyNames.includes("Prompt"), false);
     assert.ok(primaryPropertyNames.includes("Reference Assets"));
-    assert.deepEqual(primaryPropertyNames.slice(0, 2), [ "Prompt", "Reference Assets" ]);
-    // Command is shifted to the second section, so not in primary section
+    assert.ok(primaryPropertyNames.includes("Chaos"));
+    assert.ok(primaryPropertyNames.includes("Seed"));
+    assert.ok(primaryPropertyNames.includes("Profile"));
+    // Command is isolated in the Details collapsible group
     assert.equal(primaryPropertyNames.includes("Command"), false);
 
-    // Secondary section is a collapsible group
-    const collapsibleGroup = elements[1] as CollapsibleGroupElement;
+    // Secondary section is a collapsible group containing only Command
+    const collapsibleGroup = elements[2] as CollapsibleGroupElement;
     assert.equal(collapsibleGroup.title, "Details");
     assert.equal(collapsibleGroup.defaultExpanded, false);
     assert.equal(collapsibleGroup.elements.length, 1);
 
-    // Inside collapsible group is a 2-column table
+    // Inside collapsible group is a 2-column table with only Command
     const secondaryTable = getSecondaryTable(uiContainer);
-    assert.ok(secondaryTable.rows.length > 0);
+    assert.equal(secondaryTable.rows.length, 1);
     assert.equal(secondaryTable.rows[0].cells.length, 2);
 
     const secondaryPropertyNames = getTablePropertyNames(secondaryTable);
-    assert.ok(secondaryPropertyNames.includes("Command"));
-    assert.ok(secondaryPropertyNames.includes("Chaos"));
-    assert.ok(secondaryPropertyNames.includes("Seed"));
-    assert.ok(secondaryPropertyNames.includes("Profile"));
-    assert.equal(secondaryPropertyNames.includes("Digital Source"), false);
-    assert.equal(secondaryPropertyNames.includes("Job ID"), false);
+    assert.deepEqual(secondaryPropertyNames, [ "Command" ]);
 
     // Verify valid serialization
     const jsonString = uiContainer.toString();
@@ -184,8 +202,8 @@ test("Parse reference assets", () =>
     `a prompt --ar 16:9 Job ID: ${DEFAULT_GUID}`
   );
   assert.deepEqual(withoutReferenceAssets.referenceAssets, []);
-  const withoutRefTable = getPrimaryTable(withoutReferenceAssets.toUiContainer());
-  assert.equal(findTableRow(withoutRefTable, "Reference Assets"), undefined);
+  const withoutReferenceContainer = withoutReferenceAssets.toUiContainer();
+  assert.equal(findSurfaceByTitle(withoutReferenceContainer, "Properties"), undefined);
 });
 
 test("Parse aspect ratio", () =>

@@ -72,7 +72,8 @@ test("Parses complex prompt with Civitai resources and metadata", () =>
   assert.equal(userComment.getInceptionDate(), Date.parse("2024-09-23T06:17:42.9952795Z"));
   assert.equal(userComment.getAspectRatio(), 832 / 1216);
   assert.deepEqual(userComment.computeRecipeAttributes(), {
-    inceptionDate: Date.parse("2024-09-23T06:17:42.9952795Z")
+    inceptionDate: Date.parse("2024-09-23T06:17:42.9952795Z"),
+    aspectRatio: 832 / 1216
   });
 });
 

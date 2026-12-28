@@ -8,6 +8,7 @@ import {
   GenerationErrorCode,
   GenerationExecutionMode,
   GenerationInputSlotRole,
+  GenerationParameterRole,
   type GenerationRecipe,
   ImageFormat,
   type ImageGenerationContext,
@@ -81,7 +82,7 @@ export class GeminiImageGenerator
                   description: "The aspect ratio of the generated image.",
                   enum: [ ...GeminiImageGenerator.supportedAspectRatios ],
                   default: GeminiImageGenerator.defaultAspectRatio,
-                  ui: { role: "aspectRatio", widget: "aspectRatio" }
+                  semantics: { role: GenerationParameterRole.AspectRatio }
                 }
             },
           required: [ GeminiImageGenerator.aspectRatioParameterName ]
@@ -147,6 +148,7 @@ export class GeminiImageGenerator
         aspectRatio: this.computeNumericAspectRatio(aspectRatio)
       }
     );
+    const uiContainer = generationHelper.buildRecipeUi(request);
     const outputImageIds: string[] = [];
     for (const generatedImage of result.images)
     {
@@ -158,6 +160,7 @@ export class GeminiImageGenerator
           parentId,
           jobId: request.jobId,
           recipe,
+          uiContainer,
           withSelfTag: true
         }
       );

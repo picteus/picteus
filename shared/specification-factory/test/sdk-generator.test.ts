@@ -4,7 +4,11 @@ import { fileURLToPath } from "node:url";
 import { describe, test } from "node:test";
 import { strict as assert } from "node:assert/strict";
 
-import { generateSdkPythonCode, generateSdkTypeScriptCode } from "../src/emitter/sdk/sdkGenerator.js";
+import {
+  generateBackEndWireTypeScriptCode,
+  generateSdkPythonCode,
+  generateSdkTypeScriptCode
+} from "../src/emitter/sdk/sdkGenerator.js";
 import { SdkSpec } from "../src/emitter/sdk/sdkModel.js";
 
 
@@ -16,7 +20,8 @@ const sampleSdkSpec: SdkSpec =
     openApiSource:
       {
         tsImportPath: "../picteus-ws-client",
-        pyImportModule: "picteus_ws_client"
+        pyImportModule: "picteus_ws_client",
+        backEndImportPath: "../dtos/app.dtos"
       },
     openApiModels: [ "AiModel" ],
     enums: [
@@ -78,6 +83,7 @@ const sampleSdkSpec: SdkSpec =
         name: "ComputeImageCaption",
         pythonKind: "typedDict",
         isInternal: false,
+        isBackEndWire: true,
         properties: [
           { name: "aiModel", optional: false, type: { kind: "openApiModel", name: "AiModel" } },
           { name: "question", optional: false, type: { kind: "string", name: "string" } }
@@ -106,6 +112,17 @@ describe("SDK code generation", () =>
     assert.match(typeScriptCode, /export type OpaqueContext = Record<string, unknown>;/);
     assert.match(typeScriptCode, /export interface VersionsWithUpgrade extends Versions/);
     assert.match(typeScriptCode, /readonly aiModel: AiModel;/);
+  });
+
+  test("generates back-end wire TypeScript file filtered to @backEndWire declarations with back-end DTO imports", (): void =>
+  {
+    const backEndWireCode = generateBackEndWireTypeScriptCode(sampleSdkSpec);
+    assert.ok(backEndWireCode !== undefined);
+
+    assert.match(backEndWireCode, /import \{ AiModel } from "\.\.\/dtos\/app\.dtos";/);
+    assert.match(backEndWireCode, /export interface ComputeImageCaption/);
+    assert.doesNotMatch(backEndWireCode, /export interface Versions\b/);
+    assert.doesNotMatch(backEndWireCode, /export enum InstructionReturnedErrorCause/);
   });
 
   test("generates Python StrEnum, Literal, dataclass, flattened TypedDict, and filtered __all__", (): void =>
@@ -145,12 +162,21 @@ describe("SDK code generation", () =>
   test("emitted dist/sdk artifacts from src/sdk/index.tsp exist and contain standardized symbols", (): void =>
   {
     const typeScriptFilePath = join(factoryRootPath, "dist", "sdk", "typescript", "sdkModels.ts");
+    const backEndWireFilePath = join(factoryRootPath, "dist", "sdk", "typescript", "extensionWireModels.ts");
     const pythonFilePath = join(factoryRootPath, "dist", "sdk", "python", "sdk_models.py");
     assert.equal(existsSync(typeScriptFilePath), true, "Expected dist/sdk/typescript/sdkModels.ts to exist");
+    assert.equal(existsSync(backEndWireFilePath), true, "Expected dist/sdk/typescript/extensionWireModels.ts to exist");
     assert.equal(existsSync(pythonFilePath), true, "Expected dist/sdk/python/sdk_models.py to exist");
 
     const typeScriptContent = readFileSync(typeScriptFilePath, "utf8");
+    const backEndWireContent = readFileSync(backEndWireFilePath, "utf8");
     const pythonContent = readFileSync(pythonFilePath, "utf8");
+    assert.match(backEndWireContent, /from "\.\.\/dtos\/app\.dtos";/);
+    assert.match(backEndWireContent, /export interface ImageGenerationRequest/);
+    assert.match(backEndWireContent, /export interface ImageGeneratePayload/);
+    assert.match(backEndWireContent, /export interface ImageGeneratePollPayload/);
+    assert.match(backEndWireContent, /export interface ImageGenerateCancelPayload/);
+    assert.doesNotMatch(backEndWireContent, /export enum EventName/);
     assert.match(typeScriptContent, /export enum EventName/);
     assert.match(typeScriptContent, /ImageGenerate = "image\.generate"/);
     assert.match(typeScriptContent, /export enum ExtensionChannel/);

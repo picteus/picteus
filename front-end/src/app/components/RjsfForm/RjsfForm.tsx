@@ -10,6 +10,8 @@ import "@mantine/core/styles.css";
 import "@mantine/dates/styles.css";
 import "@mantine/dropzone/styles.css";
 
+import { GENERATION_PARAMETER_ROLES_SET, GenerationParameterRole } from "@picteus/shared-core";
+
 import { JsonType } from "types";
 import RepositoryWidget from "./widgets/RepositoryWidget.tsx";
 import CollectionWidget from "./widgets/CollectionWidget.tsx";
@@ -95,6 +97,49 @@ function extractPropertyUi(childProperty: JsonType): JsonType
   return ui;
 }
 
+function readSemanticRole(propertySchema: unknown): GenerationParameterRole | undefined
+{
+  if (isPlainObject(propertySchema) === false || isPlainObject(propertySchema.semantics) === false)
+  {
+    return undefined;
+  }
+  const role = propertySchema.semantics.role;
+  return typeof role === "string" && GENERATION_PARAMETER_ROLES_SET.has(role) === true
+    ? (role as GenerationParameterRole)
+    : undefined;
+}
+
+function extractPropertySemanticsRole(childProperty: JsonType): GenerationParameterRole | undefined
+{
+  const role = readSemanticRole(childProperty);
+  if ("semantics" in childProperty)
+  {
+    delete childProperty.semantics;
+  }
+  return role;
+}
+
+function inferWidgetFromRole(role: GenerationParameterRole, propertySchema: JsonType): string | undefined
+{
+  switch (role)
+  {
+    case GenerationParameterRole.AspectRatio:
+      return "aspectRatio";
+    case GenerationParameterRole.Prompt:
+    case GenerationParameterRole.NegativePrompt:
+      return "textarea";
+    case GenerationParameterRole.GuidanceScale:
+    case GenerationParameterRole.Strength:
+    case GenerationParameterRole.InferenceSteps:
+    case GenerationParameterRole.SafetyTolerance:
+      return typeof propertySchema.minimum === "number" && typeof propertySchema.maximum === "number"
+        ? "range"
+        : undefined;
+    default:
+      return undefined;
+  }
+}
+
 function isPlainObject(value: unknown): value is JsonType
 {
   return value !== null && typeof value === "object" && Array.isArray(value) === false;
@@ -139,24 +184,33 @@ function extractUiSchemaRecursive(schemaNode: JsonType, isRoot: boolean): UiSche
   const nodeUiSchema: UiSchema = {};
   if (isRoot === false)
   {
+    const semanticRole = extractPropertySemanticsRole(schemaNode);
     const ui: JsonType = extractPropertyUi(schemaNode);
-    if (ui !== undefined)
+    const explicitWidgetName = isPlainObject(ui) === true ? ui.widget : undefined;
+    const isExplicitWidgetValid =
+      typeof explicitWidgetName === "string"
+      && explicitWidgetName.length > 0
+      && isSupportedRjsfWidget(explicitWidgetName) === true;
+    const inferredWidgetName =
+      isExplicitWidgetValid === false && semanticRole !== undefined
+        ? inferWidgetFromRole(semanticRole, schemaNode)
+        : undefined;
+    const effectiveWidgetName = isExplicitWidgetValid === true ? explicitWidgetName : inferredWidgetName;
+    const sanitizedOptions: JsonType = isPlainObject(ui) === true ? { ...ui } : {};
+    if (effectiveWidgetName !== undefined)
     {
-      const widgetName = isPlainObject(ui) === true ? ui.widget : undefined;
-      const isValidWidget = typeof widgetName === "string" && widgetName.length > 0 && isSupportedRjsfWidget(widgetName) === true;
-      if (isValidWidget === true)
+      nodeUiSchema["ui:widget"] = effectiveWidgetName;
+      if (Object.keys(sanitizedOptions).length > 0)
       {
-        nodeUiSchema["ui:widget"] = widgetName;
-        nodeUiSchema["ui:options"] = ui;
+        nodeUiSchema["ui:options"] = sanitizedOptions;
       }
-      else if (isPlainObject(ui) === true)
+    }
+    else if (isPlainObject(ui) === true)
+    {
+      delete sanitizedOptions.widget;
+      if (Object.keys(sanitizedOptions).length > 0)
       {
-        const sanitizedOptions: JsonType = { ...ui };
-        delete sanitizedOptions.widget;
-        if (Object.keys(sanitizedOptions).length > 0)
-        {
-          nodeUiSchema["ui:options"] = sanitizedOptions;
-        }
+        nodeUiSchema["ui:options"] = sanitizedOptions;
       }
     }
   }
@@ -183,6 +237,25 @@ function extractUiSchemaRecursive(schemaNode: JsonType, isRoot: boolean): UiSche
   }
 
   return Object.keys(nodeUiSchema).length > 0 ? nodeUiSchema : undefined;
+}
+
+export function extractParameterRoles(rawSchema: JsonType | undefined): ReadonlyMap<string, GenerationParameterRole>
+{
+  const rolesByProperty = new Map<string, GenerationParameterRole>();
+  if (isPlainObject(rawSchema) === false || isPlainObject(rawSchema.properties) === false)
+  {
+    return rolesByProperty;
+  }
+
+  for (const [ propertyName, propertySchema ] of Object.entries(rawSchema.properties))
+  {
+    const role = readSemanticRole(propertySchema);
+    if (role !== undefined)
+    {
+      rolesByProperty.set(propertyName, role);
+    }
+  }
+  return rolesByProperty;
 }
 
 // We recursively flatten "allOf" schemas by merging inner schema properties into the outer schema. The json-schema-merge-allof library used by RJSF drops "enum" when the outer schema lacks an "enum" property because it computes the intersection of enum values across all schemas. We perform a shallow merge so that "enum" (and other properties) are preserved, then recursively walk the schema tree (properties, items, oneOf, anyOf).

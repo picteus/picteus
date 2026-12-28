@@ -21,8 +21,9 @@ import {
   NotEquals,
   ValidateNested
 } from "class-validator";
-import { ApiExtraModels, ApiProperty, ApiSchema, getSchemaPath } from "@nestjs/swagger";
+import { ApiExtraModels, ApiProperty, ApiPropertyOptional, ApiSchema, getSchemaPath } from "@nestjs/swagger";
 
+import { GenerationParameterRole } from "../generated/generationParameterRoles";
 import { jsonTransform } from "./transformers.dtos";
 import {
   aiModelTechnicalIdSchema,
@@ -2372,6 +2373,32 @@ export class AiModelGenerationInputSlot
 
 }
 
+@ApiSchema({ description: "Semantic role metadata of an AI model generation parameter" })
+export class GenerationParameterSemantics
+{
+
+  constructor(role: GenerationParameterRole)
+  {
+    this.role = role;
+  }
+
+  @ApiProperty(
+    {
+      description: "Canonical semantic role of this generation parameter",
+      enum: GenerationParameterRole,
+      enumName: "GenerationParameterRole",
+      required: true
+    }
+  )
+  @IsEnum(GenerationParameterRole)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly role: GenerationParameterRole;
+
+}
+
+@ApiExtraModels(GenerationParameterSemantics)
 @ApiSchema({ description: "Image generation specification and parameter schema for an AI model" })
 export class AiModelImageGenerationSpecification
 {
@@ -2457,12 +2484,28 @@ export class AiModelImageGenerationSpecification
   @Expose()
   readonly output?: AiModelImageGenerationOutputSpecification;
 
-  @ApiProperty(
+  @ApiPropertyOptional(
     {
       ...formParametersSchema,
-      description: "Model-specific generation parameter schema following the shared form-parameters JSON Schema contract",
-      type: Object,
-      required: false
+      description: "Model-specific generation parameter schema following the shared form-parameters JSON Schema contract; each input property may declare an optional \"semantics\" object with a canonical \"role\".",
+      type: "object",
+      properties:
+        {
+          properties:
+            {
+              type: "object",
+              description: "Map of input parameter names to their Draft-07 JSON Schema definitions",
+              additionalProperties:
+                {
+                  type: "object",
+                  additionalProperties: true,
+                  properties:
+                    {
+                      semantics: { $ref: getSchemaPath(GenerationParameterSemantics) }
+                    }
+                }
+            }
+        }
     }
   )
   @IsObject()

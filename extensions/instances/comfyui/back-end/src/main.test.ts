@@ -4,17 +4,35 @@ import { strict as assert } from "node:assert/strict";
 import {
   type CollapsibleGroupElement,
   type DimensionsElement,
-  type FlowingElement,
   ImageFeatureFormat,
   ImageFeatureType,
   type MarkdownBlockElement,
-  type RatioElement,
+  type StringElement,
+  type SurfaceElement,
   type TableElement,
   type TableRow,
+  type UiContainer,
   type UiElement
 } from "@picteus/extension-sdk";
 
 import { ComfyUIAnalyzer } from "./analyzers";
+
+
+function hasPromptSurface(uiContainer: UiContainer): boolean
+{
+  return uiContainer.elements.some(element => element.type === "surface" && (element as SurfaceElement).title === "Prompt");
+}
+
+function getParametersTable(uiContainer: UiContainer): TableElement
+{
+  const parametersSurface = uiContainer.elements.find(
+    element => element.type === "surface" && (element as SurfaceElement).title === "Parameters"
+  ) as SurfaceElement | undefined;
+  assert.ok(parametersSurface, "Expected a Parameters surface");
+  const primaryTable = parametersSurface.elements[0] as TableElement;
+  assert.equal(primaryTable?.type, "table");
+  return primaryTable;
+}
 
 
 const samplePrompt = {
@@ -224,13 +242,19 @@ test("ComfyUIAnalyzer extracts full generation recipe into ViewKit UiContainer",
   const elements = uiContainer.elements;
   assert.ok(elements.length >= 2);
 
-  // 1. Primary section: 2-column table
-  assert.equal(elements[0].type, "table");
-  const primaryTable = elements[0] as TableElement;
+  // 0. Prompt section: Surface
+  assert.equal(elements[0].type, "surface");
+  const promptSurface = elements[0] as SurfaceElement;
+  assert.equal(promptSurface.title, "Prompt");
+  assert.ok((promptSurface.elements[0] as StringElement).value.includes("astronaut in a futuristic neon jungle"));
+  assert.equal((promptSurface.elements[0] as StringElement).role, "prompt");
+
+  // 1. Primary section: Parameters surface wrapping a 2-column table
+  const primaryTable = getParametersTable(uiContainer);
   assert.ok(primaryTable.rows.length > 0);
 
   const rowLabels = primaryTable.rows.map((row: TableRow) => (row.cells[0] as { value: string }).value);
-  assert.ok(rowLabels.includes("Prompt"));
+  assert.equal(rowLabels.includes("Prompt"), false);
   assert.ok(rowLabels.includes("Negative Prompt"));
   assert.ok(rowLabels.includes("Model"));
   assert.ok(rowLabels.includes("Sampler"));
@@ -241,9 +265,6 @@ test("ComfyUIAnalyzer extracts full generation recipe into ViewKit UiContainer",
   assert.ok(rowLabels.includes("VAE"));
 
   // Verify specific values in primary table
-  const promptRow = primaryTable.rows.find((row: TableRow) => (row.cells[0] as { value: string }).value === "Prompt");
-  assert.ok((promptRow?.cells[1] as { value: string }).value.includes("astronaut in a futuristic neon jungle"));
-
   const negativePromptRow = primaryTable.rows.find((row: TableRow) => (row.cells[0] as {
     value: string
   }).value === "Negative Prompt");
@@ -268,16 +289,11 @@ test("ComfyUIAnalyzer extracts full generation recipe into ViewKit UiContainer",
     value: string;
   }).value === "Dimensions");
   assert.ok(dimensionsRow);
-  const dimensionsCell = dimensionsRow.cells[1] as FlowingElement;
-  assert.equal(dimensionsCell.type, "flowing");
-  assert.equal(dimensionsCell.elements.length, 2);
-  const dimensionsItem = dimensionsCell.elements[0] as DimensionsElement;
+  const dimensionsItem = dimensionsRow.cells[1] as DimensionsElement;
   assert.equal(dimensionsItem.type, "dimensions");
   assert.equal(dimensionsItem.width, 1344);
   assert.equal(dimensionsItem.height, 768);
-  const dimensionsRatio = dimensionsCell.elements[1] as RatioElement;
-  assert.equal(dimensionsRatio.type, "ratio");
-  assert.equal(dimensionsRatio.value, 1344 / 768);
+  assert.equal(analyzer.getAspectRatio(), 1344 / 768);
 
   // 2. Collapsible groups
   const collapsibleGroups = elements.filter((element: UiElement) => element.type === "collapsible-group") as CollapsibleGroupElement[];
@@ -408,12 +424,12 @@ test("ComfyUIAnalyzer works with workflow-only input", () =>
   assert.ok(uiContainer);
   assert.ok(uiContainer.elements.length > 0);
 
-  const primaryTable = uiContainer.elements[0] as TableElement;
+  const primaryTable = getParametersTable(uiContainer);
   const rowLabels = primaryTable.rows.map((row: TableRow) => (row.cells[0] as { value: string }).value);
   assert.ok(rowLabels.includes("Model"));
   assert.ok(rowLabels.includes("Sampler"));
   assert.ok(rowLabels.includes("Steps"));
-  assert.ok(rowLabels.includes("Prompt"));
+  assert.ok(hasPromptSurface(uiContainer));
 });
 
 test("ComfyUIAnalyzer works with prompt-only input", () =>
@@ -424,9 +440,9 @@ test("ComfyUIAnalyzer works with prompt-only input", () =>
   assert.ok(uiContainer);
   assert.ok(uiContainer.elements.length > 0);
 
-  const primaryTable = uiContainer.elements[0] as TableElement;
+  const primaryTable = getParametersTable(uiContainer);
   const rowLabels = primaryTable.rows.map((row: TableRow) => (row.cells[0] as { value: string }).value);
-  assert.ok(rowLabels.includes("Prompt"));
+  assert.ok(hasPromptSurface(uiContainer));
   assert.ok(rowLabels.includes("Negative Prompt"));
   assert.ok(rowLabels.includes("Model"));
   assert.ok(rowLabels.includes("Sampler"));
@@ -470,21 +486,17 @@ test("ComfyUIAnalyzer resolves dimensions from linked PrimitiveNode inputs in pr
 
   const analyzer = new ComfyUIAnalyzer(undefined, linkedDimensionsPrompt, {});
   const uiContainer = analyzer.toUiContainer();
-  const primaryTable = uiContainer.elements[0] as TableElement;
+  const primaryTable = getParametersTable(uiContainer);
   const dimensionsRow = primaryTable.rows.find((row: TableRow) => (row.cells[0] as {
     value: string;
   }).value === "Dimensions");
 
   assert.ok(dimensionsRow);
-  const dimensionsCell = dimensionsRow.cells[1] as FlowingElement;
-  assert.equal(dimensionsCell.type, "flowing");
-  const dimensionsItem = dimensionsCell.elements[0] as DimensionsElement;
+  const dimensionsItem = dimensionsRow.cells[1] as DimensionsElement;
   assert.equal(dimensionsItem.type, "dimensions");
   assert.equal(dimensionsItem.width, 1280);
   assert.equal(dimensionsItem.height, 720);
-  const dimensionsRatio = dimensionsCell.elements[1] as RatioElement;
-  assert.equal(dimensionsRatio.type, "ratio");
-  assert.equal(dimensionsRatio.value, 1280 / 720);
+  assert.equal(analyzer.getAspectRatio(), 1280 / 720);
 });
 
 test("ComfyUIAnalyzer resolves dimensions from resolution preset string in prompt", () =>
@@ -512,21 +524,17 @@ test("ComfyUIAnalyzer resolves dimensions from resolution preset string in promp
 
   const analyzer = new ComfyUIAnalyzer(undefined, presetPrompt, {});
   const uiContainer = analyzer.toUiContainer();
-  const primaryTable = uiContainer.elements[0] as TableElement;
+  const primaryTable = getParametersTable(uiContainer);
   const dimensionsRow = primaryTable.rows.find((row: TableRow) => (row.cells[0] as {
     value: string;
   }).value === "Dimensions");
 
   assert.ok(dimensionsRow);
-  const dimensionsCell = dimensionsRow.cells[1] as FlowingElement;
-  assert.equal(dimensionsCell.type, "flowing");
-  const dimensionsItem = dimensionsCell.elements[0] as DimensionsElement;
+  const dimensionsItem = dimensionsRow.cells[1] as DimensionsElement;
   assert.equal(dimensionsItem.type, "dimensions");
   assert.equal(dimensionsItem.width, 1344);
   assert.equal(dimensionsItem.height, 768);
-  const dimensionsRatio = dimensionsCell.elements[1] as RatioElement;
-  assert.equal(dimensionsRatio.type, "ratio");
-  assert.equal(dimensionsRatio.value, 1344 / 768);
+  assert.equal(analyzer.getAspectRatio(), 1344 / 768);
 });
 
 test("ComfyUIAnalyzer resolves dimensions through LatentUpscaleBy DAG link", () =>
@@ -562,20 +570,13 @@ test("ComfyUIAnalyzer resolves dimensions through LatentUpscaleBy DAG link", () 
 
   const analyzer = new ComfyUIAnalyzer(undefined, upscalePrompt, {});
   const uiContainer = analyzer.toUiContainer();
-  const primaryTable = uiContainer.elements[0] as TableElement;
+  const primaryTable = getParametersTable(uiContainer);
   const dimensionsRow = primaryTable.rows.find((row: TableRow) => (row.cells[0] as {
     value: string;
   }).value === "Dimensions");
 
-  assert.ok(dimensionsRow);
-  const dimensionsCell = dimensionsRow.cells[1] as FlowingElement;
-  assert.equal(dimensionsCell.type, "flowing");
-  const dimensionsItem = dimensionsCell.elements[0] as DimensionsElement;
-  assert.equal(dimensionsItem.type, "dimensions");
-  assert.equal(dimensionsItem.width, 1024);
-  assert.equal(dimensionsItem.height, 1024);
-  const dimensionsRatio = dimensionsCell.elements[1] as RatioElement;
-  assert.equal(dimensionsRatio.value, 1);
+  assert.equal(dimensionsRow, undefined);
+  assert.equal(analyzer.getAspectRatio(), 1);
 });
 
 test("ComfyUIAnalyzer resolves linked seed from PrimitiveNode in prompt DAG", () =>
@@ -602,7 +603,7 @@ test("ComfyUIAnalyzer resolves linked seed from PrimitiveNode in prompt DAG", ()
 
   const analyzer = new ComfyUIAnalyzer(undefined, linkedSeedPrompt, {});
   const uiContainer = analyzer.toUiContainer();
-  const primaryTable = uiContainer.elements[0] as TableElement;
+  const primaryTable = getParametersTable(uiContainer);
   const seedRow = primaryTable.rows.find((row: TableRow) => (row.cells[0] as {
     value: string;
   }).value === "Seed");
@@ -633,7 +634,7 @@ test("ComfyUIAnalyzer resolves seed from RandomNoise linked to SamplerCustom in 
 
   const analyzer = new ComfyUIAnalyzer(undefined, customSamplerPrompt, {});
   const uiContainer = analyzer.toUiContainer();
-  const primaryTable = uiContainer.elements[0] as TableElement;
+  const primaryTable = getParametersTable(uiContainer);
   const seedRow = primaryTable.rows.find((row: TableRow) => (row.cells[0] as {
     value: string;
   }).value === "Seed");
@@ -671,7 +672,7 @@ test("ComfyUIAnalyzer resolves seed correctly from KSamplerAdvanced and workflow
 
   const analyzer = new ComfyUIAnalyzer(workflowWithAdvancedSampler, undefined, {});
   const uiContainer = analyzer.toUiContainer();
-  const primaryTable = uiContainer.elements[0] as TableElement;
+  const primaryTable = getParametersTable(uiContainer);
   const seedRow = primaryTable.rows.find((row: TableRow) => (row.cells[0] as {
     value: string;
   }).value === "Seed");
@@ -698,7 +699,7 @@ test("ComfyUIAnalyzer correctly preserves seed 0 without treating it as undefine
 
   const analyzer = new ComfyUIAnalyzer(undefined, zeroSeedPrompt, {});
   const uiContainer = analyzer.toUiContainer();
-  const primaryTable = uiContainer.elements[0] as TableElement;
+  const primaryTable = getParametersTable(uiContainer);
   const seedRow = primaryTable.rows.find((row: TableRow) => (row.cells[0] as {
     value: string;
   }).value === "Seed");
@@ -733,7 +734,7 @@ test("ComfyUIAnalyzer safely handles NaN, strings, and default numeric values in
 
   const analyzer = new ComfyUIAnalyzer(undefined, messyPrompt, {});
   const uiContainer = analyzer.toUiContainer();
-  const primaryTable = uiContainer.elements[0] as TableElement;
+  const primaryTable = getParametersTable(uiContainer);
 
   const stepsRow = primaryTable.rows.find((row: TableRow) => (row.cells[0] as {
     value: string;
@@ -819,7 +820,7 @@ test("ComfyUIAnalyzer extracts workflow notes from standard and custom note node
 
   const uiContainer = analyzer.toUiContainer();
   const collapsibleGroups = uiContainer.elements.filter((element: UiElement) => element.type === "collapsible-group") as CollapsibleGroupElement[];
-  const notesGroup = collapsibleGroups.find((group) => group.title === "Workflow Notes");
+  const notesGroup = collapsibleGroups.find(group => group.title === "Notes");
 
   assert.ok(notesGroup);
   assert.equal(notesGroup.summary, "6 notes");
@@ -844,7 +845,7 @@ test("ComfyUIAnalyzer extracts workflow notes from standard and custom note node
   const disabledAnalyzer = new ComfyUIAnalyzer(workflowWithNotes, undefined, { extractWorkflowNotes: false });
   const disabledContainer = disabledAnalyzer.toUiContainer();
   const disabledGroups = disabledContainer.elements.filter((element: UiElement) => element.type === "collapsible-group") as CollapsibleGroupElement[];
-  assert.equal(disabledGroups.some((group) => group.title === "Workflow Notes"), false);
+  assert.equal(disabledGroups.some(group => group.title === "Notes"), false);
 });
 
 test("ComfyUIAnalyzer extracts notes from prompt execution DAG", () =>
@@ -885,8 +886,64 @@ test("ComfyUIAnalyzer extracts notes from prompt execution DAG", () =>
 
   const uiContainer = analyzer.toUiContainer();
   const collapsibleGroups = uiContainer.elements.filter((element: UiElement) => element.type === "collapsible-group") as CollapsibleGroupElement[];
-  const notesGroup = collapsibleGroups.find((group) => group.title === "Workflow Notes");
+  const notesGroup = collapsibleGroups.find(group => group.title === "Notes");
   assert.ok(notesGroup);
   assert.equal(notesGroup.summary, "2 notes");
+});
+
+test("ComfyUIAnalyzer extracts LoRA name from object payload in LoraLoaderStackedAdvanced", () =>
+{
+  const promptWithObjectLora =
+    {
+      "1":
+        {
+          class_type: "LoraLoaderStackedAdvanced",
+          inputs:
+            {
+              lora_name:
+                {
+                  content: "SDXL\\add-detail-xl.safetensors",
+                  image: "loras/SDXL\\add-detail-xl.preview.png",
+                  type: "loras"
+                },
+              strength_model: 0.75,
+              strength_clip: 0.5
+            }
+        }
+    };
+
+  const workflowWithObjectLora =
+    {
+      nodes:
+        [
+          {
+            id: 2,
+            type: "LoraLoaderStackedAdvanced",
+            widgets_values:
+              [
+                {
+                  content: "SDXL\\lighting-xl.safetensors",
+                  image: "loras/SDXL\\lighting-xl.preview.png",
+                  type: "loras"
+                },
+                0.6,
+                0.4
+              ]
+          }
+        ]
+    };
+
+  const analyzer = new ComfyUIAnalyzer(workflowWithObjectLora, promptWithObjectLora, {});
+  const uiContainer = analyzer.toUiContainer();
+  const lorasGroup = uiContainer.elements.find(
+    element => element.type === "collapsible-group" && (element as CollapsibleGroupElement).title === "LoRAs"
+  ) as CollapsibleGroupElement | undefined;
+
+  assert.ok(lorasGroup);
+  assert.equal(lorasGroup.summary, "2 LoRAs");
+  const lorasTable = lorasGroup.elements[0] as TableElement;
+  assert.equal(lorasTable.rows.length, 2);
+  assert.equal((lorasTable.rows[0].cells[0] as StringElement).value, "SDXL\\add-detail-xl.safetensors");
+  assert.equal((lorasTable.rows[1].cells[0] as StringElement).value, "SDXL\\lighting-xl.safetensors");
 });
 

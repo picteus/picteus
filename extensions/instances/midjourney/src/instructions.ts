@@ -5,18 +5,21 @@ import {
   collapsibleGroup,
   createUiContainer,
   flowing,
+  GenerationParameterRole,
   imageRef,
   numberUnbounded,
   Representation,
   string,
   StringRepresentation,
   stringUrl,
+  surface,
+  SurfaceVariant,
   table,
-  TableColumnWidthMode,
+  tableColumn,
+  TableColumnAlign,
   tableRow,
   type TableRow,
   TextIntensity,
-  TextWeight,
   Tone,
   type UiContainerClass,
   type UiElement
@@ -305,16 +308,22 @@ export class MidjourneyInstructions
 
   toUiContainer(): UiContainerClass
   {
+    const elements: UiElement[] = [];
     const primaryRows: TableRow[] = [];
     const secondaryRows: TableRow[] = [];
-    const firstColumnOptions = { modifiers: { weight: TextWeight.heavy, intensity: TextIntensity.low } };
+    const firstColumnOptions = { modifiers: { intensity: TextIntensity.low } };
     const copiableOptions = { modifiers: { copyable: true } };
     const tokenCopiableOptions = { representation: StringRepresentation.token, modifiers: { ...copiableOptions.modifiers, monospace: true } };
     const copiableAndMultilineOptions = { ...copiableOptions, representation: StringRepresentation.multiline };
 
     if (this.prompt !== undefined && this.prompt.length > 0)
     {
-      primaryRows.push(tableRow([ string("Prompt", firstColumnOptions), string(this.prompt, copiableAndMultilineOptions) ]));
+      elements.push(
+        surface(
+          [ string(this.prompt, { ...copiableAndMultilineOptions, role: GenerationParameterRole.Prompt }) ],
+          { title: "Prompt", variant: SurfaceVariant.plain }
+        )
+      );
     }
 
     if (this.referenceAssets !== undefined && this.referenceAssets.length > 0)
@@ -329,7 +338,7 @@ export class MidjourneyInstructions
       ]));
     }
 
-    // The command is shifted to the second section
+    // The command is shifted to the Details collapsible section
     if (this.command !== undefined && this.command.length > 0)
     {
       secondaryRows.push(tableRow([ string("Command", firstColumnOptions), string(this.command, copiableAndMultilineOptions) ]));
@@ -337,27 +346,27 @@ export class MidjourneyInstructions
 
     if (this.stylize !== undefined)
     {
-      secondaryRows.push(tableRow([ string("Stylize", firstColumnOptions), numberUnbounded(this.stylize, copiableOptions) ]));
+      primaryRows.push(tableRow([ string("Stylize", firstColumnOptions), numberUnbounded(this.stylize, { ...copiableOptions, role: GenerationParameterRole.Style }) ]));
     }
 
     if (this.chaos !== undefined)
     {
-      secondaryRows.push(tableRow([ string("Chaos", firstColumnOptions), numberUnbounded(this.chaos, copiableOptions) ]));
+      primaryRows.push(tableRow([ string("Chaos", firstColumnOptions), numberUnbounded(this.chaos, copiableOptions) ]));
     }
 
     if (this.weird !== undefined)
     {
-      secondaryRows.push(tableRow([ string("Weird", firstColumnOptions), numberUnbounded(this.weird, copiableOptions) ]));
+      primaryRows.push(tableRow([ string("Weird", firstColumnOptions), numberUnbounded(this.weird, copiableOptions) ]));
     }
 
     if (this.quality !== undefined)
     {
-      secondaryRows.push(tableRow([ string("Quality", firstColumnOptions), numberUnbounded(this.quality, copiableOptions) ]));
+      primaryRows.push(tableRow([ string("Quality", firstColumnOptions), numberUnbounded(this.quality, { ...copiableOptions, role: GenerationParameterRole.Quality }) ]));
     }
 
     if (this.raw !== undefined)
     {
-      secondaryRows.push(tableRow([ string("Raw", firstColumnOptions), boolean(this.raw, {
+      primaryRows.push(tableRow([ string("Raw", firstColumnOptions), boolean(this.raw, {
         representation: Representation.badge,
         trueLabel: "Raw",
         falseLabel: "Standard",
@@ -367,7 +376,7 @@ export class MidjourneyInstructions
 
     if (this.tile !== undefined)
     {
-      secondaryRows.push(tableRow([ string("Tile", firstColumnOptions), boolean(this.tile, {
+      primaryRows.push(tableRow([ string("Tile", firstColumnOptions), boolean(this.tile, {
         representation: Representation.badge,
         trueLabel: "Tiled",
         falseLabel: "No",
@@ -377,32 +386,32 @@ export class MidjourneyInstructions
 
     if (this.seed !== undefined && this.seed !== -1)
     {
-      secondaryRows.push(tableRow([ string("Seed", firstColumnOptions), string(String(this.seed), tokenCopiableOptions) ]));
+      primaryRows.push(tableRow([ string("Seed", firstColumnOptions), string(String(this.seed), { ...copiableOptions, role: GenerationParameterRole.Seed }) ]));
     }
 
     if (this.profile !== undefined)
     {
-      secondaryRows.push(tableRow([ string("Profile", firstColumnOptions), string(this.profile, copiableOptions) ]));
+      primaryRows.push(tableRow([ string("Profile", firstColumnOptions), string(this.profile, copiableOptions) ]));
     }
 
     if (this.imageWeight !== undefined)
     {
-      secondaryRows.push(tableRow([ string("Image Weight", firstColumnOptions), numberUnbounded(this.imageWeight, copiableOptions) ]));
+      primaryRows.push(tableRow([ string("Image Weight", firstColumnOptions), numberUnbounded(this.imageWeight, copiableOptions) ]));
     }
 
     if (this.styleWeight !== undefined)
     {
-      secondaryRows.push(tableRow([ string("Style Weight", firstColumnOptions), numberUnbounded(this.styleWeight, copiableOptions) ]));
+      primaryRows.push(tableRow([ string("Style Weight", firstColumnOptions), numberUnbounded(this.styleWeight, copiableOptions) ]));
     }
 
     if (this.dref !== undefined)
     {
-      secondaryRows.push(tableRow([ string("Dref", firstColumnOptions), string(this.dref, copiableOptions) ]));
+      primaryRows.push(tableRow([ string("Dref", firstColumnOptions), string(this.dref, copiableOptions) ]));
     }
 
     if (this.repeat !== undefined)
     {
-      secondaryRows.push(tableRow([ string("Repeat", firstColumnOptions), numberUnbounded(this.repeat, copiableOptions) ]));
+      primaryRows.push(tableRow([ string("Repeat", firstColumnOptions), numberUnbounded(this.repeat, copiableOptions) ]));
     }
 
     if (Math.random() > 1 && this.source !== undefined)
@@ -418,22 +427,31 @@ export class MidjourneyInstructions
 
     const tableOptions =
       {
-        withRowSeparators: true,
-        columns: [ { width: 25, widthMode: TableColumnWidthMode.maximum } ]
+        isStriped: true,
+        columns:
+          [
+            tableColumn(),
+            tableColumn({ align: TableColumnAlign.right })
+          ]
       };
-    const elements: UiElement[] = [];
     if (primaryRows.length > 0)
     {
-      elements.push(table(primaryRows, tableOptions));
+      elements.push(
+        surface(
+          [ table(primaryRows, tableOptions) ],
+          { title: "Properties", variant: SurfaceVariant.outlined }
+        )
+      );
     }
     if (secondaryRows.length > 0)
     {
+      const unit = secondaryRows.length === 1 ? "property" : "properties";
       elements.push(collapsibleGroup("Details",
         [
           table(secondaryRows, tableOptions)
         ],
         {
-          summary: `${secondaryRows.length} properties`,
+          summary: `${secondaryRows.length} ${unit}`,
           defaultExpanded: false
         }
       ));
