@@ -655,8 +655,8 @@ export default function GenerationComposer({
 
       <Divider/>
 
-      <FlexScrollArea>
-        <Stack gap="md" py="md">
+      <FlexScrollArea mr="calc(var(--mantine-spacing-md) * -1)">
+        <Stack gap="md" py="md" pr="md">
           {submitErrorMessage !== undefined && (
             <ErrorAlert
               title={t("generation.errors.submitFailed")}

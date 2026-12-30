@@ -1,5 +1,5 @@
 import { ReactElement, useMemo } from "react";
-import { Group, Input, NumberInput, Slider } from "@mantine/core";
+import { Group, Input, NumberInput, Slider, Stack, Text } from "@mantine/core";
 import { WidgetProps } from "@rjsf/utils";
 
 
@@ -65,21 +65,23 @@ export default function RangeWidget({
     return 2;
   }, [ isInteger, stepValue ]);
 
+  const hasCustomMarks = Array.isArray(options.marks);
+
   const marks = useMemo(() =>
   {
-    if (Array.isArray(options.marks))
+    if (Array.isArray(options.marks) === true)
     {
       return options.marks;
     }
     if (minimumValue === maximumValue)
     {
       return [
-        { value: minimumValue, label: `${minimumValue}` }
+        { value: minimumValue }
       ];
     }
     return [
-      { value: minimumValue, label: `${minimumValue}` },
-      { value: maximumValue, label: `${maximumValue}` }
+      { value: minimumValue },
+      { value: maximumValue }
     ];
   }, [ maximumValue, minimumValue, options.marks ]);
 
@@ -167,24 +169,33 @@ export default function RangeWidget({
           hideControls={false}
           w={120}
         />
-        <Slider
-          id={`${id}-slider`}
-          disabled={disabled || readonly}
-          autoFocus={autofocus}
-          value={sliderCurrentValue}
-          onChange={handleSliderChange}
-          onChangeEnd={handleSliderChangeEnd}
-          min={minimumValue}
-          max={maximumValue}
-          step={stepValue}
-          marks={marks}
-          label={formatSliderLabel}
-          style={{
-            flex: 1,
-            marginTop: 8,
-            marginBottom: 16
-          }}
-        />
+        <Stack flex={1} gap={4} mt={8} mb={hasCustomMarks === true ? 16 : undefined}>
+          <Slider
+            id={`${id}-slider`}
+            disabled={disabled || readonly}
+            autoFocus={autofocus}
+            value={sliderCurrentValue}
+            onChange={handleSliderChange}
+            onChangeEnd={handleSliderChangeEnd}
+            min={minimumValue}
+            max={maximumValue}
+            step={stepValue}
+            marks={marks}
+            label={formatSliderLabel}
+          />
+          {hasCustomMarks === false && (
+            <Group justify="space-between" gap="xs">
+              <Text size="xs" c="dimmed">
+                {minimumValue}
+              </Text>
+              {maximumValue !== minimumValue && (
+                <Text size="xs" c="dimmed">
+                  {maximumValue}
+                </Text>
+              )}
+            </Group>
+          )}
+        </Stack>
       </Group>
     </Input.Wrapper>
   );
