@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type ReactElement } from "react";
-import { Badge, Box, Flex, Table, Text } from "@mantine/core";
+import { Flex, Table, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import { GenerationJobStatus } from "@picteus/ws-client";
@@ -7,8 +7,8 @@ import { GenerationJobStatus } from "@picteus/ws-client";
 import { GenerationService } from "app/services";
 import {
   DotSeparated,
-  ExtensionIcon,
   FormatedDate,
+  GenerationJobIdentity,
   GenerationStatusPill,
   ImageThumbnailStrip,
   NoValue
@@ -47,7 +47,6 @@ export default function GenerationJobRow({
 
   const isActive = GenerationService.isActiveJobStatus(job.status);
   const usageMetrics = formatUsageMetrics(job.usage, t);
-  const trimmedPrompt = job.prompt?.trim();
 
   function handleKeyDown(event: KeyboardEvent<HTMLTableRowElement>): void
   {
@@ -101,27 +100,14 @@ export default function GenerationJobRow({
       onKeyDown={handleKeyDown}
     >
       <Table.Td>
-        <Flex align="center" gap="sm" miw={0}>
-          <ExtensionIcon idOrExtension={extension ?? job.extensionId} size="lg"/>
-          <Box miw={0}>
-            <Flex align="center" gap="xs" wrap="nowrap" miw={0}>
-              <Text size="sm" fw={600} lineClamp={1}>
-                {job.aiModelName}
-              </Text>
-              <Badge variant="light" color="gray" size="xs" flex="0 0 auto">
-                {t(GenerationService.getModalityTranslationKey(job.modality))}
-              </Badge>
-            </Flex>
-            <Text size="xs" c="dimmed" lineClamp={1}>
-              {extensionName}
-            </Text>
-            {trimmedPrompt !== undefined && trimmedPrompt.length > 0 && (
-              <Text size="xs" c="dimmed" lineClamp={1}>
-                {trimmedPrompt}
-              </Text>
-            )}
-          </Box>
-        </Flex>
+        <GenerationJobIdentity
+          job={job}
+          extension={extension}
+          extensionName={extensionName}
+          size="md"
+          withModality={true}
+          withPrompt={true}
+        />
       </Table.Td>
 
       <Table.Td>

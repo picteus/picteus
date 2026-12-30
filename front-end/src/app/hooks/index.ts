@@ -23,6 +23,8 @@ export {
 } from "./useProcessCommands.tsx";
 export { default as useProcessCommand, type UseProcessCommandResultType } from "./useProcessCommand.tsx";
 export { default as useImageDetailModal } from "./useImageDetailModal.tsx";
+export { default as useDeleteImagesModal } from "./useDeleteImagesModal.tsx";
+export { default as useImageOriginatingGenerationJob } from "./useImageOriginatingGenerationJob.ts";
 export {
   default as useImageGenerationModal,
   type OpenImageGenerationModalFunctionType,

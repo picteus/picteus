@@ -206,7 +206,7 @@ export type ExtensionCommandIdType = {
   commandId: string;
 };
 
-export type CoreImageCommandIdType = "generate" | "synchronize" | "pin" | "delete" | "closestImages" | "open" | "copy" | "download";
+export type CoreImageCommandIdType = "generate" | "remix" | "synchronize" | "pin" | "delete" | "closestImages" | "open" | "copy" | "download";
 
 export type ImageCommandIdType = CoreImageCommandIdType | ExtensionCommandIdType;
 

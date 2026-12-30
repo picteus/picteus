@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef } from "react";
-import { useQuery, UseQueryResult } from "@tanstack/react-query";
+import { useQueries, useQuery, UseQueryResult } from "@tanstack/react-query";
 import {
   ExtensionImageEmbeddings,
   Image,
   ImageDistance,
   ImageFormat,
+  ImageReferences,
   ImageSummary,
   SearchFilter,
   SearchImageSummaryResult,
@@ -199,4 +200,48 @@ export function useImageSummariesByIds(
   );
 
   return { summaries, isLoading };
+}
+
+export const MAXIMUM_ASSESSED_DELETE_IMAGES = 10;
+
+export type ImageReferencesAssessmentType =
+  {
+    readonly imageId: string;
+    readonly references?: ImageReferences;
+    readonly isLoading: boolean;
+    readonly isError: boolean;
+  };
+
+export function useImagesReferences(imageIds: readonly string[]): ImageReferencesAssessmentType[]
+{
+  const assessedIds = useMemo<string[]>(
+    () => imageIds.slice(0, MAXIMUM_ASSESSED_DELETE_IMAGES),
+    [ imageIds ]
+  );
+
+  const queryResults = useQueries(
+    {
+      queries: assessedIds.map(imageId => ({
+        queryKey: queryKeys.images.references(imageId),
+        queryFn: (): Promise<ImageReferences> => ImageService.getReferences(imageId),
+        enabled: imageId.length > 0,
+        staleTime: 0,
+        retry: false
+      }))
+    }
+  );
+
+  return useMemo<ImageReferencesAssessmentType[]>(
+    () => assessedIds.map((imageId, index) =>
+    {
+      const result = queryResults[index];
+      return {
+        imageId,
+        references: result?.data,
+        isLoading: result?.isLoading ?? false,
+        isError: result?.isError ?? false
+      };
+    }),
+    [ assessedIds, queryResults ]
+  );
 }

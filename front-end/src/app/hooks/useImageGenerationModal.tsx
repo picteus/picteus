@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
+import { type TFunction } from "i18next";
 
 import { GenerationJob } from "@picteus/ws-client";
 
@@ -9,15 +10,48 @@ import { useActionModalContext } from "app/context";
 import { Common, type ImageGenerationInitialModelType, ImageGenerationModal } from "app/components";
 
 
+type ImageGenerationModalTitleModeType = "new" | "rerun" | "remix";
+
 export type OpenImageGenerationModalParametersType =
   {
     readonly seedImages?: readonly ImageOrSummary[];
     readonly initialJob?: GenerationJob;
     readonly initialModel?: ImageGenerationInitialModelType;
+    readonly titleMode?: ImageGenerationModalTitleModeType;
     readonly isStackable?: boolean;
   };
 
 export type OpenImageGenerationModalFunctionType = (parameters?: OpenImageGenerationModalParametersType) => void;
+
+function resolveModalTitle(
+  t: TFunction,
+  titleMode: ImageGenerationModalTitleModeType | undefined,
+  seedImages: readonly ImageOrSummary[] | undefined,
+  initialJob: GenerationJob | undefined
+): string
+{
+  if (titleMode === "remix")
+  {
+    return t("generation.modal.remixTitle");
+  }
+  if (titleMode === "rerun")
+  {
+    return t("generation.modal.rerunTitle");
+  }
+  if (titleMode === "new")
+  {
+    return t("generation.modal.newTitle");
+  }
+  if (seedImages !== undefined && seedImages.length > 0)
+  {
+    return t("generation.modal.title", { count: seedImages.length });
+  }
+  if (initialJob !== undefined)
+  {
+    return t("generation.modal.rerunTitle");
+  }
+  return t("generation.modal.newTitle");
+}
 
 export default function useImageGenerationModal(): OpenImageGenerationModalFunctionType
 {
@@ -29,14 +63,11 @@ export default function useImageGenerationModal(): OpenImageGenerationModalFunct
       seedImages,
       initialJob,
       initialModel,
+      titleMode,
       isStackable
     }: OpenImageGenerationModalParametersType = {}): void =>
     {
-      const title = seedImages !== undefined && seedImages.length > 0
-        ? t("generation.modal.title", { count: seedImages.length })
-        : initialJob !== undefined
-          ? t("generation.modal.rerunTitle")
-          : t("generation.modal.newTitle");
+      const title = resolveModalTitle(t, titleMode, seedImages, initialJob);
 
       addModal({
         isStackable,

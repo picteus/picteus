@@ -1,4 +1,12 @@
-import { useMutation, UseMutationResult, useQuery, useQueryClient, UseQueryResult } from "@tanstack/react-query";
+import { useMemo } from "react";
+import {
+  useMutation,
+  UseMutationResult,
+  useQueries,
+  useQuery,
+  useQueryClient,
+  UseQueryResult
+} from "@tanstack/react-query";
 import {
   CreateGenerationJob,
   GenerationApiGenerationListRequest,
@@ -46,6 +54,57 @@ export function useGenerationJob(jobId?: string): UseQueryResult<GenerationJob, 
       },
       enabled: jobId !== undefined && jobId.length > 0
     }
+  );
+}
+
+export const MAX_PREVIEWED_REFERENCE_JOBS = 5;
+
+type UseGenerationJobsByIdsResultType =
+  {
+    readonly jobs: readonly GenerationJob[];
+    readonly isLoading: boolean;
+  };
+
+export function useGenerationJobsByIds(
+  jobIds: readonly string[],
+  isEnabled = true
+): UseGenerationJobsByIdsResultType
+{
+  const targetJobIds = useMemo<string[]>(
+    () => (isEnabled === true ? jobIds.slice(0, MAX_PREVIEWED_REFERENCE_JOBS) : []),
+    [ isEnabled, jobIds ]
+  );
+
+  const queryResults = useQueries(
+    {
+      queries: targetJobIds.map(jobId => ({
+        queryKey: queryKeys.generations.detail(jobId),
+        queryFn: (): Promise<GenerationJob> => GenerationService.get(jobId),
+        enabled: jobId.length > 0,
+        retry: false
+      }))
+    }
+  );
+
+  return useMemo<UseGenerationJobsByIdsResultType>(
+    () =>
+    {
+      const jobs: GenerationJob[] = [];
+      let isLoading = false;
+      for (const result of queryResults)
+      {
+        if (result.isLoading === true)
+        {
+          isLoading = true;
+        }
+        if (result.data !== undefined)
+        {
+          jobs.push(result.data);
+        }
+      }
+      return { jobs, isLoading };
+    },
+    [ queryResults ]
   );
 }
 

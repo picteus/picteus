@@ -104,16 +104,16 @@ export default function Sidebar()
 
   return (
     <nav className={style.container}>
-      <Stack gap={15} align="stretch" className={style.wrapper}>
-        <Stack gap={15}>{mainElements}</Stack>
-        <Divider/>
+      <Stack gap={15} align="center" className={style.wrapper}>
+        <Stack gap={15} align="center">{mainElements}</Stack>
+        <Divider w={35}/>
         <ScrollArea
           flex={1}
           scrollbarSize={5}
           scrollbars="y"
           className={style.additional}
         >
-          <Stack gap={15} justify="start">
+          <Stack gap={15} justify="start" align="center" py={4}>
             {additionalElements}
           </Stack>
         </ScrollArea>

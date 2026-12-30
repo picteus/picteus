@@ -29,7 +29,7 @@ import {
 } from "@picteus/ws-client";
 
 import { ImageOrSummary } from "types";
-import { useRepositories } from "app/hooks";
+import { useImageSummariesByIds, useRepositories } from "app/hooks";
 import { GenerationService } from "app/services";
 import Common from "../../../Common/Common.ts";
 import ErrorAlert from "../../../ErrorAlert/ErrorAlert.tsx";
@@ -361,6 +361,33 @@ export default function GenerationComposer({
     ({ ...initialParameters })
   );
   const [ isParametersValid, setIsParametersValid ] = useState<boolean>(true);
+  const [ missingInitialInputCount, setMissingInitialInputCount ] = useState<number>(0);
+
+  const initialJobSlotImageIds = useMemo<string[]>(() =>
+  {
+    if (initialJob === undefined || isInitialModelAvailable === false)
+    {
+      return [];
+    }
+    const uniqueIds = new Set<string>();
+    const initialSlots = buildInitialSlotImageIdsFromJob(initialSpecification, initialJob);
+    for (const ids of Object.values(initialSlots))
+    {
+      for (const imageId of ids)
+      {
+        uniqueIds.add(imageId);
+      }
+    }
+    return [ ...uniqueIds ];
+  }, [ initialJob, isInitialModelAvailable, initialSpecification ]);
+
+  const {
+    summaries: resolvedInitialSlotSummaries,
+    isLoading: isResolvingInitialSlots
+  } = useImageSummariesByIds(initialJobSlotImageIds, {
+    scope: "generationComposerInitialSlots"
+  });
+  const hasReconciledInitialSlotsRef = useRef<boolean>(false);
 
   const effectiveModelKey = useMemo<string | null>(() =>
   {
@@ -430,6 +457,7 @@ export default function GenerationComposer({
     previousModelKeyRef.current = effectiveModelKey;
     previousSpecificationRef.current = specification;
     setSlotImageIds(buildInitialSlotImageIds(specification, seedImages));
+    setMissingInitialInputCount(0);
     setOutputCount(1);
     setOutputFormat(null);
     setParametersData(carryOverParametersByRole(
@@ -453,6 +481,35 @@ export default function GenerationComposer({
     }
   }, [ isLoadingRepositories, repositories, targetRepositoryId ]);
 
+  // We prune any missing initial input-slot image IDs once they finish resolving so invalid asset IDs are never submitted
+  useEffect(() =>
+  {
+    if (
+      initialJobSlotImageIds.length === 0
+      || isResolvingInitialSlots === true
+      || hasReconciledInitialSlotsRef.current === true
+    )
+    {
+      return;
+    }
+    hasReconciledInitialSlotsRef.current = true;
+    const resolvedIdSet = new Set<string>(resolvedInitialSlotSummaries.map(summary => summary.id));
+    const missingCount = initialJobSlotImageIds.filter(imageId => resolvedIdSet.has(imageId) === false).length;
+    if (missingCount > 0)
+    {
+      setSlotImageIds(previous =>
+      {
+        const nextSlots: Record<string, string[]> = {};
+        for (const [ slotId, imageIds ] of Object.entries(previous))
+        {
+          nextSlots[slotId] = imageIds.filter(imageId => resolvedIdSet.has(imageId) === true);
+        }
+        return nextSlots;
+      });
+      setMissingInitialInputCount(missingCount);
+    }
+  }, [ initialJobSlotImageIds, isResolvingInitialSlots, resolvedInitialSlotSummaries ]);
+
   const handleSlotChange = useCallback((slotId: string, maximumCount: number, imageIds: string[]): void =>
   {
     setSlotImageIds(previous => ({
@@ -468,7 +525,14 @@ export default function GenerationComposer({
 
   const canSubmit = useMemo<boolean>(() =>
   {
-    if (selectedModel === undefined || specification === undefined || effectiveModality === null || isSubmitting === true || isGenerating === true)
+    if (
+      selectedModel === undefined
+      || specification === undefined
+      || effectiveModality === null
+      || isSubmitting === true
+      || isGenerating === true
+      || (initialJobSlotImageIds.length > 0 && isResolvingInitialSlots === true)
+    )
     {
       return false;
     }
@@ -491,6 +555,8 @@ export default function GenerationComposer({
     effectiveModality,
     isSubmitting,
     isGenerating,
+    initialJobSlotImageIds,
+    isResolvingInitialSlots,
     prompt,
     slotImageIds,
     extractedParametersSchema,
@@ -597,6 +663,18 @@ export default function GenerationComposer({
               message={submitErrorMessage}
               onClose={onDismissSubmitError}
             />
+          )}
+
+          {missingInitialInputCount > 0 && (
+            <Alert
+              color="orange"
+              variant="light"
+              withCloseButton
+              icon={<IconAlertTriangle size={Common.IconSmallSize} stroke={Common.IconStrokeSize}/>}
+              onClose={() => setMissingInitialInputCount(0)}
+            >
+              {t("generation.composer.missingInputImagesWarning", { count: missingInitialInputCount })}
+            </Alert>
           )}
 
           {shouldShowModalitySwitch === true && effectiveModality !== null && (

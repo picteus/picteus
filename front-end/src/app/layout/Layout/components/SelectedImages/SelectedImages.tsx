@@ -18,17 +18,16 @@ import { useTranslation } from "react-i18next";
 import { CommandEntity, Manifest, SearchOriginNature, SearchSortingProperty } from "@picteus/ws-client";
 
 import { ImageItemMode, UiCommandType } from "types";
-import { ToastService } from "utils";
 import { useActionModalContext, useImagesSelectedContext } from "app/context";
 import {
   useAiModels,
-  useConfirmAction,
+  useDeleteImagesModal,
   useExtensionCommandRunner,
   useExtensionCommands,
   useImageGenerationModal,
   useRunCapabilities
 } from "app/hooks";
-import { GenerationService, ImageService, StorageService } from "app/services";
+import { GenerationService, StorageService } from "app/services";
 import {
   AddOrUpdateCollection,
   Common,
@@ -57,7 +56,7 @@ type SelectedImagesType = {
 export default function SelectedImages({ onProcessing }: SelectedImagesType)
 {
   const [ t ] = useTranslation();
-  const confirmAction = useConfirmAction();
+  const openDeleteImagesModal = useDeleteImagesModal();
   const { searchRunCapabilities } = useRunCapabilities();
   const imagesContainerRef = useRef<HTMLDivElement>(null);
   const { ref: containerRef, height: containerHeight } = useElementSize();
@@ -180,16 +179,10 @@ export default function SelectedImages({ onProcessing }: SelectedImagesType)
     }
     else if (selectedAction === deleteAction)
     {
-      confirmAction({
-        onConfirm: () =>
-        {
-          imageIds.forEach(imageId => ImageService.destroy(imageId, false).catch(ToastService.apiCallError));
-          clearSelectedImages();
-        },
-        options: {
-          title: t(`commands.confirmImage${imageIds.length > 1 ? "s" : ""}DeleteTitle`),
-          message: t(`commands.confirmImage${imageIds.length > 1 ? "s" : ""}DeleteMessage`)
-        }
+      openDeleteImagesModal({
+        images: selectedImages,
+        onSuccess: clearSelectedImages,
+        isStackable: true
       });
     }
     else

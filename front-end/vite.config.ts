@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 
 import { defineConfig, type Plugin, TerserOptions } from "vite";
 import react from "@vitejs/plugin-react";
@@ -28,6 +29,40 @@ function resolvePackageMetadata(): { applicationVersion: string; homepage: strin
 }
 
 const { applicationVersion, homepage: packageHomepage } = resolvePackageMetadata();
+
+function computeWsClientDistFingerprint(): string
+{
+  const wsClientDistDirectory = path.resolve(import.meta.dirname, "..", "generated", "openapi", "typescript-fetch", "dist");
+  const apisDirectory = path.join(wsClientDistDirectory, "apis");
+  const candidateFiles =
+    [
+      path.join(wsClientDistDirectory, "index.js"),
+      ...(fs.existsSync(apisDirectory) === true
+        ? fs.readdirSync(apisDirectory).sort().map(fileName => path.join(apisDirectory, fileName))
+        : [])
+    ];
+  const hash = crypto.createHash("sha256");
+  for (const filePath of candidateFiles)
+  {
+    if (fs.existsSync(filePath) === true)
+    {
+      const stats = fs.statSync(filePath);
+      hash.update(`${filePath}:${stats.size}:${stats.mtimeMs};`);
+    }
+  }
+  return hash.digest("hex").slice(0, 12);
+}
+
+/**
+ * Invalidates Vite's optimizeDeps cache automatically whenever the local
+ * CommonJS `@picteus/ws-client` build changes without a package version bump.
+ */
+function wsClientOptimizeDepsInvalidationPlugin(): Plugin
+{
+  return {
+    name: `ws-client-deps-fingerprint:${computeWsClientDistFingerprint()}`
+  };
+}
 
 
 /**
@@ -59,7 +94,7 @@ export default defineConfig(({ mode }) =>
 {
   const isProfiling = mode === "profiling";
   return {
-    plugins: [ sentinelObserverNullGuardPlugin(), react() ],
+    plugins: [ sentinelObserverNullGuardPlugin(), wsClientOptimizeDepsInvalidationPlugin(), react() ],
     resolve: {
       dedupe: [ "react", "react-dom" ],
       tsconfigPaths: true,

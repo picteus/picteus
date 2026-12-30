@@ -1,5 +1,4 @@
-import React, { ReactElement, useCallback, useEffect, useMemo, useState } from "react";
-import { Box, Checkbox, Flex, Stack, Text } from "@mantine/core";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { randomId } from "@mantine/hooks";
 import { useTranslation } from "react-i18next";
 import { IconTopologyRing3 } from "@tabler/icons-react";
@@ -18,57 +17,19 @@ import { removeFilePrefixFromUrl, ToastService } from "utils";
 import { useActionModalContext, useCommandSocket, useDeskTabsContext } from "app/context";
 import {
   useAiModels,
-  useConfirmAction,
+  useDeleteImagesModal,
   useExtensionCommandRunner,
   useExtensionCommands,
   useExtensionsWithCapability,
   useFileOrDirectoryPicker,
   useImageGenerationModal,
+  useImageOriginatingGenerationJob,
   useOpenExplorer,
   useRunCapabilities
 } from "app/hooks";
-import { GenerationService, ImageService, NotificationService, StorageService } from "app/services";
-import { ClosestEmbeddingsImages, CommandIcon, Common, computeIcon, ImageThumbnail } from "app/components";
+import { GenerationService, ImageService, NotificationService } from "app/services";
+import { ClosestEmbeddingsImages, CommandIcon, Common, computeIcon } from "app/components";
 
-
-type DeleteImageConfirmationContentPropsType = {
-  image: ImageOrSummary;
-  initialShouldDeleteFile: boolean;
-  onChangeShouldDeleteFile: (shouldDeleteFile: boolean) => void;
-};
-
-function DeleteImageConfirmationContent({
-  image,
-  initialShouldDeleteFile,
-  onChangeShouldDeleteFile
-}: DeleteImageConfirmationContentPropsType): ReactElement
-{
-  const [ t ] = useTranslation();
-  const [ shouldDeleteFile, setShouldDeleteFile ] = useState<boolean>(initialShouldDeleteFile);
-
-  return (
-    <Stack gap="sm">
-      <Flex align="center" gap="md">
-        <Box style={{ flexShrink: 0 }}>
-          <ImageThumbnail imageOrUrl={image} edge={Common.ImageThumbnailEdge}/>
-        </Box>
-        <Text size="sm">
-          {t("commands.confirmImageDeleteConsequences")}
-        </Text>
-      </Flex>
-      <Checkbox
-        label={t("commands.confirmImageDeleteShouldDeleteFile")}
-        checked={shouldDeleteFile}
-        onChange={(event) =>
-        {
-          const isChecked = event.currentTarget.checked;
-          setShouldDeleteFile(isChecked);
-          onChangeShouldDeleteFile(isChecked);
-        }}
-      />
-    </Stack>
-  );
-}
 
 function computeBase64Content(blob: Blob): Promise<string>
 {
@@ -107,7 +68,7 @@ export default function useImageCommands({
   const [ t ] = useTranslation();
   const { addModal } = useActionModalContext();
   const openImageGenerationModal = useImageGenerationModal();
-  const confirmAction = useConfirmAction();
+  const openDeleteImagesModal = useDeleteImagesModal();
   const { runCapabilities } = useRunCapabilities();
   const commandRunner = useExtensionCommandRunner();
   const [ imageTags, setImageTags ] = useState<ExtensionImageTag[]>([]);
@@ -121,6 +82,7 @@ export default function useImageCommands({
   const extensionsImageCommands = useExtensionCommands(commandEntities);
   const extensionsWithImageEmbeddingsCapability = useExtensionsWithCapability(ManifestCapabilityId.ImageEmbeddings);
   const { data: aiModels = [] } = useAiModels();
+  const { job: originatingGenerationJob } = useImageOriginatingGenerationJob(image);
 
   useEffect(() =>
   {
@@ -189,6 +151,27 @@ export default function useImageCommands({
         execute: () =>
         {
           openImageGenerationModal({ seedImages: [ image ] });
+        }
+      });
+    }
+
+    if (originatingGenerationJob !== undefined)
+    {
+      list.push({
+        id: "remix",
+        kind: "core",
+        commandId: "remix",
+        label: t("commands.remix"),
+        subLabel: t("commands.allExtensionsDetails"),
+        isAvailable: true,
+        isLoading: runningCommandId === "remix",
+        icon: (size?: IconSizeType) =>
+        {
+          return computeIcon("remix", size);
+        },
+        execute: () =>
+        {
+          openImageGenerationModal({ initialJob: originatingGenerationJob, titleMode: "remix" });
         }
       });
     }
@@ -388,35 +371,12 @@ export default function useImageCommands({
       },
       execute: () =>
       {
-        const initialShouldDeleteFile = StorageService.getImageDeleteShouldDeleteFile();
-        let shouldDeleteFile = initialShouldDeleteFile;
-
-        confirmAction({
-          onConfirm: () =>
-          {
-            StorageService.setImageDeleteShouldDeleteFile(shouldDeleteFile);
-            return ImageService.destroy(image.id, shouldDeleteFile).then(() => ToastService.success()).catch(ToastService.apiCallError);
-          },
-          options: {
-            title: t("commands.confirmImageDeleteTitle"),
-            message: t("commands.confirmImageDeleteMessage"),
-            content: (
-              <DeleteImageConfirmationContent
-                image={image}
-                initialShouldDeleteFile={initialShouldDeleteFile}
-                onChangeShouldDeleteFile={(isChecked) =>
-                {
-                  shouldDeleteFile = isChecked;
-                }}
-              />
-            )
-          }
-        });
+        openDeleteImagesModal({ images: [ image ] });
       }
     });
 
     return list;
-  }, [ image, viewMode, hasCompatibleGenerationModels, hasImageEmbeddingsCapability, runningCommandId, addModal, openImageGenerationModal, runCapabilities, confirmAction, sendCommand ]);
+  }, [ image, viewMode, hasCompatibleGenerationModels, originatingGenerationJob, hasImageEmbeddingsCapability, runningCommandId, addModal, openImageGenerationModal, openDeleteImagesModal, runCapabilities, sendCommand ]);
 
   const extensionCommands = useMemo<ImageCommandType[]>(() =>
   {

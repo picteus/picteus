@@ -7,7 +7,8 @@ import {
   IconPin,
   IconRefresh,
   IconSparkles,
-  IconTrash
+  IconTrash,
+  IconWand
 } from "@tabler/icons-react";
 
 import { Manifest } from "@picteus/ws-client";
@@ -16,13 +17,15 @@ import { IconSizeType, UiCommandType } from "types";
 import { CommandIcon, Common, ExtensionIcon } from "app/components";
 
 
-export function computeIcon(action: "generate" | "synchronize" | "pin" | "open" | "copy" | "download" | "delete", size?: IconSizeType): ReactElement
+export function computeIcon(action: "generate" | "remix" | "synchronize" | "pin" | "open" | "copy" | "download" | "delete", size?: IconSizeType): ReactElement
 {
   const edge = typeof size === "number" ? size : Common.IconFromStringToNumberSize(size);
   switch (action)
   {
     case "generate":
       return <IconSparkles style={{ width: edge, height: edge }}/>;
+    case "remix":
+      return <IconWand style={{ width: edge, height: edge }}/>;
     case "synchronize":
       return <IconRefresh style={{ width: edge, height: edge }}/>;
     case "pin":

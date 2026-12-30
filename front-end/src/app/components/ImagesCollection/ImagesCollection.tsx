@@ -5,7 +5,10 @@ import { useTranslation } from "react-i18next";
 import { ImageSummary, SearchParameters } from "@picteus/ws-client";
 import { ToastService } from "utils";
 import { ImageService } from "app/services";
-import { Common, EntityIcons, ImageThumbnail } from "app/components";
+import { EntityIcons } from "../AppIcons/AppIcons.ts";
+import Common from "../Common/Common.ts";
+import ImageIdentity from "../ImageIdentity/ImageIdentity.tsx";
+import ImageThumbnailStrip from "../ImageThumbnailStrip/ImageThumbnailStrip.tsx";
 
 import style from "./ImagesCollection.module.scss";
 
@@ -81,32 +84,38 @@ export default function ImagesCollection({
     void load();
   }, [ searchParameters ]);
 
+  const isSingleImage = totalCount === 1 && images.length === 1;
+
   return (
     <div ref={containerRef} className={style.container}>
       {explanation && (<Text size="md" mb="sm">{explanation}</Text>)}
-      <Flex className={style.content} align="center" gap={10}>
-        {totalCount !== undefined && totalCount > 1 && (
-          <IndicatorCard
-            icon={EntityIcons.image}
-            content={
-              <Text fw={700} size="md">
-                <NumberFormatter value={totalCount}/>
-              </Text>
-            }
-            label={t("imagesCollection.images")}
-          />
-        )}
-        {images.map((image) => (
-          <ImageThumbnail key={image.id} imageOrUrl={image} edge={Common.ImageThumbnailEdge}/>
-        ))}
-        {totalCount !== undefined && totalCount > images.length && (
-          <IndicatorCard
-            icon={IconDots}
-            content={<Text size="sm" fw={600} c="dimmed">+{totalCount - images.length}</Text>}
-            label={t("imagesCollection.more")}
-          />
-        )}
-      </Flex>
+      {isSingleImage === true ? (
+        <Paper withBorder radius="md" px="sm" py="xs">
+          <ImageIdentity image={images[0]} size="md" withNameTooltip={true}/>
+        </Paper>
+      ) : (
+        <Flex className={style.content} align="center" gap={10}>
+          {totalCount !== undefined && totalCount > 1 && (
+            <IndicatorCard
+              icon={EntityIcons.image}
+              content={
+                <Text fw={700} size="md">
+                  <NumberFormatter value={totalCount}/>
+                </Text>
+              }
+              label={t("imagesCollection.images")}
+            />
+          )}
+          <ImageThumbnailStrip images={images} edge={Common.ImageThumbnailEdge} gap={10}/>
+          {totalCount !== undefined && totalCount > images.length && (
+            <IndicatorCard
+              icon={IconDots}
+              content={<Text size="sm" fw={600} c="dimmed">+{totalCount - images.length}</Text>}
+              label={t("imagesCollection.more")}
+            />
+          )}
+        </Flex>
+      )}
     </div>
   );
 }

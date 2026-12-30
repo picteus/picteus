@@ -7,8 +7,8 @@ import { GenerationJobStatus } from "@picteus/ws-client";
 import { GenerationService } from "app/services";
 import {
   DotSeparated,
-  ExtensionIcon,
   FormatedDate,
+  GenerationJobIdentity,
   GenerationStatusPill,
   ImageThumbnailStrip,
   InteractiveCard
@@ -53,17 +53,12 @@ export default function GenerationJobCard({
       <Flex direction="column" justify="space-between" gap="md" h="100%">
         <Stack gap="sm">
           <Flex justify="space-between" align="flex-start" gap="sm">
-            <Flex align="center" gap="sm" miw={0} flex={1}>
-              <ExtensionIcon idOrExtension={extension ?? job.extensionId} size="lg"/>
-              <Box miw={0}>
-                <Text size="sm" fw={600} lineClamp={1}>
-                  {job.aiModelName}
-                </Text>
-                <Text size="xs" c="dimmed" lineClamp={1}>
-                  {extensionName}
-                </Text>
-              </Box>
-            </Flex>
+            <GenerationJobIdentity
+              job={job}
+              extension={extension}
+              extensionName={extensionName}
+              size="md"
+            />
             <GenerationJobMenu
               job={job}
               outputSummaries={outputSummaries}

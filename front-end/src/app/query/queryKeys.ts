@@ -47,6 +47,7 @@ export const queryKeys =
       all: [ images ] as const,
       hasAny: [ images, "hasAny" ] as const,
       detail: (imageId: string) => [ images, detail, imageId ] as const,
+      references: (imageId: string) => [ images, "references", imageId ] as const,
       allEmbeddings: (imageId: string) => [ images, "allEmbeddings", imageId ] as const,
       closestImages: (imageId: string, extensionId: string, aiModelTechnicalId: string, count: number) =>
         [ images, "closestImages", imageId, extensionId, aiModelTechnicalId, count ] as const,

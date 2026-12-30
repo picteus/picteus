@@ -11,6 +11,7 @@ import {
   ImageDimensions,
   ImageDistance,
   ImageFormat,
+  ImageReferences,
   ImageResizeRender,
   type ImageSummary,
   SearchImageIdResult,
@@ -330,6 +331,11 @@ async function getAllTags(imageId: string): Promise<ExtensionImageTag[]>
   return imageApi.imageGetAllTags({ id: imageId });
 }
 
+async function getReferences(imageId: string): Promise<ImageReferences>
+{
+  return imageApi.imageGetReferences({ id: imageId });
+}
+
 function computeImageDimensions(imageDimensions: ImageDimensions, areaDimensions: ImageDimensions, resizeRender: ImageResizeRender): ImageDimensions
 {
   const imageRatio = imageDimensions.width / imageDimensions.height;
@@ -373,6 +379,7 @@ export default {
   searchRunCapabilities,
   destroy,
   getAllTags,
+  getReferences,
   textToImages,
   computeImageDimensions,
   computeImageUriFromUrls,

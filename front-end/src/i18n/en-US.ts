@@ -1296,6 +1296,7 @@ export default {
     coreFeatures: "Core features",
     extensionsCommands: "Extensions commands",
     generate: "Generate from image",
+    remix: "Remix",
     closestImages: "Closest images",
     synchronize: "Synchronize",
     pin: "Pin",
@@ -1321,12 +1322,39 @@ export default {
     confirmRun: "Ready to run {{command}}.",
     extensionCommandFailed:
       "The command '{{command}}' of extension '{{extension}}' failed to trigger",
-    confirmImageDeleteTitle: "Image deletion",
-    confirmImageDeleteMessage: "Are you sure you want to delete this image?",
-    confirmImageDeleteConsequences: "The image, along with its metadata, embeddings, and collection entries, will be removed from the application.",
-    confirmImageDeleteShouldDeleteFile: "Also delete the corresponding file from the file system, which cannot be recovered",
-    confirmImagesDeleteTitle: "Images deletion",
-    confirmImagesDeleteMessage: "Are you sure you want to delete those image? They will be deleted from your file system and cannot be recovered."
+    deleteImagesModal: {
+      title_one: "Delete image",
+      title_other: "Delete {{count}} images",
+      consequences_one:
+        "This image, along with its metadata, embeddings, and collection entries, will be removed from the application.",
+      consequences_other:
+        "These {{count}} images, along with their metadata, embeddings, and collection entries, will be removed from the application.",
+      shouldDeleteFile_one:
+        "Also delete the corresponding file from the file system, which cannot be recovered",
+      shouldDeleteFile_other:
+        "Also delete the corresponding files from the file system, which cannot be recovered",
+      error_one: "The image could not be deleted.",
+      error_other: "The images could not be deleted.",
+      overflowNotice_one: "+1 more image not checked for references (limit: {{limit}})",
+      overflowNotice_other: "+{{count}} more images not checked for references (limit: {{limit}})",
+      moreDerivedImages_one: "+1 more derived image",
+      moreDerivedImages_other: "+{{count}} more derived images",
+      moreGenerationJobs_one: "+1 more generation job",
+      moreGenerationJobs_other: "+{{count}} more generation jobs",
+      status: {
+        checking: "Checking…",
+        noReferences: "No references",
+        referenced: "Referenced",
+        unavailable: "Unavailable"
+      },
+      tooltip: {
+        derivedImages_one: "Referenced by 1 derived image",
+        derivedImages_other: "Referenced by {{count}} derived images",
+        parentLinkCleared: "Its parent link will be cleared on derived images.",
+        generationJobs_one: "Referenced by 1 generation job",
+        generationJobs_other: "Referenced by {{count}} generation jobs"
+      }
+    }
   },
   selectedImages: {
     selectLabel: "Select bulk action for images",
@@ -1375,6 +1403,8 @@ export default {
       modelSearchPlaceholder: "Search models or extensions…",
       noModelsFound: "No matching models",
       unavailableModelWarning: "The original model \"{{modelName}}\" is no longer available. Another available model has been selected.",
+      missingInputImagesWarning_one: "1 original input image is no longer available and was removed from the input slots.",
+      missingInputImagesWarning_other: "{{count}} original input images are no longer available and were removed from the input slots.",
       modalityLabel: "Modality",
       promptLabel: "Prompt",
       promptPlaceholder: "Describe the image you want to generate…",
@@ -1471,13 +1501,14 @@ export default {
       },
       deleteConfirm: {
         title: "Delete generation job",
-        message: "This removes the generation job from history. Generated images remain in their repository.",
+        message: "This removes the generation job from history. Generated images remain in their repository, but their saved parameters will be lost and they can no longer be remixed.",
         question: "Delete the generation job run with \"{{modelName}}\"?"
       }
     },
     modal: {
       newTitle: "New generation",
       rerunTitle: "Re-run generation",
+      remixTitle: "Remix image",
       title: "Generate from image",
       title_one: "Generate from image",
       title_other: "Generate from {{count}} images",

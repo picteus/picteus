@@ -71,7 +71,7 @@ export default function ImagePickerField({
     [ value ]
   );
 
-  const { summaries: visibleSummaries } = useImageSummariesByIds(visibleIds, {
+  const { summaries: visibleSummaries, isLoading: isLoadingVisibleSummaries } = useImageSummariesByIds(visibleIds, {
     scope: "fieldSelected"
   });
 
@@ -278,7 +278,7 @@ export default function ImagePickerField({
                   </Box>
                 </Tooltip>
               ))}
-              {visibleSummaries.length === 0 && value.length > 0 && (
+              {isLoadingVisibleSummaries === true && visibleSummaries.length === 0 && value.length > 0 && (
                 <Text size="sm" c="dimmed">
                   {t("imagePicker.selectedCount", { count: value.length })}
                 </Text>

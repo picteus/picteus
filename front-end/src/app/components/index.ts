@@ -49,6 +49,7 @@ export { default as ImagesCollection } from "./ImagesCollection/ImagesCollection
 export { default as RunCapabilitiesConfirm } from "./RunCapabilitiesConfirm/RunCapabilitiesConfirm.tsx";
 export { default as SynchronizeExtensionConfirm } from "./SynchronizeExtensionConfirm/SynchronizeExtensionConfirm.tsx";
 export { default as ExtensionLifecycleConfirmModal } from "./ExtensionLifecycleConfirmModal/ExtensionLifecycleConfirmModal.tsx";
+export { default as DeleteImagesConfirmModal } from "./DeleteImagesConfirmModal/DeleteImagesConfirmModal.tsx";
 export { default as EntityVisual } from "./EntityVisual/EntityVisual.tsx";
 export { default as Notification } from "./Notification/Notification.tsx";
 export { default as RefreshButton } from "./RefreshButton/RefreshButton.tsx";
@@ -80,6 +81,7 @@ export { default as CommandIcon } from "./CommandIcon/CommandIcon.tsx";
 export { default as ResourceIcon } from "./ResourceIcon/ResourceIcon.tsx";
 export { default as ImageThumbnail } from "./ImageThumbnail/ImageThumbnail.tsx";
 export { default as ImageThumbnailStrip } from "./ImageThumbnailStrip/ImageThumbnailStrip.tsx";
+export { default as ImageIdentity } from "./ImageIdentity/ImageIdentity.tsx";
 export { default as ImageTag } from "./ImageTag/ImageTag.tsx";
 export { default as ImageSubtitle } from "./ImageSubtitle/ImageSubtitle.tsx";
 export { default as ExtensionCapability } from "./ExtensionCapability/ExtensionCapability.tsx";
@@ -178,6 +180,7 @@ export {
 } from "./ImagePicker/ImagePickerUtils.ts";
 export { default as ImagePickerField } from "./ImagePickerField/ImagePickerField.tsx";
 export { default as GenerationStatusPill } from "./GenerationStatusPill/GenerationStatusPill.tsx";
+export { default as GenerationJobIdentity } from "./GenerationJobIdentity/GenerationJobIdentity.tsx";
 export {
   default as ImageGenerationModal,
   type ImageGenerationInitialModelType

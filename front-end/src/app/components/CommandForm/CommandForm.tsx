@@ -1,5 +1,5 @@
 import { type ReactElement, useMemo, useState } from "react";
-import { Alert, Button, Checkbox, Flex, Stack, Text } from "@mantine/core";
+import { Alert, Box, Button, Checkbox, Flex, Stack, Text } from "@mantine/core";
 import { IconInfoCircle } from "@tabler/icons-react";
 import { useQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
@@ -12,8 +12,9 @@ import { queryKeys } from "app/query";
 import { ExtensionsService, ImageService, StorageService } from "app/services";
 import { extractSchemaAndUiSchema, Markdown, ModalActions, RjsfForm } from "app/components";
 import { type ImagePickerCountRangeType } from "../ImagePicker/ImagePickerUtils.ts";
+import ImageIdentity from "../ImageIdentity/ImageIdentity.tsx";
 import ImagePickerField from "../ImagePickerField/ImagePickerField.tsx";
-import { CommandSingleImagePreview, CommandTargetStrip } from "./components";
+import { CommandTargetStrip } from "./components";
 
 
 const TARGET_PREVIEW_FETCH_COUNT = 3;
@@ -240,7 +241,19 @@ export default function CommandForm({
     <>
       {singleTargetImage !== undefined ? (
         <Flex gap="lg" align="flex-start" miw={0}>
-          <CommandSingleImagePreview image={singleTargetImage}/>
+          <Box
+            flex="0 0 auto"
+            pos="sticky"
+            top="var(--mantine-spacing-md)"
+            miw={0}
+          >
+            <ImageIdentity
+              image={singleTargetImage}
+              size="lg"
+              orientation="vertical"
+              withNameTooltip={true}
+            />
+          </Box>
           {formContent}
         </Flex>
       ) : (

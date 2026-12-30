@@ -24,6 +24,7 @@ function TopBar({ image, zoom, onZoomChange }: TopBarPropsType): ReactNode
 {
   const { getCommand } = useImageCommands({ image });
   const generateCommand = getCommand("generate");
+  const remixCommand = getCommand("remix");
   const closestImagesCommand = getCommand("closestImages");
   const pinCommand = getCommand("pin");
   const openCommand = getCommand("open");
@@ -56,6 +57,13 @@ function TopBar({ image, zoom, onZoomChange }: TopBarPropsType): ReactNode
         <ImageCommand.ActionIcon
           image={image}
           command={generateCommand}
+          variant="subtle"
+          color="gray"
+          size={size}
+        />
+        <ImageCommand.ActionIcon
+          image={image}
+          command={remixCommand}
           variant="subtle"
           color="gray"
           size={size}
