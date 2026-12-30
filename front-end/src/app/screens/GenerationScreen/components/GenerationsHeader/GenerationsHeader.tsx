@@ -23,7 +23,7 @@ export default function GenerationsHeader({
 
   return (
     <ScreenHeader
-      title={t("generation.title")}
+      title={t("menu.generation")}
       countLabel={t("generation.catalog.jobsCount", { count: jobsCount })}
       subtitle={t("generation.subtitle")}
       actions={(

@@ -1,12 +1,12 @@
 import { type ReactElement, useMemo, useState } from "react";
-import { Combobox, Group, Input, InputBase, Stack, Text, useCombobox } from "@mantine/core";
+import { Combobox, Group, Input, InputBase, Stack, useCombobox } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import { Extension, ExtensionAiModel } from "@picteus/ws-client";
 
 import { GenerationService } from "app/services";
+import AIModelIdentity from "../../../AIModelIdentity/AIModelIdentity.tsx";
 import ExtensionBadge from "../../../ExtensionBadge/ExtensionBadge.tsx";
-import ExtensionIcon from "../../../ExtensionIcon/ExtensionIcon.tsx";
 import {
   COMBOBOX_OPTION_TRUNCATION_STYLES,
   useFloatingHeightMiddlewares
@@ -135,12 +135,13 @@ export default function AiModelSelect({
         >
           {selectedModel !== undefined ? (
             <Group gap="xs" wrap="nowrap" justify="space-between" w="100%" miw={0}>
-              <Group gap="xs" wrap="nowrap" miw={0} flex={1}>
-                <ExtensionIcon idOrExtension={selectedExtension ?? selectedModel.extensionId} size="xs"/>
-                <Text size="sm" truncate="end">
-                  {selectedModel.name}
-                </Text>
-              </Group>
+              <AIModelIdentity
+                model={selectedModel}
+                extension={selectedExtension}
+                size="sm"
+                withExtensionIcon={true}
+                withTechnicalId={false}
+              />
               <ExtensionBadge
                 idOrExtension={selectedExtension ?? selectedModel.extensionId}
                 size="sm"
@@ -180,16 +181,13 @@ export default function AiModelSelect({
                   <Combobox.Option key={modelKey} value={modelKey} active={isSelected}>
                     <Group gap="xs" wrap="nowrap" align="flex-start" miw={0}>
                       <ComboboxCheckIcon isSelected={isSelected}/>
-                      <Stack gap={2} miw={0} flex={1}>
-                        <Text size="sm" fw={isSelected === true ? 600 : 400} truncate="end">
-                          {model.name}
-                        </Text>
-                        {model.comment !== undefined && model.comment.length > 0 && (
-                          <Text size="xs" c="dimmed" lineClamp={2}>
-                            {model.comment}
-                          </Text>
-                        )}
-                      </Stack>
+                      <AIModelIdentity
+                        model={model}
+                        size="sm"
+                        withExtensionIcon={false}
+                        withTechnicalId={false}
+                        withComment={true}
+                      />
                     </Group>
                   </Combobox.Option>
                 );

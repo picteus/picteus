@@ -6,8 +6,8 @@ import { useTranslation } from "react-i18next";
 import { ExtensionAiModel } from "@picteus/ws-client";
 
 import ActionLink from "../../../../../ActionLink/ActionLink.tsx";
+import AIModelIdentity from "../../../../../AIModelIdentity/AIModelIdentity.tsx";
 import Common from "../../../../../Common/Common.ts";
-import CopyText from "../../../../../CopyText/CopyText.tsx";
 import EmptyStateBox from "../../../../../EmptyStateBox/EmptyStateBox.tsx";
 import FormatedDate from "../../../../../FormatedDate/FormatedDate.tsx";
 import SearchInput from "../../../../../SearchInput/SearchInput.tsx";
@@ -170,28 +170,17 @@ export default function AvailableModelsSection({
             <Fragment key={model.technicalId}>
               {index > 0 && <Divider/>}
               <Group justify="space-between" align="center" wrap="nowrap" px="md" py="xs">
-                <Stack gap={2} miw={0} flex={1}>
-                  <Group gap="xs" align="center" wrap="nowrap">
-                    <Text fw={600} size="sm" truncate>
-                      {model.name}
-                    </Text>
-                    {newModelIds.has(model.technicalId) === true && (
-                      <Badge variant="light" color="green" size="xs" radius="sm" tt="none" flex="0 0 auto">
-                        {t("extensionPage.aiModels.newBadge")}
-                      </Badge>
-                    )}
-                  </Group>
-                  {model.comment !== undefined && model.comment.trim().length > 0 && (
-                    <Text size="xs" c="dimmed" lineClamp={2}>
-                      {model.comment}
-                    </Text>
-                  )}
-                  <CopyText value={model.technicalId} inline={true}>
-                    <Text size="xs" c="dimmed" truncate>
-                      {model.technicalId}
-                    </Text>
-                  </CopyText>
-                </Stack>
+                <AIModelIdentity
+                  model={model}
+                  withExtensionIcon={false}
+                  withTechnicalId={true}
+                  withComment={true}
+                  badges={newModelIds.has(model.technicalId) === true ? (
+                    <Badge variant="light" color="green" size="xs" radius="sm" tt="none" flex="0 0 auto">
+                      {t("extensionPage.aiModels.newBadge")}
+                    </Badge>
+                  ) : undefined}
+                />
                 <ActionLink
                   size="xs"
                   flex="0 0 auto"

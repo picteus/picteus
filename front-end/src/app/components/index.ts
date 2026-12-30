@@ -75,6 +75,8 @@ export { default as RepositorySelect } from "./RepositorySelect/RepositorySelect
 export { default as RepositoryModalTitle } from "./RepositoryModalTitle/RepositoryModalTitle.tsx";
 export { default as ExtensionIcon } from "./ExtensionIcon/ExtensionIcon.tsx";
 export { default as ExtensionIdentity } from "./ExtensionIdentity/ExtensionIdentity.tsx";
+export { default as AIModelIdentity } from "./AIModelIdentity/AIModelIdentity.tsx";
+export { default as AIModelModalityBadge } from "./AIModelModalityBadge/AIModelModalityBadge.tsx";
 export { default as ExtensionModalTitle } from "./ExtensionModalTitle/ExtensionModalTitle.tsx";
 export { default as ExtensionBadge } from "./ExtensionBadge/ExtensionBadge.tsx";
 export { default as CommandIcon } from "./CommandIcon/CommandIcon.tsx";

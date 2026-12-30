@@ -49,8 +49,13 @@ export default function CatalogFiltersPopover({
         </Button>
       </Popover.Target>
       <Popover.Dropdown p={0}>
-        <ScrollArea.Autosize mah={FLOATING_DROPDOWN_MAX_HEIGHT} p="sm">
-          <Stack gap="sm">
+        <ScrollArea.Autosize
+          mah={FLOATING_DROPDOWN_MAX_HEIGHT}
+          scrollbars="y"
+          offsetScrollbars="present"
+          styles={{ content: { display: "block", width: "100%", minWidth: 0 } }}
+        >
+          <Stack gap="sm" p="sm" miw={0}>
             {children}
 
             <Divider/>
@@ -90,7 +95,7 @@ export function CatalogFilterSection({
 }: CatalogFilterSectionPropsType): ReactElement
 {
   return (
-    <Stack gap="xs">
+    <Stack gap="xs" miw={0}>
       <Text size="xs" fw={600} tt="uppercase" c="dimmed">
         {title}
       </Text>
@@ -99,7 +104,7 @@ export function CatalogFilterSection({
           {hint}
         </Text>
       )}
-      <Stack gap={6} opacity={isDimmed === true ? 0.5 : undefined}>
+      <Stack gap={6} miw={0} opacity={isDimmed === true ? 0.5 : undefined}>
         {children}
       </Stack>
     </Stack>
@@ -123,15 +128,22 @@ export function CatalogFilterOptionRow({
 }: CatalogFilterOptionRowPropsType): ReactElement
 {
   return (
-    <Flex justify="space-between" align="center" gap="xs">
+    <Flex justify="space-between" align="center" gap="xs" wrap="nowrap" miw={0}>
       <Checkbox
         size="sm"
+        flex={1}
+        miw={0}
         disabled={disabled}
         checked={checked}
         onChange={onChange}
         label={label}
+        styles={{
+          body: { alignItems: "center" },
+          labelWrapper: { minWidth: 0, flex: 1 },
+          label: { minWidth: 0 }
+        }}
       />
-      <Text size="xs" c="dimmed">
+      <Text size="xs" c="dimmed" flex="0 0 auto">
         {count}
       </Text>
     </Flex>
@@ -149,9 +161,9 @@ export function CatalogFilterIconLabel({
 }: CatalogFilterIconLabelPropsType): ReactElement
 {
   return (
-    <Flex align="center" gap={6}>
+    <Flex align="center" gap={6} wrap="nowrap" miw={0}>
       {icon}
-      <Text size="sm">{label}</Text>
+      <Text size="sm" truncate="end">{label}</Text>
     </Flex>
   );
 }
@@ -168,7 +180,7 @@ export function CatalogFilterStatusDotLabel({
 {
   return (
     <CatalogFilterIconLabel
-      icon={<Box w={8} h={8} bg={`var(--mantine-color-${color}-filled)`} bdrs={8}/>}
+      icon={<Box w={8} h={8} flex="0 0 auto" bg={`var(--mantine-color-${color}-filled)`} bdrs={8}/>}
       label={label}
     />
   );

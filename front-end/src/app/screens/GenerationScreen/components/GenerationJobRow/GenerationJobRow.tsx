@@ -1,21 +1,24 @@
 import { type KeyboardEvent, type ReactElement } from "react";
-import { Flex, Table, Text } from "@mantine/core";
+import { Flex, Stack, Table, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import { GenerationJobStatus } from "@picteus/ws-client";
 
 import { GenerationService } from "app/services";
 import {
+  AIModelIdentity,
+  AIModelModalityBadge,
   DotSeparated,
+  ExtensionIcon,
   FormatedDate,
-  GenerationJobIdentity,
   GenerationStatusPill,
   ImageThumbnailStrip,
   NoValue
 } from "app/components";
 import {
+  formatDuration,
   formatJobErrorSummary,
-  formatUsageMetrics,
+  formatSpendMetrics,
   type GenerationJobEntryPropsType,
   GenerationJobError,
   GenerationJobMenu,
@@ -46,7 +49,11 @@ export default function GenerationJobRow({
   const [ t ] = useTranslation();
 
   const isActive = GenerationService.isActiveJobStatus(job.status);
-  const usageMetrics = formatUsageMetrics(job.usage, t);
+  const trimmedPrompt = job.prompt?.trim();
+  const formattedDuration = job.usage?.durationMilliseconds !== undefined
+    ? formatDuration(job.usage.durationMilliseconds, t)
+    : undefined;
+  const spendMetrics = formatSpendMetrics(job.usage, t);
 
   function handleKeyDown(event: KeyboardEvent<HTMLTableRowElement>): void
   {
@@ -100,29 +107,61 @@ export default function GenerationJobRow({
       onKeyDown={handleKeyDown}
     >
       <Table.Td>
-        <GenerationJobIdentity
-          job={job}
-          extension={extension}
-          extensionName={extensionName}
-          size="md"
-          withModality={true}
-          withPrompt={true}
+        <Flex align="center" gap="xs" wrap="nowrap" miw={0}>
+          <ExtensionIcon idOrExtension={extension ?? job.extensionId} size="sm"/>
+          <Text size="sm" fw={500} truncate="end">
+            {extensionName}
+          </Text>
+        </Flex>
+      </Table.Td>
+
+      <Table.Td>
+        <AIModelIdentity
+          model={{
+            name: job.aiModelName,
+            technicalId: job.aiModelTechnicalId,
+            extensionId: job.extensionId
+          }}
+          withExtensionIcon={false}
+          withTechnicalId={false}
+          subtitle={trimmedPrompt !== undefined && trimmedPrompt.length > 0 ? (
+            <Text size="xs" c="dimmed" lineClamp={1}>
+              {trimmedPrompt}
+            </Text>
+          ) : undefined}
         />
+      </Table.Td>
+
+      <Table.Td style={{ whiteSpace: "nowrap" }}>
+        <AIModelModalityBadge modality={job.modality}/>
       </Table.Td>
 
       <Table.Td>
         {renderOutputsCell()}
       </Table.Td>
 
+      <Table.Td style={{ whiteSpace: "nowrap" }}>
+        <GenerationStatusPill status={job.status}/>
+      </Table.Td>
+
       <Table.Td>
-        {usageMetrics.length > 0 ? (
-          <DotSeparated size="xs">
-            {usageMetrics.map(metric => (
-              <Text key={metric} size="xs" c="dimmed">
-                {metric}
+        {formattedDuration !== undefined || spendMetrics.length > 0 ? (
+          <Stack gap={2}>
+            {formattedDuration !== undefined && (
+              <Text size="sm" style={{ whiteSpace: "nowrap" }}>
+                {formattedDuration}
               </Text>
-            ))}
-          </DotSeparated>
+            )}
+            {spendMetrics.length > 0 && (
+              <DotSeparated size="xs">
+                {spendMetrics.map(metric => (
+                  <Text key={metric} size="xs" c="dimmed">
+                    {metric}
+                  </Text>
+                ))}
+              </DotSeparated>
+            )}
+          </Stack>
         ) : (
           <NoValue/>
         )}
@@ -132,10 +171,6 @@ export default function GenerationJobRow({
         <Text size="sm">
           <FormatedDate timestamp={job.creationDate}/>
         </Text>
-      </Table.Td>
-
-      <Table.Td style={{ whiteSpace: "nowrap" }}>
-        <GenerationStatusPill status={job.status}/>
       </Table.Td>
 
       <Table.Td ta="right" onClick={event => event.stopPropagation()}>

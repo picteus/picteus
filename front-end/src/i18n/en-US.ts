@@ -595,7 +595,6 @@ export default {
       computesCaptions: "Captions",
       aiModelsMoreAvailable: "{{count}} more available",
       aiModelsNoneConfigured: "No models configured yet.",
-      aiModelLine: "{{model}} • {{capabilities}}",
       aiModelCaptionsAuto: "captions on new images",
       aiModelCaptionsManual: "captions when you run them",
       aiModelTagsAuto: "tags on new images",
@@ -721,7 +720,7 @@ export default {
     openSettings: "Open Settings"
   },
   captionModelModal: {
-    title: "{{model}}",
+    title: "Configure",
     subtitle: "The model that wrote this caption",
     editQuestionAction: "Edit question",
     futureCaptionsNotice: "This changes the question used for future captions from this model, across the application. This caption stays as it is.",
@@ -1392,7 +1391,6 @@ export default {
     }
   },
   generation: {
-    title: "Generation Studio",
     subtitle: "Generate and edit images using installed AI extensions",
     noModelsTitle: "No image generation models available",
     noModelsDescription: "Install and configure an extension with the image generation capability to start generating images.",
@@ -1482,9 +1480,22 @@ export default {
         statusDescription: "Active first: Running, Polling, Queued, Cancelling, Completed, Failed, Cancelled. Reverse: Cancelled first."
       },
       table: {
+        extension: "Extension",
         model: "Model",
+        modality: "Modality",
         outputs: "Outputs",
-        usage: "Usage"
+        duration: "Duration"
+      },
+      filters: {
+        extensionHeading: "Extension",
+        extensionSearchPlaceholder: "Filter extensions",
+        modelHeading: "Model",
+        modelSearchPlaceholder: "Filter models",
+        modalityHeading: "Modality",
+        footerHint: "Filters are combined with AND. Counts show matching jobs.",
+        extensionPill: "Extension: {{value}}",
+        modelPill: "Model: {{value}}",
+        modalityPill: "Modality: {{value}}"
       },
       menu: {
         rerun: "Re-run with parameters",
@@ -1497,7 +1508,7 @@ export default {
       },
       emptyFiltered: {
         title: "No matching generations",
-        description: "Try adjusting your search query or status filter."
+        description: "Try adjusting your search query or filters."
       },
       deleteConfirm: {
         title: "Delete generation job",

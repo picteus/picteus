@@ -47,7 +47,7 @@ const JOB_STATUS_SORT_ORDER: Readonly<Record<GenerationJobStatus, number>> = {
   [GenerationJobStatus.Cancelled]: 6
 };
 
-function formatDuration(durationMilliseconds: number, translate: TFunction): string
+export function formatDuration(durationMilliseconds: number, translate: TFunction): string
 {
   const totalSeconds = durationMilliseconds / MILLISECONDS_PER_SECOND;
   if (totalSeconds < SECONDS_PER_MINUTE)
@@ -63,7 +63,7 @@ function formatDuration(durationMilliseconds: number, translate: TFunction): str
   return translate("generation.catalog.usageDurationMinutes", { minutes, seconds });
 }
 
-export function formatUsageMetrics(
+export function formatSpendMetrics(
   usage: GenerationJobUsage | undefined,
   translate: TFunction
 ): string[]
@@ -74,10 +74,6 @@ export function formatUsageMetrics(
   }
 
   const metrics: string[] = [];
-  if (usage.durationMilliseconds !== undefined)
-  {
-    metrics.push(formatDuration(usage.durationMilliseconds, translate));
-  }
   if (usage.cost !== undefined)
   {
     metrics.push(
@@ -101,6 +97,24 @@ export function formatUsageMetrics(
     );
   }
   return metrics;
+}
+
+export function formatUsageMetrics(
+  usage: GenerationJobUsage | undefined,
+  translate: TFunction
+): string[]
+{
+  if (usage === undefined)
+  {
+    return [];
+  }
+
+  const metrics: string[] = [];
+  if (usage.durationMilliseconds !== undefined)
+  {
+    metrics.push(formatDuration(usage.durationMilliseconds, translate));
+  }
+  return [ ...metrics, ...formatSpendMetrics(usage, translate) ];
 }
 
 export function formatJobProgressMessage(job: GenerationJob, translate: TFunction): string

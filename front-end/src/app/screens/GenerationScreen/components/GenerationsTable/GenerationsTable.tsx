@@ -11,10 +11,12 @@ import {
 } from "..";
 
 
-const OUTPUTS_COLUMN_WIDTH = 196;
-const USAGE_COLUMN_WIDTH = 148;
-const CREATED_ON_COLUMN_WIDTH = 180;
-const STATUS_COLUMN_WIDTH = 140;
+const EXTENSION_COLUMN_WIDTH = 180;
+const MODALITY_COLUMN_WIDTH = 132;
+const OUTPUTS_COLUMN_WIDTH = 188;
+const STATUS_COLUMN_WIDTH = 132;
+const DURATION_COLUMN_WIDTH = 132;
+const CREATED_ON_COLUMN_WIDTH = 172;
 const ACTIONS_COLUMN_WIDTH = 56;
 
 type GenerationsTablePropsType = GenerationJobsCollectionPropsType &
@@ -47,6 +49,9 @@ export default function GenerationsTable({
       isScrollable={false}
       header={(
         <>
+          <TableHeaderCell w={EXTENSION_COLUMN_WIDTH} miw={EXTENSION_COLUMN_WIDTH}>
+            {t("generation.catalog.table.extension")}
+          </TableHeaderCell>
           <SortableTableHeader
             criterion="model"
             label={t("generation.catalog.table.model")}
@@ -54,17 +59,29 @@ export default function GenerationsTable({
             isSortAscending={isSortAscending}
             onSort={onSort}
           />
+          <TableHeaderCell w={MODALITY_COLUMN_WIDTH} miw={MODALITY_COLUMN_WIDTH}>
+            {t("generation.catalog.table.modality")}
+          </TableHeaderCell>
           <TableHeaderCell w={OUTPUTS_COLUMN_WIDTH} miw={OUTPUTS_COLUMN_WIDTH}>
             {t("generation.catalog.table.outputs")}
           </TableHeaderCell>
           <SortableTableHeader
-            criterion="duration"
-            label={t("generation.catalog.table.usage")}
+            criterion="status"
+            label={t("field.status")}
             activeCriterion={sortCriterion}
             isSortAscending={isSortAscending}
             onSort={onSort}
-            w={USAGE_COLUMN_WIDTH}
-            miw={USAGE_COLUMN_WIDTH}
+            w={STATUS_COLUMN_WIDTH}
+            miw={STATUS_COLUMN_WIDTH}
+          />
+          <SortableTableHeader
+            criterion="duration"
+            label={t("generation.catalog.table.duration")}
+            activeCriterion={sortCriterion}
+            isSortAscending={isSortAscending}
+            onSort={onSort}
+            w={DURATION_COLUMN_WIDTH}
+            miw={DURATION_COLUMN_WIDTH}
           />
           <SortableTableHeader
             criterion="createdOn"
@@ -74,15 +91,6 @@ export default function GenerationsTable({
             onSort={onSort}
             w={CREATED_ON_COLUMN_WIDTH}
             miw={CREATED_ON_COLUMN_WIDTH}
-          />
-          <SortableTableHeader
-            criterion="status"
-            label={t("field.status")}
-            activeCriterion={sortCriterion}
-            isSortAscending={isSortAscending}
-            onSort={onSort}
-            w={STATUS_COLUMN_WIDTH}
-            miw={STATUS_COLUMN_WIDTH}
           />
           <TableHeaderCell ta="right" w={ACTIONS_COLUMN_WIDTH} miw={ACTIONS_COLUMN_WIDTH}/>
         </>

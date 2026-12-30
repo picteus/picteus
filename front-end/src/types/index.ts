@@ -22,8 +22,10 @@ import {
 } from "@picteus/shared-core";
 import { detectImageMimeType } from "@picteus/shared-front-end";
 import {
+  AiModelModality,
   Extension,
   ExtensionCategory,
+  GenerationJobStatus,
   Image,
   ImageFormat,
   ImageSummary,
@@ -335,6 +337,10 @@ export type GenerationsViewSettingsType = {
   sortCriterion: GenerationsSortCriterionType;
   isSortAscending: boolean;
   pageSize: number;
+  selectedStatus?: GenerationJobStatus;
+  selectedExtensionId?: string;
+  selectedAiModelTechnicalId?: string;
+  selectedModality?: AiModelModality;
 };
 
 export type DeskTabImageContentType = {

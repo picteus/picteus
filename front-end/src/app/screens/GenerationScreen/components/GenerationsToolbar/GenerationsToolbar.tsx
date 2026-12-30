@@ -2,8 +2,14 @@ import { type ReactElement, useMemo } from "react";
 import { IconActivity, IconCalendarPlus, IconClock, IconLetterCase } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
+import { AiModelModality, GenerationJobStatus } from "@picteus/ws-client";
+
 import { CatalogViewModeType, GenerationsSortCriterionType, GenerationsStatusScopeType } from "types";
 import { CatalogToolbar, Common, CountedSegmentedControlItemType, SortCriterionOptionType } from "app/components";
+import GenerationsFiltersPopover, {
+  type GenerationFilterExtensionOptionType,
+  type GenerationFilterModelOptionType
+} from "../GenerationsFiltersPopover/GenerationsFiltersPopover.tsx";
 
 
 export type GenerationsStatusCountsType =
@@ -22,6 +28,19 @@ type GenerationsToolbarPropsType =
     readonly statusScope: GenerationsStatusScopeType;
     readonly onStatusScopeChange: (statusScope: GenerationsStatusScopeType) => void;
     readonly statusCounts: GenerationsStatusCountsType;
+    readonly selectedStatus?: GenerationJobStatus;
+    readonly selectedExtensionId?: string;
+    readonly selectedAiModelTechnicalId?: string;
+    readonly selectedModality?: AiModelModality;
+    readonly statusFilterCounts: Readonly<Record<GenerationJobStatus, number>>;
+    readonly extensionOptions: readonly GenerationFilterExtensionOptionType[];
+    readonly modelOptions: readonly GenerationFilterModelOptionType[];
+    readonly modalityCounts: Readonly<Record<AiModelModality, number>>;
+    readonly onSelectStatus: (status?: GenerationJobStatus) => void;
+    readonly onSelectExtension: (extensionId?: string) => void;
+    readonly onSelectModel: (technicalId?: string) => void;
+    readonly onSelectModality: (modality?: AiModelModality) => void;
+    readonly onClearFilters: () => void;
     readonly viewMode: CatalogViewModeType;
     readonly onViewModeChange: (viewMode: CatalogViewModeType) => void;
     readonly sortCriterion: GenerationsSortCriterionType;
@@ -36,6 +55,19 @@ export default function GenerationsToolbar({
   statusScope,
   onStatusScopeChange,
   statusCounts,
+  selectedStatus,
+  selectedExtensionId,
+  selectedAiModelTechnicalId,
+  selectedModality,
+  statusFilterCounts,
+  extensionOptions,
+  modelOptions,
+  modalityCounts,
+  onSelectStatus,
+  onSelectExtension,
+  onSelectModel,
+  onSelectModality,
+  onClearFilters,
   viewMode,
   onViewModeChange,
   sortCriterion,
@@ -96,6 +128,23 @@ export default function GenerationsToolbar({
       segmentValue={statusScope}
       segmentItems={statusItems}
       onSegmentChange={onStatusScopeChange}
+      extraFilters={(
+        <GenerationsFiltersPopover
+          selectedStatus={selectedStatus}
+          selectedExtensionId={selectedExtensionId}
+          selectedAiModelTechnicalId={selectedAiModelTechnicalId}
+          selectedModality={selectedModality}
+          statusCounts={statusFilterCounts}
+          extensionOptions={extensionOptions}
+          modelOptions={modelOptions}
+          modalityCounts={modalityCounts}
+          onSelectStatus={onSelectStatus}
+          onSelectExtension={onSelectExtension}
+          onSelectModel={onSelectModel}
+          onSelectModality={onSelectModality}
+          onClearAll={onClearFilters}
+        />
+      )}
       viewMode={viewMode}
       onViewModeChange={onViewModeChange}
       sortCriteria={sortCriteria}

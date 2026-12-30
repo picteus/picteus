@@ -1,5 +1,5 @@
-import React, { ReactElement, useCallback, useMemo } from "react";
-import { Anchor, Box, Divider, Stack } from "@mantine/core";
+import { ReactElement, useCallback, useMemo } from "react";
+import { Box, Divider, Flex, Stack } from "@mantine/core";
 import { IconArrowRight, IconTopologyRing3 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
@@ -8,11 +8,10 @@ import { ExtensionImageEmbeddings, Image } from "@picteus/ws-client";
 import { ViewMode } from "types";
 import { useActionModalContext } from "app/context";
 import { useAiModels, useClosestImages } from "app/hooks";
-import { ClosestEmbeddingsImages, Common, UiContainerView } from "app/components";
+import { ActionLink, AIModelIdentity, ClosestEmbeddingsImages, Common, UiContainerView } from "app/components";
 
 import { useImagePanelCustomizationContext } from "../../../../context/ImagePanelCustomizationContext.tsx";
 import ImageDataCard from "../ImageDataCard/ImageDataCard.tsx";
-import ExtensionItemHeader from "../ExtensionItemHeader/ExtensionItemHeader.tsx";
 import { builtInSectionIds, computeEmbeddingModelUiContainer } from "../../ImageDataComputer.ts";
 
 
@@ -122,28 +121,35 @@ export default function ImageEmbeddingsCard({
               <Stack gap="sm">
                 {extensionEmbeddings.embeddings.map((embedding) =>
                 {
-                  const modelDisplayName = aiModels.find(model => model.extensionId === extensionEmbeddings.id && model.technicalId === embedding.id);
+                  const matchedModel = aiModels.find(
+                    model => model.extensionId === extensionEmbeddings.id && model.technicalId === embedding.id
+                  );
                   return (
                     <Box key={`${extensionEmbeddings.id}-${embedding.id}`}>
-                      <ExtensionItemHeader
-                        extensionId={extensionEmbeddings.id}
-                        name={modelDisplayName?.name}
-                        hasSingleExtension={visibleEmbeddings.length === 1}
-                        rightSection={(
-                          <Anchor
-                            size="sm"
-                            c="blue"
-                            onClick={() =>
-                            {
-                              handleExploreSimilar(extensionEmbeddings.id, embedding.id);
-                            }}
-                            style={{ display: "inline-flex", alignItems: "center", gap: 4, cursor: "pointer" }}
-                          >
-                            {t("imageDetail.exploreSimilar")}
-                            <IconArrowRight size={14}/>
-                          </Anchor>
-                        )}
-                      />
+                      <Flex align="center" justify="space-between" gap="xs" mb="xs">
+                        <AIModelIdentity
+                          model={matchedModel ?? {
+                            name: embedding.id,
+                            technicalId: embedding.id,
+                            extensionId: extensionEmbeddings.id
+                          }}
+                          size="sm"
+                          withExtensionIcon={visibleEmbeddings.length > 1}
+                          withTechnicalId={false}
+                        />
+                        <ActionLink
+                          size="sm"
+                          c="blue"
+                          flex="0 0 auto"
+                          rightSection={<IconArrowRight size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+                          onClick={() =>
+                          {
+                            handleExploreSimilar(extensionEmbeddings.id, embedding.id);
+                          }}
+                        >
+                          {t("imageDetail.exploreSimilar")}
+                        </ActionLink>
+                      </Flex>
                       <EmbeddingModelSection
                         image={image}
                         extensionId={extensionEmbeddings.id}

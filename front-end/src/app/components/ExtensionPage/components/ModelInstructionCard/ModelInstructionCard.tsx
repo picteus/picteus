@@ -1,4 +1,4 @@
-import { ReactElement } from "react";
+import { type KeyboardEvent, type ReactElement } from "react";
 import { useTranslation } from "react-i18next";
 import {
   ActionIcon,
@@ -11,15 +11,14 @@ import {
   Stack,
   Switch,
   Text,
-  Tooltip,
-  UnstyledButton
+  Tooltip
 } from "@mantine/core";
 import { IconChevronDown, IconChevronRight, IconTrash } from "@tabler/icons-react";
 
 import { AiModelInstructionFormEntryType, AiModelInstructionsService } from "app/services";
+import AIModelIdentity from "../../../AIModelIdentity/AIModelIdentity.tsx";
 import CaptionInstructionSection from "../../../CaptionInstructionSection/CaptionInstructionSection.tsx";
 import Common from "../../../Common/Common.ts";
-import CopyText from "../../../CopyText/CopyText.tsx";
 import EligibleTagsInstructionSection from "../../../EligibleTagsInstructionSection/EligibleTagsInstructionSection.tsx";
 
 
@@ -92,6 +91,19 @@ export default function ModelInstructionCard({
 
   const hasTwoColumns = supportsCaptions === true && supportsEligibleTags === true;
 
+  function handleHeaderKeyDown(event: KeyboardEvent<HTMLDivElement>): void
+  {
+    if (event.target !== event.currentTarget)
+    {
+      return;
+    }
+    if (event.key === "Enter" || event.key === " ")
+    {
+      event.preventDefault();
+      onToggleExpanded();
+    }
+  }
+
   return (
     <Box>
       <Flex
@@ -102,34 +114,40 @@ export default function ModelInstructionCard({
         py="xs"
         bg={isExpanded === true ? "var(--mantine-color-default-hover)" : undefined}
       >
-        <UnstyledButton flex={1} miw={0} onClick={onToggleExpanded}>
-          <Flex align="center" justify="space-between" gap="md" wrap="nowrap" miw={0}>
-            <Group gap="xs" align="center" wrap="nowrap" miw={0}>
-              <Box display="inline-flex" c="dimmed" flex="0 0 auto">
-                {isExpanded === true ? (
-                  <IconChevronDown size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
-                ) : (
-                  <IconChevronRight size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
-                )}
-              </Box>
-              <Text fw={600} size="sm" truncate>
-                {modelEntry.name}
-              </Text>
-              <Box onClick={event => event.stopPropagation()}>
-                <CopyText value={modelEntry.technicalId} inline={true}>
-                  <Text size="xs" c="dimmed" truncate>
-                    {modelEntry.technicalId}
-                  </Text>
-                </CopyText>
-              </Box>
-            </Group>
-            {summaryParts.length > 0 && (
-              <Text size="xs" c="dimmed" flex="0 0 auto">
-                {summaryParts.join(Common.DotSeparator)}
-              </Text>
-            )}
+        <Flex
+          role="button"
+          tabIndex={0}
+          align="center"
+          justify="space-between"
+          gap="md"
+          wrap="nowrap"
+          flex={1}
+          miw={0}
+          style={{ cursor: "pointer" }}
+          onClick={onToggleExpanded}
+          onKeyDown={handleHeaderKeyDown}
+        >
+          <Flex align="center" gap="xs" wrap="nowrap" miw={0} flex={1}>
+            <Box display="inline-flex" c="dimmed" flex="0 0 auto">
+              {isExpanded === true ? (
+                <IconChevronDown size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
+              ) : (
+                <IconChevronRight size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
+              )}
+            </Box>
+            <AIModelIdentity
+              model={modelEntry}
+              withExtensionIcon={false}
+              withTechnicalId={true}
+              withComment={true}
+            />
           </Flex>
-        </UnstyledButton>
+          {summaryParts.length > 0 && (
+            <Text size="xs" c="dimmed" flex="0 0 auto">
+              {summaryParts.join(Common.DotSeparator)}
+            </Text>
+          )}
+        </Flex>
 
         <Tooltip label={t("extensionConfiguration.instructions.deleteModel")}>
           <ActionIcon
@@ -148,12 +166,6 @@ export default function ModelInstructionCard({
         <Divider/>
         <Box px="md" py="md">
           <Stack gap="md">
-            {modelEntry.comment !== undefined && modelEntry.comment.trim().length > 0 && (
-              <Text size="xs" c="dimmed">
-                {modelEntry.comment}
-              </Text>
-            )}
-
             {(supportsCaptions === true || supportsEligibleTags === true) && (
               <SimpleGrid cols={{ base: 1, md: hasTwoColumns === true ? 2 : 1 }} spacing="lg">
                 {supportsCaptions === true && (

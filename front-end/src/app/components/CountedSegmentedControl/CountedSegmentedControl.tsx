@@ -2,6 +2,8 @@ import { ReactElement } from "react";
 import { Flex, SegmentedControl, SegmentedControlProps, Text } from "@mantine/core";
 
 
+const MAX_DISPLAYED_COUNT = 99;
+
 export type CountedSegmentedControlItemType<TValue extends string> =
   {
     readonly value: TValue;
@@ -36,8 +38,16 @@ export default function CountedSegmentedControl<TValue extends string>({
             <Text span inherit>
               {item.label}
             </Text>
-            <Text span inherit c="dimmed" fw={400}>
-              {item.count}
+            <Text
+              span
+              inherit
+              c="dimmed"
+              fw={400}
+              ta="left"
+              miw="3ch"
+              style={{ fontVariantNumeric: "tabular-nums" }}
+            >
+              {item.count > MAX_DISPLAYED_COUNT ? `${MAX_DISPLAYED_COUNT}+` : item.count}
             </Text>
           </Flex>
         )

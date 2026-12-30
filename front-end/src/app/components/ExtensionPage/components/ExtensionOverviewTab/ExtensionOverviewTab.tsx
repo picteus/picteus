@@ -19,6 +19,7 @@ import { extractMarkdownParagraph } from "utils";
 import { ExtensionInstructionsDataType } from "app/hooks";
 import { AiModelInstructionsService, ExtensionInstructionCapabilitiesType, GenerationService } from "app/services";
 import ActionLink from "../../../ActionLink/ActionLink.tsx";
+import AIModelIdentity from "../../../AIModelIdentity/AIModelIdentity.tsx";
 import { EntityIcons } from "../../../AppIcons/AppIcons.ts";
 import Common from "../../../Common/Common.ts";
 import DetailList from "../../../DetailList/DetailList.tsx";
@@ -423,16 +424,20 @@ export default function ExtensionOverviewTab({
                   </Title>
 
                   {configuredModelsSummary.visibleModels.length > 0 ? (
-                    <Stack gap={4}>
+                    <Stack gap="xs">
                       {configuredModelsSummary.visibleModels.map(model => (
-                        <Text key={model.technicalId} size="sm">
-                          {model.capabilitiesText.length > 0
-                            ? t("extensionPage.overview.aiModelLine", {
-                              model: model.name,
-                              capabilities: model.capabilitiesText
-                            })
-                            : model.name}
-                        </Text>
+                        <AIModelIdentity
+                          key={model.technicalId}
+                          model={model}
+                          size="sm"
+                          withExtensionIcon={false}
+                          withTechnicalId={false}
+                          subtitle={model.capabilitiesText.length > 0 ? (
+                            <Text size="xs" c="dimmed" truncate="end">
+                              {model.capabilitiesText}
+                            </Text>
+                          ) : undefined}
+                        />
                       ))}
                     </Stack>
                   ) : (
@@ -468,16 +473,20 @@ export default function ExtensionOverviewTab({
                   </Title>
 
                   {generationModelsSummary.visibleModels.length > 0 ? (
-                    <Stack gap={4}>
+                    <Stack gap="xs">
                       {generationModelsSummary.visibleModels.map(model => (
-                        <Text key={model.technicalId} size="sm">
-                          {model.modalitiesText.length > 0
-                            ? t("extensionPage.overview.aiModelLine", {
-                              model: model.name,
-                              capabilities: model.modalitiesText
-                            })
-                            : model.name}
-                        </Text>
+                        <AIModelIdentity
+                          key={model.technicalId}
+                          model={model}
+                          size="sm"
+                          withExtensionIcon={false}
+                          withTechnicalId={false}
+                          subtitle={model.modalitiesText.length > 0 ? (
+                            <Text size="xs" c="dimmed" truncate="end">
+                              {model.modalitiesText}
+                            </Text>
+                          ) : undefined}
+                        />
                       ))}
                     </Stack>
                   ) : (

@@ -1,4 +1,5 @@
-import React, { ReactElement, ReactNode, useMemo } from "react";
+import { ReactElement, ReactNode, useMemo } from "react";
+import { Stack, Title } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import { Extension, ExtensionAiModel, ExtensionImageFeature, ImageFeatureType } from "@picteus/ws-client";
@@ -7,9 +8,9 @@ import { useActionModalContext } from "app/context";
 import { useAiModels, useExtensionInstructions, useExtensions } from "app/hooks";
 import { ExtensionInstructionCapabilitiesType, ExtensionsService } from "app/services";
 import ActionLink from "../../../../../ActionLink/ActionLink.tsx";
+import AIModelIdentity from "../../../../../AIModelIdentity/AIModelIdentity.tsx";
 import CaptionModelModal from "../../../../../CaptionModelModal/CaptionModelModal.tsx";
 import ExtensionIcon from "../../../../../ExtensionIcon/ExtensionIcon.tsx";
-import ExtensionModalTitle from "../../../../../ExtensionModalTitle/ExtensionModalTitle.tsx";
 import ExtensionPage from "../../../../../ExtensionPage/ExtensionPage.tsx";
 import { useOptionalStackNavigator } from "../../../../../StackNavigator/StackNavigator.tsx";
 import { computeTypeFeatureContainers, ImageFeatureContainerType } from "../../ImageDataComputer.ts";
@@ -136,10 +137,20 @@ function CaptionEditQuestionAction({
 
     addModal({
       title: (
-        <ExtensionModalTitle
-          extension={targetExtension}
-          title={t("captionModelModal.title", { model: targetModel.modelDisplayName })}
-        />
+        <Stack gap="xs" w="100%" miw={0}>
+          <Title order={3}>{t("captionModelModal.title")}</Title>
+          <AIModelIdentity
+            model={targetModel.model ?? {
+              name: targetModel.modelDisplayName,
+              technicalId: targetModel.modelTechnicalId,
+              extensionId: targetExtension.manifest.id
+            }}
+            extension={targetExtension}
+            withExtensionIcon={true}
+            withTechnicalId={true}
+            withComment={true}
+          />
+        </Stack>
       ),
       subtitle: t("captionModelModal.subtitle"),
       size: "m",

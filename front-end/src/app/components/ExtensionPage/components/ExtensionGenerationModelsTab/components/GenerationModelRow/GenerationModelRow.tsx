@@ -1,13 +1,14 @@
 import { ReactElement, useMemo } from "react";
-import { Badge, Box, Button, Group, Stack, Text, Tooltip } from "@mantine/core";
+import { Badge, Box, Button, Group, Text, Tooltip } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import { ExtensionAiModel } from "@picteus/ws-client";
 
 import { GenerationService } from "app/services";
+import AIModelIdentity from "../../../../../AIModelIdentity/AIModelIdentity.tsx";
+import AIModelModalityBadge from "../../../../../AIModelModalityBadge/AIModelModalityBadge.tsx";
 import { EntityIcons } from "../../../../../AppIcons/AppIcons.ts";
 import Common from "../../../../../Common/Common.ts";
-import CopyText from "../../../../../CopyText/CopyText.tsx";
 import { extractGenerationModelMetadata } from "../../generationModelFormatting.ts";
 
 
@@ -54,49 +55,29 @@ export default function GenerationModelRow({
 
   return (
     <Group justify="space-between" align="center" wrap="nowrap" px="md" py="xs">
-      <Stack gap={2} flex={1} miw={0}>
-        <Group gap="xs" align="center" wrap="wrap">
-          <Text size="sm" fw={600} truncate>
-            {model.name}
-          </Text>
-          {isNew === true && (
-            <Badge variant="light" color="green" size="xs" radius="sm" tt="none" flex="0 0 auto">
-              {t("extensionPage.aiModels.newBadge")}
-            </Badge>
-          )}
-          {modalities.map(modality => (
-            <Badge
-              key={modality}
-              variant="light"
-              color="gray"
-              size="xs"
-              radius="sm"
-              fw={500}
-              tt="none"
-            >
-              {t(GenerationService.getModalityTranslationKey(modality))}
-            </Badge>
-          ))}
-        </Group>
-
-        {model.comment !== undefined && model.comment.trim().length > 0 && (
-          <Text size="xs" c="dimmed" lineClamp={2}>
-            {model.comment}
-          </Text>
-        )}
-
-        <CopyText value={model.technicalId} inline={true}>
-          <Text size="xs" c="dimmed" truncate>
-            {model.technicalId}
-          </Text>
-        </CopyText>
-
-        {metadataParts.length > 0 && (
+      <AIModelIdentity
+        model={model}
+        withExtensionIcon={false}
+        withTechnicalId={true}
+        withComment={true}
+        badges={isNew === true || modalities.length > 0 ? (
+          <>
+            {isNew === true && (
+              <Badge variant="light" color="green" size="xs" radius="sm" tt="none" flex="0 0 auto">
+                {t("extensionPage.aiModels.newBadge")}
+              </Badge>
+            )}
+            {modalities.map(modality => (
+              <AIModelModalityBadge key={modality} modality={modality}/>
+            ))}
+          </>
+        ) : undefined}
+        subtitle={metadataParts.length > 0 ? (
           <Text size="xs" c="dimmed">
             {metadataParts.join(Common.DotSeparator)}
           </Text>
-        )}
-      </Stack>
+        ) : undefined}
+      />
 
       <Box flex="0 0 auto">
         {isGenerateDisabled === true && generateDisabledTooltip !== undefined ? (

@@ -1,15 +1,17 @@
-import { type ReactElement } from "react";
-import { Badge, Box, Flex, Stack, Text } from "@mantine/core";
+import { type MouseEvent, type ReactElement } from "react";
+import { Box, Flex, Stack, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import { GenerationJobStatus } from "@picteus/ws-client";
 
 import { GenerationService } from "app/services";
 import {
+  AIModelModalityBadge,
   DotSeparated,
   FormatedDate,
   GenerationJobIdentity,
   GenerationStatusPill,
+  ImageIdentity,
   ImageThumbnailStrip,
   InteractiveCard
 } from "app/components";
@@ -25,6 +27,7 @@ import {
 
 const CARD_THUMBNAIL_EDGE = 56;
 const CARD_THUMBNAIL_GAP = 6;
+const OUTPUT_TOOLTIP_OPEN_DELAY_IN_MILLISECONDS = 400;
 
 type GenerationJobCardPropsType = GenerationJobEntryPropsType;
 
@@ -86,7 +89,28 @@ export default function GenerationJobCard({
             <GenerationJobError message={formatJobErrorSummary(job, t)} variant="card"/>
           )}
 
-          {outputSummaries.length > 0 && (
+          {outputSummaries.length === 1 ? (
+            <Tooltip
+              label={t("generation.catalog.openImageDetailTooltip")}
+              openDelay={OUTPUT_TOOLTIP_OPEN_DELAY_IN_MILLISECONDS}
+              withArrow={true}
+            >
+              <UnstyledButton
+                type="button"
+                w="100%"
+                ta="left"
+                display="block"
+                miw={0}
+                onClick={(event: MouseEvent<HTMLButtonElement>) =>
+                {
+                  event.stopPropagation();
+                  onOpenImageDetail(outputSummaries[0], outputSummaries);
+                }}
+              >
+                <ImageIdentity image={outputSummaries[0]} size="md"/>
+              </UnstyledButton>
+            </Tooltip>
+          ) : outputSummaries.length > 1 ? (
             <ImageThumbnailStrip
               images={outputSummaries}
               edge={CARD_THUMBNAIL_EDGE}
@@ -97,15 +121,13 @@ export default function GenerationJobCard({
               tooltip={t("generation.catalog.openImageDetailTooltip")}
               onImageClick={image => onOpenImageDetail(image, outputSummaries)}
             />
-          )}
+          ) : null}
         </Stack>
 
         <Flex justify="space-between" align="flex-end" gap="xs" wrap="nowrap">
           <Box miw={0} flex={1}>
             <DotSeparated size="xs">
-              <Badge variant="light" color="gray" size="xs">
-                {t(GenerationService.getModalityTranslationKey(job.modality))}
-              </Badge>
+              <AIModelModalityBadge modality={job.modality}/>
               {usageMetrics.map(metric => (
                 <Text key={metric} size="xs" c="dimmed">
                   {metric}

@@ -1,11 +1,12 @@
-import React, { ReactElement, useEffect, useMemo, useState } from "react";
-import { Text } from "@mantine/core";
+import { ReactElement, useEffect, useMemo, useState } from "react";
 
 import { AiModelModality, ExtensionIdImageEmbeddingName } from "@picteus/ws-client";
 
 import { useAiModels, useEmbeddingsNames, useExtensions } from "app/hooks";
 import { StorageService } from "app/services";
-import { ExtensionIcon, MenuItemEntry, StandardMenu } from "app/components";
+import AIModelIdentity from "../AIModelIdentity/AIModelIdentity.tsx";
+import { MenuItemEntry } from "../ActionEntry/ActionEntry.tsx";
+import StandardMenu from "../StandardMenu/StandardMenu.tsx";
 
 
 type EmbeddingSelectPropsType =
@@ -99,15 +100,29 @@ export default function EmbeddingSelect(
   }
 
   const selectedItem = filteredEmbeddingsNames.find((item) => computeEmbeddingKey(item) === selectedEmbeddingKey);
-  const selectedLabel = selectedItem ? getModelDisplayName(selectedItem) : undefined;
+  const selectedModel = selectedItem !== undefined
+    ? aiModels.find(entry => entry.extensionId === selectedItem.extensionId && entry.technicalId === selectedItem.name)
+    : undefined;
+  const selectedExtension = selectedItem !== undefined
+    ? extensions.find(candidate => candidate.manifest.id === selectedItem.extensionId)
+    : undefined;
 
   return (
     <StandardMenu
       targetChildren={
-        <>
-          {selectedItem && <ExtensionIcon idOrExtension={selectedItem.extensionId} size="xs"/>}
-          <Text size="sm">{selectedLabel}</Text>
-        </>
+        selectedItem !== undefined ? (
+          <AIModelIdentity
+            model={selectedModel ?? {
+              name: selectedItem.name,
+              technicalId: selectedItem.name,
+              extensionId: selectedItem.extensionId
+            }}
+            extension={selectedExtension}
+            size="sm"
+            withExtensionIcon={true}
+            withTechnicalId={false}
+          />
+        ) : null
       }
       dropdownChildren={
         filteredEmbeddingsNames.map((embeddingName) =>

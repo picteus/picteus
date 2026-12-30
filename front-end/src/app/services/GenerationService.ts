@@ -31,6 +31,16 @@ const GENERATION_MODALITIES: readonly AiModelModality[] = [
 
 const GENERATION_MODALITY_SET: ReadonlySet<AiModelModality> = new Set<AiModelModality>(GENERATION_MODALITIES);
 
+const ALL_JOB_STATUSES: readonly GenerationJobStatus[] = [
+  GenerationJobStatus.Running,
+  GenerationJobStatus.Polling,
+  GenerationJobStatus.Queued,
+  GenerationJobStatus.Cancelling,
+  GenerationJobStatus.Completed,
+  GenerationJobStatus.Failed,
+  GenerationJobStatus.Cancelled
+];
+
 const ACTIVE_JOB_STATUSES: ReadonlySet<GenerationJobStatus> = new Set<GenerationJobStatus>(
   [
     GenerationJobStatus.Queued,
@@ -285,6 +295,8 @@ export default {
   cancel,
   retry,
   delete: deleteJob,
+  generationModalities: GENERATION_MODALITIES,
+  allJobStatuses: ALL_JOB_STATUSES,
   isGenerationModality,
   getModelGenerationModalities,
   filterGenerationModels,
