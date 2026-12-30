@@ -31,7 +31,8 @@ import {
   type ImageIdType,
   repositoryIdSchema,
   type RepositoryIdType,
-  technicalSchema
+  technicalSchema,
+  WithSortingDirection
 } from "./common.dtos";
 
 
@@ -638,13 +639,13 @@ export enum SearchSortingProperty
 }
 
 @ApiSchema({ description: "Sorting instructions when searching for images" })
-export class SearchSorting
+export class SearchSorting extends WithSortingDirection
 {
 
   constructor(property: SearchSortingProperty, isAscending?: boolean)
   {
+    super(isAscending);
     this.property = property;
-    this.isAscending = isAscending;
   }
 
   @ApiProperty(
@@ -662,19 +663,6 @@ export class SearchSorting
   @NotEquals(null)
   @Expose()
   readonly property: SearchSortingProperty;
-
-  @ApiProperty(
-    {
-      description: "Whether the returned entities should be sorted in ascending or descending order in respect of the property",
-      type: Boolean,
-      required: false
-    }
-  )
-  @Transform(forceBoolean)
-  @IsBoolean()
-  @IsOptional()
-  @Expose()
-  readonly isAscending?: boolean;
 
 }
 

@@ -1774,117 +1774,22 @@
         ]
       }
     },
-    "/generation/list": {
-      "get": {
-        "description": "Returns a paginated list of persisted generation jobs ordered by creation date descending.",
-        "operationId": "generation_list",
-        "parameters": [
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "description": "The lifecycle status filter",
-            "schema": {
-              "$ref": "#/components/schemas/GenerationJobStatus"
-            }
-          },
-          {
-            "name": "extensionId",
-            "required": false,
-            "in": "query",
-            "description": "The extension identifier filter",
-            "schema": {
-              "description": "An extension identifier",
-              "type": "string",
-              "pattern": "^[a-z0-9A-Z-_.]{1,32}$",
-              "minLength": 1,
-              "maxLength": 32,
-              "example": "extension-id"
-            }
-          },
-          {
-            "name": "aiModelTechnicalId",
-            "required": false,
-            "in": "query",
-            "description": "The AI model technical identifier filter",
-            "schema": {
-              "description": "The technical identifier of an AI model",
-              "type": "string",
-              "pattern": "^[a-z0-9A-Z-_.:;|/]{1,128}$",
-              "minLength": 1,
-              "maxLength": 128,
-              "example": "gemini-3-pro-image-preview"
-            }
-          },
-          {
-            "name": "modality",
-            "required": false,
-            "in": "query",
-            "description": "The generation modality filter",
-            "schema": {
-              "$ref": "#/components/schemas/AiModelModality"
-            }
-          },
-          {
-            "name": "inputAssetId",
-            "required": false,
-            "in": "query",
-            "description": "The input asset identifier filter",
-            "schema": {
-              "description": "Identifier of a media asset referenced by a generation job",
-              "type": "string",
-              "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-              "minLength": 36,
-              "maxLength": 36,
-              "example": "fb6af249-1061-48a0-9e47-026d7428d709"
-            }
-          },
-          {
-            "name": "outputAssetId",
-            "required": false,
-            "in": "query",
-            "description": "The stored output asset identifier filter",
-            "schema": {
-              "description": "Identifier of a media asset referenced by a generation job",
-              "type": "string",
-              "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
-              "minLength": 36,
-              "maxLength": 36,
-              "example": "fb6af249-1061-48a0-9e47-026d7428d709"
-            }
-          },
-          {
-            "name": "outputAssetKind",
-            "required": false,
-            "in": "query",
-            "description": "The stored output asset media kind filter",
-            "schema": {
-              "$ref": "#/components/schemas/AssetKind"
-            }
-          },
-          {
-            "name": "skip",
-            "required": false,
-            "in": "query",
-            "description": "Number of records to skip",
-            "schema": {
-              "format": "int32",
-              "example": 0,
-              "type": "integer"
-            }
-          },
-          {
-            "name": "take",
-            "required": false,
-            "in": "query",
-            "description": "Maximum number of records to return (default 50, max 200)",
-            "schema": {
-              "format": "int32",
-              "example": 50,
-              "type": "integer"
+    "/generation/search": {
+      "post": {
+        "description": "Returns a paginated, sorted list of generation jobs matching the provided filter criteria.",
+        "operationId": "generation_search",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "The generation job search parameters",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerationJobSearchParameters"
+              }
             }
           }
-        ],
+        },
         "responses": {
           "200": {
             "description": "The paginated list of matching generation jobs",
@@ -1897,7 +1802,41 @@
             }
           }
         },
-        "summary": "Lists generation jobs",
+        "summary": "Searches generation jobs",
+        "tags": [
+          "generation"
+        ]
+      }
+    },
+    "/generation/counts": {
+      "post": {
+        "description": "Returns disjunctive facet counts grouped by status, extension, AI model, and modality for the provided filter criteria.",
+        "operationId": "generation_counts",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "description": "The generation job counts parameters",
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerationJobCountsParameters"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The facet counts matching the filter criteria",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationJobCountsResult"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Counts generation jobs per facet value",
         "tags": [
           "generation"
         ]
@@ -7722,6 +7661,29 @@
           "enabled"
         ]
       },
+      "SearchRange": {
+        "type": "object",
+        "properties": {
+          "take": {
+            "type": "integer",
+            "description": "The number of items to return",
+            "format": "int64",
+            "minimum": 1,
+            "maximum": 1000,
+            "default": 20,
+            "example": 20
+          },
+          "skip": {
+            "type": "integer",
+            "description": "The number of items to skip",
+            "format": "int64",
+            "minimum": 0,
+            "default": 0,
+            "example": 0
+          }
+        },
+        "description": "A range of items to return when searching, i.e. how to restrict the number of entities following a search"
+      },
       "SearchOriginNature": {
         "type": "string",
         "enum": [
@@ -8148,6 +8110,10 @@
       "SearchSorting": {
         "type": "object",
         "properties": {
+          "isAscending": {
+            "type": "boolean",
+            "description": "Whether the returned entities should be sorted in ascending or descending order in respect of the property"
+          },
           "property": {
             "description": "Indicates how the search result entities should be sorted",
             "default": "name",
@@ -8157,10 +8123,6 @@
                 "$ref": "#/components/schemas/SearchSortingProperty"
               }
             ]
-          },
-          "isAscending": {
-            "type": "boolean",
-            "description": "Whether the returned entities should be sorted in ascending or descending order in respect of the property"
           }
         },
         "description": "Sorting instructions when searching for images",
@@ -8210,32 +8172,17 @@
         },
         "description": "A search criteria combined to sorting specifications"
       },
-      "SearchRange": {
-        "type": "object",
-        "properties": {
-          "take": {
-            "type": "integer",
-            "description": "The number of items to return",
-            "format": "int64",
-            "minimum": 1,
-            "maximum": 1000,
-            "default": 20,
-            "example": 20
-          },
-          "skip": {
-            "type": "integer",
-            "description": "The number of items to skip",
-            "format": "int64",
-            "minimum": 0,
-            "default": 0,
-            "example": 0
-          }
-        },
-        "description": "A range of images to return when searching for images, i.e. how to restrict the number of entities following a search"
-      },
       "SearchParameters": {
         "type": "object",
         "properties": {
+          "range": {
+            "description": "The range of items to consider following the search",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SearchRange"
+              }
+            ]
+          },
           "filter": {
             "description": "The filter which will be used to narrow down the returned items",
             "allOf": [
@@ -8250,14 +8197,6 @@
             "format": "int32",
             "minimum": 0,
             "example": 123
-          },
-          "range": {
-            "description": "The range of items to consider following the search",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/SearchRange"
-              }
-            ]
           }
         },
         "description": "Filtering and range parameters when searching for images"
@@ -8917,6 +8856,142 @@
           "updateDate"
         ]
       },
+      "GenerationJobFilter": {
+        "type": "object",
+        "properties": {
+          "statuses": {
+            "type": "array",
+            "description": "The lifecycle statuses to include",
+            "items": {
+              "$ref": "#/components/schemas/GenerationJobStatus"
+            }
+          },
+          "extensionIds": {
+            "description": "The extension identifiers to include",
+            "items": {
+              "description": "An extension identifier",
+              "type": "string",
+              "pattern": "^[a-z0-9A-Z-_.]{1,32}$",
+              "minLength": 1,
+              "maxLength": 32,
+              "example": "extension-id"
+            },
+            "type": "array"
+          },
+          "aiModelTechnicalIds": {
+            "description": "The AI model technical identifiers to include",
+            "items": {
+              "description": "The technical identifier of an AI model",
+              "type": "string",
+              "pattern": "^[a-z0-9A-Z-_.:;|/]{1,128}$",
+              "minLength": 1,
+              "maxLength": 128,
+              "example": "gemini-3-pro-image-preview"
+            },
+            "type": "array"
+          },
+          "modalities": {
+            "type": "array",
+            "description": "The generation modalities to include",
+            "items": {
+              "$ref": "#/components/schemas/AiModelModality"
+            }
+          },
+          "inputAssetId": {
+            "type": "string",
+            "description": "The input asset identifier filter",
+            "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+            "minLength": 36,
+            "maxLength": 36,
+            "example": "fb6af249-1061-48a0-9e47-026d7428d709"
+          },
+          "outputAssetId": {
+            "type": "string",
+            "description": "The stored output asset identifier filter",
+            "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+            "minLength": 36,
+            "maxLength": 36,
+            "example": "fb6af249-1061-48a0-9e47-026d7428d709"
+          },
+          "outputAssetKind": {
+            "description": "The stored output asset media kind filter",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AssetKind"
+              }
+            ]
+          },
+          "search": {
+            "type": "string",
+            "description": "Optional free-text search matching the prompt, AI model name, AI model technical identifier, or extension identifier",
+            "maxLength": 512
+          }
+        },
+        "description": "Filtering criteria for searching or counting generation jobs"
+      },
+      "GenerationJobSortingProperty": {
+        "type": "string",
+        "enum": [
+          "creationDate",
+          "model",
+          "duration",
+          "status"
+        ],
+        "description": "The property by which generation jobs should be sorted"
+      },
+      "GenerationJobSorting": {
+        "type": "object",
+        "properties": {
+          "isAscending": {
+            "type": "boolean",
+            "description": "Whether the returned entities should be sorted in ascending or descending order in respect of the property"
+          },
+          "property": {
+            "description": "The property by which generation jobs should be sorted",
+            "default": "creationDate",
+            "example": "creationDate",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobSortingProperty"
+              }
+            ]
+          }
+        },
+        "description": "Sorting specification for searching generation jobs",
+        "required": [
+          "property"
+        ]
+      },
+      "GenerationJobSearchParameters": {
+        "type": "object",
+        "properties": {
+          "range": {
+            "description": "The range of items to consider following the search",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SearchRange"
+              }
+            ]
+          },
+          "filter": {
+            "description": "The filter applied to narrow down matching generation jobs",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobFilter"
+              }
+            ]
+          },
+          "sorting": {
+            "description": "The sorting applied to the returned generation jobs",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobSorting"
+              }
+            ]
+          }
+        },
+        "description": "Filtering, sorting, and range parameters when searching generation jobs"
+      },
       "GenerationJobSearchResult": {
         "type": "object",
         "properties": {
@@ -8938,6 +9013,174 @@
         "required": [
           "items",
           "totalCount"
+        ]
+      },
+      "GenerationJobCountsParameters": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "description": "The filter applied when computing disjunctive facet counts",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobFilter"
+              }
+            ]
+          }
+        },
+        "description": "Filtering parameters when counting generation jobs per facet value"
+      },
+      "GenerationJobStatusCount": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "The number of matching items",
+            "format": "int64",
+            "minimum": 0,
+            "example": 12
+          },
+          "status": {
+            "description": "The lifecycle status",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/GenerationJobStatus"
+              }
+            ]
+          }
+        },
+        "description": "Generation job count for a single lifecycle status",
+        "required": [
+          "count",
+          "status"
+        ]
+      },
+      "GenerationJobExtensionCount": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "The number of matching items",
+            "format": "int64",
+            "minimum": 0,
+            "example": 12
+          },
+          "extensionId": {
+            "type": "string",
+            "description": "The extension identifier",
+            "pattern": "^[a-z0-9A-Z-_.]{1,32}$",
+            "minLength": 1,
+            "maxLength": 32,
+            "example": "extension-id"
+          }
+        },
+        "description": "Generation job count for a single extension",
+        "required": [
+          "count",
+          "extensionId"
+        ]
+      },
+      "GenerationJobAiModelCount": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "The number of matching items",
+            "format": "int64",
+            "minimum": 0,
+            "example": 12
+          },
+          "extensionId": {
+            "type": "string",
+            "description": "The owning extension identifier",
+            "pattern": "^[a-z0-9A-Z-_.]{1,32}$",
+            "minLength": 1,
+            "maxLength": 32,
+            "example": "extension-id"
+          },
+          "aiModelTechnicalId": {
+            "type": "string",
+            "description": "The AI model technical identifier",
+            "pattern": "^[a-z0-9A-Z-_.:;|/]{1,128}$",
+            "minLength": 1,
+            "maxLength": 128,
+            "example": "gemini-3-pro-image-preview"
+          },
+          "aiModelName": {
+            "type": "string",
+            "description": "The AI model display name"
+          }
+        },
+        "description": "Generation job count for a single AI model",
+        "required": [
+          "count",
+          "extensionId",
+          "aiModelTechnicalId",
+          "aiModelName"
+        ]
+      },
+      "GenerationJobModalityCount": {
+        "type": "object",
+        "properties": {
+          "count": {
+            "type": "integer",
+            "description": "The number of matching items",
+            "format": "int64",
+            "minimum": 0,
+            "example": 12
+          },
+          "modality": {
+            "description": "The generation modality",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AiModelModality"
+              }
+            ]
+          }
+        },
+        "description": "Generation job count for a single modality",
+        "required": [
+          "count",
+          "modality"
+        ]
+      },
+      "GenerationJobCountsResult": {
+        "type": "object",
+        "properties": {
+          "statuses": {
+            "description": "Matching job counts grouped by lifecycle status (excluding the status filter)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenerationJobStatusCount"
+            }
+          },
+          "extensions": {
+            "description": "Matching job counts grouped by extension identifier (excluding the extension filter)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenerationJobExtensionCount"
+            }
+          },
+          "aiModels": {
+            "description": "Matching job counts grouped by AI model (excluding the AI model filter)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenerationJobAiModelCount"
+            }
+          },
+          "modalities": {
+            "description": "Matching job counts grouped by modality (excluding the modality filter)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenerationJobModalityCount"
+            }
+          }
+        },
+        "description": "Disjunctive facet counts for generation jobs",
+        "required": [
+          "statuses",
+          "extensions",
+          "aiModels",
+          "modalities"
         ]
       },
       "GenerationJobSubmit": {

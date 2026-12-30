@@ -326,12 +326,47 @@ const DEFAULT_GENERATIONS_VIEW_SETTINGS: GenerationsViewSettingsType = {
   viewMode: "cards",
   sortCriterion: "createdOn",
   isSortAscending: false,
-  pageSize: 20
+  pageSize: 20,
+  selectedStatuses: [],
+  selectedExtensionIds: [],
+  selectedAiModelTechnicalIds: [],
+  selectedModalities: []
 };
+
+function normalizeStringArraySetting<T extends string>(arrayValue: unknown, legacySingleValue: unknown): T[]
+{
+  if (Array.isArray(arrayValue) === true)
+  {
+    return arrayValue.filter((entry): entry is T => typeof entry === "string");
+  }
+  if (typeof legacySingleValue === "string")
+  {
+    return [ legacySingleValue as T ];
+  }
+  return [];
+}
 
 function getGenerationsViewSettings(): GenerationsViewSettingsType
 {
-  return getCatalogViewSettings(StorageKeys.GENERATIONS_VIEW_SETTINGS, DEFAULT_GENERATIONS_VIEW_SETTINGS);
+  const stored = getCatalogViewSettings(StorageKeys.GENERATIONS_VIEW_SETTINGS, DEFAULT_GENERATIONS_VIEW_SETTINGS) as
+    GenerationsViewSettingsType & {
+      readonly selectedStatus?: unknown;
+      readonly selectedExtensionId?: unknown;
+      readonly selectedAiModelTechnicalId?: unknown;
+      readonly selectedModality?: unknown;
+    };
+
+  return {
+    statusScope: stored.statusScope,
+    viewMode: stored.viewMode,
+    sortCriterion: stored.sortCriterion,
+    isSortAscending: stored.isSortAscending,
+    pageSize: stored.pageSize,
+    selectedStatuses: normalizeStringArraySetting(stored.selectedStatuses, stored.selectedStatus),
+    selectedExtensionIds: normalizeStringArraySetting(stored.selectedExtensionIds, stored.selectedExtensionId),
+    selectedAiModelTechnicalIds: normalizeStringArraySetting(stored.selectedAiModelTechnicalIds, stored.selectedAiModelTechnicalId),
+    selectedModalities: normalizeStringArraySetting(stored.selectedModalities, stored.selectedModality)
+  };
 }
 
 function setGenerationsViewSettings(viewSettings: GenerationsViewSettingsType): void

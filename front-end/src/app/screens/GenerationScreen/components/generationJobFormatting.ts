@@ -2,7 +2,6 @@ import { type TFunction } from "i18next";
 
 import { Extension, GenerationJob, GenerationJobStatus, GenerationJobUsage, ImageSummary } from "@picteus/ws-client";
 
-import { GenerationsSortCriterionType, GenerationsStatusScopeType } from "types";
 import { GenerationService } from "app/services";
 
 
@@ -36,16 +35,6 @@ export type GenerationJobsCollectionPropsType = GenerationJobActionHandlersType 
     readonly hasGenerationModels: boolean;
     readonly onOpenImageDetail: (image: ImageSummary, images: readonly ImageSummary[]) => void;
   };
-
-const JOB_STATUS_SORT_ORDER: Readonly<Record<GenerationJobStatus, number>> = {
-  [GenerationJobStatus.Running]: 0,
-  [GenerationJobStatus.Polling]: 1,
-  [GenerationJobStatus.Queued]: 2,
-  [GenerationJobStatus.Cancelling]: 3,
-  [GenerationJobStatus.Completed]: 4,
-  [GenerationJobStatus.Failed]: 5,
-  [GenerationJobStatus.Cancelled]: 6
-};
 
 export function formatDuration(durationMilliseconds: number, translate: TFunction): string
 {
@@ -167,102 +156,4 @@ export function resolveJobOutputSummaries(
     }
   }
   return summaries;
-}
-
-export function matchesGenerationStatusScope(
-  job: GenerationJob,
-  statusScope: GenerationsStatusScopeType
-): boolean
-{
-  switch (statusScope)
-  {
-    case "all":
-      return true;
-    case "active":
-      return GenerationService.isActiveJobStatus(job.status);
-    case "completed":
-      return job.status === GenerationJobStatus.Completed;
-    case "failed":
-      return job.status === GenerationJobStatus.Failed;
-    case "cancelled":
-      return job.status === GenerationJobStatus.Cancelled;
-  }
-}
-
-export function matchesGenerationSearch(
-  job: GenerationJob,
-  normalizedQuery: string,
-  extensionsById: ReadonlyMap<string, Extension>
-): boolean
-{
-  if (normalizedQuery.length === 0)
-  {
-    return true;
-  }
-
-  const extensionName = resolveExtensionDisplayName(job.extensionId, extensionsById);
-  return job.aiModelName.toLowerCase().includes(normalizedQuery) === true
-    || job.aiModelTechnicalId.toLowerCase().includes(normalizedQuery) === true
-    || extensionName.toLowerCase().includes(normalizedQuery) === true
-    || (job.prompt?.toLowerCase().includes(normalizedQuery) ?? false);
-}
-
-export function compareGenerationJobs(
-  firstJob: GenerationJob,
-  secondJob: GenerationJob,
-  sortCriterion: GenerationsSortCriterionType,
-  isSortAscending: boolean
-): number
-{
-  const direction = isSortAscending === true ? 1 : -1;
-
-  switch (sortCriterion)
-  {
-    case "createdOn":
-      return direction * (firstJob.creationDate - secondJob.creationDate);
-
-    case "model":
-    {
-      const nameComparison = firstJob.aiModelName.localeCompare(secondJob.aiModelName);
-      if (nameComparison !== 0)
-      {
-        return direction * nameComparison;
-      }
-      return secondJob.creationDate - firstJob.creationDate;
-    }
-
-    case "duration":
-    {
-      const firstDuration = firstJob.usage?.durationMilliseconds;
-      const secondDuration = secondJob.usage?.durationMilliseconds;
-      if (firstDuration === undefined && secondDuration === undefined)
-      {
-        return secondJob.creationDate - firstJob.creationDate;
-      }
-      if (firstDuration === undefined)
-      {
-        return 1;
-      }
-      if (secondDuration === undefined)
-      {
-        return -1;
-      }
-      if (firstDuration !== secondDuration)
-      {
-        return direction * (firstDuration - secondDuration);
-      }
-      return secondJob.creationDate - firstJob.creationDate;
-    }
-
-    case "status":
-    {
-      const statusComparison = (JOB_STATUS_SORT_ORDER[firstJob.status] ?? Number.MAX_SAFE_INTEGER)
-        - (JOB_STATUS_SORT_ORDER[secondJob.status] ?? Number.MAX_SAFE_INTEGER);
-      if (statusComparison !== 0)
-      {
-        return direction * statusComparison;
-      }
-      return secondJob.creationDate - firstJob.creationDate;
-    }
-  }
 }

@@ -337,10 +337,10 @@ export type GenerationsViewSettingsType = {
   sortCriterion: GenerationsSortCriterionType;
   isSortAscending: boolean;
   pageSize: number;
-  selectedStatus?: GenerationJobStatus;
-  selectedExtensionId?: string;
-  selectedAiModelTechnicalId?: string;
-  selectedModality?: AiModelModality;
+  selectedStatuses: GenerationJobStatus[];
+  selectedExtensionIds: string[];
+  selectedAiModelTechnicalIds: string[];
+  selectedModalities: AiModelModality[];
 };
 
 export type DeskTabImageContentType = {

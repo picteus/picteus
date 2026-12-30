@@ -205,6 +205,7 @@ export default {
     collection: "Collection",
     selectAll: "Select all",
     clearAll: "Clear all",
+    clearSearch: "Clear",
     noMatching: "No matching",
     noConditions: "No conditions. Click to add.",
     addCondition: "Add condition"
@@ -1101,6 +1102,7 @@ export default {
     filters: {
       categoryHeading: "Category",
       categorySearchPlaceholder: "Filter categories",
+      noMatchingCategories: "No matching categories",
       updatesHeading: "Updates",
       updateAvailable: "Update available",
       statusNotUsedHint: "Not used for extensions that are not installed. Your Status choice comes back when you switch to Installed.",
@@ -1489,8 +1491,10 @@ export default {
       filters: {
         extensionHeading: "Extension",
         extensionSearchPlaceholder: "Filter extensions",
+        noMatchingExtensions: "No matching extensions",
         modelHeading: "Model",
         modelSearchPlaceholder: "Filter models",
+        noMatchingModels: "No matching models",
         modalityHeading: "Modality",
         footerHint: "Filters are combined with AND. Counts show matching jobs.",
         extensionPill: "Extension: {{value}}",

@@ -6,10 +6,12 @@ import {
   CreateGenerationJob,
   ExtensionAiModel,
   GenerationApi,
-  GenerationApiGenerationListRequest,
   GenerationErrorCode,
   GenerationInputSlotRole,
   GenerationJob,
+  GenerationJobCountsParameters,
+  GenerationJobCountsResult,
+  GenerationJobSearchParameters,
   GenerationJobSearchResult,
   GenerationJobStatus,
   ImageFormat
@@ -41,14 +43,14 @@ const ALL_JOB_STATUSES: readonly GenerationJobStatus[] = [
   GenerationJobStatus.Cancelled
 ];
 
-const ACTIVE_JOB_STATUSES: ReadonlySet<GenerationJobStatus> = new Set<GenerationJobStatus>(
-  [
-    GenerationJobStatus.Queued,
-    GenerationJobStatus.Running,
-    GenerationJobStatus.Polling,
-    GenerationJobStatus.Cancelling
-  ]
-);
+const ACTIVE_JOB_STATUS_LIST: readonly GenerationJobStatus[] = [
+  GenerationJobStatus.Queued,
+  GenerationJobStatus.Running,
+  GenerationJobStatus.Polling,
+  GenerationJobStatus.Cancelling
+];
+
+const ACTIVE_JOB_STATUSES: ReadonlySet<GenerationJobStatus> = new Set<GenerationJobStatus>(ACTIVE_JOB_STATUS_LIST);
 
 const SEED_SLOT_ROLE_PRIORITY: readonly GenerationInputSlotRole[] = [
   GenerationInputSlotRole.Source,
@@ -62,9 +64,14 @@ type JobStatusPresentationType =
     readonly isLoading: boolean;
   };
 
-async function list(parameters?: GenerationApiGenerationListRequest): Promise<GenerationJobSearchResult>
+async function search(parameters: GenerationJobSearchParameters = {}): Promise<GenerationJobSearchResult>
 {
-  return await generationApi.generationList(parameters);
+  return await generationApi.generationSearch({ generationJobSearchParameters: parameters });
+}
+
+async function counts(parameters: GenerationJobCountsParameters = {}): Promise<GenerationJobCountsResult>
+{
+  return await generationApi.generationCounts({ generationJobCountsParameters: parameters });
 }
 
 async function get(id: string): Promise<GenerationJob>
@@ -289,7 +296,8 @@ function extractOutputImageIds(job: GenerationJob): string[]
 }
 
 export default {
-  list,
+  search,
+  counts,
   get,
   create,
   cancel,
@@ -297,6 +305,7 @@ export default {
   delete: deleteJob,
   generationModalities: GENERATION_MODALITIES,
   allJobStatuses: ALL_JOB_STATUSES,
+  activeJobStatuses: ACTIVE_JOB_STATUS_LIST,
   isGenerationModality,
   getModelGenerationModalities,
   filterGenerationModels,

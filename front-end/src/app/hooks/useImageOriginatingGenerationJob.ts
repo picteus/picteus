@@ -54,19 +54,19 @@ export default function useImageOriginatingGenerationJob(
     }
   );
 
-  const listParameters = useMemo(
-    () => ({ outputAssetId: image.id, take: 1 }),
+  const searchParameters = useMemo(
+    () => ({ filter: { outputAssetId: image.id }, range: { take: 1 } }),
     [ image.id ]
   );
-  const listFilterKey = useMemo(
-    () => JSON.stringify(listParameters),
-    [ listParameters ]
+  const searchFilterKey = useMemo(
+    () => JSON.stringify(searchParameters),
+    [ searchParameters ]
   );
 
   const jobByOutputAssetQuery = useQuery<GenerationJobSearchResult, Error>(
     {
-      queryKey: queryKeys.generations.list(listFilterKey),
-      queryFn: (): Promise<GenerationJobSearchResult> => GenerationService.list(listParameters),
+      queryKey: queryKeys.generations.search(searchFilterKey),
+      queryFn: (): Promise<GenerationJobSearchResult> => GenerationService.search(searchParameters),
       enabled: shouldQueryByOutputAssetId,
       retry: false
     }

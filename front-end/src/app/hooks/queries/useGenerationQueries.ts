@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import {
+  QueryClient,
   useMutation,
   UseMutationResult,
   useQueries,
@@ -9,8 +10,10 @@ import {
 } from "@tanstack/react-query";
 import {
   CreateGenerationJob,
-  GenerationApiGenerationListRequest,
   GenerationJob,
+  GenerationJobCountsParameters,
+  GenerationJobCountsResult,
+  GenerationJobSearchParameters,
   GenerationJobSearchResult
 } from "@picteus/ws-client";
 
@@ -18,7 +21,7 @@ import { GenerationService } from "app/services";
 import { queryKeys } from "app/query";
 
 
-function computeFilterKey(parameters?: GenerationApiGenerationListRequest): string
+function computeQueryKeySuffix(parameters?: GenerationJobSearchParameters | GenerationJobCountsParameters): string
 {
   if (parameters === undefined)
   {
@@ -28,17 +31,35 @@ function computeFilterKey(parameters?: GenerationApiGenerationListRequest): stri
 }
 
 export function useGenerationJobs(
-  parameters?: GenerationApiGenerationListRequest
+  parameters?: GenerationJobSearchParameters
 ): UseQueryResult<GenerationJobSearchResult, Error>
 {
-  const filterKey = computeFilterKey(parameters);
+  const filterKey = computeQueryKeySuffix(parameters);
   return useQuery(
     {
-      queryKey: queryKeys.generations.list(filterKey),
+      queryKey: queryKeys.generations.search(filterKey),
       queryFn: (): Promise<GenerationJobSearchResult> =>
       {
-        return GenerationService.list(parameters);
-      }
+        return GenerationService.search(parameters);
+      },
+      placeholderData: previousData => previousData
+    }
+  );
+}
+
+export function useGenerationJobCounts(
+  parameters?: GenerationJobCountsParameters
+): UseQueryResult<GenerationJobCountsResult, Error>
+{
+  const filterKey = computeQueryKeySuffix(parameters);
+  return useQuery(
+    {
+      queryKey: queryKeys.generations.count(filterKey),
+      queryFn: (): Promise<GenerationJobCountsResult> =>
+      {
+        return GenerationService.counts(parameters);
+      },
+      placeholderData: previousData => previousData
     }
   );
 }
@@ -108,6 +129,12 @@ export function useGenerationJobsByIds(
   );
 }
 
+function invalidateGenerationQueries(queryClient: QueryClient): void
+{
+  void queryClient.invalidateQueries({ queryKey: queryKeys.generations.searches });
+  void queryClient.invalidateQueries({ queryKey: queryKeys.generations.counts });
+}
+
 export function useCreateGenerationJobMutation(): UseMutationResult<GenerationJob, Error, CreateGenerationJob>
 {
   const queryClient = useQueryClient();
@@ -121,7 +148,7 @@ export function useCreateGenerationJobMutation(): UseMutationResult<GenerationJo
       onSuccess: (createdJob: GenerationJob): void =>
       {
         queryClient.setQueryData(queryKeys.generations.detail(createdJob.id), createdJob);
-        void queryClient.invalidateQueries({ queryKey: queryKeys.generations.lists });
+        invalidateGenerationQueries(queryClient);
       }
     }
   );
@@ -140,7 +167,7 @@ export function useCancelGenerationJobMutation(): UseMutationResult<GenerationJo
       onSuccess: (updatedJob: GenerationJob): void =>
       {
         queryClient.setQueryData(queryKeys.generations.detail(updatedJob.id), updatedJob);
-        void queryClient.invalidateQueries({ queryKey: queryKeys.generations.lists });
+        invalidateGenerationQueries(queryClient);
       }
     }
   );
@@ -159,7 +186,7 @@ export function useRetryGenerationJobMutation(): UseMutationResult<GenerationJob
       onSuccess: (retriedJob: GenerationJob): void =>
       {
         queryClient.setQueryData(queryKeys.generations.detail(retriedJob.id), retriedJob);
-        void queryClient.invalidateQueries({ queryKey: queryKeys.generations.lists });
+        invalidateGenerationQueries(queryClient);
       }
     }
   );
@@ -178,7 +205,7 @@ export function useDeleteGenerationJobMutation(): UseMutationResult<void, Error,
       onSuccess: (_data, jobId: string): void =>
       {
         queryClient.removeQueries({ queryKey: queryKeys.generations.detail(jobId) });
-        void queryClient.invalidateQueries({ queryKey: queryKeys.generations.lists });
+        invalidateGenerationQueries(queryClient);
       }
     }
   );

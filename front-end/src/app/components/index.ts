@@ -140,6 +140,7 @@ export {
 export { default as CatalogToolbar } from "./CatalogToolbar/CatalogToolbar.tsx";
 export {
   default as CatalogFiltersPopover,
+  CatalogFilterEmptyState,
   CatalogFilterSection,
   CatalogFilterOptionRow,
   CatalogFilterIconLabel,

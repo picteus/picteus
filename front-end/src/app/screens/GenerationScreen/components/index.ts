@@ -8,14 +8,12 @@ export { default as GenerationJobMenu } from "./GenerationJobMenu/GenerationJobM
 export { default as GenerationJobError } from "./GenerationJobError/GenerationJobError.tsx";
 export { default as GenerationJobProgress } from "./GenerationJobProgress/GenerationJobProgress.tsx";
 export {
-  computeGenerationFilterFacets,
-  computeGenerationStatusCounts,
-  type GenerationFilterSelectionType,
-  mapStatusScopeToServerStatus,
-  matchesGenerationJobStatusSelection
+  buildGenerationJobFilter,
+  computeGenerationFilterFacetsFromCounts,
+  computeGenerationStatusCountsFromFacets,
+  mapSortCriterionToServerSorting
 } from "./generationJobFilters.ts";
 export {
-  compareGenerationJobs,
   formatDuration,
   formatJobErrorSummary,
   formatSpendMetrics,
@@ -23,7 +21,6 @@ export {
   type GenerationJobActionHandlersType,
   type GenerationJobEntryPropsType,
   type GenerationJobsCollectionPropsType,
-  matchesGenerationSearch,
   resolveExtensionDisplayName,
   resolveJobOutputSummaries
 } from "./generationJobFormatting.ts";

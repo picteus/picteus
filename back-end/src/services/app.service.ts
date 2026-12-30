@@ -12,7 +12,7 @@ import { ExtensionConnectionRegistry, type ExtensionConnectionRunnable } from ".
 import { ExtensionSettingsService, type ExtensionSettingsVersions } from "./extensionSettingsService";
 import { ExtensionAiModelService } from "./extensionAiModelService";
 import { ExtensionReportService } from "./extensionReportService";
-import { GenerationService, type GenerationServiceTimings, type ListGenerationJobsOptions } from "./generationService";
+import { GenerationService, type GenerationServiceTimings } from "./generationService";
 import { MarketplaceService } from "./marketplaceService";
 import { ExtensionTaskExecutor } from "./extensionTaskExecutor";
 import { ImageService, type SearchFileStats, SearchService } from "./imageServices";
@@ -50,7 +50,6 @@ export {
   ImageAnalyzerService,
   ImageAttachmentService,
   type ImageEvent,
-  type ListGenerationJobsOptions,
   NotificationsGateway,
   NotifierService,
   MiscellaneousService,

@@ -51,7 +51,6 @@ import {
 } from "../app.guards";
 import {
   AiModel,
-  AiModelModality,
   aiModelTechnicalIdSchema,
   alphaNumericPlusPattern,
   ApiSecret,
@@ -62,7 +61,6 @@ import {
   ApplicationMetadata,
   ApplicationSettings,
   applicationXGzipMimeType,
-  AssetKind,
   attachmentUriSchema,
   CaptionInstruction,
   Collection,
@@ -94,17 +92,18 @@ import {
   ExtensionState,
   FieldLengths,
   fileUrlSchema,
-  generationAssetIdSchema,
   GenerationJob,
   GenerationJobCompletedReport,
+  GenerationJobCountsParameters,
+  GenerationJobCountsResult,
   GenerationJobFailedReport,
   generationJobIdSchema,
   type GenerationJobIdType,
   GenerationJobProgressReport,
   type GenerationJobReport,
   GenerationJobReportKind,
+  GenerationJobSearchParameters,
   GenerationJobSearchResult,
-  GenerationJobStatus,
   GenerationJobSubmit,
   GenerationRecipe,
   Image,
@@ -3520,90 +3519,19 @@ export class GenerationController
     return await this.generationService.create(createJob);
   }
 
-  @Get("list")
+  @Post("search")
+  @HttpCode(OK)
   @ApiOperation(
     {
-      summary: "Lists generation jobs",
-      description: "Returns a paginated list of persisted generation jobs ordered by creation date descending."
+      summary: "Searches generation jobs",
+      description: "Returns a paginated, sorted list of generation jobs matching the provided filter criteria."
     }
   )
-  @ApiQuery(
+  @ApiBody(
     {
-      name: "status",
-      description: "The lifecycle status filter",
-      enum: GenerationJobStatus,
-      enumName: "GenerationJobStatus",
-      required: false
-    }
-  )
-  @ApiQuery(
-    {
-      name: "extensionId",
-      description: "The extension identifier filter",
-      schema: extensionIdSchema,
-      required: false
-    }
-  )
-  @ApiQuery(
-    {
-      name: "aiModelTechnicalId",
-      description: "The AI model technical identifier filter",
-      schema: aiModelTechnicalIdSchema,
-      required: false
-    }
-  )
-  @ApiQuery(
-    {
-      name: "modality",
-      description: "The generation modality filter",
-      enum: AiModelModality,
-      enumName: "AiModelModality",
-      required: false
-    }
-  )
-  @ApiQuery(
-    {
-      name: "inputAssetId",
-      description: "The input asset identifier filter",
-      schema: generationAssetIdSchema,
-      required: false
-    }
-  )
-  @ApiQuery(
-    {
-      name: "outputAssetId",
-      description: "The stored output asset identifier filter",
-      schema: generationAssetIdSchema,
-      required: false
-    }
-  )
-  @ApiQuery(
-    {
-      name: "outputAssetKind",
-      description: "The stored output asset media kind filter",
-      enum: AssetKind,
-      enumName: "AssetKind",
-      required: false
-    }
-  )
-  @ApiQuery(
-    {
-      name: "skip",
-      description: "Number of records to skip",
-      type: "integer",
-      format: "int32",
-      required: false,
-      example: 0
-    }
-  )
-  @ApiQuery(
-    {
-      name: "take",
-      description: "Maximum number of records to return (default 50, max 200)",
-      type: "integer",
-      format: "int32",
-      required: false,
-      example: 50
+      description: "The generation job search parameters",
+      type: GenerationJobSearchParameters,
+      required: true
     }
   )
   @ApiResponse(
@@ -3614,29 +3542,37 @@ export class GenerationController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationRead ]))
-  async list(
-    @Query("status") status?: GenerationJobStatus,
-    @Query("extensionId") extensionId?: ExtensionIdType,
-    @Query("aiModelTechnicalId") aiModelTechnicalId?: string,
-    @Query("modality") modality?: AiModelModality,
-    @Query("inputAssetId") inputAssetId?: string,
-    @Query("outputAssetId") outputAssetId?: string,
-    @Query("outputAssetKind") outputAssetKind?: AssetKind,
-    @Query("skip", new ParseIntPipe({ optional: true })) skip?: number,
-    @Query("take", new ParseIntPipe({ optional: true })) take?: number
-  ): Promise<GenerationJobSearchResult>
+  async search(@Body() parameters: GenerationJobSearchParameters): Promise<GenerationJobSearchResult>
   {
-    return await this.generationService.list({
-      status,
-      extensionId,
-      aiModelTechnicalId,
-      modality,
-      inputAssetId,
-      outputAssetId,
-      outputAssetKind,
-      skip,
-      take
-    });
+    return await this.generationService.search(parameters);
+  }
+
+  @Post("counts")
+  @HttpCode(OK)
+  @ApiOperation(
+    {
+      summary: "Counts generation jobs per facet value",
+      description: "Returns disjunctive facet counts grouped by status, extension, AI model, and modality for the provided filter criteria."
+    }
+  )
+  @ApiBody(
+    {
+      description: "The generation job counts parameters",
+      type: GenerationJobCountsParameters,
+      required: true
+    }
+  )
+  @ApiResponse(
+    {
+      status: OK,
+      description: "The facet counts matching the filter criteria",
+      type: GenerationJobCountsResult
+    }
+  )
+  @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationRead ]))
+  async counts(@Body() parameters: GenerationJobCountsParameters): Promise<GenerationJobCountsResult>
+  {
+    return await this.generationService.counts(parameters);
   }
 
   @Get(":id")

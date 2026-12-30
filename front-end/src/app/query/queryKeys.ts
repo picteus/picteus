@@ -58,8 +58,10 @@ export const queryKeys =
     },
     generations: {
       all: [ generations ] as const,
-      lists: [ generations, "list" ] as const,
-      list: (filterKey: string) => [ generations, "list", filterKey ] as const,
+      searches: [ generations, "search" ] as const,
+      search: (filterKey: string) => [ generations, "search", filterKey ] as const,
+      counts: [ generations, "counts" ] as const,
+      count: (filterKey: string) => [ generations, "counts", filterKey ] as const,
       detail: (jobId: string) => [ generations, detail, jobId ] as const
     }
   } as const;

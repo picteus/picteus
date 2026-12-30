@@ -7,6 +7,7 @@ import { AiModelModality, Extension, GenerationJobStatus } from "@picteus/ws-cli
 import { GenerationService } from "app/services";
 import {
   AIModelIdentity,
+  CatalogFilterEmptyState,
   CatalogFilterIconLabel,
   CatalogFilterOptionRow,
   CatalogFilterSection,
@@ -38,34 +39,34 @@ export type GenerationFilterModelOptionType =
 
 type GenerationsFiltersPopoverPropsType =
   {
-    readonly selectedStatus?: GenerationJobStatus;
-    readonly selectedExtensionId?: string;
-    readonly selectedAiModelTechnicalId?: string;
-    readonly selectedModality?: AiModelModality;
+    readonly selectedStatuses: readonly GenerationJobStatus[];
+    readonly selectedExtensionIds: readonly string[];
+    readonly selectedAiModelTechnicalIds: readonly string[];
+    readonly selectedModalities: readonly AiModelModality[];
     readonly statusCounts: Readonly<Record<GenerationJobStatus, number>>;
     readonly extensionOptions: readonly GenerationFilterExtensionOptionType[];
     readonly modelOptions: readonly GenerationFilterModelOptionType[];
     readonly modalityCounts: Readonly<Record<AiModelModality, number>>;
-    readonly onSelectStatus: (status?: GenerationJobStatus) => void;
-    readonly onSelectExtension: (extensionId?: string) => void;
-    readonly onSelectModel: (technicalId?: string) => void;
-    readonly onSelectModality: (modality?: AiModelModality) => void;
+    readonly onToggleStatus: (status: GenerationJobStatus) => void;
+    readonly onToggleExtension: (extensionId: string) => void;
+    readonly onToggleModel: (technicalId: string) => void;
+    readonly onToggleModality: (modality: AiModelModality) => void;
     readonly onClearAll: () => void;
   };
 
 export default function GenerationsFiltersPopover({
-  selectedStatus,
-  selectedExtensionId,
-  selectedAiModelTechnicalId,
-  selectedModality,
+  selectedStatuses,
+  selectedExtensionIds,
+  selectedAiModelTechnicalIds,
+  selectedModalities,
   statusCounts,
   extensionOptions,
   modelOptions,
   modalityCounts,
-  onSelectStatus,
-  onSelectExtension,
-  onSelectModel,
-  onSelectModality,
+  onToggleStatus,
+  onToggleExtension,
+  onToggleModel,
+  onToggleModality,
   onClearAll
 }: GenerationsFiltersPopoverPropsType): ReactElement
 {
@@ -74,10 +75,10 @@ export default function GenerationsFiltersPopover({
   const [ modelSearch, setModelSearch ] = useState<string>("");
 
   const activeGroupCount =
-    (selectedStatus !== undefined ? 1 : 0)
-    + (selectedExtensionId !== undefined ? 1 : 0)
-    + (selectedAiModelTechnicalId !== undefined ? 1 : 0)
-    + (selectedModality !== undefined ? 1 : 0);
+    (selectedStatuses.length > 0 ? 1 : 0)
+    + (selectedExtensionIds.length > 0 ? 1 : 0)
+    + (selectedAiModelTechnicalIds.length > 0 ? 1 : 0)
+    + (selectedModalities.length > 0 ? 1 : 0);
 
   const visibleExtensions = useMemo<readonly GenerationFilterExtensionOptionType[]>(() =>
   {
@@ -118,8 +119,8 @@ export default function GenerationsFiltersPopover({
           return (
             <CatalogFilterOptionRow
               key={status}
-              checked={selectedStatus === status}
-              onChange={() => onSelectStatus(selectedStatus === status ? undefined : status)}
+              checked={selectedStatuses.includes(status)}
+              onChange={() => onToggleStatus(status)}
               label={(
                 <CatalogFilterStatusDotLabel
                   color={presentation.color}
@@ -145,51 +146,20 @@ export default function GenerationsFiltersPopover({
                 onChange={setExtensionSearch}
               />
             )}
-            {visibleExtensions.map(option => (
+            {visibleExtensions.length === 0 ? (
+              <CatalogFilterEmptyState
+                message={t("generation.catalog.filters.noMatchingExtensions")}
+                onClear={() => setExtensionSearch("")}
+              />
+            ) : visibleExtensions.map(option => (
               <CatalogFilterOptionRow
                 key={option.id}
-                checked={selectedExtensionId === option.id}
-                onChange={() => onSelectExtension(selectedExtensionId === option.id ? undefined : option.id)}
+                checked={selectedExtensionIds.includes(option.id)}
+                onChange={() => onToggleExtension(option.id)}
                 label={(
                   <CatalogFilterIconLabel
                     icon={<ExtensionIcon idOrExtension={option.extension ?? option.id} size="xs"/>}
                     label={option.name}
-                  />
-                )}
-                count={option.count}
-              />
-            ))}
-          </CatalogFilterSection>
-        </>
-      )}
-
-      {modelOptions.length > 0 && (
-        <>
-          <Divider/>
-          <CatalogFilterSection title={t("generation.catalog.filters.modelHeading")}>
-            {modelOptions.length > SEARCH_INPUT_THRESHOLD && (
-              <SearchInput
-                size="sm"
-                w="100%"
-                placeholder={t("generation.catalog.filters.modelSearchPlaceholder")}
-                value={modelSearch}
-                onChange={setModelSearch}
-              />
-            )}
-            {visibleModels.map(option => (
-              <CatalogFilterOptionRow
-                key={`${option.extensionId}::${option.technicalId}`}
-                checked={selectedAiModelTechnicalId === option.technicalId}
-                onChange={() =>
-                  onSelectModel(selectedAiModelTechnicalId === option.technicalId ? undefined : option.technicalId)
-                }
-                label={(
-                  <AIModelIdentity
-                    model={option}
-                    extension={option.extension}
-                    size="sm"
-                    withExtensionIcon={selectedExtensionId === undefined}
-                    withTechnicalId={false}
                   />
                 )}
                 count={option.count}
@@ -205,13 +175,52 @@ export default function GenerationsFiltersPopover({
         {GenerationService.generationModalities.map(modality => (
           <CatalogFilterOptionRow
             key={modality}
-            checked={selectedModality === modality}
-            onChange={() => onSelectModality(selectedModality === modality ? undefined : modality)}
+            checked={selectedModalities.includes(modality)}
+            onChange={() => onToggleModality(modality)}
             label={t(GenerationService.getModalityTranslationKey(modality))}
             count={modalityCounts[modality] ?? 0}
           />
         ))}
       </CatalogFilterSection>
+
+      {modelOptions.length > 0 && (
+        <>
+          <Divider/>
+          <CatalogFilterSection title={t("generation.catalog.filters.modelHeading")}>
+            {modelOptions.length > SEARCH_INPUT_THRESHOLD && (
+              <SearchInput
+                size="sm"
+                w="100%"
+                placeholder={t("generation.catalog.filters.modelSearchPlaceholder")}
+                value={modelSearch}
+                onChange={setModelSearch}
+              />
+            )}
+            {visibleModels.length === 0 ? (
+              <CatalogFilterEmptyState
+                message={t("generation.catalog.filters.noMatchingModels")}
+                onClear={() => setModelSearch("")}
+              />
+            ) : visibleModels.map(option => (
+              <CatalogFilterOptionRow
+                key={`${option.extensionId}::${option.technicalId}`}
+                checked={selectedAiModelTechnicalIds.includes(option.technicalId)}
+                onChange={() => onToggleModel(option.technicalId)}
+                label={(
+                  <AIModelIdentity
+                    model={option}
+                    extension={option.extension}
+                    size="sm"
+                    withExtensionIcon={selectedExtensionIds.length !== 1}
+                    withTechnicalId={false}
+                  />
+                )}
+                count={option.count}
+              />
+            ))}
+          </CatalogFilterSection>
+        </>
+      )}
     </CatalogFiltersPopover>
   );
 }

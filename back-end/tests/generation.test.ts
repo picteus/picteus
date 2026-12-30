@@ -26,25 +26,36 @@ import {
   GenerationExecutionMode,
   GenerationInputSlotRole,
   GenerationJob,
+  GenerationJobAiModelCount,
   GenerationJobCompletedReport,
+  GenerationJobCountsParameters,
+  GenerationJobCountsResult,
   GenerationJobError,
+  GenerationJobExtensionCount,
   GenerationJobFailedReport,
+  GenerationJobFilter,
   GenerationJobInputSlot,
+  GenerationJobModalityCount,
   GenerationJobProgress,
   GenerationJobProgressReport,
   GenerationJobReport,
   GenerationJobReportKind,
+  GenerationJobSearchParameters,
   GenerationJobSearchResult,
+  GenerationJobSorting,
+  GenerationJobSortingProperty,
   GenerationJobStatus,
+  GenerationJobStatusCount,
   GenerationJobSubmit,
   GenerationJobUsage,
   ImageFormat,
   ManifestEvent,
   ManifestImageGenerationCapability,
-  RepositoryMode
+  RepositoryMode,
+  SearchRange
 } from "../src/dtos/app.dtos";
 import { ManifestThrottlingPolicy } from "../src/dtos/extension.dtos";
-import { GenerationService, type ListGenerationJobsOptions } from "../src/services/app.service";
+import { GenerationService } from "../src/services/app.service";
 import {
   EventEntity,
   ExtensionEventAction,
@@ -679,32 +690,56 @@ describe("Generation with module", () =>
     );
   });
 
-  test("list", async () =>
+  test("search and counts", async () =>
   {
     const extensionController = base.getExtensionController();
     const generationController = base.getGenerationController();
     const imageController = base.getImageController();
     const generationJobTable = base.getRegularDatabaseProvider().generationJob;
 
-    async function listJobs(options: ListGenerationJobsOptions = {}): Promise<GenerationJobSearchResult>
+    function createFilter(options: Partial<GenerationJobFilter> = {}): GenerationJobFilter
     {
-      return await generationController.list(
-        options.status,
-        options.extensionId,
-        options.aiModelTechnicalId,
-        options.modality,
+      return new GenerationJobFilter(
+        options.statuses,
+        options.extensionIds,
+        options.aiModelTechnicalIds,
+        options.modalities,
         options.inputAssetId,
         options.outputAssetId,
         options.outputAssetKind,
-        options.skip,
-        options.take
+        options.search
       );
     }
 
-    function verifyListResult(result: GenerationJobSearchResult, expectedJobIds: string[], expectedTotalCount: number = expectedJobIds.length): void
+    async function searchJobs(parameters: GenerationJobSearchParameters = new GenerationJobSearchParameters()): Promise<GenerationJobSearchResult>
+    {
+      return await generationController.search(parameters);
+    }
+
+    function verifySearchResult(result: GenerationJobSearchResult, expectedJobIds: string[], expectedTotalCount: number = expectedJobIds.length): void
     {
       expect(result.totalCount).toEqual(expectedTotalCount);
       expect(result.items.map(job => job.id)).toEqual(expectedJobIds);
+    }
+
+    function verifyFacetCounts(
+      result: GenerationJobCountsResult,
+      expected: {
+        readonly statuses: readonly GenerationJobStatusCount[];
+        readonly extensions: readonly GenerationJobExtensionCount[];
+        readonly aiModels: readonly GenerationJobAiModelCount[];
+        readonly modalities: readonly GenerationJobModalityCount[];
+      }
+    ): void
+    {
+      expect(result.statuses).toHaveLength(expected.statuses.length);
+      expect(result.statuses).toEqual(expect.arrayContaining([ ...expected.statuses ]));
+      expect(result.extensions).toHaveLength(expected.extensions.length);
+      expect(result.extensions).toEqual(expect.arrayContaining([ ...expected.extensions ]));
+      expect(result.aiModels).toHaveLength(expected.aiModels.length);
+      expect(result.aiModels).toEqual(expect.arrayContaining([ ...expected.aiModels ]));
+      expect(result.modalities).toHaveLength(expected.modalities.length);
+      expect(result.modalities).toEqual(expect.arrayContaining([ ...expected.modalities ]));
     }
 
     async function verifyGenerationJobReferences(imageId: string, expectedJobIds: string[]): Promise<void>
@@ -714,49 +749,6 @@ describe("Generation with module", () =>
       expect(references.recipeReferencingImageIds).toEqual([]);
       expect(references.generationJobIds).toHaveLength(expectedJobIds.length);
       expect(new Set(references.generationJobIds)).toEqual(new Set(expectedJobIds));
-    }
-
-    {
-      // We assess invalid pagination and enum filter parameters
-      const minimumSkip = 0;
-      const negativeSkip = minimumSkip - 1;
-      const minimumTake = 1;
-      const zeroTake = minimumTake - 1;
-      const maximumTake = 200;
-      const excessiveTake = maximumTake + 1;
-      const invalidEnumValue = "invalid-enum-value";
-      const invalidEnumReason = "it is not a valid enum value";
-      const invalidCases: Array<{ readonly invoke: () => Promise<GenerationJobSearchResult>; readonly expectedError: ServiceError }> =
-        [
-          {
-            invoke: () => listJobs({ skip: negativeSkip }),
-            expectedError: base.createInvalidParameterError("skip", negativeSkip, `it is lower than ${minimumSkip}`)
-          },
-          {
-            invoke: () => listJobs({ skip: minimumSkip, take: zeroTake }),
-            expectedError: base.createInvalidParameterError("take", zeroTake, `it is lower than ${minimumTake}`)
-          },
-          {
-            invoke: () => listJobs({ skip: minimumSkip, take: excessiveTake }),
-            expectedError: base.createInvalidParameterError("take", excessiveTake, `it is greater than ${maximumTake}`)
-          },
-          {
-            invoke: () => listJobs({ status: invalidEnumValue as GenerationJobStatus }),
-            expectedError: base.createInvalidParameterError("status", invalidEnumValue, invalidEnumReason)
-          },
-          {
-            invoke: () => listJobs({ modality: invalidEnumValue as AiModelModality }),
-            expectedError: base.createInvalidParameterError("modality", invalidEnumValue, invalidEnumReason)
-          },
-          {
-            invoke: () => listJobs({ outputAssetKind: invalidEnumValue as AssetKind }),
-            expectedError: base.createInvalidParameterError("outputAssetKind", invalidEnumValue, invalidEnumReason)
-          }
-        ];
-      for (const invalidCase of invalidCases)
-      {
-        await expect(invalidCase.invoke).rejects.toThrow(invalidCase.expectedError);
-      }
     }
 
     const { extensionId: primaryExtensionId } = await installGenerationExtension(base, "generation-list-primary", true);
@@ -783,7 +775,7 @@ describe("Generation with module", () =>
     );
     const editModel = new AiModel(
       editModelId,
-      "Edit List Model",
+      "Alpha Edit Model",
       undefined,
       [ AiModelModality.ImageEditing ],
       new AiModelSpecifications(
@@ -806,9 +798,9 @@ describe("Generation with module", () =>
       );
     }
 
-    // We create four jobs spanning distinct extensions, models, modalities, statuses, input assets, and output assets
+    // We create four jobs spanning distinct extensions, models, modalities, statuses, durations, input assets, and output assets
     const queuedEditJob = await createEditJob("Queued edit", sourceImage.id);
-    const completedEditJob = await createEditJob("Completed edit", sourceImage.id);
+    const completedEditJob = await createEditJob("Completed neon edit", sourceImage.id);
     const failedEditJob = await createEditJob("Failed edit", unrelatedImage.id);
     const secondaryGenerationJob = await createImageJob(base, secondaryExtensionId, secondaryModelId, "Secondary generation");
 
@@ -818,14 +810,20 @@ describe("Generation with module", () =>
         data: { status: GenerationJobStatus.Running }
       }
     );
-    await reportJobCompleted(base, primaryPolicyContext, completedEditJob.id, outputImage.id);
+    await reportJobCompleted(base, primaryPolicyContext, completedEditJob.id, outputImage.id, new GenerationJobUsage(2_500));
     await generationController.report(
       primaryPolicyContext,
       failedEditJob.id,
       new GenerationJobFailedReport(new GenerationJobError(GenerationErrorCode.Quota, "Quota exceeded"))
     );
+    await generationJobTable.update(
+      {
+        where: { id: failedEditJob.id },
+        data: { usage: { durationMilliseconds: 500 } }
+      }
+    );
 
-    // We assign strictly increasing creation dates so descending ordering and pagination are deterministic
+    // We assign strictly increasing creation dates so ordering and pagination are deterministic
     const chronologicalJobs = [ queuedEditJob, completedEditJob, failedEditJob, secondaryGenerationJob ];
     const baseTimestamp = 1_700_000_000_000;
     for (let jobIndex = 0; jobIndex < chronologicalJobs.length; jobIndex++)
@@ -844,48 +842,205 @@ describe("Generation with module", () =>
 
     {
       // We verify unfiltered descending ordering and pagination
-      verifyListResult(await listJobs(), expectedDescendingJobIds);
-      verifyListResult(
-        await listJobs({ skip: 0, take: pageSize }),
+      verifySearchResult(await searchJobs(), expectedDescendingJobIds);
+      verifySearchResult(
+        await searchJobs(new GenerationJobSearchParameters(undefined, undefined, new SearchRange(pageSize, 0))),
         expectedDescendingJobIds.slice(0, pageSize),
         expectedDescendingJobIds.length
       );
-      verifyListResult(
-        await listJobs({ skip: pageSize, take: pageSize }),
+      verifySearchResult(
+        await searchJobs(new GenerationJobSearchParameters(undefined, undefined, new SearchRange(pageSize, pageSize))),
         expectedDescendingJobIds.slice(pageSize, pageSize * 2),
         expectedDescendingJobIds.length
       );
     }
 
     {
-      // We verify filtering by status, extensionId, aiModelTechnicalId, and modality
-      verifyListResult(await listJobs({ status: GenerationJobStatus.Queued }), [ secondaryGenerationJob.id, queuedEditJob.id ]);
-      verifyListResult(await listJobs({ status: GenerationJobStatus.Completed }), [ completedEditJob.id ]);
-      verifyListResult(await listJobs({ status: GenerationJobStatus.Failed }), [ failedEditJob.id ]);
-      verifyListResult(
-        await listJobs({ extensionId: primaryExtensionId, skip: 0, take: pageSize }),
-        primaryExtensionJobIds.slice(0, pageSize),
-        primaryExtensionJobIds.length
+      // We verify single and multi-value filters across statuses, extensions, models, modalities, and search text
+      const filterCases: Array<{
+        readonly parameters: GenerationJobSearchParameters;
+        readonly expectedJobIds: string[];
+        readonly expectedTotalCount?: number;
+      }> =
+        [
+          {
+            parameters: new GenerationJobSearchParameters(createFilter({ statuses: [ GenerationJobStatus.Queued ] })),
+            expectedJobIds: [ secondaryGenerationJob.id, queuedEditJob.id ]
+          },
+          {
+            parameters: new GenerationJobSearchParameters(createFilter({ statuses: [ GenerationJobStatus.Completed, GenerationJobStatus.Failed ] })),
+            expectedJobIds: [ failedEditJob.id, completedEditJob.id ]
+          },
+          {
+            parameters: new GenerationJobSearchParameters(createFilter({ extensionIds: [ primaryExtensionId ] }), undefined, new SearchRange(pageSize, 0)),
+            expectedJobIds: primaryExtensionJobIds.slice(0, pageSize),
+            expectedTotalCount: primaryExtensionJobIds.length
+          },
+          {
+            parameters: new GenerationJobSearchParameters(createFilter({ extensionIds: [ primaryExtensionId, secondaryExtensionId ] })),
+            expectedJobIds: expectedDescendingJobIds
+          },
+          {
+            parameters: new GenerationJobSearchParameters(createFilter({ aiModelTechnicalIds: [ editModelId ] })),
+            expectedJobIds: primaryExtensionJobIds
+          },
+          {
+            parameters: new GenerationJobSearchParameters(createFilter({ aiModelTechnicalIds: [ editModelId, secondaryModelId ] })),
+            expectedJobIds: expectedDescendingJobIds
+          },
+          {
+            parameters: new GenerationJobSearchParameters(createFilter({ modalities: [ AiModelModality.ImageGeneration ] })),
+            expectedJobIds: [ secondaryGenerationJob.id ]
+          },
+          {
+            parameters: new GenerationJobSearchParameters(createFilter({ modalities: [ AiModelModality.ImageEditing, AiModelModality.ImageGeneration ] })),
+            expectedJobIds: expectedDescendingJobIds
+          },
+          {
+            parameters: new GenerationJobSearchParameters(createFilter({ search: "neon" })),
+            expectedJobIds: [ completedEditJob.id ]
+          }
+        ];
+
+      for (const filterCase of filterCases)
+      {
+        verifySearchResult(await searchJobs(filterCase.parameters), filterCase.expectedJobIds, filterCase.expectedTotalCount);
+      }
+    }
+
+    {
+      // We verify sorting across "creationDate", "model", "status", and "duration" in ascending and descending order
+      const sortingCases: Array<{ readonly sorting: GenerationJobSorting; readonly expectedJobIds: string[] }> =
+        [
+          {
+            sorting: new GenerationJobSorting(GenerationJobSortingProperty.CreationDate, true),
+            expectedJobIds: [ ...expectedDescendingJobIds ].reverse()
+          },
+          {
+            sorting: new GenerationJobSorting(GenerationJobSortingProperty.Model, true),
+            expectedJobIds: [ ...primaryExtensionJobIds, secondaryGenerationJob.id ]
+          },
+          {
+            sorting: new GenerationJobSorting(GenerationJobSortingProperty.Model, false),
+            expectedJobIds: [ secondaryGenerationJob.id, ...primaryExtensionJobIds ]
+          },
+          {
+            sorting: new GenerationJobSorting(GenerationJobSortingProperty.Status, true),
+            expectedJobIds: [ secondaryGenerationJob.id, queuedEditJob.id, completedEditJob.id, failedEditJob.id ]
+          },
+          {
+            sorting: new GenerationJobSorting(GenerationJobSortingProperty.Status, false),
+            expectedJobIds: [ failedEditJob.id, completedEditJob.id, secondaryGenerationJob.id, queuedEditJob.id ]
+          },
+          {
+            sorting: new GenerationJobSorting(GenerationJobSortingProperty.Duration, false),
+            expectedJobIds: [ completedEditJob.id, failedEditJob.id, secondaryGenerationJob.id, queuedEditJob.id ]
+          },
+          {
+            sorting: new GenerationJobSorting(GenerationJobSortingProperty.Duration, true),
+            expectedJobIds: [ failedEditJob.id, completedEditJob.id, secondaryGenerationJob.id, queuedEditJob.id ]
+          }
+        ];
+
+      for (const sortingCase of sortingCases)
+      {
+        verifySearchResult(await searchJobs(new GenerationJobSearchParameters(undefined, sortingCase.sorting)), sortingCase.expectedJobIds);
+      }
+    }
+
+    {
+      // We verify filtering by "inputAssetId", "outputAssetId", "outputAssetKind", and their intersections
+      const assetFilterCases: Array<{ readonly filter: GenerationJobFilter; readonly expectedJobIds: string[] }> =
+        [
+          {
+            filter: createFilter({ inputAssetId: sourceImage.id }),
+            expectedJobIds: [ completedEditJob.id, queuedEditJob.id ]
+          },
+          {
+            filter: createFilter({ outputAssetId: outputImage.id, outputAssetKind: AssetKind.Image }),
+            expectedJobIds: [ completedEditJob.id ]
+          },
+          {
+            filter: createFilter({ outputAssetKind: AssetKind.Image }),
+            expectedJobIds: [ completedEditJob.id ]
+          },
+          {
+            filter: createFilter({ outputAssetId: randomUUID(), outputAssetKind: AssetKind.Image }),
+            expectedJobIds: []
+          },
+          {
+            filter: createFilter({ inputAssetId: sourceImage.id, outputAssetId: outputImage.id }),
+            expectedJobIds: [ completedEditJob.id ]
+          },
+          {
+            filter: createFilter({ inputAssetId: sourceImage.id, outputAssetId: unrelatedImage.id }),
+            expectedJobIds: []
+          },
+          {
+            filter: createFilter({ inputAssetId: randomUUID() }),
+            expectedJobIds: []
+          }
+        ];
+
+      for (const assetFilterCase of assetFilterCases)
+      {
+        verifySearchResult(await searchJobs(new GenerationJobSearchParameters(assetFilterCase.filter)), assetFilterCase.expectedJobIds);
+      }
+    }
+
+    {
+      // We verify that the "generation.counts" web service returns accurate unfiltered and disjunctive facet counts
+      const expectedUnfilteredStatuses =
+        [
+          new GenerationJobStatusCount(GenerationJobStatus.Queued, 2),
+          new GenerationJobStatusCount(GenerationJobStatus.Completed, 1),
+          new GenerationJobStatusCount(GenerationJobStatus.Failed, 1)
+        ];
+
+      verifyFacetCounts(await generationController.counts(new GenerationJobCountsParameters()), {
+        statuses: expectedUnfilteredStatuses,
+        extensions:
+          [
+            new GenerationJobExtensionCount(primaryExtensionId, 3),
+            new GenerationJobExtensionCount(secondaryExtensionId, 1)
+          ],
+        aiModels:
+          [
+            new GenerationJobAiModelCount(primaryExtensionId, editModelId, editModel.name, 3),
+            new GenerationJobAiModelCount(secondaryExtensionId, secondaryModelId, secondaryGenerationJob.aiModelName, 1)
+          ],
+        modalities:
+          [
+            new GenerationJobModalityCount(AiModelModality.ImageEditing, 3),
+            new GenerationJobModalityCount(AiModelModality.ImageGeneration, 1)
+          ]
+      });
+
+      // We verify disjunctive counting: filtering by "Completed" keeps sibling statuses while narrowing the other dimensions
+      verifyFacetCounts(
+        await generationController.counts(new GenerationJobCountsParameters(createFilter({ statuses: [ GenerationJobStatus.Completed ] }))),
+        {
+          statuses: expectedUnfilteredStatuses,
+          extensions: [ new GenerationJobExtensionCount(primaryExtensionId, 1) ],
+          aiModels: [ new GenerationJobAiModelCount(primaryExtensionId, editModelId, editModel.name, 1) ],
+          modalities: [ new GenerationJobModalityCount(AiModelModality.ImageEditing, 1) ]
+        }
       );
-      verifyListResult(await listJobs({ extensionId: secondaryExtensionId }), [ secondaryGenerationJob.id ]);
-      verifyListResult(await listJobs({ aiModelTechnicalId: editModelId }), primaryExtensionJobIds);
-      verifyListResult(await listJobs({ modality: AiModelModality.ImageGeneration }), [ secondaryGenerationJob.id ]);
-      verifyListResult(await listJobs({ modality: AiModelModality.ImageEditing }), primaryExtensionJobIds);
+
+      // We verify that a non-matching asset filter short-circuits all facet counts to empty arrays
+      verifyFacetCounts(
+        await generationController.counts(new GenerationJobCountsParameters(createFilter({ inputAssetId: randomUUID() }))),
+        {
+          statuses: [],
+          extensions: [],
+          aiModels: [],
+          modalities: []
+        }
+      );
     }
 
     {
-      // We verify filtering by inputAssetId, outputAssetId, outputAssetKind, and their intersections
-      verifyListResult(await listJobs({ inputAssetId: sourceImage.id }), [ completedEditJob.id, queuedEditJob.id ]);
-      verifyListResult(await listJobs({ outputAssetId: outputImage.id, outputAssetKind: AssetKind.Image }), [ completedEditJob.id ]);
-      verifyListResult(await listJobs({ outputAssetKind: AssetKind.Image }), [ completedEditJob.id ]);
-      verifyListResult(await listJobs({ outputAssetId: randomUUID(), outputAssetKind: AssetKind.Image }), []);
-      verifyListResult(await listJobs({ inputAssetId: sourceImage.id, outputAssetId: outputImage.id }), [ completedEditJob.id ]);
-      verifyListResult(await listJobs({ inputAssetId: sourceImage.id, outputAssetId: unrelatedImage.id }), []);
-      verifyListResult(await listJobs({ inputAssetId: randomUUID() }), []);
-    }
-
-    {
-      // We verify GET /image/:id/references reports generationJobIds for both input and output images, and empty for unused images
+      // We verify that the "image.references" web service reports "generationJobIds" for both input and output images, and empty for unused images
       await verifyGenerationJobReferences(sourceImage.id, [ queuedEditJob.id, completedEditJob.id ]);
       await verifyGenerationJobReferences(unrelatedImage.id, [ failedEditJob.id ]);
       await verifyGenerationJobReferences(outputImage.id, [ completedEditJob.id ]);

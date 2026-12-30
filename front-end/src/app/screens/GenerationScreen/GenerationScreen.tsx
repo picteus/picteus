@@ -8,8 +8,10 @@ import {
   AiModelModality,
   Extension,
   ExtensionAiModel,
-  GenerationApiGenerationListRequest,
   GenerationJob,
+  GenerationJobCountsParameters,
+  GenerationJobFilter,
+  GenerationJobSearchParameters,
   GenerationJobStatus,
   ImageSummary
 } from "@picteus/ws-client";
@@ -23,6 +25,7 @@ import {
   useConfirmAction,
   useDeleteGenerationJobMutation,
   useExtensions,
+  useGenerationJobCounts,
   useGenerationJobs,
   useImageDetailModal,
   useImageGenerationModal,
@@ -40,22 +43,24 @@ import {
   StackableScreen
 } from "app/components";
 import {
-  compareGenerationJobs,
-  computeGenerationFilterFacets,
-  computeGenerationStatusCounts,
-  type GenerationFilterSelectionType,
+  buildGenerationJobFilter,
+  computeGenerationFilterFacetsFromCounts,
+  computeGenerationStatusCountsFromFacets,
   GenerationsGrid,
   GenerationsHeader,
   GenerationsTable,
   GenerationsToolbar,
-  mapStatusScopeToServerStatus,
-  matchesGenerationJobStatusSelection,
-  matchesGenerationSearch,
+  mapSortCriterionToServerSorting,
   resolveExtensionDisplayName
 } from "./components";
 
 
-const GENERATION_HISTORY_FETCH_LIMIT = 200;
+function toggleArrayItem<T>(items: readonly T[], value: T): T[]
+{
+  return items.includes(value) === true
+    ? items.filter(item => item !== value)
+    : [ ...items, value ];
+}
 
 export default function GenerationScreen(): ReactElement
 {
@@ -99,44 +104,32 @@ function GenerationScreenContent(): ReactElement
   const [ searchText, setSearchText ] = useState<string>("");
   const [ currentPage, setCurrentPage ] = useState<number>(1);
 
-  const effectiveServerStatus = useMemo<GenerationJobStatus | undefined>(
-    () => viewSettings.selectedStatus ?? mapStatusScopeToServerStatus(viewSettings.statusScope),
-    [ viewSettings.selectedStatus, viewSettings.statusScope ]
+  const pageSize = viewSettings.pageSize;
+
+  const jobFilter = useMemo<GenerationJobFilter>(
+    () => buildGenerationJobFilter(viewSettings, searchText),
+    [ viewSettings, searchText ]
   );
 
-  const serverListParameters = useMemo<GenerationApiGenerationListRequest>(() =>
-  {
-    const parameters: GenerationApiGenerationListRequest = {
-      take: GENERATION_HISTORY_FETCH_LIMIT
-    };
-    if (effectiveServerStatus !== undefined)
-    {
-      parameters.status = effectiveServerStatus;
-    }
-    if (viewSettings.selectedExtensionId !== undefined)
-    {
-      parameters.extensionId = viewSettings.selectedExtensionId;
-    }
-    if (viewSettings.selectedAiModelTechnicalId !== undefined)
-    {
-      parameters.aiModelTechnicalId = viewSettings.selectedAiModelTechnicalId;
-    }
-    if (viewSettings.selectedModality !== undefined)
-    {
-      parameters.modality = viewSettings.selectedModality;
-    }
-    return parameters;
-  }, [
-    effectiveServerStatus,
-    viewSettings.selectedExtensionId,
-    viewSettings.selectedAiModelTechnicalId,
-    viewSettings.selectedModality
-  ]);
+  const countsParameters = useMemo<GenerationJobCountsParameters>(
+    () => ({ filter: jobFilter }),
+    [ jobFilter ]
+  );
 
-  const { data: baselineJobsResult, isLoading: isLoadingBaselineJobs } = useGenerationJobs({
-    take: GENERATION_HISTORY_FETCH_LIMIT
-  });
-  const { data: filteredJobsResult, isLoading: isLoadingFilteredJobs } = useGenerationJobs(serverListParameters);
+  const searchParameters = useMemo<GenerationJobSearchParameters>(
+    () => ({
+      filter: jobFilter,
+      sorting: mapSortCriterionToServerSorting(viewSettings.sortCriterion, viewSettings.isSortAscending),
+      range: {
+        skip: (currentPage - 1) * pageSize,
+        take: pageSize
+      }
+    }),
+    [ jobFilter, viewSettings.sortCriterion, viewSettings.isSortAscending, currentPage, pageSize ]
+  );
+
+  const { data: countsResult, isLoading: isLoadingCounts } = useGenerationJobCounts(countsParameters);
+  const { data: searchResult, isLoading: isLoadingJobs } = useGenerationJobs(searchParameters);
 
   const generationModels = useMemo<ExtensionAiModel[]>(
     () => GenerationService.filterGenerationModels(aiModels),
@@ -149,75 +142,26 @@ function GenerationScreenContent(): ReactElement
     [ extensions ]
   );
 
-  const baselineJobs = useMemo<GenerationJob[]>(() => baselineJobsResult?.items ?? [], [ baselineJobsResult ]);
-  const filteredJobs = useMemo<GenerationJob[]>(() => filteredJobsResult?.items ?? [], [ filteredJobsResult ]);
-  const totalBaselineJobsCount = baselineJobsResult?.totalCount ?? baselineJobs.length;
-
-  const normalizedSearchQuery = searchText.trim().toLowerCase();
-
-  const searchMatchedBaselineJobs = useMemo<GenerationJob[]>(
-    () => baselineJobs.filter(job => matchesGenerationSearch(job, normalizedSearchQuery, extensionsById) === true),
-    [ baselineJobs, normalizedSearchQuery, extensionsById ]
-  );
-
-  const filterSelection = useMemo<GenerationFilterSelectionType>(() => ({
-    statusScope: viewSettings.statusScope,
-    selectedStatus: viewSettings.selectedStatus,
-    selectedExtensionId: viewSettings.selectedExtensionId,
-    selectedAiModelTechnicalId: viewSettings.selectedAiModelTechnicalId,
-    selectedModality: viewSettings.selectedModality
-  }), [
-    viewSettings.statusScope,
-    viewSettings.selectedStatus,
-    viewSettings.selectedExtensionId,
-    viewSettings.selectedAiModelTechnicalId,
-    viewSettings.selectedModality
-  ]);
+  const paginatedJobs = useMemo<GenerationJob[]>(() => searchResult?.items ?? [], [ searchResult ]);
+  const filteredTotalCount = searchResult?.totalCount ?? paginatedJobs.length;
 
   const statusCounts = useMemo(
-    () => computeGenerationStatusCounts(baselineJobs, filterSelection),
-    [ baselineJobs, filterSelection ]
+    () => computeGenerationStatusCountsFromFacets(countsResult),
+    [ countsResult ]
   );
 
   const filterFacets = useMemo(
-    () => computeGenerationFilterFacets(
-      baselineJobs,
-      searchMatchedBaselineJobs,
+    () => computeGenerationFilterFacetsFromCounts(
+      countsResult,
       generationModels,
       extensionsById,
-      filterSelection
+      viewSettings
     ),
-    [ baselineJobs, searchMatchedBaselineJobs, generationModels, extensionsById, filterSelection ]
+    [ countsResult, generationModels, extensionsById, viewSettings ]
   );
 
-  const visibleJobs = useMemo<GenerationJob[]>(() =>
-  {
-    const filtered = filteredJobs.filter(job =>
-      matchesGenerationJobStatusSelection(job, viewSettings.statusScope, viewSettings.selectedStatus) === true
-      && matchesGenerationSearch(job, normalizedSearchQuery, extensionsById) === true
-    );
-    return filtered.sort((firstJob, secondJob) =>
-      compareGenerationJobs(firstJob, secondJob, viewSettings.sortCriterion, viewSettings.isSortAscending)
-    );
-  }, [
-    filteredJobs,
-    viewSettings.statusScope,
-    viewSettings.selectedStatus,
-    normalizedSearchQuery,
-    viewSettings.sortCriterion,
-    viewSettings.isSortAscending,
-    extensionsById
-  ]);
-
-  const pageSize = viewSettings.pageSize;
-  const totalPages = Math.max(1, Math.ceil(visibleJobs.length / pageSize));
+  const totalPages = Math.max(1, Math.ceil(filteredTotalCount / pageSize));
   const effectivePage = Math.min(currentPage, totalPages);
-
-  const paginatedJobs = useMemo<GenerationJob[]>(() =>
-  {
-    const startIndex = (effectivePage - 1) * pageSize;
-    return visibleJobs.slice(startIndex, startIndex + pageSize);
-  }, [ visibleJobs, effectivePage, pageSize ]);
 
   const pageOutputImageIds = useMemo<string[]>(() =>
   {
@@ -261,56 +205,63 @@ function GenerationScreenContent(): ReactElement
     updateSettings(previous => ({
       ...previous,
       statusScope,
-      selectedStatus: undefined
+      selectedStatuses: []
     }));
     setCurrentPage(1);
   }, [ updateSettings ]);
 
-  const handleSelectStatus = useCallback((selectedStatus?: GenerationJobStatus): void =>
-  {
-    updateSettings(previous => ({
-      ...previous,
-      selectedStatus,
-      statusScope: selectedStatus !== undefined ? "all" : previous.statusScope
-    }));
-    setCurrentPage(1);
-  }, [ updateSettings ]);
-
-  const handleSelectExtension = useCallback((selectedExtensionId?: string): void =>
+  const handleToggleStatus = useCallback((status: GenerationJobStatus): void =>
   {
     updateSettings(previous =>
     {
-      let nextModelTechnicalId = previous.selectedAiModelTechnicalId;
-      if (selectedExtensionId !== undefined && nextModelTechnicalId !== undefined)
-      {
-        const modelMatchesExtension = generationModels.some(
-          model => model.extensionId === selectedExtensionId && model.technicalId === nextModelTechnicalId
-        ) || baselineJobs.some(
-          job => job.extensionId === selectedExtensionId && job.aiModelTechnicalId === nextModelTechnicalId
-        );
-        if (modelMatchesExtension === false)
-        {
-          nextModelTechnicalId = undefined;
-        }
-      }
+      const nextStatuses = toggleArrayItem(previous.selectedStatuses, status);
       return {
         ...previous,
-        selectedExtensionId,
-        selectedAiModelTechnicalId: nextModelTechnicalId
+        selectedStatuses: nextStatuses,
+        statusScope: nextStatuses.length > 0 ? "all" : previous.statusScope
       };
     });
     setCurrentPage(1);
-  }, [ updateSettings, generationModels, baselineJobs ]);
+  }, [ updateSettings ]);
 
-  const handleSelectModel = useCallback((selectedAiModelTechnicalId?: string): void =>
+  const handleToggleExtension = useCallback((extensionId: string): void =>
   {
-    updateSettings(previous => ({ ...previous, selectedAiModelTechnicalId }));
+    updateSettings(previous =>
+    {
+      const nextExtensionIds = toggleArrayItem(previous.selectedExtensionIds, extensionId);
+      let nextModelTechnicalIds = previous.selectedAiModelTechnicalIds;
+      if (nextExtensionIds.length > 0 && nextModelTechnicalIds.length > 0)
+      {
+        const allowedExtensions = new Set<string>(nextExtensionIds);
+        nextModelTechnicalIds = nextModelTechnicalIds.filter(technicalId =>
+          generationModels.some(model => allowedExtensions.has(model.extensionId) && model.technicalId === technicalId)
+          || (countsResult?.aiModels ?? []).some(entry => allowedExtensions.has(entry.extensionId) && entry.aiModelTechnicalId === technicalId)
+        );
+      }
+      return {
+        ...previous,
+        selectedExtensionIds: nextExtensionIds,
+        selectedAiModelTechnicalIds: nextModelTechnicalIds
+      };
+    });
+    setCurrentPage(1);
+  }, [ updateSettings, generationModels, countsResult ]);
+
+  const handleToggleModel = useCallback((technicalId: string): void =>
+  {
+    updateSettings(previous => ({
+      ...previous,
+      selectedAiModelTechnicalIds: toggleArrayItem(previous.selectedAiModelTechnicalIds, technicalId)
+    }));
     setCurrentPage(1);
   }, [ updateSettings ]);
 
-  const handleSelectModality = useCallback((selectedModality?: AiModelModality): void =>
+  const handleToggleModality = useCallback((modality: AiModelModality): void =>
   {
-    updateSettings(previous => ({ ...previous, selectedModality }));
+    updateSettings(previous => ({
+      ...previous,
+      selectedModalities: toggleArrayItem(previous.selectedModalities, modality)
+    }));
     setCurrentPage(1);
   }, [ updateSettings ]);
 
@@ -318,10 +269,10 @@ function GenerationScreenContent(): ReactElement
   {
     updateSettings(previous => ({
       ...previous,
-      selectedStatus: undefined,
-      selectedExtensionId: undefined,
-      selectedAiModelTechnicalId: undefined,
-      selectedModality: undefined
+      selectedStatuses: [],
+      selectedExtensionIds: [],
+      selectedAiModelTechnicalIds: [],
+      selectedModalities: []
     }));
     setCurrentPage(1);
   }, [ updateSettings ]);
@@ -356,10 +307,10 @@ function GenerationScreenContent(): ReactElement
     updateSettings(previous => ({
       ...previous,
       statusScope: "all",
-      selectedStatus: undefined,
-      selectedExtensionId: undefined,
-      selectedAiModelTechnicalId: undefined,
-      selectedModality: undefined
+      selectedStatuses: [],
+      selectedExtensionIds: [],
+      selectedAiModelTechnicalIds: [],
+      selectedModalities: []
     }));
     setCurrentPage(1);
   }, [ updateSettings ]);
@@ -436,71 +387,70 @@ function GenerationScreenContent(): ReactElement
   const activeFilterPills = useMemo<CatalogActiveFilterPillType[]>(() =>
   {
     const pills: CatalogActiveFilterPillType[] = [];
-    if (viewSettings.selectedStatus !== undefined)
+    for (const status of viewSettings.selectedStatuses)
     {
-      const statusLabel = t(GenerationService.getJobStatusPresentation(viewSettings.selectedStatus).labelKey);
+      const statusLabel = t(GenerationService.getJobStatusPresentation(status).labelKey);
       pills.push({
-        key: "status",
+        key: `status:${status}`,
         label: t("catalog.filters.statusPill", { values: statusLabel }),
-        onRemove: () => handleSelectStatus(undefined)
+        onRemove: () => handleToggleStatus(status)
       });
     }
-    if (viewSettings.selectedExtensionId !== undefined)
+    for (const extensionId of viewSettings.selectedExtensionIds)
     {
       pills.push({
-        key: "extension",
+        key: `extension:${extensionId}`,
         label: t("generation.catalog.filters.extensionPill", {
-          value: resolveExtensionDisplayName(viewSettings.selectedExtensionId, extensionsById)
+          value: resolveExtensionDisplayName(extensionId, extensionsById)
         }),
-        onRemove: () => handleSelectExtension(undefined)
+        onRemove: () => handleToggleExtension(extensionId)
       });
     }
-    if (viewSettings.selectedAiModelTechnicalId !== undefined)
+    for (const technicalId of viewSettings.selectedAiModelTechnicalIds)
     {
-      const matchedModel = filterFacets.modelOptions.find(
-        option => option.technicalId === viewSettings.selectedAiModelTechnicalId
-      );
+      const matchedModel = filterFacets.modelOptions.find(option => option.technicalId === technicalId);
       pills.push({
-        key: "model",
+        key: `model:${technicalId}`,
         label: t("generation.catalog.filters.modelPill", {
-          value: matchedModel?.name ?? viewSettings.selectedAiModelTechnicalId
+          value: matchedModel?.name ?? technicalId
         }),
-        onRemove: () => handleSelectModel(undefined)
+        onRemove: () => handleToggleModel(technicalId)
       });
     }
-    if (viewSettings.selectedModality !== undefined)
+    for (const modality of viewSettings.selectedModalities)
     {
       pills.push({
-        key: "modality",
+        key: `modality:${modality}`,
         label: t("generation.catalog.filters.modalityPill", {
-          value: t(GenerationService.getModalityTranslationKey(viewSettings.selectedModality))
+          value: t(GenerationService.getModalityTranslationKey(modality))
         }),
-        onRemove: () => handleSelectModality(undefined)
+        onRemove: () => handleToggleModality(modality)
       });
     }
     return pills;
   }, [
-    viewSettings.selectedStatus,
-    viewSettings.selectedExtensionId,
-    viewSettings.selectedAiModelTechnicalId,
-    viewSettings.selectedModality,
+    viewSettings.selectedStatuses,
+    viewSettings.selectedExtensionIds,
+    viewSettings.selectedAiModelTechnicalIds,
+    viewSettings.selectedModalities,
     extensionsById,
     filterFacets.modelOptions,
-    handleSelectStatus,
-    handleSelectExtension,
-    handleSelectModel,
-    handleSelectModality,
+    handleToggleStatus,
+    handleToggleExtension,
+    handleToggleModel,
+    handleToggleModality,
     t
   ]);
 
-  const isInitialLoading = isLoadingModels === true || isLoadingBaselineJobs === true || isLoadingFilteredJobs === true;
-  const hasPopoverFilters = viewSettings.selectedStatus !== undefined
-    || viewSettings.selectedExtensionId !== undefined
-    || viewSettings.selectedAiModelTechnicalId !== undefined
-    || viewSettings.selectedModality !== undefined;
+  const isInitialLoading = isLoadingModels === true || isLoadingCounts === true || isLoadingJobs === true;
+  const hasPopoverFilters = viewSettings.selectedStatuses.length > 0
+    || viewSettings.selectedExtensionIds.length > 0
+    || viewSettings.selectedAiModelTechnicalIds.length > 0
+    || viewSettings.selectedModalities.length > 0;
   const hasActiveFilters = searchText.trim().length > 0
     || viewSettings.statusScope !== "all"
     || hasPopoverFilters === true;
+  const totalJobsCount = statusCounts.all;
 
   const noModelsEmptyFallback = isLoadingModels === false && hasGenerationModels === false ? (
     <EmptyStateBox
@@ -519,7 +469,7 @@ function GenerationScreenContent(): ReactElement
     <CatalogScreenLayout
       header={(
         <GenerationsHeader
-          jobsCount={totalBaselineJobsCount}
+          jobsCount={totalJobsCount}
           hasGenerationModels={hasGenerationModels}
           onNewGeneration={handleNewGeneration}
         />
@@ -532,18 +482,18 @@ function GenerationScreenContent(): ReactElement
             statusScope={viewSettings.statusScope}
             onStatusScopeChange={handleStatusScopeChange}
             statusCounts={statusCounts}
-            selectedStatus={viewSettings.selectedStatus}
-            selectedExtensionId={viewSettings.selectedExtensionId}
-            selectedAiModelTechnicalId={viewSettings.selectedAiModelTechnicalId}
-            selectedModality={viewSettings.selectedModality}
+            selectedStatuses={viewSettings.selectedStatuses}
+            selectedExtensionIds={viewSettings.selectedExtensionIds}
+            selectedAiModelTechnicalIds={viewSettings.selectedAiModelTechnicalIds}
+            selectedModalities={viewSettings.selectedModalities}
             statusFilterCounts={filterFacets.statusCounts}
             extensionOptions={filterFacets.extensionOptions}
             modelOptions={filterFacets.modelOptions}
             modalityCounts={filterFacets.modalityCounts}
-            onSelectStatus={handleSelectStatus}
-            onSelectExtension={handleSelectExtension}
-            onSelectModel={handleSelectModel}
-            onSelectModality={handleSelectModality}
+            onToggleStatus={handleToggleStatus}
+            onToggleExtension={handleToggleExtension}
+            onToggleModel={handleToggleModel}
+            onToggleModality={handleToggleModality}
             onClearFilters={handleClearPopoverFilters}
             viewMode={viewSettings.viewMode}
             onViewModeChange={setViewMode}
@@ -554,15 +504,15 @@ function GenerationScreenContent(): ReactElement
           />
           <CatalogActiveFiltersBar
             pills={activeFilterPills}
-            shownCount={visibleJobs.length}
-            totalCount={totalBaselineJobsCount}
+            shownCount={filteredTotalCount}
+            totalCount={totalJobsCount}
             onClearAllFilters={handleClearPopoverFilters}
           />
         </Stack>
       )}
       isLoading={isInitialLoading}
-      totalCount={totalBaselineJobsCount}
-      visibleCount={visibleJobs.length}
+      totalCount={hasActiveFilters === true ? Math.max(totalJobsCount, 1) : totalJobsCount}
+      visibleCount={filteredTotalCount}
       hasActiveFilters={hasActiveFilters}
       emptyIcon={IconSparkles}
       emptyFallback={noModelsEmptyFallback}
@@ -583,7 +533,7 @@ function GenerationScreenContent(): ReactElement
       pagination={{
         currentPage: effectivePage,
         pageSize,
-        totalCount: visibleJobs.length,
+        totalCount: filteredTotalCount,
         onPageChange: setCurrentPage,
         onPageSizeChange: handlePageSizeChange
       }}

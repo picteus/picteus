@@ -34,10 +34,14 @@ import {
   type Json,
   repositoryIdSchema,
   type RepositoryIdType,
+  SearchRange,
   shortTechnicalIdPattern,
   shortTechnicalSchema,
   technicalVeryLongRelaxedPattern,
-  uniqueIdPattern
+  uniqueIdPattern,
+  WithCount,
+  WithRange,
+  WithSortingDirection
 } from "./common.dtos";
 import { AiModelModality, GenerationExecutionMode } from "./extension.dtos";
 
@@ -902,6 +906,452 @@ export class GenerationJob
 @ApiSchema({ description: "Paginated list of generation jobs" })
 export class GenerationJobSearchResult extends generateItemsResultClass(GenerationJob)
 {
+}
+
+export enum GenerationJobSortingProperty
+{
+  CreationDate = "creationDate",
+  Model = "model",
+  Duration = "duration",
+  Status = "status"
+}
+
+@ApiSchema({ description: "Sorting specification for searching generation jobs" })
+export class GenerationJobSorting extends WithSortingDirection
+{
+
+  constructor(property: GenerationJobSortingProperty, isAscending?: boolean)
+  {
+    super(isAscending);
+    this.property = property;
+  }
+
+  @ApiProperty(
+    {
+      description: "The property by which generation jobs should be sorted",
+      enum: GenerationJobSortingProperty,
+      enumName: "GenerationJobSortingProperty",
+      required: true,
+      default: GenerationJobSortingProperty.CreationDate,
+      example: GenerationJobSortingProperty.CreationDate
+    }
+  )
+  @IsEnum(GenerationJobSortingProperty)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly property: GenerationJobSortingProperty;
+
+}
+
+@ApiSchema({ description: "Filtering criteria for searching or counting generation jobs" })
+export class GenerationJobFilter
+{
+
+  constructor(
+    statuses?: GenerationJobStatus[],
+    extensionIds?: ExtensionIdType[],
+    aiModelTechnicalIds?: string[],
+    modalities?: AiModelModality[],
+    inputAssetId?: string,
+    outputAssetId?: string,
+    outputAssetKind?: AssetKind,
+    search?: string
+  )
+  {
+    this.statuses = statuses;
+    this.extensionIds = extensionIds;
+    this.aiModelTechnicalIds = aiModelTechnicalIds;
+    this.modalities = modalities;
+    this.inputAssetId = inputAssetId;
+    this.outputAssetId = outputAssetId;
+    this.outputAssetKind = outputAssetKind;
+    this.search = search;
+  }
+
+  @ApiProperty(
+    {
+      description: "The lifecycle statuses to include",
+      enum: GenerationJobStatus,
+      enumName: "GenerationJobStatus",
+      isArray: true,
+      required: false
+    }
+  )
+  @IsArray()
+  @IsEnum(GenerationJobStatus, { each: true })
+  @IsOptional()
+  @Expose()
+  readonly statuses?: GenerationJobStatus[];
+
+  @ApiProperty(
+    {
+      description: "The extension identifiers to include",
+      type: [ String ],
+      items: extensionIdSchema,
+      required: false
+    }
+  )
+  @IsArray()
+  @IsString({ each: true })
+  @Matches(new RegExp(extensionIdPattern), { each: true })
+  @IsOptional()
+  @Expose()
+  readonly extensionIds?: ExtensionIdType[];
+
+  @ApiProperty(
+    {
+      description: "The AI model technical identifiers to include",
+      type: [ String ],
+      items: aiModelTechnicalIdSchema,
+      required: false
+    }
+  )
+  @IsArray()
+  @IsString({ each: true })
+  @MinLength(1, { each: true })
+  @MaxLength(FieldLengths.l128, { each: true })
+  @IsOptional()
+  @Expose()
+  readonly aiModelTechnicalIds?: string[];
+
+  @ApiProperty(
+    {
+      description: "The generation modalities to include",
+      enum: AiModelModality,
+      enumName: "AiModelModality",
+      isArray: true,
+      required: false
+    }
+  )
+  @IsArray()
+  @IsEnum(AiModelModality, { each: true })
+  @IsOptional()
+  @Expose()
+  readonly modalities?: AiModelModality[];
+
+  @ApiProperty(
+    {
+      ...generationAssetIdSchema,
+      description: "The input asset identifier filter",
+      type: "string",
+      required: false
+    }
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(FieldLengths.l128)
+  @IsOptional()
+  @Expose()
+  readonly inputAssetId?: string;
+
+  @ApiProperty(
+    {
+      ...generationAssetIdSchema,
+      description: "The stored output asset identifier filter",
+      type: "string",
+      required: false
+    }
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(FieldLengths.l128)
+  @IsOptional()
+  @Expose()
+  readonly outputAssetId?: string;
+
+  @ApiProperty(
+    {
+      description: "The stored output asset media kind filter",
+      enum: AssetKind,
+      enumName: "AssetKind",
+      required: false
+    }
+  )
+  @IsEnum(AssetKind)
+  @IsOptional()
+  @Expose()
+  readonly outputAssetKind?: AssetKind;
+
+  @ApiProperty(
+    {
+      description: "Optional free-text search matching the prompt, AI model name, AI model technical identifier, or extension identifier",
+      type: String,
+      maxLength: FieldLengths.l512,
+      required: false
+    }
+  )
+  @IsString()
+  @MaxLength(FieldLengths.l512)
+  @IsOptional()
+  @Expose()
+  readonly search?: string;
+
+}
+
+@ApiSchema({ description: "Filtering, sorting, and range parameters when searching generation jobs" })
+export class GenerationJobSearchParameters extends WithRange
+{
+
+  constructor(filter?: GenerationJobFilter, sorting?: GenerationJobSorting, range?: SearchRange)
+  {
+    super(range);
+    this.filter = filter;
+    this.sorting = sorting;
+  }
+
+  @ApiProperty(
+    {
+      description: "The filter applied to narrow down matching generation jobs",
+      type: GenerationJobFilter,
+      required: false
+    }
+  )
+  @ValidateNested()
+  @Type(() => GenerationJobFilter)
+  @IsOptional()
+  @Expose()
+  readonly filter?: GenerationJobFilter;
+
+  @ApiProperty(
+    {
+      description: "The sorting applied to the returned generation jobs",
+      type: GenerationJobSorting,
+      required: false
+    }
+  )
+  @ValidateNested()
+  @Type(() => GenerationJobSorting)
+  @IsOptional()
+  @Expose()
+  readonly sorting?: GenerationJobSorting;
+
+}
+
+@ApiSchema({ description: "Filtering parameters when counting generation jobs per facet value" })
+export class GenerationJobCountsParameters
+{
+
+  constructor(filter?: GenerationJobFilter)
+  {
+    this.filter = filter;
+  }
+
+  @ApiProperty(
+    {
+      description: "The filter applied when computing disjunctive facet counts",
+      type: GenerationJobFilter,
+      required: false
+    }
+  )
+  @ValidateNested()
+  @Type(() => GenerationJobFilter)
+  @IsOptional()
+  @Expose()
+  readonly filter?: GenerationJobFilter;
+
+}
+
+@ApiSchema({ description: "Generation job count for a single lifecycle status" })
+export class GenerationJobStatusCount extends WithCount
+{
+
+  constructor(status: GenerationJobStatus, count: number)
+  {
+    super(count);
+    this.status = status;
+  }
+
+  @ApiProperty(
+    {
+      description: "The lifecycle status",
+      enum: GenerationJobStatus,
+      enumName: "GenerationJobStatus",
+      required: true
+    }
+  )
+  @IsEnum(GenerationJobStatus)
+  @IsDefined()
+  @Expose()
+  readonly status: GenerationJobStatus;
+
+}
+
+@ApiSchema({ description: "Generation job count for a single extension" })
+export class GenerationJobExtensionCount extends WithCount
+{
+
+  constructor(extensionId: ExtensionIdType, count: number)
+  {
+    super(count);
+    this.extensionId = extensionId;
+  }
+
+  @ApiProperty(
+    {
+      ...extensionIdSchema,
+      description: "The extension identifier",
+      type: String,
+      required: true
+    }
+  )
+  @IsString()
+  @IsDefined()
+  @Expose()
+  readonly extensionId: ExtensionIdType;
+
+}
+
+@ApiSchema({ description: "Generation job count for a single AI model" })
+export class GenerationJobAiModelCount extends WithCount
+{
+
+  constructor(extensionId: ExtensionIdType, aiModelTechnicalId: string, aiModelName: string, count: number)
+  {
+    super(count);
+    this.extensionId = extensionId;
+    this.aiModelTechnicalId = aiModelTechnicalId;
+    this.aiModelName = aiModelName;
+  }
+
+  @ApiProperty(
+    {
+      ...extensionIdSchema,
+      description: "The owning extension identifier",
+      type: String,
+      required: true
+    }
+  )
+  @IsString()
+  @IsDefined()
+  @Expose()
+  readonly extensionId: ExtensionIdType;
+
+  @ApiProperty(
+    {
+      ...aiModelTechnicalIdSchema,
+      description: "The AI model technical identifier",
+      type: String,
+      required: true
+    }
+  )
+  @IsString()
+  @IsDefined()
+  @Expose()
+  readonly aiModelTechnicalId: string;
+
+  @ApiProperty(
+    {
+      description: "The AI model display name",
+      type: String,
+      required: true
+    }
+  )
+  @IsString()
+  @IsDefined()
+  @Expose()
+  readonly aiModelName: string;
+
+}
+
+@ApiSchema({ description: "Generation job count for a single modality" })
+export class GenerationJobModalityCount extends WithCount
+{
+
+  constructor(modality: AiModelModality, count: number)
+  {
+    super(count);
+    this.modality = modality;
+  }
+
+  @ApiProperty(
+    {
+      description: "The generation modality",
+      enum: AiModelModality,
+      enumName: "AiModelModality",
+      required: true
+    }
+  )
+  @IsEnum(AiModelModality)
+  @IsDefined()
+  @Expose()
+  readonly modality: AiModelModality;
+
+}
+
+@ApiSchema({ description: "Disjunctive facet counts for generation jobs" })
+export class GenerationJobCountsResult
+{
+
+  constructor(
+    statuses: GenerationJobStatusCount[],
+    extensions: GenerationJobExtensionCount[],
+    aiModels: GenerationJobAiModelCount[],
+    modalities: GenerationJobModalityCount[]
+  )
+  {
+    this.statuses = statuses;
+    this.extensions = extensions;
+    this.aiModels = aiModels;
+    this.modalities = modalities;
+  }
+
+  @ApiProperty(
+    {
+      description: "Matching job counts grouped by lifecycle status (excluding the status filter)",
+      type: [ GenerationJobStatusCount ],
+      required: true
+    }
+  )
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => GenerationJobStatusCount)
+  @IsDefined()
+  @Expose()
+  readonly statuses: GenerationJobStatusCount[];
+
+  @ApiProperty(
+    {
+      description: "Matching job counts grouped by extension identifier (excluding the extension filter)",
+      type: [ GenerationJobExtensionCount ],
+      required: true
+    }
+  )
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => GenerationJobExtensionCount)
+  @IsDefined()
+  @Expose()
+  readonly extensions: GenerationJobExtensionCount[];
+
+  @ApiProperty(
+    {
+      description: "Matching job counts grouped by AI model (excluding the AI model filter)",
+      type: [ GenerationJobAiModelCount ],
+      required: true
+    }
+  )
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => GenerationJobAiModelCount)
+  @IsDefined()
+  @Expose()
+  readonly aiModels: GenerationJobAiModelCount[];
+
+  @ApiProperty(
+    {
+      description: "Matching job counts grouped by modality (excluding the modality filter)",
+      type: [ GenerationJobModalityCount ],
+      required: true
+    }
+  )
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => GenerationJobModalityCount)
+  @IsDefined()
+  @Expose()
+  readonly modalities: GenerationJobModalityCount[];
+
 }
 
 @ApiSchema({ description: "Submission handshake payload transitioning an asynchronous generation job to polling" })

@@ -185,3 +185,29 @@ export function CatalogFilterStatusDotLabel({
     />
   );
 }
+
+type CatalogFilterEmptyStatePropsType = {
+  readonly message: string;
+  readonly onClear?: () => void;
+};
+
+export function CatalogFilterEmptyState({
+  message,
+  onClear
+}: CatalogFilterEmptyStatePropsType): ReactElement
+{
+  const [ t ] = useTranslation();
+
+  return (
+    <Flex justify="space-between" align="center" gap="xs" py={2}>
+      <Text size="xs" c="dimmed">
+        {message}
+      </Text>
+      {onClear !== undefined && (
+        <ActionLink size="xs" onClick={onClear}>
+          {t("filters.clearSearch")}
+        </ActionLink>
+      )}
+    </Flex>
+  );
+}

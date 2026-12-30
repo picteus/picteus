@@ -1,7 +1,21 @@
-import { IsDefined, IsInt, IsOptional, IsString, MaxLength, MinLength, NotEquals } from "class-validator";
-import { Expose, Type } from "class-transformer";
+import {
+  IsBoolean,
+  IsDefined,
+  IsInt,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+  NotEquals,
+  ValidateNested
+} from "class-validator";
+import { Expose, Transform, Type } from "class-transformer";
 import { Type as NestType } from "@nestjs/common";
 import { ApiProperty, ApiSchema, SchemaObject } from "@nestjs/swagger";
+
+import { forceBoolean } from "./transformers.dtos";
 
 
 export const alphaNumericPlusPattern = "a-z0-9A-Z-_.";
@@ -360,6 +374,140 @@ export class WithIdCreationDateNameComment
   @IsOptional()
   @Expose()
   readonly comment?: string;
+
+}
+
+@ApiSchema({ description: "An entity carrying a non-negative item count" })
+export abstract class WithCount
+{
+
+  constructor(count: number)
+  {
+    this.count = count;
+  }
+
+  @ApiProperty(
+    {
+      description: "The number of matching items",
+      type: "integer",
+      format: "int64",
+      minimum: 0,
+      required: true,
+      example: 12
+    }
+  )
+  @IsInt()
+  @Min(0)
+  @Type(() => Number)
+  @IsDefined()
+  @Expose()
+  readonly count: number;
+
+}
+
+@ApiSchema({ description: "A range of items to return when searching, i.e. how to restrict the number of entities following a search" })
+export class SearchRange
+{
+
+  static readonly defaultTake = 20;
+
+  static readonly minimumTake = 1;
+
+  static readonly minimumSkip = 0;
+
+  static readonly maximumTake = 1_000;
+
+  constructor(take?: number, skip?: number)
+  {
+    this.take = take;
+    this.skip = skip;
+  }
+
+  @ApiProperty(
+    {
+      description: "The number of items to return",
+      type: "integer",
+      format: "int64",
+      minimum: SearchRange.minimumTake,
+      maximum: SearchRange.maximumTake,
+      required: false,
+      default: SearchRange.defaultTake,
+      example: SearchRange.defaultTake
+    }
+  )
+  @IsInt()
+  @Type(() => Number)
+  @Min(SearchRange.minimumTake)
+  @Max(SearchRange.maximumTake)
+  @IsOptional()
+  @Expose()
+  readonly take?: number;
+
+  @ApiProperty(
+    {
+      description: "The number of items to skip",
+      type: "integer",
+      format: "int64",
+      minimum: SearchRange.minimumSkip,
+      required: false,
+      default: SearchRange.minimumSkip,
+      example: SearchRange.minimumSkip
+    }
+  )
+  @IsInt()
+  @Type(() => Number)
+  @Min(SearchRange.minimumSkip)
+  @IsOptional()
+  @Expose()
+  readonly skip?: number;
+
+}
+
+@ApiSchema({ description: "Search parameters carrying an optional paging range" })
+export abstract class WithRange
+{
+
+  constructor(range?: SearchRange)
+  {
+    this.range = range;
+  }
+
+  @ApiProperty(
+    {
+      description: "The range of items to consider following the search",
+      type: SearchRange,
+      required: false
+    }
+  )
+  @ValidateNested()
+  @Type(() => SearchRange)
+  @IsOptional()
+  @Expose()
+  readonly range?: SearchRange;
+
+}
+
+@ApiSchema({ description: "Sorting specification carrying an optional ascending direction flag" })
+export abstract class WithSortingDirection
+{
+
+  constructor(isAscending?: boolean)
+  {
+    this.isAscending = isAscending;
+  }
+
+  @ApiProperty(
+    {
+      description: "Whether the returned entities should be sorted in ascending or descending order in respect of the property",
+      type: Boolean,
+      required: false
+    }
+  )
+  @Transform(forceBoolean)
+  @IsBoolean()
+  @IsOptional()
+  @Expose()
+  readonly isAscending?: boolean;
 
 }
 

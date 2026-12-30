@@ -50,6 +50,7 @@ import {
   namePattern,
   repositoryIdSchema,
   type RepositoryIdType,
+  SearchRange,
   technicalShortRelaxedPattern,
   technicalShortRelaxedSchema,
   technicalVeryLongRelaxedPattern,
@@ -57,7 +58,8 @@ import {
   toMimeType,
   uniqueIdPattern,
   uriPathPattern,
-  urlPattern
+  urlPattern,
+  WithRange
 } from "./common.dtos";
 import { SearchCriteria, SearchFilter, SearchRepositoriesOrigin } from "./search.dtos";
 
@@ -1392,58 +1394,8 @@ export class ComputedImageFormat
 
 }
 
-@ApiSchema({ description: "A range of images to return when searching for images, i.e. how to restrict the number of entities following a search" })
-export class SearchRange
-{
-
-  constructor(take?: number, skip?: number)
-  {
-    this.take = take;
-    this.skip = skip;
-  }
-
-  @ApiProperty(
-    {
-      description: "The number of items to return",
-      type: "integer",
-      format: "int64",
-      minimum: 1,
-      maximum: 1_000,
-      required: false,
-      default: 20,
-      example: 20
-    }
-  )
-  @IsInt()
-  @Type(() => Number)
-  @Min(1)
-  @Max(1_000)
-  @IsOptional()
-  @Expose()
-  readonly take?: number;
-
-  @ApiProperty(
-    {
-      description: "The number of items to skip",
-      type: "integer",
-      format: "int64",
-      minimum: 0,
-      required: false,
-      default: 0,
-      example: 0
-    }
-  )
-  @IsInt()
-  @Type(() => Number)
-  @Min(0)
-  @IsOptional()
-  @Expose()
-  readonly skip?: number;
-
-}
-
 @ApiSchema({ description: "Filtering and range parameters when searching for images" })
-export class SearchParameters
+export class SearchParameters extends WithRange
 {
 
   static withSearchCriteria(criteria?: SearchCriteria): SearchParameters
@@ -1458,9 +1410,9 @@ export class SearchParameters
 
   constructor(filter?: SearchFilter, collectionId?: CollectionIdType, range?: SearchRange)
   {
+    super(range);
     this.filter = filter;
     this.collectionId = collectionId;
-    this.range = range;
   }
 
   @ApiProperty(
@@ -1489,19 +1441,6 @@ export class SearchParameters
   @IsOptional()
   @Expose()
   readonly collectionId?: CollectionIdType;
-
-  @ApiProperty(
-    {
-      description: "The range of items to consider following the search",
-      type: SearchRange,
-      required: false
-    }
-  )
-  @ValidateNested()
-  @Type(() => SearchRange)
-  @IsOptional()
-  @Expose()
-  readonly range?: SearchRange;
 
 }
 

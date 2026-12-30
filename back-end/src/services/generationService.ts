@@ -20,24 +20,34 @@ import {
   GenerationErrorCode,
   GenerationExecutionMode,
   GenerationJob,
+  GenerationJobAiModelCount,
   GenerationJobCompletedReport,
+  GenerationJobCountsParameters,
+  GenerationJobCountsResult,
   GenerationJobError,
+  GenerationJobExtensionCount,
   GenerationJobFailedReport,
+  GenerationJobFilter,
   type GenerationJobIdType,
   GenerationJobInputSlot,
+  GenerationJobModalityCount,
   GenerationJobProgress,
   GenerationJobProgressReport,
   type GenerationJobReport,
   GenerationJobReportKind,
+  GenerationJobSearchParameters,
   GenerationJobSearchResult,
+  GenerationJobSortingProperty,
   GenerationJobStatus,
+  GenerationJobStatusCount,
   GenerationJobSubmit,
   GenerationJobUsage,
   ImageFormat,
   type Json,
   Manifest,
   ManifestCapabilityId,
-  ManifestEvent
+  ManifestEvent,
+  SearchRange
 } from "../dtos/app.dtos";
 import {
   type ImageGenerateCancelPayload,
@@ -83,26 +93,24 @@ export interface GenerationServiceTimings
 
 }
 
-export interface ListGenerationJobsOptions
+enum GenerationJobFacetDimension
+{
+  Status = "status",
+  Extension = "extension",
+  Model = "model",
+  Modality = "modality"
+}
+
+interface SortableGenerationJobProjection
 {
 
-  readonly status?: GenerationJobStatus;
+  readonly id: string;
 
-  readonly extensionId?: string;
+  readonly status: string;
 
-  readonly aiModelTechnicalId?: string;
+  readonly usage: Prisma.JsonValue;
 
-  readonly modality?: AiModelModality;
-
-  readonly inputAssetId?: string;
-
-  readonly outputAssetId?: string;
-
-  readonly outputAssetKind?: AssetKind;
-
-  readonly skip?: number;
-
-  readonly take?: number;
+  readonly creationDate: Date;
 
 }
 
@@ -120,6 +128,17 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
 
   private static readonly finalizableJobStatuses: ReadonlySet<GenerationJobStatus> = new Set<GenerationJobStatus>([ GenerationJobStatus.Running, GenerationJobStatus.Polling, GenerationJobStatus.Cancelling ]);
 
+  private static readonly statusSortOrder: Readonly<Record<GenerationJobStatus, number>> =
+    {
+      [GenerationJobStatus.Running]: 0,
+      [GenerationJobStatus.Polling]: 1,
+      [GenerationJobStatus.Queued]: 2,
+      [GenerationJobStatus.Cancelling]: 3,
+      [GenerationJobStatus.Completed]: 4,
+      [GenerationJobStatus.Failed]: 5,
+      [GenerationJobStatus.Cancelled]: 6
+    };
+
   private static readonly toPlainOptions: ClassTransformOptions = { exposeUnsetFields: false };
 
   private static readonly maximumProviderStateSizeInBytes = 16 * 1_024;
@@ -131,10 +150,6 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
   private static readonly pollInFlightSafetyWindowMilliseconds = 30_000;
 
   private static readonly maximumJobsPerPollTick = 25;
-
-  private static readonly defaultListTake = 50;
-
-  private static readonly maximumListTake = 200;
 
   private static readonly defaultTimings: GenerationServiceTimings =
     {
@@ -298,56 +313,195 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
     return job;
   }
 
-  async list(options: ListGenerationJobsOptions = {}): Promise<GenerationJobSearchResult>
+  async search(parameters: GenerationJobSearchParameters): Promise<GenerationJobSearchResult>
   {
-    const skip = options.skip ?? 0;
-    const take = options.take ?? GenerationService.defaultListTake;
-    logger.info(`Listing the generation jobs${options.status === undefined ? "" : ` with status '${options.status}'`}${options.extensionId === undefined ? "" : ` for the extension with id '${options.extensionId}'`}${options.aiModelTechnicalId === undefined ? "" : ` for the AI model '${options.aiModelTechnicalId}'`}${options.modality === undefined ? "" : ` with modality '${options.modality}'`}${options.inputAssetId === undefined ? "" : ` with input asset id '${options.inputAssetId}'`}${options.outputAssetId === undefined ? "" : ` with output asset id '${options.outputAssetId}'`}${options.outputAssetKind === undefined ? "" : ` with output asset kind '${options.outputAssetKind}'`} with a range of [${skip}, ${take}]`);
-    parametersChecker.checkNumber("skip", skip, 0);
-    parametersChecker.checkNumber("take", take, 1, GenerationService.maximumListTake);
-    parametersChecker.checkEnum("status", options.status, GenerationJobStatus, true);
-    parametersChecker.checkEnum("modality", options.modality, AiModelModality, true);
-    parametersChecker.checkEnum("outputAssetKind", options.outputAssetKind, AssetKind, true);
+    const filter = parameters.filter;
+    const skip = parameters.range?.skip ?? 0;
+    const take = parameters.range?.take ?? SearchRange.defaultTake;
+    const sortingProperty = parameters.sorting?.property ?? GenerationJobSortingProperty.CreationDate;
+    const isAscending = parameters.sorting?.isAscending ?? (sortingProperty === GenerationJobSortingProperty.Model || sortingProperty === GenerationJobSortingProperty.Status);
 
-    const where: Prisma.GenerationJobWhereInput = {};
-    if (options.status !== undefined)
+    logger.info(`Searching generation jobs with sorting '${sortingProperty}' (${isAscending === true ? "asc" : "desc"}) and range [${skip}, ${take}]`);
+
+    const constrainedJobIds = await this.resolveAssetFilteredJobIds(filter?.inputAssetId, filter?.outputAssetId, filter?.outputAssetKind);
+    if (constrainedJobIds !== undefined && constrainedJobIds.length === 0)
     {
-      where.status = options.status;
-    }
-    if (options.extensionId !== undefined)
-    {
-      where.extensionId = options.extensionId;
-    }
-    if (options.aiModelTechnicalId !== undefined)
-    {
-      where.aiModelTechnicalId = options.aiModelTechnicalId;
-    }
-    if (options.modality !== undefined)
-    {
-      where.modality = options.modality;
+      return new GenerationJobSearchResult([], 0);
     }
 
-    const constrainedJobIds = await this.resolveAssetFilteredJobIds(options.inputAssetId, options.outputAssetId, options.outputAssetKind);
-    if (constrainedJobIds !== undefined)
+    const where = this.buildWhereInput(filter, constrainedJobIds);
+
+    if (sortingProperty === GenerationJobSortingProperty.Status || sortingProperty === GenerationJobSortingProperty.Duration)
     {
-      if (constrainedJobIds.length === 0)
-      {
-        return new GenerationJobSearchResult([], 0);
-      }
-      where.id = { in: constrainedJobIds };
+      return await this.searchWithProjectedSorting(where, sortingProperty, isAscending, skip, take);
     }
+
+    const direction: Prisma.SortOrder = isAscending === true ? "asc" : "desc";
+    const orderBy: Prisma.GenerationJobOrderByWithRelationInput[] = sortingProperty === GenerationJobSortingProperty.Model
+      ? [ { aiModelName: direction }, { creationDate: "desc" } ]
+      : [ { creationDate: direction } ];
 
     const [ totalCount, jobs ] = await Promise.all([
       this.regularDatabaseService.generationJob.count({ where }),
       this.regularDatabaseService.generationJob.findMany({
         where,
-        orderBy: { creationDate: "desc" },
+        orderBy,
         skip,
         take
       })
     ]);
 
     return new GenerationJobSearchResult(jobs.map(job => this.toDto(job)), totalCount);
+  }
+
+  async counts(parameters: GenerationJobCountsParameters): Promise<GenerationJobCountsResult>
+  {
+    const filter = parameters.filter;
+    logger.info("Counting generation jobs per facet value");
+
+    const constrainedJobIds = await this.resolveAssetFilteredJobIds(filter?.inputAssetId, filter?.outputAssetId, filter?.outputAssetKind);
+    if (constrainedJobIds !== undefined && constrainedJobIds.length === 0)
+    {
+      return new GenerationJobCountsResult([], [], [], []);
+    }
+
+    const [ statusGroups, extensionGroups, aiModelGroups, modalityGroups ] = await Promise.all([
+      this.regularDatabaseService.generationJob.groupBy({
+        by: [ "status" ],
+        where: this.buildWhereInput(filter, constrainedJobIds, GenerationJobFacetDimension.Status),
+        _count: { _all: true }
+      }),
+      this.regularDatabaseService.generationJob.groupBy({
+        by: [ "extensionId" ],
+        where: this.buildWhereInput(filter, constrainedJobIds, GenerationJobFacetDimension.Extension),
+        _count: { _all: true }
+      }),
+      this.regularDatabaseService.generationJob.groupBy({
+        by: [ "extensionId", "aiModelTechnicalId", "aiModelName" ],
+        where: this.buildWhereInput(filter, constrainedJobIds, GenerationJobFacetDimension.Model),
+        _count: { _all: true }
+      }),
+      this.regularDatabaseService.generationJob.groupBy({
+        by: [ "modality" ],
+        where: this.buildWhereInput(filter, constrainedJobIds, GenerationJobFacetDimension.Modality),
+        _count: { _all: true }
+      })
+    ]);
+
+    return new GenerationJobCountsResult(
+      statusGroups.map(group => new GenerationJobStatusCount(group.status as GenerationJobStatus, group._count._all)),
+      extensionGroups.map(group => new GenerationJobExtensionCount(group.extensionId, group._count._all)),
+      aiModelGroups.map(group => new GenerationJobAiModelCount(group.extensionId, group.aiModelTechnicalId, group.aiModelName, group._count._all)),
+      modalityGroups.map(group => new GenerationJobModalityCount(group.modality as AiModelModality, group._count._all))
+    );
+  }
+
+  private buildWhereInput(filter: GenerationJobFilter | undefined, constrainedJobIds: string[] | undefined, excludedDimension?: GenerationJobFacetDimension): Prisma.GenerationJobWhereInput
+  {
+    const where: Prisma.GenerationJobWhereInput = {};
+    if (excludedDimension !== GenerationJobFacetDimension.Status && filter?.statuses !== undefined && filter.statuses.length > 0)
+    {
+      where.status = { in: filter.statuses };
+    }
+    if (excludedDimension !== GenerationJobFacetDimension.Extension && filter?.extensionIds !== undefined && filter.extensionIds.length > 0)
+    {
+      where.extensionId = { in: filter.extensionIds };
+    }
+    if (excludedDimension !== GenerationJobFacetDimension.Model && filter?.aiModelTechnicalIds !== undefined && filter.aiModelTechnicalIds.length > 0)
+    {
+      where.aiModelTechnicalId = { in: filter.aiModelTechnicalIds };
+    }
+    if (excludedDimension !== GenerationJobFacetDimension.Modality && filter?.modalities !== undefined && filter.modalities.length > 0)
+    {
+      where.modality = { in: filter.modalities };
+    }
+    if (constrainedJobIds !== undefined)
+    {
+      where.id = { in: constrainedJobIds };
+    }
+    const trimmedSearch = filter?.search?.trim();
+    if (trimmedSearch !== undefined && trimmedSearch.length > 0)
+    {
+      where.OR =
+        [
+          { prompt: { contains: trimmedSearch } },
+          { aiModelName: { contains: trimmedSearch } },
+          { aiModelTechnicalId: { contains: trimmedSearch } },
+          { extensionId: { contains: trimmedSearch } }
+        ];
+    }
+    return where;
+  }
+
+  private async searchWithProjectedSorting(where: Prisma.GenerationJobWhereInput, sortingProperty: GenerationJobSortingProperty.Status | GenerationJobSortingProperty.Duration, isAscending: boolean, skip: number, take: number): Promise<GenerationJobSearchResult>
+  {
+    const projections: SortableGenerationJobProjection[] = await this.regularDatabaseService.generationJob.findMany({
+      where,
+      select: { id: true, status: true, usage: true, creationDate: true }
+    });
+
+    function extractDurationMilliseconds(usage: Prisma.JsonValue): number | undefined
+    {
+      if (usage !== null && typeof usage === "object" && Array.isArray(usage) === false)
+      {
+        const rawDuration = (usage as Record<string, unknown>)["durationMilliseconds"];
+        if (typeof rawDuration === "number" && Number.isFinite(rawDuration) === true)
+        {
+          return rawDuration;
+        }
+      }
+      return undefined;
+    }
+
+    const direction = isAscending === true ? 1 : -1;
+    projections.sort((firstJob, secondJob) =>
+    {
+      if (sortingProperty === GenerationJobSortingProperty.Status)
+      {
+        const firstRank = GenerationService.statusSortOrder[firstJob.status as GenerationJobStatus] ?? Number.MAX_SAFE_INTEGER;
+        const secondRank = GenerationService.statusSortOrder[secondJob.status as GenerationJobStatus] ?? Number.MAX_SAFE_INTEGER;
+        if (firstRank !== secondRank)
+        {
+          return direction * (firstRank - secondRank);
+        }
+      }
+      else
+      {
+        const firstDuration = extractDurationMilliseconds(firstJob.usage);
+        const secondDuration = extractDurationMilliseconds(secondJob.usage);
+        if (firstDuration !== secondDuration)
+        {
+          if (firstDuration === undefined)
+          {
+            return 1;
+          }
+          if (secondDuration === undefined)
+          {
+            return -1;
+          }
+          return direction * (firstDuration - secondDuration);
+        }
+      }
+      return secondJob.creationDate.getTime() - firstJob.creationDate.getTime();
+    });
+
+    const totalCount = projections.length;
+    const pageIds = projections.slice(skip, skip + take).map(projection => projection.id);
+    if (pageIds.length === 0)
+    {
+      return new GenerationJobSearchResult([], totalCount);
+    }
+
+    const jobs = await this.regularDatabaseService.generationJob.findMany({
+      where: { id: { in: pageIds } }
+    });
+    const jobsById = new Map<string, PersistedGenerationJob>(jobs.map(job => [ job.id, job ]));
+    const orderedDtos = pageIds
+      .map(id => jobsById.get(id))
+      .filter((job): job is PersistedGenerationJob => job !== undefined)
+      .map(job => this.toDto(job));
+
+    return new GenerationJobSearchResult(orderedDtos, totalCount);
   }
 
   async get(id: string): Promise<GenerationJob>

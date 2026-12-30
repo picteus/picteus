@@ -1,23 +1,23 @@
-import { AiModelModality, Extension, ExtensionAiModel, GenerationJob, GenerationJobStatus } from "@picteus/ws-client";
+import {
+  AiModelModality,
+  Extension,
+  ExtensionAiModel,
+  GenerationJobCountsResult,
+  GenerationJobFilter,
+  GenerationJobSorting,
+  GenerationJobSortingProperty,
+  GenerationJobStatus
+} from "@picteus/ws-client";
 
-import { GenerationsStatusScopeType } from "types";
+import { GenerationsSortCriterionType, GenerationsStatusScopeType, GenerationsViewSettingsType } from "types";
 import { GenerationService } from "app/services";
 import {
   type GenerationFilterExtensionOptionType,
   type GenerationFilterModelOptionType
 } from "./GenerationsFiltersPopover/GenerationsFiltersPopover.tsx";
 import { type GenerationsStatusCountsType } from "./GenerationsToolbar/GenerationsToolbar.tsx";
-import { matchesGenerationStatusScope, resolveExtensionDisplayName } from "./generationJobFormatting.ts";
+import { resolveExtensionDisplayName } from "./generationJobFormatting.ts";
 
-
-export type GenerationFilterSelectionType =
-  {
-    readonly statusScope: GenerationsStatusScopeType;
-    readonly selectedStatus?: GenerationJobStatus;
-    readonly selectedExtensionId?: string;
-    readonly selectedAiModelTechnicalId?: string;
-    readonly selectedModality?: AiModelModality;
-  };
 
 type GenerationFilterFacetsType =
   {
@@ -27,73 +27,88 @@ type GenerationFilterFacetsType =
     readonly modalityCounts: Record<AiModelModality, number>;
   };
 
-export function mapStatusScopeToServerStatus(
+function mapStatusScopeToServerStatuses(
   statusScope: GenerationsStatusScopeType
-): GenerationJobStatus | undefined
+): GenerationJobStatus[] | undefined
 {
   switch (statusScope)
   {
+    case "active":
+      return [ ...GenerationService.activeJobStatuses ];
     case "completed":
-      return GenerationJobStatus.Completed;
+      return [ GenerationJobStatus.Completed ];
     case "failed":
-      return GenerationJobStatus.Failed;
+      return [ GenerationJobStatus.Failed ];
     case "cancelled":
-      return GenerationJobStatus.Cancelled;
+      return [ GenerationJobStatus.Cancelled ];
     default:
       return undefined;
   }
 }
 
-export function matchesGenerationJobStatusSelection(
-  job: GenerationJob,
-  statusScope: GenerationsStatusScopeType,
-  selectedStatus?: GenerationJobStatus
-): boolean
+export function buildGenerationJobFilter(
+  viewSettings: GenerationsViewSettingsType,
+  searchText: string
+): GenerationJobFilter
 {
-  if (selectedStatus !== undefined)
+  const filter: GenerationJobFilter = {};
+  const effectiveStatuses = viewSettings.selectedStatuses.length > 0
+    ? [ ...viewSettings.selectedStatuses ]
+    : mapStatusScopeToServerStatuses(viewSettings.statusScope);
+  if (effectiveStatuses !== undefined && effectiveStatuses.length > 0)
   {
-    return job.status === selectedStatus;
+    filter.statuses = effectiveStatuses;
   }
-  return matchesGenerationStatusScope(job, statusScope);
+  if (viewSettings.selectedExtensionIds.length > 0)
+  {
+    filter.extensionIds = [ ...viewSettings.selectedExtensionIds ];
+  }
+  if (viewSettings.selectedAiModelTechnicalIds.length > 0)
+  {
+    filter.aiModelTechnicalIds = [ ...viewSettings.selectedAiModelTechnicalIds ];
+  }
+  if (viewSettings.selectedModalities.length > 0)
+  {
+    filter.modalities = [ ...viewSettings.selectedModalities ];
+  }
+  const trimmedSearch = searchText.trim();
+  if (trimmedSearch.length > 0)
+  {
+    filter.search = trimmedSearch;
+  }
+  return filter;
 }
 
-function matchesDimensionFilters(
-  job: GenerationJob,
-  selection: GenerationFilterSelectionType,
-  excludedDimension?: "status" | "extension" | "model" | "modality"
-): boolean
+export function mapSortCriterionToServerSorting(
+  sortCriterion: GenerationsSortCriterionType,
+  isSortAscending: boolean
+): GenerationJobSorting
 {
-  if (
-    excludedDimension !== "status"
-    && matchesGenerationJobStatusSelection(job, selection.statusScope, selection.selectedStatus) === false
-  )
+  let property: GenerationJobSortingProperty;
+  switch (sortCriterion)
   {
-    return false;
+    case "model":
+      property = GenerationJobSortingProperty.Model;
+      break;
+    case "duration":
+      property = GenerationJobSortingProperty.Duration;
+      break;
+    case "status":
+      property = GenerationJobSortingProperty.Status;
+      break;
+    case "createdOn":
+    default:
+      property = GenerationJobSortingProperty.CreationDate;
+      break;
   }
-  if (
-    excludedDimension !== "extension"
-    && selection.selectedExtensionId !== undefined
-    && job.extensionId !== selection.selectedExtensionId
-  )
-  {
-    return false;
-  }
-  if (
-    excludedDimension !== "model"
-    && selection.selectedAiModelTechnicalId !== undefined
-    && job.aiModelTechnicalId !== selection.selectedAiModelTechnicalId
-  )
-  {
-    return false;
-  }
-  return !(excludedDimension !== "modality"
-    && selection.selectedModality !== undefined
-    && job.modality !== selection.selectedModality);
+  return {
+    property,
+    isAscending: isSortAscending
+  };
 }
 
-export function computeGenerationStatusCounts(
-  baselineJobs: readonly GenerationJob[],
-  selection: GenerationFilterSelectionType
+export function computeGenerationStatusCountsFromFacets(
+  countsResult?: GenerationJobCountsResult
 ): GenerationsStatusCountsType
 {
   let all = 0;
@@ -102,28 +117,24 @@ export function computeGenerationStatusCounts(
   let failed = 0;
   let cancelled = 0;
 
-  for (const job of baselineJobs)
+  for (const entry of countsResult?.statuses ?? [])
   {
-    if (matchesDimensionFilters(job, selection, "status") === false)
+    all += entry.count;
+    if (GenerationService.isActiveJobStatus(entry.status) === true)
     {
-      continue;
+      active += entry.count;
     }
-    all += 1;
-    if (GenerationService.isActiveJobStatus(job.status) === true)
+    else if (entry.status === GenerationJobStatus.Completed)
     {
-      active += 1;
+      completed += entry.count;
     }
-    else if (job.status === GenerationJobStatus.Completed)
+    else if (entry.status === GenerationJobStatus.Failed)
     {
-      completed += 1;
+      failed += entry.count;
     }
-    else if (job.status === GenerationJobStatus.Failed)
+    else if (entry.status === GenerationJobStatus.Cancelled)
     {
-      failed += 1;
-    }
-    else if (job.status === GenerationJobStatus.Cancelled)
-    {
-      cancelled += 1;
+      cancelled += entry.count;
     }
   }
 
@@ -136,12 +147,11 @@ export function computeGenerationStatusCounts(
   };
 }
 
-export function computeGenerationFilterFacets(
-  baselineJobs: readonly GenerationJob[],
-  searchMatchedBaselineJobs: readonly GenerationJob[],
+export function computeGenerationFilterFacetsFromCounts(
+  countsResult: GenerationJobCountsResult | undefined,
   generationModels: readonly ExtensionAiModel[],
   extensionsById: ReadonlyMap<string, Extension>,
-  selection: GenerationFilterSelectionType
+  viewSettings: GenerationsViewSettingsType
 ): GenerationFilterFacetsType
 {
   const statusCounts: Record<GenerationJobStatus, number> = {
@@ -153,6 +163,11 @@ export function computeGenerationFilterFacets(
     [GenerationJobStatus.Failed]: 0,
     [GenerationJobStatus.Cancelled]: 0
   };
+  for (const entry of countsResult?.statuses ?? [])
+  {
+    statusCounts[entry.status] = entry.count;
+  }
+
   const modalityCounts: Record<AiModelModality, number> = {
     [AiModelModality.ImageCaptions]: 0,
     [AiModelModality.ImageEligibleTags]: 0,
@@ -165,27 +180,15 @@ export function computeGenerationFilterFacets(
     [AiModelModality.ImageUpscaling]: 0,
     [AiModelModality.ImageBackgroundRemoval]: 0
   };
-  const countsByExtensionId = new Map<string, number>();
-  const countsByTechnicalId = new Map<string, number>();
-
-  for (const job of searchMatchedBaselineJobs)
+  for (const entry of countsResult?.modalities ?? [])
   {
-    if (matchesDimensionFilters(job, selection, "status") === true)
-    {
-      statusCounts[job.status] = (statusCounts[job.status] ?? 0) + 1;
-    }
-    if (matchesDimensionFilters(job, selection, "extension") === true)
-    {
-      countsByExtensionId.set(job.extensionId, (countsByExtensionId.get(job.extensionId) ?? 0) + 1);
-    }
-    if (matchesDimensionFilters(job, selection, "model") === true)
-    {
-      countsByTechnicalId.set(job.aiModelTechnicalId, (countsByTechnicalId.get(job.aiModelTechnicalId) ?? 0) + 1);
-    }
-    if (matchesDimensionFilters(job, selection, "modality") === true)
-    {
-      modalityCounts[job.modality] = (modalityCounts[job.modality] ?? 0) + 1;
-    }
+    modalityCounts[entry.modality] = entry.count;
+  }
+
+  const countsByExtensionId = new Map<string, number>();
+  for (const entry of countsResult?.extensions ?? [])
+  {
+    countsByExtensionId.set(entry.extensionId, entry.count);
   }
 
   const extensionIds = new Set<string>();
@@ -193,13 +196,13 @@ export function computeGenerationFilterFacets(
   {
     extensionIds.add(model.extensionId);
   }
-  for (const job of baselineJobs)
+  for (const entry of countsResult?.extensions ?? [])
   {
-    extensionIds.add(job.extensionId);
+    extensionIds.add(entry.extensionId);
   }
-  if (selection.selectedExtensionId !== undefined)
+  for (const selectedExtensionId of viewSettings.selectedExtensionIds)
   {
-    extensionIds.add(selection.selectedExtensionId);
+    extensionIds.add(selectedExtensionId);
   }
 
   const extensionOptions = [ ...extensionIds ]
@@ -211,36 +214,31 @@ export function computeGenerationFilterFacets(
     }))
     .sort((first, second) => first.name.localeCompare(second.name));
 
+  const selectedExtensionSet = new Set<string>(viewSettings.selectedExtensionIds);
+  const countsByTechnicalId = new Map<string, number>();
   const modelsByTechnicalId = new Map<string, { readonly technicalId: string; readonly name: string; readonly extensionId: string }>();
-  for (const model of generationModels)
+
+  function registerModel(technicalId: string, name: string, extensionId: string): void
   {
-    if (selection.selectedExtensionId !== undefined && model.extensionId !== selection.selectedExtensionId)
+    if (selectedExtensionSet.size > 0 && selectedExtensionSet.has(extensionId) === false)
     {
-      continue;
+      return;
     }
-    if (modelsByTechnicalId.has(model.technicalId) === false)
+    if (modelsByTechnicalId.has(technicalId) === false)
     {
-      modelsByTechnicalId.set(model.technicalId, {
-        technicalId: model.technicalId,
-        name: model.name,
-        extensionId: model.extensionId
-      });
+      modelsByTechnicalId.set(technicalId, { technicalId, name, extensionId });
     }
   }
-  for (const job of baselineJobs)
+
+  for (const entry of countsResult?.aiModels ?? [])
   {
-    if (selection.selectedExtensionId !== undefined && job.extensionId !== selection.selectedExtensionId)
-    {
-      continue;
-    }
-    if (modelsByTechnicalId.has(job.aiModelTechnicalId) === false)
-    {
-      modelsByTechnicalId.set(job.aiModelTechnicalId, {
-        technicalId: job.aiModelTechnicalId,
-        name: job.aiModelName,
-        extensionId: job.extensionId
-      });
-    }
+    countsByTechnicalId.set(entry.aiModelTechnicalId, (countsByTechnicalId.get(entry.aiModelTechnicalId) ?? 0) + entry.count);
+    registerModel(entry.aiModelTechnicalId, entry.aiModelName, entry.extensionId);
+  }
+
+  for (const model of generationModels)
+  {
+    registerModel(model.technicalId, model.name, model.extensionId);
   }
 
   const modelOptions = [ ...modelsByTechnicalId.values() ]

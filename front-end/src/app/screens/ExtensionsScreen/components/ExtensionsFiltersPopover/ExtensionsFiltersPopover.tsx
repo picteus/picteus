@@ -8,6 +8,7 @@ import { ExtensionCategory } from "@picteus/ws-client";
 import { ExtensionFilterableStatusType, ExtensionsInstallScopeType } from "types";
 import { ExtensionsService } from "app/services";
 import {
+  CatalogFilterEmptyState,
   CatalogFilterIconLabel,
   CatalogFilterOptionRow,
   CatalogFilterSection,
@@ -81,7 +82,12 @@ export default function ExtensionsFiltersPopover({
           value={categorySearch}
           onChange={setCategorySearch}
         />
-        {visibleCategories.map(category => (
+        {visibleCategories.length === 0 ? (
+          <CatalogFilterEmptyState
+            message={t("extensionsScreen.filters.noMatchingCategories")}
+            onClear={() => setCategorySearch("")}
+          />
+        ) : visibleCategories.map(category => (
           <CatalogFilterOptionRow
             key={category}
             label={t(`extension.categories.${category}`)}

@@ -28,18 +28,18 @@ type GenerationsToolbarPropsType =
     readonly statusScope: GenerationsStatusScopeType;
     readonly onStatusScopeChange: (statusScope: GenerationsStatusScopeType) => void;
     readonly statusCounts: GenerationsStatusCountsType;
-    readonly selectedStatus?: GenerationJobStatus;
-    readonly selectedExtensionId?: string;
-    readonly selectedAiModelTechnicalId?: string;
-    readonly selectedModality?: AiModelModality;
+    readonly selectedStatuses: readonly GenerationJobStatus[];
+    readonly selectedExtensionIds: readonly string[];
+    readonly selectedAiModelTechnicalIds: readonly string[];
+    readonly selectedModalities: readonly AiModelModality[];
     readonly statusFilterCounts: Readonly<Record<GenerationJobStatus, number>>;
     readonly extensionOptions: readonly GenerationFilterExtensionOptionType[];
     readonly modelOptions: readonly GenerationFilterModelOptionType[];
     readonly modalityCounts: Readonly<Record<AiModelModality, number>>;
-    readonly onSelectStatus: (status?: GenerationJobStatus) => void;
-    readonly onSelectExtension: (extensionId?: string) => void;
-    readonly onSelectModel: (technicalId?: string) => void;
-    readonly onSelectModality: (modality?: AiModelModality) => void;
+    readonly onToggleStatus: (status: GenerationJobStatus) => void;
+    readonly onToggleExtension: (extensionId: string) => void;
+    readonly onToggleModel: (technicalId: string) => void;
+    readonly onToggleModality: (modality: AiModelModality) => void;
     readonly onClearFilters: () => void;
     readonly viewMode: CatalogViewModeType;
     readonly onViewModeChange: (viewMode: CatalogViewModeType) => void;
@@ -55,18 +55,18 @@ export default function GenerationsToolbar({
   statusScope,
   onStatusScopeChange,
   statusCounts,
-  selectedStatus,
-  selectedExtensionId,
-  selectedAiModelTechnicalId,
-  selectedModality,
+  selectedStatuses,
+  selectedExtensionIds,
+  selectedAiModelTechnicalIds,
+  selectedModalities,
   statusFilterCounts,
   extensionOptions,
   modelOptions,
   modalityCounts,
-  onSelectStatus,
-  onSelectExtension,
-  onSelectModel,
-  onSelectModality,
+  onToggleStatus,
+  onToggleExtension,
+  onToggleModel,
+  onToggleModality,
   onClearFilters,
   viewMode,
   onViewModeChange,
@@ -130,18 +130,18 @@ export default function GenerationsToolbar({
       onSegmentChange={onStatusScopeChange}
       extraFilters={(
         <GenerationsFiltersPopover
-          selectedStatus={selectedStatus}
-          selectedExtensionId={selectedExtensionId}
-          selectedAiModelTechnicalId={selectedAiModelTechnicalId}
-          selectedModality={selectedModality}
+          selectedStatuses={selectedStatuses}
+          selectedExtensionIds={selectedExtensionIds}
+          selectedAiModelTechnicalIds={selectedAiModelTechnicalIds}
+          selectedModalities={selectedModalities}
           statusCounts={statusFilterCounts}
           extensionOptions={extensionOptions}
           modelOptions={modelOptions}
           modalityCounts={modalityCounts}
-          onSelectStatus={onSelectStatus}
-          onSelectExtension={onSelectExtension}
-          onSelectModel={onSelectModel}
-          onSelectModality={onSelectModality}
+          onToggleStatus={onToggleStatus}
+          onToggleExtension={onToggleExtension}
+          onToggleModel={onToggleModel}
+          onToggleModality={onToggleModality}
           onClearAll={onClearFilters}
         />
       )}
