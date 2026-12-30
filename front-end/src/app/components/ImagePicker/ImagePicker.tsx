@@ -14,7 +14,8 @@ import {
   CollectionsPickerTab,
   ImagePickerConstraintBadges,
   PickerOverlayPanel,
-  RecentImagesPickerTab
+  RecentImagesPickerTab,
+  RepositoriesPickerTab
 } from "./components";
 import { type ImagePickerConstraintsType, isSingleImageSelection } from "./ImagePickerUtils.ts";
 
@@ -26,7 +27,7 @@ type ImagePickerPropsType = {
   readonly onConfirm: (imageIds: string[]) => void;
 };
 
-type ImagePickerTabType = "recent" | "collections";
+type ImagePickerTabType = "recent" | "collections" | "repositories";
 
 const MAX_FOOTER_STACK_THUMBS = 3;
 
@@ -40,6 +41,7 @@ export default function ImagePicker({
   const [ t ] = useTranslation();
   const [ activeTab, setActiveTab ] = useState<ImagePickerTabType>("recent");
   const [ hasVisitedCollections, setHasVisitedCollections ] = useState<boolean>(false);
+  const [ hasVisitedRepositories, setHasVisitedRepositories ] = useState<boolean>(false);
   const [ draftIds, setDraftIds ] = useState<string[]>(() => [ ...initialSelectedIds ]);
 
   const countRange = constraints?.countRange;
@@ -116,6 +118,7 @@ export default function ImagePicker({
   }, [ isSelectionValid, draftIds, onConfirm ]);
 
   const CollectionsIcon = EntityIcons.collections;
+  const RepositoriesIcon = EntityIcons.repositories;
   const selectedCountLabel = maximumCount !== undefined
     ? t("imagePicker.selectedCountWithMax", { count: draftIds.length, max: maximumCount })
     : t("imagePicker.selectedCount", { count: draftIds.length });
@@ -129,12 +132,16 @@ export default function ImagePicker({
             value={activeTab}
             onChange={nextValue =>
             {
-              if (nextValue === "recent" || nextValue === "collections")
+              if (nextValue === "recent" || nextValue === "collections" || nextValue === "repositories")
               {
                 setActiveTab(nextValue);
                 if (nextValue === "collections")
                 {
                   setHasVisitedCollections(true);
+                }
+                else if (nextValue === "repositories")
+                {
+                  setHasVisitedRepositories(true);
                 }
               }
             }}
@@ -151,6 +158,12 @@ export default function ImagePicker({
                 leftSection={<CollectionsIcon size={Common.IconSmallSize} stroke={Common.IconStrokeSize}/>}
               >
                 {t("field.collections")}
+              </Tabs.Tab>
+              <Tabs.Tab
+                value="repositories"
+                leftSection={<RepositoriesIcon size={Common.IconSmallSize} stroke={Common.IconStrokeSize}/>}
+              >
+                {t("field.repositories")}
               </Tabs.Tab>
             </Tabs.List>
           </Tabs>
@@ -178,6 +191,17 @@ export default function ImagePicker({
           <PickerOverlayPanel isHidden={activeTab !== "collections"}>
             <CollectionsPickerTab
               isActive={activeTab === "collections"}
+              selectedIds={draftIds}
+              constraints={constraints}
+              onToggle={handleToggle}
+              onSelectMany={handleSelectMany}
+            />
+          </PickerOverlayPanel>
+        )}
+        {hasVisitedRepositories === true && (
+          <PickerOverlayPanel isHidden={activeTab !== "repositories"}>
+            <RepositoriesPickerTab
+              isActive={activeTab === "repositories"}
               selectedIds={draftIds}
               constraints={constraints}
               onToggle={handleToggle}

@@ -1,11 +1,11 @@
-.collectionsGrid
+.groupsGrid
 {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
   gap: var(--mantine-spacing-md);
 }
 
-.collectionCard
+.groupCard
 {
   border-radius: calc(var(--mantine-radius-md) + 2px);
   transition: background-color 120ms ease;
@@ -22,7 +22,7 @@
   }
 }
 
-.collectionMosaic
+.groupMosaic
 {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -33,13 +33,13 @@
   overflow: hidden;
 }
 
-.collectionMosaicSingle
+.groupMosaicSingle
 {
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
 }
 
-.collectionMosaicPair
+.groupMosaicPair
 {
   grid-template-columns: repeat(2, minmax(0, 1fr));
   grid-template-rows: minmax(0, 1fr);

@@ -3,3 +3,4 @@ export { default as ImagePickerConstraintBadges } from "./ImagePickerConstraintB
 export { default as ImagePickerGrid } from "./ImagePickerGrid/ImagePickerGrid.tsx";
 export { default as PickerOverlayPanel } from "./PickerOverlayPanel/PickerOverlayPanel.tsx";
 export { default as RecentImagesPickerTab } from "./RecentImagesPickerTab/RecentImagesPickerTab.tsx";
+export { default as RepositoriesPickerTab } from "./RepositoriesPickerTab/RepositoriesPickerTab.tsx";

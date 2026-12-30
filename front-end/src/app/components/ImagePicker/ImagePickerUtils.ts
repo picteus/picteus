@@ -1,4 +1,4 @@
-import { ImageFormat, SearchFilter, SearchSortingProperty } from "@picteus/ws-client";
+import { ImageFormat, SearchFilter, SearchOriginNature, SearchSortingProperty } from "@picteus/ws-client";
 import { type TFunction } from "i18next";
 
 
@@ -102,9 +102,37 @@ export function formatCountRangeHint(
   return undefined;
 }
 
+type ImagePickerEmptyStateScopeType = "library" | "collection" | "repository";
+
+const EMPTY_STATE_DESCRIPTION_KEYS: Record<ImagePickerEmptyStateScopeType, {
+  readonly tagsAndFormats: string;
+  readonly tags: string;
+  readonly formats: string;
+}> =
+  {
+    library:
+      {
+        tagsAndFormats: "imagePicker.emptyMatchingTagsAndFormatsDescription",
+        tags: "imagePicker.emptyMatchingTagsDescription",
+        formats: "imagePicker.emptyMatchingFormatsDescription"
+      },
+    collection:
+      {
+        tagsAndFormats: "imagePicker.emptyCollectionMatchingTagsAndFormatsDescription",
+        tags: "imagePicker.emptyCollectionMatchingTagsDescription",
+        formats: "imagePicker.emptyCollectionMatchingFormatsDescription"
+      },
+    repository:
+      {
+        tagsAndFormats: "imagePicker.emptyRepositoryMatchingTagsAndFormatsDescription",
+        tags: "imagePicker.emptyRepositoryMatchingTagsDescription",
+        formats: "imagePicker.emptyRepositoryMatchingFormatsDescription"
+      }
+  };
+
 export function resolveEmptyStateForConstraints(
   constraints: ImagePickerConstraintsType | undefined,
-  scope: "library" | "collection",
+  scope: ImagePickerEmptyStateScopeType,
   translate: TFunction
 ): ImagePickerEmptyStateType | undefined
 {
@@ -118,32 +146,24 @@ export function resolveEmptyStateForConstraints(
   }
 
   const title = translate("imagePicker.emptyMatchingConstraintsTitle");
+  const descriptionKeys = EMPTY_STATE_DESCRIPTION_KEYS[scope];
   if (hasTagFilter === true && hasFormatFilter === true)
   {
-    const key = scope === "collection"
-      ? "imagePicker.emptyCollectionMatchingTagsAndFormatsDescription"
-      : "imagePicker.emptyMatchingTagsAndFormatsDescription";
     return {
       title,
-      description: translate(key, { tags: withTags.join(", "), formats: formatsLabel })
+      description: translate(descriptionKeys.tagsAndFormats, { tags: withTags.join(", "), formats: formatsLabel })
     };
   }
   if (hasTagFilter === true)
   {
-    const key = scope === "collection"
-      ? "imagePicker.emptyCollectionMatchingTagsDescription"
-      : "imagePicker.emptyMatchingTagsDescription";
     return {
       title,
-      description: translate(key, { tags: withTags.join(", ") })
+      description: translate(descriptionKeys.tags, { tags: withTags.join(", ") })
     };
   }
-  const key = scope === "collection"
-    ? "imagePicker.emptyCollectionMatchingFormatsDescription"
-    : "imagePicker.emptyMatchingFormatsDescription";
   return {
     title,
-    description: translate(key, { formats: formatsLabel })
+    description: translate(descriptionKeys.formats, { formats: formatsLabel })
   };
 }
 
@@ -207,4 +227,20 @@ export function buildLibraryNewestFirstSearchFilter(constraints?: ImagePickerCon
         }
     };
   return buildSearchFilterWithConstraints(baseFilter, constraints) ?? baseFilter;
+}
+
+export function buildRepositorySearchFilter(repositoryId: string): SearchFilter
+{
+  return {
+    origin:
+      {
+        kind: SearchOriginNature.Repositories,
+        ids: [ repositoryId ]
+      },
+    sorting:
+      {
+        property: SearchSortingProperty.ImportDate,
+        isAscending: false
+      }
+  };
 }
