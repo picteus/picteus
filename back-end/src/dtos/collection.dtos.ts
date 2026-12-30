@@ -2,7 +2,7 @@ import { Expose, Type } from "class-transformer";
 import { IsDefined, IsInt, NotEquals, ValidateNested } from "class-validator";
 import { ApiProperty, ApiSchema } from "@nestjs/swagger";
 
-import { WithIdCreationDateNameComment } from "./common.dtos";
+import { type CollectionIdType, WithIdCreationDateNameComment } from "./common.dtos";
 import { SearchFilter } from "./search.dtos";
 
 
@@ -10,7 +10,7 @@ import { SearchFilter } from "./search.dtos";
 export class Collection extends WithIdCreationDateNameComment
 {
 
-  constructor(id: number, creationDate: number, modificationDate: number, name: string, comment: string | undefined, filter: SearchFilter)
+  constructor(id: CollectionIdType, creationDate: number, modificationDate: number, name: string, comment: string | undefined, filter: SearchFilter)
   {
     super(id, creationDate, name, comment);
     this.modificationDate = modificationDate;

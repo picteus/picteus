@@ -6,10 +6,12 @@ import {
   Dates,
   extensionIdPattern,
   extensionIdSchema,
+  type ExtensionIdType,
   FieldLengths,
   fileUrlPattern,
   namePattern,
   repositoryIdSchema,
+  type RepositoryIdType,
   toFilePath,
   uniqueIdPattern
 } from "./common.dtos";
@@ -102,7 +104,7 @@ export enum RepositoryState
 export class Repository extends Dates
 {
 
-  constructor(creationDate: number, modificationDate: number, id: string, extensionId: string | undefined, type: RepositoryLocationType, url: string, name: string, comment: string | undefined, mode: RepositoryMode, available: boolean, state: RepositoryState)
+  constructor(creationDate: number, modificationDate: number, id: RepositoryIdType, extensionId: ExtensionIdType | undefined, type: RepositoryLocationType, url: string, name: string, comment: string | undefined, mode: RepositoryMode, available: boolean, state: RepositoryState)
   {
     super(creationDate, modificationDate);
     this.id = id;
@@ -129,7 +131,7 @@ export class Repository extends Dates
   @MinLength(FieldLengths.l36)
   @MaxLength(FieldLengths.l36)
   @Expose()
-  readonly id: string;
+  readonly id: RepositoryIdType;
 
   @ApiProperty(
     {
@@ -144,7 +146,7 @@ export class Repository extends Dates
   @Matches(extensionIdPattern)
   @IsOptional()
   @Expose()
-  readonly extensionId?: string;
+  readonly extensionId?: ExtensionIdType;
 
   @ApiProperty(
     {
@@ -282,7 +284,7 @@ export enum RepositoryActivityKind
 export class RepositoryActivity
 {
 
-  constructor(id: string, kind: RepositoryActivityKind)
+  constructor(id: RepositoryIdType, kind: RepositoryActivityKind)
   {
     this.id = id;
     this.kind = kind;
@@ -301,7 +303,7 @@ export class RepositoryActivity
   @MinLength(FieldLengths.l36)
   @MaxLength(FieldLengths.l36)
   @Expose()
-  readonly id: string;
+  readonly id: RepositoryIdType;
 
   @ApiProperty(
     {

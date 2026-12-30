@@ -28,7 +28,9 @@ import {
   type ImageFeatureValue,
   ImageFormat,
   imageIdSchema,
+  type ImageIdType,
   repositoryIdSchema,
+  type RepositoryIdType,
   technicalSchema
 } from "./common.dtos";
 
@@ -566,7 +568,7 @@ export class BasisSearchOrigin
 export class SearchRepositoriesOrigin extends BasisSearchOrigin
 {
 
-  constructor(ids: string[])
+  constructor(ids: RepositoryIdType[])
   {
     super(SearchOriginKind.Repositories);
     this.ids = ids;
@@ -587,7 +589,7 @@ export class SearchRepositoriesOrigin extends BasisSearchOrigin
   @IsDefined()
   @NotEquals(null)
   @Expose()
-  readonly ids: string[];
+  readonly ids: RepositoryIdType[];
 
 }
 
@@ -595,7 +597,7 @@ export class SearchRepositoriesOrigin extends BasisSearchOrigin
 export class SearchImagesOrigin extends BasisSearchOrigin
 {
 
-  constructor(ids: string[])
+  constructor(ids: ImageIdType[])
   {
     super(SearchOriginKind.Images);
     this.ids = ids;
@@ -616,7 +618,7 @@ export class SearchImagesOrigin extends BasisSearchOrigin
   @IsDefined()
   @NotEquals(null)
   @Expose()
-  readonly ids: string[];
+  readonly ids: ImageIdType[];
 
 }
 

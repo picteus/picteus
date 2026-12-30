@@ -1217,6 +1217,116 @@ describe("Image with module", () =>
     }
   });
 
+  test("getReferences", async () =>
+  {
+    const imageController = base.getImageController();
+    const repositoryController = base.getRepositoryController();
+
+    {
+      // We assess with an unknown image identifier
+      const inexistentImageId = randomUUID();
+      await expect(async () =>
+      {
+        await imageController.getReferences(inexistentImageId);
+      }).rejects.toThrow(base.createInvalidIdError(inexistentImageId, "there is no image with that identifier"));
+    }
+
+    const extension = await base.prepareExtension();
+    const extensionId = extension.manifest.id;
+    const { repository, images: [ sourceImage, unrelatedImage ] } = await base.prepareRepositoryWithImages([ base.imageFeeder.pngImageFileName, base.imageFeeder.gifImageFileName ]);
+    const imageBytes = base.imageFeeder.readImage(base.imageFeeder.pngImageFileName);
+    const modelId = "reference-model";
+    const recipeSource = "picteus";
+
+    async function storeTestImage(name: string, parentId?: string): Promise<Image>
+    {
+      return await repositoryController.storeImage(
+        repository.id,
+        name,
+        undefined,
+        undefined,
+        parentId,
+        undefined,
+        undefined,
+        imageBytes
+      );
+    }
+
+    function createJsonRecipeFeature(promptText: string, inputAssets: string[], featureName?: string): ImageFeature
+    {
+      const recipe = new GenerationRecipe(
+        1,
+        [ modelId ],
+        new TextualPrompt(promptText),
+        undefined,
+        undefined,
+        recipeSource,
+        inputAssets
+      );
+      return new ImageFeature(ImageFeatureType.RECIPE, ImageFeatureFormat.JSON, featureName, JSON.stringify(recipe));
+    }
+
+    async function verifyReferences(
+      imageId: string,
+      expectedChildImageIds: string[],
+      expectedRecipeReferencingImageIds: string[]
+    ): Promise<void>
+    {
+      const references = await imageController.getReferences(imageId);
+      expect(references.childImageIds).toHaveLength(expectedChildImageIds.length);
+      expect(new Set(references.childImageIds)).toEqual(new Set(expectedChildImageIds));
+      expect(references.recipeReferencingImageIds).toHaveLength(expectedRecipeReferencingImageIds.length);
+      expect(new Set(references.recipeReferencingImageIds)).toEqual(new Set(expectedRecipeReferencingImageIds));
+      expect(references.generationJobIds).toEqual([]);
+    }
+
+    {
+      // We verify an image with no children, no referencing recipes, and no generation jobs returns empty lists
+      await verifyReferences(sourceImage.id, [], []);
+    }
+
+    const childImage = await storeTestImage("child-image", sourceImage.id);
+
+    {
+      // We verify childImageIds tracks parentId references independently from recipes and generation jobs
+      await verifyReferences(sourceImage.id, [ childImage.id ], []);
+      await verifyReferences(childImage.id, [], []);
+    }
+
+    {
+      // We verify recipeReferencingImageIds tracks JSON recipe inputAssets with distinctness and ignores prompt-only mentions
+      const recipeOnlyImage = await storeTestImage("recipe-only-image");
+      await imageController.setFeatures(
+        Base.allPolicyContext,
+        recipeOnlyImage.id,
+        extensionId,
+        [
+          createJsonRecipeFeature("Primary upscale", [ sourceImage.id, sourceImage.id ], "primary"),
+          createJsonRecipeFeature("Secondary upscale", [ sourceImage.id, sourceImage.id ], "secondary")
+        ]
+      );
+      await imageController.setFeatures(
+        Base.allPolicyContext,
+        unrelatedImage.id,
+        extensionId,
+        [ createJsonRecipeFeature(`Mentions ${sourceImage.id} in prompt text only`, [ unrelatedImage.id ]) ]
+      );
+
+      await verifyReferences(sourceImage.id, [ childImage.id ], [ recipeOnlyImage.id ]);
+
+      // We attach a referencing JSON recipe to childImage as well and verify both childImageIds and recipeReferencingImageIds reflect it
+      await imageController.setFeatures(
+        Base.allPolicyContext,
+        childImage.id,
+        extensionId,
+        [ createJsonRecipeFeature("Refine", [ sourceImage.id ]) ]
+      );
+
+      await verifyReferences(sourceImage.id, [ childImage.id ], [ childImage.id, recipeOnlyImage.id ]);
+      await verifyReferences(unrelatedImage.id, [], [ unrelatedImage.id ]);
+    }
+  });
+
   test("modify", async () =>
   {
     const { image } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName);

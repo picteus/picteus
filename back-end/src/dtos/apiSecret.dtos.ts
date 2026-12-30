@@ -2,7 +2,7 @@ import { Expose, Type } from "class-transformer";
 import { IsDefined, IsEnum, IsInt, IsOptional, IsString, MaxLength, MinLength, NotEquals } from "class-validator";
 import { ApiProperty, ApiSchema } from "@nestjs/swagger";
 
-import { FieldLengths, WithIdCreationDateNameComment } from "./common.dtos";
+import { type ApiSecretIdType, FieldLengths, WithIdCreationDateNameComment } from "./common.dtos";
 
 
 export enum ApiSecretType
@@ -15,7 +15,7 @@ export enum ApiSecretType
 export class ApiSecretSummary extends WithIdCreationDateNameComment
 {
 
-  constructor(id: number, type: ApiSecretType, creationDate: number, expirationDate: number | undefined, name: string, comment?: string)
+  constructor(id: ApiSecretIdType, type: ApiSecretType, creationDate: number, expirationDate: number | undefined, name: string, comment?: string)
   {
     super(id, creationDate, name, comment);
     this.type = type;
@@ -60,7 +60,7 @@ export const apiScopesSeparator = ",";
 export class ApiSecret extends ApiSecretSummary
 {
 
-  constructor(id: number, type: ApiSecretType, creationDate: number, expirationDate: number | undefined, name: string, comment: string | undefined, scope: string | undefined, value: string)
+  constructor(id: ApiSecretIdType, type: ApiSecretType, creationDate: number, expirationDate: number | undefined, name: string, comment: string | undefined, scope: string | undefined, value: string)
   {
     super(id, type, creationDate, expirationDate, name, comment);
     this.scope = scope;

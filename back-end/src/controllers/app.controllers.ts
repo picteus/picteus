@@ -55,6 +55,7 @@ import {
   aiModelTechnicalIdSchema,
   alphaNumericPlusPattern,
   ApiSecret,
+  type ApiSecretIdType,
   ApiSecretSummary,
   ApiSecretType,
   ApplicationConfiguration,
@@ -65,6 +66,7 @@ import {
   attachmentUriSchema,
   CaptionInstruction,
   Collection,
+  type CollectionIdType,
   CommandEntity,
   ComputedImageFormat,
   CreateGenerationJob,
@@ -97,6 +99,7 @@ import {
   GenerationJobCompletedReport,
   GenerationJobFailedReport,
   generationJobIdSchema,
+  type GenerationJobIdType,
   GenerationJobProgressReport,
   type GenerationJobReport,
   GenerationJobReportKind,
@@ -111,12 +114,13 @@ import {
   ImageFeature,
   ImageFormat,
   imageIdSchema,
+  type ImageIdType,
   ImageMediaUrl,
   ImageMetadata,
+  ImageReferences,
   ImageResizeRender,
   ImageTag,
   integerIdSchema,
-  type IntegerIdType,
   Json,
   KeyedDiagnostic,
   ManifestCapabilityId,
@@ -128,6 +132,7 @@ import {
   RepositoryActivities,
   RepositoryActivity,
   repositoryIdSchema,
+  type RepositoryIdType,
   RepositoryList,
   RepositoryLocationType,
   RepositoryMode,
@@ -497,7 +502,7 @@ export class ApiSecretController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ApiSecretRead ]))
-  async get(@Param("id") id: number): Promise<ApiSecret>
+  async get(@Param("id") id: ApiSecretIdType): Promise<ApiSecret>
   {
     return await this.apiSecretService.get(id);
   }
@@ -520,7 +525,7 @@ export class ApiSecretController
   @HttpCode(NO_CONTENT)
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.ApiSecretWrite ]))
-  async delete(@Param("id") id: number): Promise<void>
+  async delete(@Param("id") id: ApiSecretIdType): Promise<void>
   {
     return await this.apiSecretService.delete(id);
   }
@@ -1612,7 +1617,7 @@ export class RepositoryController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.RepositoryRead ]))
-  async get(@Param("id") id: string): Promise<Repository>
+  async get(@Param("id") id: RepositoryIdType): Promise<Repository>
   {
     return await this.repositoryService.get(id);
   }
@@ -1700,7 +1705,7 @@ export class RepositoryController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.RepositoryManage ]))
-  async update(@Param("id") id: string, @Query("name") name?: string, @Query("comment") comment?: string): Promise<Repository>
+  async update(@Param("id") id: RepositoryIdType, @Query("name") name?: string, @Query("comment") comment?: string): Promise<Repository>
   {
     return await this.repositoryService.update(id, name, comment);
   }
@@ -1741,7 +1746,7 @@ export class RepositoryController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.RepositoryEnsure ]))
-  async ensure(@RequestPolicyContext() policyContext: PolicyContext, @Query("extensionId") extensionId: string, @Query("name") name: string, @Query("comment") comment?: string): Promise<Repository>
+  async ensure(@RequestPolicyContext() policyContext: PolicyContext, @Query("extensionId") extensionId: ExtensionIdType, @Query("name") name: string, @Query("comment") comment?: string): Promise<Repository>
   {
     checkExtensionOwnership(policyContext, extensionId);
     return await this.repositoryService.ensure(extensionId, name, comment);
@@ -1782,7 +1787,7 @@ export class RepositoryController
   @HttpCode(NO_CONTENT)
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.RepositoryManage ]))
-  async synchronize(@Param("id") id: string): Promise<void>
+  async synchronize(@Param("id") id: RepositoryIdType): Promise<void>
   {
     return await this.repositoryService.synchronize(id);
   }
@@ -1810,7 +1815,7 @@ export class RepositoryController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.RepositoryManage ]))
-  async setMode(@Param("id") id: string, @Query("mode") mode: RepositoryMode): Promise<Repository>
+  async setMode(@Param("id") id: RepositoryIdType, @Query("mode") mode: RepositoryMode): Promise<Repository>
   {
     return await this.repositoryService.setMode(id, mode);
   }
@@ -1828,7 +1833,7 @@ export class RepositoryController
   @HttpCode(NO_CONTENT)
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.RepositoryWrite ]))
-  async delete(@Param("id") id: string): Promise<void>
+  async delete(@Param("id") id: RepositoryIdType): Promise<void>
   {
     const repository = await this.repositoryService.get(id);
     return await this.repositoryService.delete(repository);
@@ -1976,7 +1981,7 @@ export class RepositoryController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.RepositoryWrite ]))
-  async renameImage(@Param("id") id: string, @Query("imageId") imageId: string, @Query("nameWithoutExtension") nameWithoutExtension: string, @Query("relativeDirectoryPath") relativeDirectoryPath: string | undefined): Promise<Image>
+  async renameImage(@Param("id") id: RepositoryIdType, @Query("imageId") imageId: ImageIdType, @Query("nameWithoutExtension") nameWithoutExtension: string, @Query("relativeDirectoryPath") relativeDirectoryPath: string | undefined): Promise<Image>
   {
     return await this.repositoryService.renameImage(id, imageId, nameWithoutExtension, relativeDirectoryPath);
   }
@@ -2058,7 +2063,7 @@ export class RepositoryController
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.RepositoryStoreImage ]))
   @Throttle({ default: { ttl: 1_000, limit: 10 } })
-  async storeImage(@Param("id") id: string, @Query("nameWithoutExtension") nameWithoutExtension: string | undefined, @Query("relativeDirectoryPath") relativeDirectoryPath: string | undefined, @Query("applicationMetadata"/*, StringifiedJsonPipeTransform<ApplicationMetadata>*/) applicationMetadata: /*ApplicationMetadata*/string | undefined, @Query("parentId") parentId: string | undefined, @Query("sourceUrl") sourceUrl: string | undefined, @Query("inceptionDate", new ParseIntPipe({ optional: true })) inceptionDate: number | undefined, @Body() buffer: Buffer): Promise<Image>
+  async storeImage(@Param("id") id: RepositoryIdType, @Query("nameWithoutExtension") nameWithoutExtension: string | undefined, @Query("relativeDirectoryPath") relativeDirectoryPath: string | undefined, @Query("applicationMetadata"/*, StringifiedJsonPipeTransform<ApplicationMetadata>*/) applicationMetadata: /*ApplicationMetadata*/string | undefined, @Query("parentId") parentId: ImageIdType | undefined, @Query("sourceUrl") sourceUrl: string | undefined, @Query("inceptionDate", new ParseIntPipe({ optional: true })) inceptionDate: number | undefined, @Body() buffer: Buffer): Promise<Image>
   {
     return await this.repositoryService.storeImage(id, buffer, nameWithoutExtension, relativeDirectoryPath, applicationMetadata, parentId, sourceUrl, inceptionDate);
   }
@@ -2167,7 +2172,7 @@ export class CollectionController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.CollectionRead ]))
-  async get(@Param("id") id: IntegerIdType): Promise<Collection>
+  async get(@Param("id") id: CollectionIdType): Promise<Collection>
   {
     return this.collectionService.get(id);
   }
@@ -2216,7 +2221,7 @@ export class CollectionController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.CollectionWrite ]))
-  async update(@Param("id") id: IntegerIdType, @Query("name") name?: string, @Query("comment") comment?: string, @Body() filter?: SearchFilter): Promise<Collection>
+  async update(@Param("id") id: CollectionIdType, @Query("name") name?: string, @Query("comment") comment?: string, @Body() filter?: SearchFilter): Promise<Collection>
   {
     return this.collectionService.update(id, name, comment, filter);
   }
@@ -2239,7 +2244,7 @@ export class CollectionController
   @HttpCode(NO_CONTENT)
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.CollectionWrite ]))
-  async delete(@Param("id") id: IntegerIdType): Promise<void>
+  async delete(@Param("id") id: CollectionIdType): Promise<void>
   {
     return this.collectionService.delete(id);
   }
@@ -2400,7 +2405,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async searchFeatures(@Query("extensionIds", new ArrayValidationPipe<ExtensionIdType>()) extensionIds: string[] | undefined, @Body() parameters: SearchParameters): Promise<SearchFeaturesResult>
+  async searchFeatures(@Query("extensionIds", new ArrayValidationPipe<ExtensionIdType>()) extensionIds: ExtensionIdType[] | undefined, @Body() parameters: SearchParameters): Promise<SearchFeaturesResult>
   {
     return await this.imageService.searchForImageFeatures(parameters, extensionIds);
   }
@@ -2428,7 +2433,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async searchTags(@Query("extensionIds", new ArrayValidationPipe<ExtensionIdType>()) extensionIds: string[] | undefined, @Body() parameters: SearchParameters): Promise<SearchTagsResult>
+  async searchTags(@Query("extensionIds", new ArrayValidationPipe<ExtensionIdType>()) extensionIds: ExtensionIdType[] | undefined, @Body() parameters: SearchParameters): Promise<SearchTagsResult>
   {
     return await this.imageService.searchForImageTags(parameters, extensionIds);
   }
@@ -2483,7 +2488,7 @@ export class ImageController
   @HttpCode(NO_CONTENT)
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withAllPolicies([ ApiScope.ImageTagWrite, ApiScope.ImageFeatureWrite, ApiScope.ImageEmbeddingWrite ]))
-  async searchRunCapabilities(@Query("extensionIds", new ArrayValidationPipe<ExtensionIdType>()) extensionIds: string[] | undefined, @Body() parameters: SearchParameters, @Query("capabilityIds", new ArrayValidationPipe<ManifestCapabilityId>()) capabilityIds: ManifestCapabilityId[] | undefined): Promise<void>
+  async searchRunCapabilities(@Query("extensionIds", new ArrayValidationPipe<ExtensionIdType>()) extensionIds: ExtensionIdType[] | undefined, @Body() parameters: SearchParameters, @Query("capabilityIds", new ArrayValidationPipe<ManifestCapabilityId>()) capabilityIds: ManifestCapabilityId[] | undefined): Promise<void>
   {
     return await this.imageService.searchForRunningCapabilities(parameters, extensionIds, capabilityIds);
   }
@@ -2504,7 +2509,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async get(@Param("id") id: string): Promise<Image>
+  async get(@Param("id") id: ImageIdType): Promise<Image>
   {
     return await this.imageService.get(id);
   }
@@ -2537,7 +2542,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withAllPolicies([ ApiScope.ImageTagWrite, ApiScope.ImageFeatureWrite, ApiScope.ImageEmbeddingWrite ]))
-  async runCapabilities(@Param("id") id: string, @Query("extensionIds", new ArrayValidationPipe<ExtensionIdType>()) extensionIds: string[] | undefined, @Query("capabilityIds", new ArrayValidationPipe<ManifestCapabilityId>()) capabilityIds: ManifestCapabilityId[] | undefined): Promise<Image>
+  async runCapabilities(@Param("id") id: ImageIdType, @Query("extensionIds", new ArrayValidationPipe<ExtensionIdType>()) extensionIds: ExtensionIdType[] | undefined, @Query("capabilityIds", new ArrayValidationPipe<ManifestCapabilityId>()) capabilityIds: ManifestCapabilityId[] | undefined): Promise<Image>
   {
     return await this.imageService.runCapability(id, extensionIds, capabilityIds);
   }
@@ -2564,7 +2569,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageBitmapWrite ]))
-  async modify(@Param("id") id: string, @Body() buffer: Buffer): Promise<Image>
+  async modify(@Param("id") id: ImageIdType, @Body() buffer: Buffer): Promise<Image>
   {
     return await this.imageService.modify(id, buffer);
   }
@@ -2586,7 +2591,7 @@ export class ImageController
   @HttpCode(NO_CONTENT)
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageDelete ]))
-  async delete(@Param("id") id: string, @Query("shouldDeleteFile", new ParseBoolPipe({ optional: true })) shouldDeleteFile?: boolean): Promise<void>
+  async delete(@Param("id") id: ImageIdType, @Query("shouldDeleteFile", new ParseBoolPipe({ optional: true })) shouldDeleteFile?: boolean): Promise<void>
   {
     await this.imageService.delete(id, shouldDeleteFile ?? false);
   }
@@ -2642,7 +2647,7 @@ export class ImageController
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
   @ApiProduces(...imageSupportedMimeTypes)
-  async download(@Param("id") id: string, @Query("format") format?: ImageFormat, @Query("width", new ParseIntPipe({ optional: true })) width?: number, @Query("height", new ParseIntPipe({ optional: true })) height?: number, @Query("resizeRender") resizeRender?: ImageResizeRender, @Query("stripMetadata", new ParseBoolPipe({ optional: true })) stripMetadata?: boolean): Promise<StreamableFile>
+  async download(@Param("id") id: ImageIdType, @Query("format") format?: ImageFormat, @Query("width", new ParseIntPipe({ optional: true })) width?: number, @Query("height", new ParseIntPipe({ optional: true })) height?: number, @Query("resizeRender") resizeRender?: ImageResizeRender, @Query("stripMetadata", new ParseBoolPipe({ optional: true })) stripMetadata?: boolean): Promise<StreamableFile>
   {
     return await this.imageService.download(id, format, width, height, resizeRender, stripMetadata);
   }
@@ -2664,7 +2669,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async mediaUrl(@Param("id") id: string, @Query(DeepObjectPipeTransform<ImageMediaUrlQuery>) query?: ImageMediaUrlQuery): Promise<ImageMediaUrl>
+  async mediaUrl(@Param("id") id: ImageIdType, @Query(DeepObjectPipeTransform<ImageMediaUrlQuery>) query?: ImageMediaUrlQuery): Promise<ImageMediaUrl>
   {
     return await this.imageService.mediaUrl(id, {
       format: query?.format,
@@ -2690,7 +2695,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async getMetadata(@Param("id") id: string): Promise<ImageMetadata>
+  async getMetadata(@Param("id") id: ImageIdType): Promise<ImageMetadata>
   {
     return await this.imageService.getMetadata(id);
   }
@@ -2711,7 +2716,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async getApplicationMetadata(@Param("id") id: string): Promise<ApplicationMetadata>
+  async getApplicationMetadata(@Param("id") id: ImageIdType): Promise<ApplicationMetadata>
   {
     return await this.imageService.getApplicationMetadata(id);
   }
@@ -2758,7 +2763,7 @@ export class ImageController
   @HttpCode(NO_CONTENT)
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageApplicationMetadataWrite ]))
-  async setApplicationMetadata(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Query("extensionId") extensionId: ExtensionIdType, @Body(new ParseArrayPipe({ exceptionFactory })) values: (GenerationRecipe | Json)[]): Promise<void>
+  async setApplicationMetadata(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ImageIdType, @Query("extensionId") extensionId: ExtensionIdType, @Body(new ParseArrayPipe({ exceptionFactory })) values: (GenerationRecipe | Json)[]): Promise<void>
   {
     checkExtensionOwnership(policyContext, extensionId);
     return await this.imageService.setApplicationMetadata(id, extensionId, values);
@@ -2782,7 +2787,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async getFeatures(@Param("id") id: ExtensionIdType, @Query("extensionId") extensionId: string): Promise<ImageFeature[]>
+  async getFeatures(@Param("id") id: ImageIdType, @Query("extensionId") extensionId: ExtensionIdType): Promise<ImageFeature[]>
   {
     return await this.imageService.getFeatures(id, extensionId);
   }
@@ -2804,7 +2809,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async getAllFeatures(@Param("id") id: string): Promise<ExtensionImageFeature []>
+  async getAllFeatures(@Param("id") id: ImageIdType): Promise<ExtensionImageFeature []>
   {
     return await this.imageService.getAllFeatures(id);
   }
@@ -2838,7 +2843,7 @@ export class ImageController
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageFeatureWrite ]))
   // The usage of the "ParseArrayPipe" object is necessary for enabling the validation and discussed at https://stackoverflow.com/a/73468385/808618
-  async setFeatures(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Query("extensionId") extensionId: ExtensionIdType, @Body(new ParseArrayPipe({
+  async setFeatures(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ImageIdType, @Query("extensionId") extensionId: ExtensionIdType, @Body(new ParseArrayPipe({
     items: ImageFeature, exceptionFactory
   })) features: ImageFeature[]): Promise<void>
   {
@@ -2874,7 +2879,7 @@ export class ImageController
   @HttpCode(NO_CONTENT)
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageFeatureWrite ]))
-  async ensureFeatures(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Query("extensionId") extensionId: ExtensionIdType, @Body(new ParseArrayPipe({
+  async ensureFeatures(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ImageIdType, @Query("extensionId") extensionId: ExtensionIdType, @Body(new ParseArrayPipe({
     items: ImageFeature, exceptionFactory
   })) features: ImageFeature[]): Promise<void>
   {
@@ -2901,7 +2906,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async getTags(@Param("id") id: string, @Query("extensionId") extensionId: ExtensionIdType): Promise<ImageTag[]>
+  async getTags(@Param("id") id: ImageIdType, @Query("extensionId") extensionId: ExtensionIdType): Promise<ImageTag[]>
   {
     return await this.imageService.getTags(id, extensionId);
   }
@@ -2923,7 +2928,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async getAllTags(@Param("id") id: string): Promise<ExtensionImageTag []>
+  async getAllTags(@Param("id") id: ImageIdType): Promise<ExtensionImageTag []>
   {
     return await this.imageService.getAllTags(id);
   }
@@ -2966,7 +2971,7 @@ export class ImageController
   @HttpCode(NO_CONTENT)
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageTagWrite ]))
-  async setTags(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Query("extensionId") extensionId: ExtensionIdType, @Body() tags: ImageTag[]): Promise<void>
+  async setTags(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ImageIdType, @Query("extensionId") extensionId: ExtensionIdType, @Body() tags: ImageTag[]): Promise<void>
   {
     checkExtensionOwnership(policyContext, extensionId);
     return await this.imageService.setTags(id, extensionId, tags, false);
@@ -3000,7 +3005,7 @@ export class ImageController
   @HttpCode(NO_CONTENT)
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageTagWrite ]))
-  async ensureTags(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Query("extensionId") extensionId: ExtensionIdType, @Body() tags: ImageTag[]): Promise<void>
+  async ensureTags(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ImageIdType, @Query("extensionId") extensionId: ExtensionIdType, @Body() tags: ImageTag[]): Promise<void>
   {
     checkExtensionOwnership(policyContext, extensionId);
     return await this.imageService.setTags(id, extensionId, tags, true);
@@ -3023,7 +3028,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async getAllRecipes(@Param("id") id: string): Promise<GenerationRecipe[]>
+  async getAllRecipes(@Param("id") id: ImageIdType): Promise<GenerationRecipe[]>
   {
     return await this.imageService.getAllRecipes(id);
   }
@@ -3045,7 +3050,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async getAllEmbeddings(@Param("id") id: string): Promise<ExtensionImageEmbeddings []>
+  async getAllEmbeddings(@Param("id") id: ImageIdType): Promise<ExtensionImageEmbeddings []>
   {
     return await this.imageService.getAllEmbeddings(id);
   }
@@ -3077,7 +3082,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async getEmbeddings(@Param("id") id: string, @Query("extensionId") extensionId: ExtensionIdType): Promise<ExtensionImageEmbeddings>
+  async getEmbeddings(@Param("id") id: ImageIdType, @Query("extensionId") extensionId: ExtensionIdType): Promise<ExtensionImageEmbeddings>
   {
     return await this.imageService.getEmbeddings(id, extensionId);
   }
@@ -3114,7 +3119,7 @@ export class ImageController
   @HttpCode(NO_CONTENT)
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageEmbeddingWrite ]))
-  async setEmbeddings(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Query("extensionId") extensionId: ExtensionIdType, @Body(new ParseArrayPipe({ items: ImageEmbedding })) embeddings: ImageEmbedding[]): Promise<void>
+  async setEmbeddings(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ImageIdType, @Query("extensionId") extensionId: ExtensionIdType, @Body(new ParseArrayPipe({ items: ImageEmbedding })) embeddings: ImageEmbedding[]): Promise<void>
   {
     checkExtensionOwnership(policyContext, extensionId);
     return await this.imageService.setEmbeddings(id, extensionId, embeddings);
@@ -3148,7 +3153,7 @@ export class ImageController
   @HttpCode(NO_CONTENT)
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageEmbeddingWrite ]))
-  async ensureEmbeddings(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Query("extensionId") extensionId: ExtensionIdType, @Body(new ParseArrayPipe({
+  async ensureEmbeddings(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: ImageIdType, @Query("extensionId") extensionId: ExtensionIdType, @Body(new ParseArrayPipe({
     items: ImageEmbedding,
     exceptionFactory
   })) embeddings: ImageEmbedding[]): Promise<void>
@@ -3194,7 +3199,7 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async closestImages(@Param("id") id: string, @Query("extensionId") extensionId: ExtensionIdType, @Query("aiModelTechnicalId") aiModelTechnicalId: string, @Query("count", ParseIntPipe) count: number): Promise<ImageDistances>
+  async closestImages(@Param("id") id: ImageIdType, @Query("extensionId") extensionId: ExtensionIdType, @Query("aiModelTechnicalId") aiModelTechnicalId: string, @Query("count", ParseIntPipe) count: number): Promise<ImageDistances>
   {
     return await this.imageService.closestImages(id, extensionId, aiModelTechnicalId, count);
   }
@@ -3215,9 +3220,30 @@ export class ImageController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
-  async getCollectionIds(@Param("id") id: string): Promise<IntegerIdType[]>
+  async getCollectionIds(@Param("id") id: ImageIdType): Promise<CollectionIdType[]>
   {
     return await this.imageService.getCollectionIds(id);
+  }
+
+  @Get(":id/references")
+  @ApiOperation(
+    {
+      summary: "Gets the references to an image",
+      description: "Returns the identifiers of images and generation jobs referencing this image."
+    }
+  )
+  @ApiParam({ name: "id", description: "The image identifier", schema: imageIdSchema, required: true })
+  @ApiResponse(
+    {
+      status: OK,
+      description: "The image references",
+      type: ImageReferences
+    }
+  )
+  @CheckPolicies(withOneOfPolicies([ ApiScope.ImageRead ]))
+  async getReferences(@Param("id") id: ImageIdType): Promise<ImageReferences>
+  {
+    return await this.imageService.getReferences(id);
   }
 
   @Put("closestEmbeddingsImages")
@@ -3413,7 +3439,7 @@ export class ImageAttachmentController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.ImageAttachmentWrite ]))
-  async create(@RequestPolicyContext() policyContext: PolicyContext, @Query("imageId") imageId: string, @Query("extensionId") extensionId: ExtensionIdType, @Query("mimeType") mimeType: string, @Body() payload: Buffer): Promise<string>
+  async create(@RequestPolicyContext() policyContext: PolicyContext, @Query("imageId") imageId: ImageIdType, @Query("extensionId") extensionId: ExtensionIdType, @Query("mimeType") mimeType: string, @Body() payload: Buffer): Promise<string>
   {
     checkExtensionOwnership(policyContext, extensionId);
     return this.imageAttachmentService.create(imageId, extensionId, mimeType, payload);
@@ -3537,6 +3563,14 @@ export class GenerationController
   )
   @ApiQuery(
     {
+      name: "inputAssetId",
+      description: "The input asset identifier filter",
+      schema: generationAssetIdSchema,
+      required: false
+    }
+  )
+  @ApiQuery(
+    {
       name: "outputAssetId",
       description: "The stored output asset identifier filter",
       schema: generationAssetIdSchema,
@@ -3582,9 +3616,10 @@ export class GenerationController
   @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationRead ]))
   async list(
     @Query("status") status?: GenerationJobStatus,
-    @Query("extensionId") extensionId?: string,
+    @Query("extensionId") extensionId?: ExtensionIdType,
     @Query("aiModelTechnicalId") aiModelTechnicalId?: string,
     @Query("modality") modality?: AiModelModality,
+    @Query("inputAssetId") inputAssetId?: string,
     @Query("outputAssetId") outputAssetId?: string,
     @Query("outputAssetKind") outputAssetKind?: AssetKind,
     @Query("skip", new ParseIntPipe({ optional: true })) skip?: number,
@@ -3596,6 +3631,7 @@ export class GenerationController
       extensionId,
       aiModelTechnicalId,
       modality,
+      inputAssetId,
       outputAssetId,
       outputAssetKind,
       skip,
@@ -3626,7 +3662,7 @@ export class GenerationController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationRead ]))
-  async get(@Param("id") id: string): Promise<GenerationJob>
+  async get(@Param("id") id: GenerationJobIdType): Promise<GenerationJob>
   {
     return await this.generationService.get(id);
   }
@@ -3654,7 +3690,7 @@ export class GenerationController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationWrite ]))
-  async cancel(@Param("id") id: string): Promise<GenerationJob>
+  async cancel(@Param("id") id: GenerationJobIdType): Promise<GenerationJob>
   {
     return await this.generationService.cancel(id);
   }
@@ -3683,7 +3719,7 @@ export class GenerationController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationWrite ]))
-  async retry(@Param("id") id: string): Promise<GenerationJob>
+  async retry(@Param("id") id: GenerationJobIdType): Promise<GenerationJob>
   {
     return await this.generationService.retry(id);
   }
@@ -3706,7 +3742,7 @@ export class GenerationController
   )
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationWrite ]))
-  async delete(@Param("id") id: string): Promise<void>
+  async delete(@Param("id") id: GenerationJobIdType): Promise<void>
   {
     await this.generationService.delete(id);
   }
@@ -3736,7 +3772,7 @@ export class GenerationController
   )
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationReport ]))
-  async submit(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Body() submit: GenerationJobSubmit): Promise<void>
+  async submit(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: GenerationJobIdType, @Body() submit: GenerationJobSubmit): Promise<void>
   {
     await this.generationService.submit(id, policyContext.extensionId, submit);
   }
@@ -3784,7 +3820,7 @@ export class GenerationController
   )
   @ApiResponse(noContentApiResponseOptions)
   @CheckPolicies(withOneOfPolicies([ ApiScope.GenerationReport ]))
-  async report(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: string, @Body(new DiscriminatedUnionValidationPipe<GenerationJobReport>(
+  async report(@RequestPolicyContext() policyContext: PolicyContext, @Param("id") id: GenerationJobIdType, @Body(new DiscriminatedUnionValidationPipe<GenerationJobReport>(
     "kind", {
       [GenerationJobReportKind.Progress]: GenerationJobProgressReport,
       [GenerationJobReportKind.Completed]: GenerationJobCompletedReport,

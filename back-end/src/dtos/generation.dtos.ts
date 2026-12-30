@@ -28,9 +28,12 @@ import {
   type ExtensionIdType,
   FieldLengths,
   generateItemsResultClass,
+  generationJobIdSchema,
+  type GenerationJobIdType,
   ImageFormat,
   type Json,
   repositoryIdSchema,
+  type RepositoryIdType,
   shortTechnicalIdPattern,
   shortTechnicalSchema,
   technicalVeryLongRelaxedPattern,
@@ -79,15 +82,7 @@ export enum GenerationJobReportKind
   Failed = "failed"
 }
 
-export const generationJobIdSchema: SchemaObject =
-  {
-    description: "A generation job identifier",
-    type: "string",
-    pattern: uniqueIdPattern,
-    minLength: FieldLengths.l36,
-    maxLength: FieldLengths.l36,
-    example: "b3a6c1d2-4e5f-6789-abcd-ef0123456789"
-  };
+export { generationJobIdSchema };
 
 export const generationAssetIdSchema: SchemaObject =
   {
@@ -446,7 +441,7 @@ export class GenerationJobUsage
 export class CreateGenerationJob
 {
 
-  constructor(extensionId: ExtensionIdType, aiModelTechnicalId: string, modality: AiModelModality, prompt?: string, outputFormat?: string, outputCount?: number, inputSlots?: GenerationJobInputSlot[], targetRepositoryId?: string, parameters?: Json)
+  constructor(extensionId: ExtensionIdType, aiModelTechnicalId: string, modality: AiModelModality, prompt?: string, outputFormat?: string, outputCount?: number, inputSlots?: GenerationJobInputSlot[], targetRepositoryId?: RepositoryIdType, parameters?: Json)
   {
     this.extensionId = extensionId;
     this.aiModelTechnicalId = aiModelTechnicalId;
@@ -584,7 +579,7 @@ export class CreateGenerationJob
   @Matches(uniqueIdPattern)
   @IsOptional()
   @Expose()
-  readonly targetRepositoryId?: string;
+  readonly targetRepositoryId?: RepositoryIdType;
 
   @ApiProperty(
     {
@@ -605,7 +600,7 @@ export class GenerationJob
 {
 
   constructor(
-    id: string,
+    id: GenerationJobIdType,
     extensionId: ExtensionIdType,
     aiModelTechnicalId: string,
     aiModelName: string,
@@ -620,7 +615,7 @@ export class GenerationJob
     progress?: GenerationJobProgress,
     prompt?: string,
     outputFormat?: string,
-    targetRepositoryId?: string,
+    targetRepositoryId?: RepositoryIdType,
     parameters?: Json,
     providerJobId?: string,
     usage?: GenerationJobUsage,
@@ -661,7 +656,7 @@ export class GenerationJob
     }
   )
   @Expose()
-  readonly id: string;
+  readonly id: GenerationJobIdType;
 
   @ApiProperty(
     {
@@ -799,7 +794,7 @@ export class GenerationJob
     }
   )
   @Expose()
-  readonly targetRepositoryId?: string;
+  readonly targetRepositoryId?: RepositoryIdType;
 
   @ApiProperty(
     {

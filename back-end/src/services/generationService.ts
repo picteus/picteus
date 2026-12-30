@@ -23,6 +23,7 @@ import {
   GenerationJobCompletedReport,
   GenerationJobError,
   GenerationJobFailedReport,
+  type GenerationJobIdType,
   GenerationJobInputSlot,
   GenerationJobProgress,
   GenerationJobProgressReport,
@@ -93,6 +94,8 @@ export interface ListGenerationJobsOptions
 
   readonly modality?: AiModelModality;
 
+  readonly inputAssetId?: string;
+
   readonly outputAssetId?: string;
 
   readonly outputAssetKind?: AssetKind;
@@ -107,17 +110,15 @@ export interface ListGenerationJobsOptions
 export class GenerationService implements OnModuleInit, OnModuleDestroy
 {
 
-  private static readonly terminalJobStatuses: ReadonlySet<GenerationJobStatus> = new Set<GenerationJobStatus>([
-    GenerationJobStatus.Completed,
-    GenerationJobStatus.Failed,
-    GenerationJobStatus.Cancelled
-  ]);
+  private static readonly tableIdentifier = Prisma.raw(`"${Prisma.ModelName.GenerationJob}"`);
 
-  private static readonly finalizableJobStatuses: ReadonlySet<GenerationJobStatus> = new Set<GenerationJobStatus>([
-    GenerationJobStatus.Running,
-    GenerationJobStatus.Polling,
-    GenerationJobStatus.Cancelling
-  ]);
+  private static readonly idColumnIdentifier = Prisma.raw(`"${Prisma.GenerationJobScalarFieldEnum.id}"`);
+
+  private static readonly assetIdJsonPath = `$.${"id" satisfies keyof GenerationAssetReference}`;
+
+  private static readonly terminalJobStatuses: ReadonlySet<GenerationJobStatus> = new Set<GenerationJobStatus>([ GenerationJobStatus.Completed, GenerationJobStatus.Failed, GenerationJobStatus.Cancelled ]);
+
+  private static readonly finalizableJobStatuses: ReadonlySet<GenerationJobStatus> = new Set<GenerationJobStatus>([ GenerationJobStatus.Running, GenerationJobStatus.Polling, GenerationJobStatus.Cancelling ]);
 
   private static readonly toPlainOptions: ClassTransformOptions = { exposeUnsetFields: false };
 
@@ -301,7 +302,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
   {
     const skip = options.skip ?? 0;
     const take = options.take ?? GenerationService.defaultListTake;
-    logger.info(`Listing the generation jobs${options.status === undefined ? "" : ` with status '${options.status}'`}${options.extensionId === undefined ? "" : ` for the extension with id '${options.extensionId}'`}${options.aiModelTechnicalId === undefined ? "" : ` for the AI model '${options.aiModelTechnicalId}'`}${options.modality === undefined ? "" : ` with modality '${options.modality}'`}${options.outputAssetId === undefined ? "" : ` with output asset id '${options.outputAssetId}'`}${options.outputAssetKind === undefined ? "" : ` with output asset kind '${options.outputAssetKind}'`} with a range of [${skip}, ${take}]`);
+    logger.info(`Listing the generation jobs${options.status === undefined ? "" : ` with status '${options.status}'`}${options.extensionId === undefined ? "" : ` for the extension with id '${options.extensionId}'`}${options.aiModelTechnicalId === undefined ? "" : ` for the AI model '${options.aiModelTechnicalId}'`}${options.modality === undefined ? "" : ` with modality '${options.modality}'`}${options.inputAssetId === undefined ? "" : ` with input asset id '${options.inputAssetId}'`}${options.outputAssetId === undefined ? "" : ` with output asset id '${options.outputAssetId}'`}${options.outputAssetKind === undefined ? "" : ` with output asset kind '${options.outputAssetKind}'`} with a range of [${skip}, ${take}]`);
     parametersChecker.checkNumber("skip", skip, 0);
     parametersChecker.checkNumber("take", take, 1, GenerationService.maximumListTake);
     parametersChecker.checkEnum("status", options.status, GenerationJobStatus, true);
@@ -326,14 +327,14 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
       where.modality = options.modality;
     }
 
-    if (options.outputAssetId !== undefined || options.outputAssetKind !== undefined)
+    const constrainedJobIds = await this.resolveAssetFilteredJobIds(options.inputAssetId, options.outputAssetId, options.outputAssetKind);
+    if (constrainedJobIds !== undefined)
     {
-      const matchingJobIds = await this.findJobIdsMatchingOutputAsset(options.outputAssetId, options.outputAssetKind);
-      if (matchingJobIds.length === 0)
+      if (constrainedJobIds.length === 0)
       {
         return new GenerationJobSearchResult([], 0);
       }
-      where.id = { in: matchingJobIds };
+      where.id = { in: constrainedJobIds };
     }
 
     const [ totalCount, jobs ] = await Promise.all([
@@ -514,6 +515,17 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
         await this.handleFailedReport(job, report);
         break;
     }
+  }
+
+  async findByAssetId(assetId: string): Promise<GenerationJobIdType[]>
+  {
+    const [ inputJobIds, outputJobIds ] = await Promise.all(
+      [
+        this.findByInputAssetId(assetId),
+        this.findJobIdsMatchingOutputAsset(assetId)
+      ]
+    );
+    return Array.from(new Set<GenerationJobIdType>([ ...inputJobIds, ...outputJobIds ]));
   }
 
   private async handleProgressReport(job: PersistedGenerationJob, report: GenerationJobProgressReport): Promise<void>
@@ -1127,26 +1139,69 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
     this.notifierService.emit(EventEntity.Generation, action, undefined, eventValue);
   }
 
+  private async resolveAssetFilteredJobIds(inputAssetId?: string, outputAssetId?: string, outputAssetKind?: AssetKind): Promise<string[] | undefined>
+  {
+    let constrainedJobIds: string[] | undefined = undefined;
+    if (inputAssetId !== undefined)
+    {
+      constrainedJobIds = await this.findByInputAssetId(inputAssetId);
+      if (constrainedJobIds.length === 0)
+      {
+        return [];
+      }
+    }
+
+    if (outputAssetId !== undefined || outputAssetKind !== undefined)
+    {
+      const outputMatchingJobIds = await this.findJobIdsMatchingOutputAsset(outputAssetId, outputAssetKind);
+      if (constrainedJobIds === undefined)
+      {
+        constrainedJobIds = outputMatchingJobIds;
+      }
+      else
+      {
+        const outputJobIdSet = new Set<string>(outputMatchingJobIds);
+        constrainedJobIds = constrainedJobIds.filter(jobId => outputJobIdSet.has(jobId) === true);
+      }
+    }
+
+    return constrainedJobIds;
+  }
+
+  private async findByInputAssetId(inputAssetId: string): Promise<GenerationJobIdType[]>
+  {
+    const inputSlotsColumnIdentifier = Prisma.raw(`"${Prisma.GenerationJobScalarFieldEnum.inputSlots}"`);
+    const assetsJsonPath = `$.${"assets" satisfies keyof GenerationJobInputSlot}`;
+    const matchingJobs = await this.regularDatabaseService.prisma.$queryRaw<{ id: string }[]>(
+      Prisma.sql`SELECT ${GenerationService.idColumnIdentifier}
+                 FROM ${GenerationService.tableIdentifier}
+                 WHERE EXISTS (SELECT 1
+                               FROM json_each(${GenerationService.tableIdentifier}.${inputSlotsColumnIdentifier}) AS slot,
+                                    json_each(slot.value, ${assetsJsonPath}) AS asset
+                               WHERE json_extract(asset.value, ${GenerationService.assetIdJsonPath}) = ${inputAssetId})`
+    );
+    return matchingJobs.map(job => job.id);
+  }
+
   private async findJobIdsMatchingOutputAsset(outputAssetId?: string, outputAssetKind?: AssetKind): Promise<string[]>
   {
     const conditions: Prisma.Sql[] = [];
     if (outputAssetId !== undefined)
     {
-      conditions.push(Prisma.sql`json_extract(value, '$.id') = ${outputAssetId}`);
+      conditions.push(Prisma.sql`json_extract(value, ${GenerationService.assetIdJsonPath}) = ${outputAssetId}`);
     }
     if (outputAssetKind !== undefined)
     {
-      conditions.push(Prisma.sql`json_extract(value, '$.kind') = ${outputAssetKind}`);
+      const assetKindJsonPath = `$.${"kind" satisfies keyof GenerationAssetReference}`;
+      conditions.push(Prisma.sql`json_extract(value, ${assetKindJsonPath}) = ${outputAssetKind}`);
     }
     const whereClause = Prisma.join(conditions, " AND ");
-    const tableIdentifier = Prisma.raw(`"${Prisma.ModelName.GenerationJob}"`);
-    const idColumnIdentifier = Prisma.raw(`"${Prisma.GenerationJobScalarFieldEnum.id}"`);
     const outputAssetsColumnIdentifier = Prisma.raw(`"${Prisma.GenerationJobScalarFieldEnum.outputAssets}"`);
     const matchingJobs = await this.regularDatabaseService.prisma.$queryRaw<{ id: string }[]>(
-      Prisma.sql`SELECT ${idColumnIdentifier}
-                 FROM ${tableIdentifier}
+      Prisma.sql`SELECT ${GenerationService.idColumnIdentifier}
+                 FROM ${GenerationService.tableIdentifier}
                  WHERE EXISTS (SELECT 1
-                               FROM json_each(${tableIdentifier}.${outputAssetsColumnIdentifier})
+                               FROM json_each(${GenerationService.tableIdentifier}.${outputAssetsColumnIdentifier})
                                WHERE ${whereClause})`
     );
     return matchingJobs.map(job => job.id);

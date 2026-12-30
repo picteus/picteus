@@ -27,6 +27,7 @@ import { TypeBasedValidation } from "./validators.dtos";
 import { forceInteger, jsonTransform } from "./transformers.dtos";
 import {
   alphaNumericPlusPattern,
+  type CollectionIdType,
   computeRegexPattern,
   Dates,
   extensionIdPattern,
@@ -35,16 +36,20 @@ import {
   FieldLengths,
   fileUrlPattern,
   generateItemsResultClass,
+  generationJobIdSchema,
+  type GenerationJobIdType,
   ImageFeatureFormat,
   ImageFeatureType,
   type ImageFeatureValue,
   ImageFormat,
   imageIdSchema,
+  type ImageIdType,
   type ImageTag,
   integerIdSchema,
   type Json,
   namePattern,
   repositoryIdSchema,
+  type RepositoryIdType,
   technicalShortRelaxedPattern,
   technicalShortRelaxedSchema,
   technicalVeryLongRelaxedPattern,
@@ -946,7 +951,7 @@ export class ImageEmbedding
 export class ExtensionImageEmbeddings
 {
 
-  constructor(id: string, embeddings: ImageEmbedding[])
+  constructor(id: ExtensionIdType, embeddings: ImageEmbedding[])
   {
     this.id = id;
     this.embeddings = embeddings;
@@ -962,7 +967,7 @@ export class ExtensionImageEmbeddings
   )
   @Matches(extensionIdPattern)
   @Expose()
-  readonly id: string;
+  readonly id: ExtensionIdType;
 
   @ApiProperty(
     {
@@ -1025,7 +1030,7 @@ export class ExtensionIdImageEmbeddingName
 export class ImageSummary extends Dates
 {
 
-  constructor(id: string, repositoryId: string, parentId: string | undefined, name: string, format: ImageFormat, uri: string, url: string, sourceUrl: string | undefined, creationDate: number, modificationDate: number, sizeInBytes: number, dimensions: ImageDimensions, fileDates: Dates)
+  constructor(id: ImageIdType, repositoryId: RepositoryIdType, parentId: ImageIdType | undefined, name: string, format: ImageFormat, uri: string, url: string, sourceUrl: string | undefined, creationDate: number, modificationDate: number, sizeInBytes: number, dimensions: ImageDimensions, fileDates: Dates)
   {
     super(creationDate, modificationDate);
     this.id = id;
@@ -1050,7 +1055,7 @@ export class ImageSummary extends Dates
     }
   )
   @Expose()
-  readonly id: string;
+  readonly id: ImageIdType;
 
   @ApiProperty(
     {
@@ -1064,7 +1069,7 @@ export class ImageSummary extends Dates
     }
   )
   @Expose()
-  readonly repositoryId: string;
+  readonly repositoryId: RepositoryIdType;
 
   @ApiProperty(
     {
@@ -1077,7 +1082,7 @@ export class ImageSummary extends Dates
     }
   )
   @Expose()
-  readonly parentId?: string;
+  readonly parentId?: ImageIdType;
 
   @ApiProperty(
     {
@@ -1204,7 +1209,7 @@ export class ImageSummary extends Dates
 export class SearchImageIdResult extends generateItemsResultClass(String)
 {
 
-  constructor(items: string[], totalCount: number)
+  constructor(items: ImageIdType[], totalCount: number)
   {
     super(items, totalCount);
   }
@@ -1226,7 +1231,7 @@ export class SearchImageSummaryResult extends generateItemsResultClass(ImageSumm
 export class ImageMediaUrl
 {
 
-  constructor(id: string, url: string)
+  constructor(id: ImageIdType, url: string)
   {
     this.id = id;
     this.url = url;
@@ -1245,7 +1250,7 @@ export class ImageMediaUrl
   @MinLength(FieldLengths.l36)
   @MaxLength(FieldLengths.l36)
   @Expose()
-  readonly id: string;
+  readonly id: ImageIdType;
 
   @ApiProperty(
     {
@@ -1310,7 +1315,7 @@ export class Image extends ImageSummary
 
   static readonly ATTACHMENT_MAXIMUM_BINARY_WEIGHT_IN_BYTES = 1_024 * 1_024;
 
-  constructor(id: string, repositoryId: string, parentId: string | undefined, name: string, format: ImageFormat, uri: string, url: string, sourceUrl: string | undefined, creationDate: number, modificationDate: number, sizeInBytes: number, dimensions: ImageDimensions, fileDates: Dates, metadata: ImageMetadata, features: ExtensionImageFeature[], tags: ExtensionImageTag[])
+  constructor(id: ImageIdType, repositoryId: RepositoryIdType, parentId: ImageIdType | undefined, name: string, format: ImageFormat, uri: string, url: string, sourceUrl: string | undefined, creationDate: number, modificationDate: number, sizeInBytes: number, dimensions: ImageDimensions, fileDates: Dates, metadata: ImageMetadata, features: ExtensionImageFeature[], tags: ExtensionImageTag[])
   {
     super(id, repositoryId, parentId, name, format, uri, url, sourceUrl, creationDate, modificationDate, sizeInBytes, dimensions, fileDates);
     this.metadata = metadata;
@@ -1446,12 +1451,12 @@ export class SearchParameters
     return SearchParameters.withRepositoryIdAndSearchCriteria(undefined, criteria);
   }
 
-  static withRepositoryIdAndSearchCriteria(id?: string, criteria?: SearchCriteria): SearchParameters
+  static withRepositoryIdAndSearchCriteria(id?: RepositoryIdType, criteria?: SearchCriteria): SearchParameters
   {
     return new SearchParameters(new SearchFilter(criteria || {}, id === undefined ? undefined : new SearchRepositoriesOrigin([ id ])), undefined);
   }
 
-  constructor(filter?: SearchFilter, collectionId?: number, range?: SearchRange)
+  constructor(filter?: SearchFilter, collectionId?: CollectionIdType, range?: SearchRange)
   {
     this.filter = filter;
     this.collectionId = collectionId;
@@ -1483,7 +1488,7 @@ export class SearchParameters
   @IsInt()
   @IsOptional()
   @Expose()
-  readonly collectionId?: number;
+  readonly collectionId?: CollectionIdType;
 
   @ApiProperty(
     {
@@ -1501,7 +1506,7 @@ export class SearchParameters
 }
 
 export function generateImageAttributeClass<T, A>(type: NestType<T>, isArray: boolean): NestType<{
-  id: string,
+  id: ImageIdType,
   attribute: A
 }>
 {
@@ -1509,7 +1514,7 @@ export function generateImageAttributeClass<T, A>(type: NestType<T>, isArray: bo
   class ImageAttribute
   {
 
-    constructor(id: string, attribute: A)
+    constructor(id: ImageIdType, attribute: A)
     {
       this.id = id;
       this.attribute = attribute;
@@ -1524,7 +1529,7 @@ export function generateImageAttributeClass<T, A>(type: NestType<T>, isArray: bo
       }
     )
     @Expose()
-    readonly id: string;
+    readonly id: ImageIdType;
 
     @ApiProperty(
       {
@@ -1546,7 +1551,7 @@ export function generateImageAttributeClass<T, A>(type: NestType<T>, isArray: bo
 export class ExtensionImageFeaturesAttribute extends generateImageAttributeClass<ExtensionImageFeature, ExtensionImageFeature[]>(ExtensionImageFeature, true)
 {
 
-  constructor(id: string, attribute: ExtensionImageFeature[])
+  constructor(id: ImageIdType, attribute: ExtensionImageFeature[])
   {
     super(id, attribute);
   }
@@ -1568,7 +1573,7 @@ export class SearchFeaturesResult extends generateItemsResultClass(ExtensionImag
 export class ExtensionImageTagsAttribute extends generateImageAttributeClass<ExtensionImageTag, ExtensionImageTag[]>(ExtensionImageTag, true)
 {
 
-  constructor(id: string, attribute: ExtensionImageTag[])
+  constructor(id: ImageIdType, attribute: ExtensionImageTag[])
   {
     super(id, attribute);
   }
@@ -1594,5 +1599,57 @@ export class SearchMediaUrlResult extends generateItemsResultClass(ImageMediaUrl
   {
     super(items, totalCount);
   }
+
+}
+
+@ApiSchema({ description: "References to an image from other images and generation jobs" })
+export class ImageReferences
+{
+
+  constructor(childImageIds: ImageIdType[], recipeReferencingImageIds: ImageIdType[], generationJobIds: GenerationJobIdType[])
+  {
+    this.childImageIds = childImageIds;
+    this.recipeReferencingImageIds = recipeReferencingImageIds;
+    this.generationJobIds = generationJobIds;
+  }
+
+  @ApiProperty(
+    {
+      description: "Identifiers of images whose parent equals this image",
+      isArray: true,
+      items: imageIdSchema,
+      required: true
+    }
+  )
+  @IsArray()
+  @IsString({ each: true })
+  @Expose()
+  readonly childImageIds: ImageIdType[];
+
+  @ApiProperty(
+    {
+      description: "Identifiers of images referencing this image in their recipe",
+      isArray: true,
+      items: imageIdSchema,
+      required: true
+    }
+  )
+  @IsArray()
+  @IsString({ each: true })
+  @Expose()
+  readonly recipeReferencingImageIds: ImageIdType[];
+
+  @ApiProperty(
+    {
+      description: "Identifiers of generation jobs referencing this image in their input slots or output assets",
+      isArray: true,
+      items: generationJobIdSchema,
+      required: true
+    }
+  )
+  @IsArray()
+  @IsString({ each: true })
+  @Expose()
+  readonly generationJobIds: GenerationJobIdType[];
 
 }

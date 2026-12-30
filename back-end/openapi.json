@@ -1826,6 +1826,20 @@
             }
           },
           {
+            "name": "inputAssetId",
+            "required": false,
+            "in": "query",
+            "description": "The input asset identifier filter",
+            "schema": {
+              "description": "Identifier of a media asset referenced by a generation job",
+              "type": "string",
+              "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+              "minLength": 36,
+              "maxLength": 36,
+              "example": "fb6af249-1061-48a0-9e47-026d7428d709"
+            }
+          },
+          {
             "name": "outputAssetId",
             "required": false,
             "in": "query",
@@ -5059,6 +5073,44 @@
           }
         },
         "summary": "Gets the identifiers of the image collections",
+        "tags": [
+          "image"
+        ]
+      }
+    },
+    "/image/{id}/references": {
+      "get": {
+        "description": "Returns the identifiers of images and generation jobs referencing this image.",
+        "operationId": "image_getReferences",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "The image identifier",
+            "schema": {
+              "description": "An image identifier",
+              "type": "string",
+              "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+              "minLength": 36,
+              "maxLength": 36,
+              "example": "fb6af249-1061-48a0-9e47-026d7428d709"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The image references",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImageReferences"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Gets the references to an image",
         "tags": [
           "image"
         ]
@@ -10277,6 +10329,53 @@
         "required": [
           "distance",
           "image"
+        ]
+      },
+      "ImageReferences": {
+        "type": "object",
+        "properties": {
+          "childImageIds": {
+            "description": "Identifiers of images whose parent equals this image",
+            "items": {
+              "description": "An image identifier",
+              "type": "string",
+              "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+              "minLength": 36,
+              "maxLength": 36,
+              "example": "fb6af249-1061-48a0-9e47-026d7428d709"
+            },
+            "type": "array"
+          },
+          "recipeReferencingImageIds": {
+            "description": "Identifiers of images referencing this image in their recipe",
+            "items": {
+              "description": "An image identifier",
+              "type": "string",
+              "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+              "minLength": 36,
+              "maxLength": 36,
+              "example": "fb6af249-1061-48a0-9e47-026d7428d709"
+            },
+            "type": "array"
+          },
+          "generationJobIds": {
+            "description": "Identifiers of generation jobs referencing this image in their input slots or output assets",
+            "items": {
+              "description": "A generation job identifier",
+              "type": "string",
+              "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
+              "minLength": 36,
+              "maxLength": 36,
+              "example": "b3a6c1d2-4e5f-6789-abcd-ef0123456789"
+            },
+            "type": "array"
+          }
+        },
+        "description": "References to an image from other images and generation jobs",
+        "required": [
+          "childImageIds",
+          "recipeReferencingImageIds",
+          "generationJobIds"
         ]
       },
       "ComputedImageFormat": {

@@ -57,6 +57,7 @@ import {
   ImageFormats,
   ImageMediaUrl,
   ImageMetadata,
+  ImageReferences,
   ImageResizeRender,
   ImageSummary,
   ImageTag,
@@ -97,6 +98,7 @@ import { ExtensionAiModelService } from "./extensionAiModelService";
 import { ExtensionService } from "./extensionServices";
 import { RepositoryService } from "./repositoryService";
 import { CollectionService } from "./collectionService";
+import { GenerationService } from "./generationService";
 import { GenerativeAIService } from "./aiServices";
 import { ImageDeclarationManager } from "../threads/managers";
 import { RepositoryWatcher } from "./utils/repositoryWatcher";
@@ -1091,6 +1093,27 @@ export class ImageService
     }).map(entity => entity.id);
   }
 
+  async getReferences(id: string): Promise<ImageReferences>
+  {
+    logger.info(`Getting the references to the image with id '${id}'`);
+    await this.getPersistedImage(id, false, false, false);
+
+    const [ generationJobIds, childImages, recipeReferencingImageIds ] = await Promise.all(
+      [
+        this.moduleRef.get(GenerationService).findByAssetId(id),
+        this.regularDatabaseService.images.findMany(
+          {
+            where: { parentId: id },
+            select: { id: true }
+          }
+        ),
+        this.findReferencingInRecipeImageIds(id)
+      ]
+    );
+
+    return new ImageReferences(childImages.map(image => image.id), recipeReferencingImageIds, generationJobIds);
+  }
+
   async closestEmbeddingsImages(extensionId: string, embeddings: ImageEmbedding, count: number): Promise<ImageDistances>
   {
     logger.info(`Getting the ${count} closest image(s) to some embeddings related to the extension with id '${extensionId}'`);
@@ -1570,6 +1593,28 @@ export class ImageService
     {
       parametersChecker.throwBadParameterError(`The provided image exceeds the maximum allowed binary weight of ${Image.IMAGE_MAXIMUM_BINARY_WEIGHT_IN_BYTES} bytes`);
     }
+  }
+
+  private async findReferencingInRecipeImageIds(imageId: string): Promise<string[]>
+  {
+    const tableIdentifier = Prisma.raw(`"${Prisma.ModelName.ImageFeature}"`);
+    const imageIdColumnIdentifier = Prisma.raw(`"${Prisma.ImageFeatureScalarFieldEnum.imageId}"`);
+    const typeColumnIdentifier = Prisma.raw(`"${Prisma.ImageFeatureScalarFieldEnum.type}"`);
+    const formatColumnIdentifier = Prisma.raw(`"${Prisma.ImageFeatureScalarFieldEnum.format}"`);
+    const stringValueColumnIdentifier = Prisma.raw(`"${Prisma.ImageFeatureScalarFieldEnum.stringValue}"`);
+    const likePattern = `%${imageId}%`;
+    const inputAssetsJsonPath = `$.${"inputAssets" satisfies keyof GenerationRecipe}`;
+    const rows = await this.regularDatabaseService.prisma.$queryRaw<{ imageId: string }[]>(
+      Prisma.sql`SELECT DISTINCT ${imageIdColumnIdentifier}
+                 FROM ${tableIdentifier}
+                 WHERE ${typeColumnIdentifier} = ${ImageFeatureType.RECIPE}
+                   AND ${formatColumnIdentifier} = ${ImageFeatureFormat.JSON}
+                   AND ${stringValueColumnIdentifier} LIKE ${likePattern}
+                   AND EXISTS (SELECT 1
+                               FROM json_each(${stringValueColumnIdentifier}, ${inputAssetsJsonPath}) AS asset
+                               WHERE asset.value = ${imageId})`
+    );
+    return rows.map(row => row.imageId);
   }
 
   private toDto<T extends ImageSummary>(type: ClassConstructor<T>, entity: PersistedImage, metadata: PersistedImageMetadata | undefined, features: PersistedImageFeature[] | undefined, tags: PersistedImageTag[] | undefined): T

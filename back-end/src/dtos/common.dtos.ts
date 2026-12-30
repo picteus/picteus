@@ -115,6 +115,16 @@ export const imageIdSchema: SchemaObject =
     example: "fb6af249-1061-48a0-9e47-026d7428d709"
   };
 
+export const generationJobIdSchema: SchemaObject =
+  {
+    description: "A generation job identifier",
+    type: "string",
+    pattern: uniqueIdPattern,
+    minLength: FieldLengths.l36,
+    maxLength: FieldLengths.l36,
+    example: "b3a6c1d2-4e5f-6789-abcd-ef0123456789"
+  };
+
 export const repositoryIdSchema: SchemaObject =
   {
     description: "A repository identifier",
@@ -538,10 +548,20 @@ export const computeImageFormatsExtensions = (imageFormats: ImageFormat[]): stri
   }).flat(1);
 };
 
+export type ImageIdType = string;
+
+export type RepositoryIdType = string;
+
+export type CollectionIdType = IntegerIdType;
+
 export type ExtensionIdType = string;
+
+export type GenerationJobIdType = string;
 
 export type IntegerIdType = number;
 
 export type ImageFeatureValue = string | number | boolean;
 
 export type ImageTag = string;
+
+export type ApiSecretIdType = IntegerIdType;
