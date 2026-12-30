@@ -84,16 +84,26 @@ function GroupPreviewCard<TItem>({
   );
 }
 
-interface GroupedImagesPickerTabPropsType<TItem>
+interface GroupedImagesPickerTabPropsType<TItem, TItemId extends string | number = string | number>
 {
 
   readonly isActive: boolean;
   readonly items: readonly TItem[];
   readonly isItemsLoading: boolean;
-  readonly getItemId: (item: TItem) => string | number;
+  readonly getItemId: (item: TItem) => TItemId;
   readonly getItemSearchFilter: (item: TItem) => SearchFilter | undefined;
   readonly renderCardLabel: (item: TItem) => ReactNode;
   readonly renderActivePill: (item: TItem) => ReactNode;
+  readonly renderToolbar?: (nonEmptyItems: readonly TItem[]) => ReactNode;
+  readonly filterAndSortItems?: (
+    items: readonly TItem[],
+    imageCounts: Readonly<Record<TItemId, number>>
+  ) => readonly TItem[];
+  readonly hasActiveFilter?: boolean;
+  readonly onClearFilter?: () => void;
+  readonly noMatchingItemsTitle?: string;
+  readonly noMatchingItemsDescription?: string;
+  readonly clearFilterLabel?: string;
   readonly backButtonLabel: string;
   readonly previewQueryScope: string;
   readonly imagesQueryScope: string;
@@ -109,7 +119,7 @@ interface GroupedImagesPickerTabPropsType<TItem>
 
 }
 
-export default function GroupedImagesPickerTab<TItem>({
+export default function GroupedImagesPickerTab<TItem, TItemId extends string | number = string | number>({
   isActive,
   items,
   isItemsLoading,
@@ -117,6 +127,13 @@ export default function GroupedImagesPickerTab<TItem>({
   getItemSearchFilter,
   renderCardLabel,
   renderActivePill,
+  renderToolbar,
+  filterAndSortItems,
+  hasActiveFilter = false,
+  onClearFilter,
+  noMatchingItemsTitle,
+  noMatchingItemsDescription,
+  clearFilterLabel,
   backButtonLabel,
   previewQueryScope,
   imagesQueryScope,
@@ -129,7 +146,7 @@ export default function GroupedImagesPickerTab<TItem>({
   constraints,
   onToggle,
   onSelectMany
-}: GroupedImagesPickerTabPropsType<TItem>): ReactElement
+}: GroupedImagesPickerTabPropsType<TItem, TItemId>): ReactElement
 {
   const [ t ] = useTranslation();
   const modalContext = useModalContext();
@@ -178,12 +195,31 @@ export default function GroupedImagesPickerTab<TItem>({
 
   const isAnyPreviewPending = items.length > 0 && previewQueries.some(query => query.isPending === true);
 
-  const nonEmptyItems = items
+  const nonEmptyEntries = items
     .map((item, index) => ({
       item,
-      previewItems: previewQueries[index]?.data?.items ?? []
+      previewItems: previewQueries[index]?.data?.items ?? [],
+      totalCount: previewQueries[index]?.data?.totalCount ?? 0
     }))
     .filter(({ previewItems }) => previewItems.length > 0);
+
+  const nonEmptyBaseItems = nonEmptyEntries.map(({ item }) => item);
+  const previewItemsById = new Map<TItemId, readonly ImageSummary[]>(
+    nonEmptyEntries.map(({ item, previewItems }) => [ getItemId(item), previewItems ])
+  );
+  const imageCounts = Object.fromEntries(
+    nonEmptyEntries.map(({ item, totalCount }) => [ getItemId(item), totalCount ])
+  ) as Readonly<Record<TItemId, number>>;
+
+  const displayedItems = filterAndSortItems !== undefined
+    ? filterAndSortItems(nonEmptyBaseItems, imageCounts)
+    : nonEmptyBaseItems;
+
+  const isShowingToolbar =
+    isItemsLoading === false &&
+    isAnyPreviewPending === false &&
+    nonEmptyEntries.length > 0 &&
+    renderToolbar !== undefined;
 
   const activeItemId = activeItem !== null ? getItemId(activeItem) : undefined;
 
@@ -289,13 +325,18 @@ export default function GroupedImagesPickerTab<TItem>({
   return (
     <Box pos="relative" flex={1} mih={0}>
       <PickerOverlayPanel isHidden={isShowingActiveItem}>
+        {isShowingToolbar === true && (
+          <Box pt="md" pb="sm" flex="0 0 auto">
+            {renderToolbar(nonEmptyBaseItems)}
+          </Box>
+        )}
         <FlexScrollArea offsetScrollbars="present" isContentFlex>
-          <Flex direction="column" flex={1} w="100%" mih={0} pt="md">
+          <Flex direction="column" flex={1} w="100%" mih={0} pt={isShowingToolbar === true ? undefined : "md"}>
             {isItemsLoading === true || isAnyPreviewPending === true ? (
               <Center flex={1} mih={240}>
                 <Loader size="sm"/>
               </Center>
-            ) : nonEmptyItems.length === 0 ? (
+            ) : nonEmptyEntries.length === 0 ? (
               <EmptyStateBox
                 minHeight={200}
                 title={items.length > 0 && libraryConstraintEmptyState !== undefined
@@ -305,13 +346,24 @@ export default function GroupedImagesPickerTab<TItem>({
                   ? libraryConstraintEmptyState.description
                   : noItemsDescription}
               />
+            ) : displayedItems.length === 0 && hasActiveFilter === true ? (
+              <EmptyStateBox
+                minHeight={200}
+                title={noMatchingItemsTitle}
+                description={noMatchingItemsDescription}
+                action={onClearFilter !== undefined ? (
+                  <Button variant="default" size="xs" onClick={onClearFilter}>
+                    {clearFilterLabel ?? t("catalog.filters.clearFilters")}
+                  </Button>
+                ) : undefined}
+              />
             ) : (
               <Box className={style.groupsGrid}>
-                {nonEmptyItems.map(({ item, previewItems }) => (
+                {displayedItems.map(item => (
                   <GroupPreviewCard
                     key={getItemId(item)}
                     item={item}
-                    previewItems={previewItems}
+                    previewItems={previewItemsById.get(getItemId(item)) ?? []}
                     label={renderCardLabel(item)}
                     onSelectItem={setActiveItem}
                   />

@@ -1,6 +1,6 @@
 import { Collection, CollectionApi, SearchFilter, SearchOriginNature, SearchSortingProperty } from "@picteus/ws-client";
 
-import { CollectionKindType, CollectionsSortCriterionType } from "types";
+import { type CollectionKindCountsType, CollectionKindType, CollectionsSortCriterionType } from "types";
 
 
 const collectionApi = new CollectionApi();
@@ -85,6 +85,28 @@ function computeDuplicateName(sourceName: string, existingNames: readonly string
   return `${baseName} ${copyIndex}`;
 }
 
+function computeKindCounts(collections: readonly Collection[]): CollectionKindCountsType
+{
+  let smart = 0;
+  let manual = 0;
+  for (const collection of collections)
+  {
+    if (isManual(collection) === true)
+    {
+      manual += 1;
+    }
+    else
+    {
+      smart += 1;
+    }
+  }
+  return {
+    all: collections.length,
+    smart,
+    manual
+  };
+}
+
 function matchesSearch(collection: Collection, normalizedSearch: string): boolean
 {
   if (normalizedSearch.length === 0)
@@ -93,6 +115,11 @@ function matchesSearch(collection: Collection, normalizedSearch: string): boolea
   }
   return collection.name.toLowerCase().includes(normalizedSearch) === true
     || (collection.comment ?? "").toLowerCase().includes(normalizedSearch) === true;
+}
+
+function isDefaultSortAscending(criterion: CollectionsSortCriterionType): boolean
+{
+  return criterion === "name" || criterion === "kind";
 }
 
 function compareCollections(
@@ -150,6 +177,8 @@ export default {
   isEmptyManual,
   createEmptyManualFilter,
   computeDuplicateName,
+  computeKindCounts,
   matchesSearch,
+  isDefaultSortAscending,
   compareCollections
 };

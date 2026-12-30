@@ -18,7 +18,12 @@ import {
   SearchOriginNature
 } from "@picteus/ws-client";
 
-import { type RepositoryFilterableStatusType } from "types";
+import {
+  type RepositoriesOriginFilterType,
+  type RepositoriesSortCriterionType,
+  type RepositoryFilterableStatusType,
+  type RepositoryOriginCountsType
+} from "types";
 
 
 const repositoryApi = new RepositoryApi();
@@ -160,6 +165,92 @@ function matchesSearch(repository: Repository, normalizedSearch: string): boolea
     || repository.url.toLowerCase().includes(normalizedSearch) === true;
 }
 
+function matchesOrigin(repository: Repository, originFilter: RepositoriesOriginFilterType): boolean
+{
+  if (originFilter === "user")
+  {
+    return isFromExtension(repository) === false;
+  }
+  if (originFilter === "extensions")
+  {
+    return isFromExtension(repository) === true;
+  }
+  return true;
+}
+
+function isDefaultSortAscending(criterion: RepositoriesSortCriterionType): boolean
+{
+  return criterion === "name" || criterion === "status";
+}
+
+function computeOriginCounts(repositories: readonly Repository[]): RepositoryOriginCountsType
+{
+  let user = 0;
+  let extensions = 0;
+  for (const repository of repositories)
+  {
+    if (isFromExtension(repository) === true)
+    {
+      extensions += 1;
+    }
+    else
+    {
+      user += 1;
+    }
+  }
+  return {
+    all: repositories.length,
+    user,
+    extensions
+  };
+}
+
+function compareRepositories(
+  first: Repository,
+  second: Repository,
+  criterion: RepositoriesSortCriterionType,
+  isAscending: boolean,
+  imageCounts: Readonly<Record<string, number>>,
+  activitiesByRepositoryId?: ReadonlyMap<string, RepositoryActivity>
+): number
+{
+  const direction = isAscending === true ? 1 : -1;
+  switch (criterion)
+  {
+    case "name":
+      return direction * first.name.localeCompare(second.name);
+    case "createdOn":
+    {
+      const delta = first.creationDate - second.creationDate;
+      if (delta !== 0)
+      {
+        return direction * delta;
+      }
+      return first.name.localeCompare(second.name);
+    }
+    case "imageCount":
+    {
+      const delta = (imageCounts[first.id] ?? -1) - (imageCounts[second.id] ?? -1);
+      if (delta !== 0)
+      {
+        return direction * delta;
+      }
+      return first.name.localeCompare(second.name);
+    }
+    case "status":
+    {
+      const statusDelta =
+        getStatusSortRank(first, activitiesByRepositoryId?.get(first.id))
+        - getStatusSortRank(second, activitiesByRepositoryId?.get(second.id));
+      if (statusDelta !== 0)
+      {
+        return direction * statusDelta;
+      }
+      return first.name.localeCompare(second.name);
+    }
+  }
+}
+
 function createSearchFilter(repositoryId: string): SearchFilter
 {
   return {
@@ -188,6 +279,10 @@ export default {
   isWatching,
   getStatusSortRank,
   isFromExtension,
+  matchesOrigin,
   matchesSearch,
+  computeOriginCounts,
+  isDefaultSortAscending,
+  compareRepositories,
   createSearchFilter
 };

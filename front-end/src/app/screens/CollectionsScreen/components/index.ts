@@ -5,7 +5,3 @@ export { default as CollectionsGettingStartedSlot } from "./CollectionsGettingSt
 export { default as CollectionsGrid } from "./CollectionsGrid/CollectionsGrid.tsx";
 export { default as CollectionsHeader } from "./CollectionsHeader/CollectionsHeader.tsx";
 export { default as CollectionsTable } from "./CollectionsTable/CollectionsTable.tsx";
-export {
-  default as CollectionsToolbar,
-  type CollectionKindCountsType
-} from "./CollectionsToolbar/CollectionsToolbar.tsx";

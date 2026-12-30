@@ -30,6 +30,7 @@ import {
   CatalogDetailDrawer,
   CatalogScreenLayout,
   EntityIcons,
+  RepositoriesToolbar,
   RepositoryIcon,
   RepositoryModalTitle,
   StackableScreen,
@@ -39,11 +40,11 @@ import {
 import RepositoryImagesScreen from "../RepositoryImagesScreen/RepositoryImagesScreen.tsx";
 import {
   AddOrUpdateRepository,
+  RepositoriesFiltersPopover,
   RepositoriesGettingStartedSlot,
   RepositoriesGrid,
   RepositoriesHeader,
   RepositoriesTable,
-  RepositoriesToolbar,
   RepositoryDrawerContent,
   RepositoryDrawerHeader
 } from "./components";
@@ -81,7 +82,7 @@ function RepositoriesScreenContent(): ReactElement
     load: StorageService.getRepositoriesViewSettings,
     save: StorageService.setRepositoriesViewSettings,
     // A new criterion starts with its natural direction: A to Z for name, issues first for status, most/newest first for counts and dates
-    getDefaultAscending: criterion => criterion === "name" || criterion === "status"
+    getDefaultAscending: RepositoriesService.isDefaultSortAscending
   });
 
   const selectedRepository = useMemo<Repository | undefined>(
@@ -104,26 +105,14 @@ function RepositoriesScreenContent(): ReactElement
   const imageCounts = useRepositoriesImageCounts(repositories);
 
   const originCounts = useMemo(
-    () => ({
-      all: repositories.length,
-      user: repositories.filter(repository => RepositoriesService.isFromExtension(repository) === false).length,
-      extensions: repositories.filter(repository => RepositoriesService.isFromExtension(repository) === true).length
-    }),
+    () => RepositoriesService.computeOriginCounts(repositories),
     [ repositories ]
   );
 
-  const scopedRepositories = useMemo<Repository[]>(() =>
-  {
-    if (viewSettings.originFilter === "user")
-    {
-      return repositories.filter(repository => RepositoriesService.isFromExtension(repository) === false);
-    }
-    if (viewSettings.originFilter === "extensions")
-    {
-      return repositories.filter(repository => RepositoriesService.isFromExtension(repository) === true);
-    }
-    return repositories;
-  }, [ repositories, viewSettings.originFilter ]);
+  const scopedRepositories = useMemo<Repository[]>(
+    () => repositories.filter(repository => RepositoriesService.matchesOrigin(repository, viewSettings.originFilter)),
+    [ repositories, viewSettings.originFilter ]
+  );
 
   const scopedSearchRepositories = useMemo<Repository[]>(() =>
   {
@@ -191,30 +180,16 @@ function RepositoriesScreenContent(): ReactElement
         return viewSettings.selectedStatuses.length === 0
           || viewSettings.selectedStatuses.includes(RepositoriesService.deriveFilterableStatus(repository, activity)) === true;
       });
-      const direction = viewSettings.isSortAscending === true ? 1 : -1;
       return [ ...filtered ].sort((repositoryA, repositoryB) =>
-      {
-        switch (viewSettings.sortCriterion)
-        {
-          case "name":
-            return direction * repositoryA.name.localeCompare(repositoryB.name);
-          case "createdOn":
-            return direction * (repositoryA.creationDate - repositoryB.creationDate);
-          case "imageCount":
-            return direction * ((imageCounts[repositoryA.id] ?? -1) - (imageCounts[repositoryB.id] ?? -1));
-          case "status":
-          {
-            const statusDelta =
-              RepositoriesService.getStatusSortRank(repositoryA, activitiesByRepositoryId.get(repositoryA.id))
-              - RepositoriesService.getStatusSortRank(repositoryB, activitiesByRepositoryId.get(repositoryB.id));
-            if (statusDelta !== 0)
-            {
-              return direction * statusDelta;
-            }
-            return repositoryA.name.localeCompare(repositoryB.name);
-          }
-        }
-      });
+        RepositoriesService.compareRepositories(
+          repositoryA,
+          repositoryB,
+          viewSettings.sortCriterion,
+          viewSettings.isSortAscending,
+          imageCounts,
+          activitiesByRepositoryId
+        )
+      );
     },
     [
       scopedSearchRepositories,
@@ -393,13 +368,17 @@ function RepositoriesScreenContent(): ReactElement
               originFilter={viewSettings.originFilter}
               onOriginFilterChange={handleOnOriginFilterChange}
               originCounts={originCounts}
-              selectedStatuses={viewSettings.selectedStatuses}
-              isFilteringWatchingOnly={viewSettings.isFilteringWatchingOnly}
-              statusCounts={statusCounts}
-              watchingCount={watchingCount}
-              onToggleStatus={handleToggleStatus}
-              onToggleWatchingOnly={handleToggleWatchingOnly}
-              onClearFilters={handleClearFilters}
+              extraFilters={(
+                <RepositoriesFiltersPopover
+                  selectedStatuses={viewSettings.selectedStatuses}
+                  isFilteringWatchingOnly={viewSettings.isFilteringWatchingOnly}
+                  statusCounts={statusCounts}
+                  watchingCount={watchingCount}
+                  onToggleStatus={handleToggleStatus}
+                  onToggleWatchingOnly={handleToggleWatchingOnly}
+                  onClearAll={handleClearFilters}
+                />
+              )}
               viewMode={viewSettings.viewMode}
               onViewModeChange={setViewMode}
               sortCriterion={viewSettings.sortCriterion}

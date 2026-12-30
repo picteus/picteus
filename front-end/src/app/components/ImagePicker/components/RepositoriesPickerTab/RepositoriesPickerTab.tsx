@@ -1,12 +1,16 @@
-import { type ReactElement, useMemo } from "react";
+import { type ReactElement, useCallback, useMemo } from "react";
 import { Badge, Group, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import { type Repository, RepositoryMode } from "@picteus/ws-client";
 
+import { type RepositoriesOriginFilterType, type RepositoriesSortCriterionType } from "types";
 import { useRepositories } from "app/hooks";
+import { RepositoriesService } from "app/services";
+import RepositoriesToolbar from "../../../RepositoriesToolbar/RepositoriesToolbar.tsx";
 import RepositoryIcon from "../../../RepositoryIcon/RepositoryIcon.tsx";
 import { buildRepositorySearchFilter, type ImagePickerConstraintsType } from "../../ImagePickerUtils.ts";
+import useGroupedPickerToolbarState from "../../useGroupedPickerToolbarState.ts";
 import GroupedImagesPickerTab from "../GroupedImagesPickerTab/GroupedImagesPickerTab.tsx";
 
 
@@ -71,23 +75,89 @@ export default function RepositoriesPickerTab({
 {
   const [ t ] = useTranslation();
   const { data: repositories = [], isLoading: isRepositoriesLoading } = useRepositories();
+  const {
+    searchText,
+    setSearchText,
+    segmentFilter: originFilter,
+    setSegmentFilter: setOriginFilter,
+    sortCriterion,
+    isSortAscending,
+    handleSortCriterionChange,
+    handleSortDirectionToggle,
+    handleClearFilter,
+    hasActiveFilter
+  } = useGroupedPickerToolbarState<RepositoriesOriginFilterType, RepositoriesSortCriterionType>({
+    defaultSegment: "all",
+    defaultSortCriterion: "name",
+    getDefaultAscending: RepositoriesService.isDefaultSortAscending
+  });
 
-  const visibleRepositories = useMemo<Repository[]>(() =>
+  const eligibleRepositories = useMemo<Repository[]>(
+    () => repositories.filter(repository => repository.mode !== RepositoryMode.Disabled && repository.available === true),
+    [ repositories ]
+  );
+
+  const filterAndSortItems = useCallback((
+    nonEmptyRepositories: readonly Repository[],
+    imageCounts: Readonly<Record<string, number>>
+  ): readonly Repository[] =>
   {
-    return repositories
-      .filter(repository => repository.mode !== RepositoryMode.Disabled && repository.available === true)
-      .sort((first, second) => first.name.localeCompare(second.name));
-  }, [ repositories ]);
+    const normalizedSearch = searchText.trim().toLowerCase();
+    return nonEmptyRepositories
+      .filter(repository =>
+        RepositoriesService.matchesOrigin(repository, originFilter) === true
+        && RepositoriesService.matchesSearch(repository, normalizedSearch) === true
+      )
+      .sort((first, second) =>
+        RepositoriesService.compareRepositories(first, second, sortCriterion, isSortAscending, imageCounts)
+      );
+  }, [ isSortAscending, originFilter, searchText, sortCriterion ]);
+
+  const renderToolbar = useCallback((nonEmptyRepositories: readonly Repository[]): ReactElement =>
+  {
+    const originCounts = RepositoriesService.computeOriginCounts(nonEmptyRepositories);
+    return (
+      <RepositoriesToolbar
+        searchText={searchText}
+        onSearchTextChange={setSearchText}
+        originFilter={originFilter}
+        onOriginFilterChange={setOriginFilter}
+        originCounts={originCounts}
+        withStatusSort={false}
+        sortCriterion={sortCriterion}
+        isSortAscending={isSortAscending}
+        onSortCriterionChange={handleSortCriterionChange}
+        onSortDirectionToggle={handleSortDirectionToggle}
+        size="xs"
+      />
+    );
+  }, [
+    handleSortCriterionChange,
+    handleSortDirectionToggle,
+    isSortAscending,
+    originFilter,
+    searchText,
+    setOriginFilter,
+    setSearchText,
+    sortCriterion
+  ]);
 
   return (
-    <GroupedImagesPickerTab<Repository>
+    <GroupedImagesPickerTab<Repository, string>
       isActive={isActive}
-      items={visibleRepositories}
+      items={eligibleRepositories}
       isItemsLoading={isRepositoriesLoading}
       getItemId={repository => repository.id}
       getItemSearchFilter={repository => buildRepositorySearchFilter(repository.id)}
       renderCardLabel={repository => <RepositoryPickerLabel repository={repository}/>}
       renderActivePill={repository => <RepositoryPickerLabel repository={repository} variant="pill"/>}
+      renderToolbar={renderToolbar}
+      filterAndSortItems={filterAndSortItems}
+      hasActiveFilter={hasActiveFilter}
+      onClearFilter={handleClearFilter}
+      noMatchingItemsTitle={t("repositoryScreen.emptyFiltered.title")}
+      noMatchingItemsDescription={t("repositoryScreen.emptyFiltered.description")}
+      clearFilterLabel={t("catalog.filters.clearFilters")}
       backButtonLabel={t("field.repositories")}
       previewQueryScope="repositoryPreview"
       imagesQueryScope="repositoryImages"

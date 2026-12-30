@@ -6,6 +6,7 @@ import { useTranslation } from "react-i18next";
 import { Collection, SearchOriginNature } from "@picteus/ws-client";
 
 import {
+  type CollectionKindCountsType,
   CollectionsKindFilterType,
   CollectionsSortCriterionType,
   CollectionsViewSettingsType,
@@ -26,6 +27,7 @@ import {
   AddOrUpdateCollection,
   CatalogDetailDrawer,
   CatalogScreenLayout,
+  CollectionsToolbar,
   Common,
   EntityIcons,
   StackableScreen,
@@ -36,13 +38,11 @@ import CollectionImagesScreen from "../CollectionImagesScreen/CollectionImagesSc
 import {
   CollectionDrawerContent,
   CollectionDrawerHeader,
-  type CollectionKindCountsType,
   CollectionModalTitle,
   CollectionsGettingStartedSlot,
   CollectionsGrid,
   CollectionsHeader,
-  CollectionsTable,
-  CollectionsToolbar
+  CollectionsTable
 } from "./components";
 
 
@@ -91,30 +91,13 @@ function CollectionsScreenContent(): ReactElement
     load: StorageService.getCollectionsViewSettings,
     save: StorageService.setCollectionsViewSettings,
     // A new criterion starts with its natural direction: A to Z for name, smart first for kind, most/newest first for counts and dates.
-    getDefaultAscending: criterion => criterion === "name" || criterion === "kind"
+    getDefaultAscending: CollectionService.isDefaultSortAscending
   });
 
-  const kindCounts = useMemo<CollectionKindCountsType>(() =>
-  {
-    let smart = 0;
-    let manual = 0;
-    for (const collection of collections)
-    {
-      if (CollectionService.isManual(collection) === true)
-      {
-        manual += 1;
-      }
-      else
-      {
-        smart += 1;
-      }
-    }
-    return {
-      all: collections.length,
-      smart,
-      manual
-    };
-  }, [ collections ]);
+  const kindCounts = useMemo<CollectionKindCountsType>(
+    () => CollectionService.computeKindCounts(collections),
+    [ collections ]
+  );
 
   const visibleCollections = useMemo<Collection[]>(() =>
   {

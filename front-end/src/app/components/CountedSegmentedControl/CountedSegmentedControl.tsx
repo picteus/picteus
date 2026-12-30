@@ -26,6 +26,8 @@ export default function CountedSegmentedControl<TValue extends string>({
   ...segmentedControlProps
 }: CountedSegmentedControlPropsType<TValue>): ReactElement
 {
+  const isSmall = segmentedControlProps.size === "xs";
+
   return (
     <SegmentedControl
       {...segmentedControlProps}
@@ -34,7 +36,7 @@ export default function CountedSegmentedControl<TValue extends string>({
       data={items.map(item => ({
         value: item.value,
         label: (
-          <Flex gap={6} align="center" justify="center" wrap="nowrap">
+          <Flex gap={isSmall === true ? 4 : 6} align="center" justify="center" wrap="nowrap">
             <Text span inherit>
               {item.label}
             </Text>
@@ -44,7 +46,7 @@ export default function CountedSegmentedControl<TValue extends string>({
               c="dimmed"
               fw={400}
               ta="left"
-              miw="3ch"
+              miw={isSmall === true ? "2ch" : "3ch"}
               style={{ fontVariantNumeric: "tabular-nums" }}
             >
               {item.count > MAX_DISPLAYED_COUNT ? `${MAX_DISPLAYED_COUNT}+` : item.count}

@@ -1,22 +1,19 @@
-import { ReactElement, useMemo } from "react";
+import { type ReactElement, useMemo } from "react";
 import { IconCalendarPlus, IconFilter, IconLetterCase } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
-import { CatalogViewModeType, CollectionsKindFilterType, CollectionsSortCriterionType } from "types";
 import {
-  CatalogToolbar,
-  Common,
-  CountedSegmentedControlItemType,
-  EntityIcons,
-  SortCriterionOptionType
-} from "app/components";
+  CatalogViewModeType,
+  type CollectionKindCountsType,
+  CollectionsKindFilterType,
+  CollectionsSortCriterionType
+} from "types";
+import { EntityIcons } from "../AppIcons/AppIcons.ts";
+import CatalogToolbar from "../CatalogToolbar/CatalogToolbar.tsx";
+import Common from "../Common/Common.ts";
+import { type CountedSegmentedControlItemType } from "../CountedSegmentedControl/CountedSegmentedControl.tsx";
+import { type SortCriterionOptionType } from "../SortControl/SortControl.tsx";
 
-
-export type CollectionKindCountsType = {
-  readonly all: number;
-  readonly smart: number;
-  readonly manual: number;
-};
 
 type CollectionsToolbarPropsType = {
   readonly searchText: string;
@@ -24,12 +21,13 @@ type CollectionsToolbarPropsType = {
   readonly kindFilter: CollectionsKindFilterType;
   readonly onKindFilterChange: (kindFilter: CollectionsKindFilterType) => void;
   readonly kindCounts: CollectionKindCountsType;
-  readonly viewMode: CatalogViewModeType;
-  readonly onViewModeChange: (viewMode: CatalogViewModeType) => void;
+  readonly viewMode?: CatalogViewModeType;
+  readonly onViewModeChange?: (viewMode: CatalogViewModeType) => void;
   readonly sortCriterion: CollectionsSortCriterionType;
   readonly isSortAscending: boolean;
   readonly onSortCriterionChange: (criterion: CollectionsSortCriterionType) => void;
   readonly onSortDirectionToggle: () => void;
+  readonly size?: "xs" | "sm";
 };
 
 export default function CollectionsToolbar({
@@ -43,7 +41,8 @@ export default function CollectionsToolbar({
   sortCriterion,
   isSortAscending,
   onSortCriterionChange,
-  onSortDirectionToggle
+  onSortDirectionToggle,
+  size
 }: CollectionsToolbarPropsType): ReactElement
 {
   const [ t ] = useTranslation();
@@ -101,6 +100,7 @@ export default function CollectionsToolbar({
       isSortAscending={isSortAscending}
       onSortCriterionChange={onSortCriterionChange}
       onSortDirectionToggle={onSortDirectionToggle}
+      size={size}
     />
   );
 }

@@ -1,4 +1,4 @@
-import { ReactElement, useMemo } from "react";
+import { type ReactElement, type ReactNode, useMemo } from "react";
 import { IconActivity, IconCalendarPlus, IconLetterCase } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
@@ -6,44 +6,30 @@ import {
   CatalogViewModeType,
   RepositoriesOriginFilterType,
   RepositoriesSortCriterionType,
-  RepositoryFilterableStatusType
+  type RepositoryOriginCountsType
 } from "types";
-import {
-  CatalogToolbar,
-  Common,
-  CountedSegmentedControlItemType,
-  EntityIcons,
-  SortCriterionOptionType
-} from "app/components";
+import { EntityIcons } from "../AppIcons/AppIcons.ts";
+import CatalogToolbar from "../CatalogToolbar/CatalogToolbar.tsx";
+import Common from "../Common/Common.ts";
+import { type CountedSegmentedControlItemType } from "../CountedSegmentedControl/CountedSegmentedControl.tsx";
+import { type SortCriterionOptionType } from "../SortControl/SortControl.tsx";
 
-import RepositoriesFiltersPopover from "../RepositoriesFiltersPopover/RepositoriesFiltersPopover.tsx";
-
-
-type OriginCountsType = {
-  readonly all: number;
-  readonly user: number;
-  readonly extensions: number;
-};
 
 type RepositoriesToolbarPropsType = {
   readonly searchText: string;
   readonly onSearchTextChange: (searchText: string) => void;
   readonly originFilter: RepositoriesOriginFilterType;
   readonly onOriginFilterChange: (originFilter: RepositoriesOriginFilterType) => void;
-  readonly originCounts: OriginCountsType;
-  readonly selectedStatuses: readonly RepositoryFilterableStatusType[];
-  readonly isFilteringWatchingOnly: boolean;
-  readonly statusCounts: Readonly<Record<RepositoryFilterableStatusType, number>>;
-  readonly watchingCount: number;
-  readonly onToggleStatus: (status: RepositoryFilterableStatusType) => void;
-  readonly onToggleWatchingOnly: () => void;
-  readonly onClearFilters: () => void;
-  readonly viewMode: CatalogViewModeType;
-  readonly onViewModeChange: (viewMode: CatalogViewModeType) => void;
+  readonly originCounts: RepositoryOriginCountsType;
+  readonly extraFilters?: ReactNode;
+  readonly viewMode?: CatalogViewModeType;
+  readonly onViewModeChange?: (viewMode: CatalogViewModeType) => void;
+  readonly withStatusSort?: boolean;
   readonly sortCriterion: RepositoriesSortCriterionType;
   readonly isSortAscending: boolean;
   readonly onSortCriterionChange: (criterion: RepositoriesSortCriterionType) => void;
   readonly onSortDirectionToggle: () => void;
+  readonly size?: "xs" | "sm";
 };
 
 export default function RepositoriesToolbar({
@@ -52,19 +38,15 @@ export default function RepositoriesToolbar({
   originFilter,
   onOriginFilterChange,
   originCounts,
-  selectedStatuses,
-  isFilteringWatchingOnly,
-  statusCounts,
-  watchingCount,
-  onToggleStatus,
-  onToggleWatchingOnly,
-  onClearFilters,
+  extraFilters,
   viewMode,
   onViewModeChange,
+  withStatusSort = true,
   sortCriterion,
   isSortAscending,
   onSortCriterionChange,
-  onSortDirectionToggle
+  onSortDirectionToggle,
+  size
 }: RepositoriesToolbarPropsType): ReactElement
 {
   const [ t ] = useTranslation();
@@ -78,7 +60,7 @@ export default function RepositoriesToolbar({
   const sortCriteria = useMemo<readonly SortCriterionOptionType<RepositoriesSortCriterionType>[]>(() =>
   {
     const ImageIcon = EntityIcons.image;
-    return [
+    const baseCriteria: SortCriterionOptionType<RepositoriesSortCriterionType>[] = [
       {
         value: "name",
         label: t("field.name"),
@@ -96,15 +78,19 @@ export default function RepositoriesToolbar({
         label: t("field.createdOn"),
         description: t("sort.descriptions.newestFirst"),
         icon: <IconCalendarPlus size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
-      },
-      {
+      }
+    ];
+    if (withStatusSort === true)
+    {
+      baseCriteria.push({
         value: "status",
         label: t("field.status"),
         description: t("repositoryScreen.sort.statusDescription"),
         icon: <IconActivity size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
-      }
-    ];
-  }, [ t ]);
+      });
+    }
+    return baseCriteria;
+  }, [ t, withStatusSort ]);
 
   return (
     <CatalogToolbar
@@ -115,17 +101,7 @@ export default function RepositoriesToolbar({
       segmentValue={originFilter}
       segmentItems={originItems}
       onSegmentChange={onOriginFilterChange}
-      extraFilters={(
-        <RepositoriesFiltersPopover
-          selectedStatuses={selectedStatuses}
-          isFilteringWatchingOnly={isFilteringWatchingOnly}
-          statusCounts={statusCounts}
-          watchingCount={watchingCount}
-          onToggleStatus={onToggleStatus}
-          onToggleWatchingOnly={onToggleWatchingOnly}
-          onClearAll={onClearFilters}
-        />
-      )}
+      extraFilters={extraFilters}
       viewMode={viewMode}
       onViewModeChange={onViewModeChange}
       sortCriteria={sortCriteria}
@@ -133,6 +109,7 @@ export default function RepositoriesToolbar({
       isSortAscending={isSortAscending}
       onSortCriterionChange={onSortCriterionChange}
       onSortDirectionToggle={onSortDirectionToggle}
+      size={size}
     />
   );
 }

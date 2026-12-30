@@ -284,6 +284,12 @@ export type CollectionKindType = "smart" | "manual";
 
 export type CollectionsKindFilterType = "all" | CollectionKindType;
 
+export type CollectionKindCountsType = {
+  readonly all: number;
+  readonly smart: number;
+  readonly manual: number;
+};
+
 export type CollectionsSortCriterionType = "name" | "kind" | "imageCount" | "createdOn";
 
 export type CollectionsViewSettingsType = {
@@ -297,6 +303,12 @@ export type CollectionsViewSettingsType = {
 export type RepositoriesSortCriterionType = "name" | "imageCount" | "createdOn" | "status";
 
 export type RepositoriesOriginFilterType = "all" | "user" | "extensions";
+
+export type RepositoryOriginCountsType = {
+  readonly all: number;
+  readonly user: number;
+  readonly extensions: number;
+};
 
 export type RepositoryFilterableStatusType = "ready" | "indexing" | "disabled" | "unavailable";
 

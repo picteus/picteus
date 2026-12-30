@@ -138,6 +138,8 @@ export {
   CatalogDetailDrawerHeader
 } from "./CatalogDetailDrawer/CatalogDetailDrawer.tsx";
 export { default as CatalogToolbar } from "./CatalogToolbar/CatalogToolbar.tsx";
+export { default as CollectionsToolbar } from "./CollectionsToolbar/CollectionsToolbar.tsx";
+export { default as RepositoriesToolbar } from "./RepositoriesToolbar/RepositoriesToolbar.tsx";
 export {
   default as CatalogFiltersPopover,
   CatalogFilterEmptyState,

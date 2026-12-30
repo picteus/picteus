@@ -4,7 +4,6 @@ export { default as RepositoriesGettingStartedSlot } from "./RepositoriesGetting
 export { default as RepositoriesGrid } from "./RepositoriesGrid/RepositoriesGrid.tsx";
 export { default as RepositoriesHeader } from "./RepositoriesHeader/RepositoriesHeader.tsx";
 export { default as RepositoriesTable } from "./RepositoriesTable/RepositoriesTable.tsx";
-export { default as RepositoriesToolbar } from "./RepositoriesToolbar/RepositoriesToolbar.tsx";
 export { default as RepositoryCard } from "./RepositoryCard/RepositoryCard.tsx";
 export { default as RepositoryDrawerContent } from "./RepositoryDrawerContent/RepositoryDrawerContent.tsx";
 export { default as RepositoryDrawerHeader } from "./RepositoryDrawerHeader/RepositoryDrawerHeader.tsx";
