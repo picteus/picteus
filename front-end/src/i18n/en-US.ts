@@ -1545,7 +1545,6 @@ export default {
       subtitle_other: "{{count}} generated images",
       detailsModel: "Model",
       detailsModality: "Modality",
-      detailsPrompt: "Prompt",
       detailsOutputCount: "Output count",
       detailsOutputFormat: "Output format",
       detailsTargetRepository: "Target repository",

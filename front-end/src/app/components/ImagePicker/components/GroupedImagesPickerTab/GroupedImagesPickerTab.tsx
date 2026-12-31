@@ -326,12 +326,12 @@ export default function GroupedImagesPickerTab<TItem, TItemId extends string | n
     <Box pos="relative" flex={1} mih={0}>
       <PickerOverlayPanel isHidden={isShowingActiveItem}>
         {isShowingToolbar === true && (
-          <Box pt="md" pb="sm" flex="0 0 auto">
+          <Box pt="md" pb="sm" pr="md" flex="0 0 auto">
             {renderToolbar(nonEmptyBaseItems)}
           </Box>
         )}
-        <FlexScrollArea offsetScrollbars="present" isContentFlex>
-          <Flex direction="column" flex={1} w="100%" mih={0} pt={isShowingToolbar === true ? undefined : "md"}>
+        <FlexScrollArea isContentFlex>
+          <Flex direction="column" flex="1 0 auto" w="100%" pt={isShowingToolbar === true ? undefined : "md"} pr="md">
             {isItemsLoading === true || isAnyPreviewPending === true ? (
               <Center flex={1} mih={240}>
                 <Loader size="sm"/>
@@ -382,6 +382,7 @@ export default function GroupedImagesPickerTab<TItem, TItemId extends string | n
             wrap="wrap"
             pt="md"
             pb="sm"
+            pr="md"
             flex="0 0 auto"
           >
             <Group gap="xs" align="center">
@@ -415,10 +416,9 @@ export default function GroupedImagesPickerTab<TItem, TItemId extends string | n
           <FlexScrollArea
             key={activeItemId}
             viewportRef={groupViewportRef}
-            offsetScrollbars="present"
             isContentFlex
           >
-            <Flex direction="column" flex={1} w="100%" mih={0}>
+            <Flex direction="column" flex="1 0 auto" w="100%" pr="md">
               {isGroupImagesLoading === true ? (
                 <Center flex={1} mih={240}>
                   <Loader size="sm"/>

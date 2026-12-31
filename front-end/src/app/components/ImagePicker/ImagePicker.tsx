@@ -175,10 +175,10 @@ export default function ImagePicker({
         </Group>
       </Stack>
 
-      <Box pos="relative" flex={1} mih={0}>
+      <Box pos="relative" flex={1} mih={0} mr="calc(var(--mantine-spacing-md) * -1)">
         <PickerOverlayPanel isHidden={activeTab !== "recent"}>
-          <FlexScrollArea offsetScrollbars="present" isContentFlex>
-            <Flex direction="column" flex={1} w="100%" mih={0} pt="md">
+          <FlexScrollArea isContentFlex>
+            <Flex direction="column" flex="1 0 auto" w="100%" pt="md" pr="md">
               <RecentImagesPickerTab
                 selectedIds={draftIds}
                 constraints={constraints}

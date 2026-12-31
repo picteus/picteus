@@ -39,16 +39,9 @@ function buildGenerationDetailsMarkdown(
 {
   const lines: string[] = [
     `- **${translate("generation.deskTab.detailsModel")}**: ${job.aiModelName} (\`${job.aiModelTechnicalId}\`)`,
-    `- **${translate("generation.deskTab.detailsModality")}**: ${translate(GenerationService.getModalityTranslationKey(job.modality))}`
+    `- **${translate("generation.deskTab.detailsModality")}**: ${translate(GenerationService.getModalityTranslationKey(job.modality))}`,
+    `- **${translate("generation.deskTab.detailsOutputCount")}**: ${job.outputCount}`
   ];
-
-  const trimmedPrompt = job.prompt?.trim();
-  if (trimmedPrompt !== undefined && trimmedPrompt.length > 0)
-  {
-    lines.push(`- **${translate("generation.deskTab.detailsPrompt")}**: ${trimmedPrompt}`);
-  }
-
-  lines.push(`- **${translate("generation.deskTab.detailsOutputCount")}**: ${job.outputCount}`);
 
   if (job.outputFormat !== undefined)
   {

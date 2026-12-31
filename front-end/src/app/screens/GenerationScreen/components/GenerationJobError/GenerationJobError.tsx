@@ -19,7 +19,7 @@ const WRAP_ANYWHERE_STYLE =
 const ALERT_STYLES =
   {
     body: { minWidth: 0 },
-    message: { minWidth: 0 }
+    message: { minWidth: 0, overflow: "visible" }
   } as const;
 
 type GenerationJobErrorPropsType = {
