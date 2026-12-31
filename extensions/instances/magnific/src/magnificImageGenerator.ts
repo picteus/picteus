@@ -373,7 +373,7 @@ export class MagnificImageGenerator
         relativeDirectoryPath,
         parentId: sourceImageId,
         sourceUrl: url,
-        jobId: request.jobId,
+        generationRequest: request,
         providerJobId: taskStatus.taskId,
         recipe,
         uiContainer,

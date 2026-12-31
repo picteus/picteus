@@ -16,12 +16,16 @@ import { plainToInstanceViaJSON } from "../src/utils";
 import {
   AiModelModality,
   ApplicationMetadata,
+  ApplicationMetadataGeneration,
   ApplicationMetadataItem,
+  AssetKind,
+  AssetReference,
   CommandEntity,
   ConstantsRegistry,
   ExtensionState,
   FieldLengths,
   fileWithProtocol,
+  GenerationInputSlot,
   GenerationRecipe,
   Image,
   ImageEmbedding,
@@ -2556,11 +2560,15 @@ describe("Image with module", () =>
       const value1 = { key: "value" };
       const value1Recipe = new GenerationRecipe(2, [ "model-1" ], new TextualPrompt("prompt-1"));
       const value2 = new GenerationRecipe(2, [ "model-2" ], new TextualPrompt("prompt-2"));
+      const value2Generation = new ApplicationMetadataGeneration(
+        "model-2-technical-id",
+        [ new GenerationInputSlot("reference", [ new AssetReference(AssetKind.Image, randomUUID()) ]) ]
+      );
       const expectedItems: ApplicationMetadataItem[] =
         [
           new ApplicationMetadataItem(extension1Id, value1),
           new ApplicationMetadataItem(extension1Id, value1Recipe),
-          new ApplicationMetadataItem(extension2Id, value2)
+          new ApplicationMetadataItem(extension2Id, value2, value2Generation)
         ];
       const image = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata(expectedItems)), undefined, undefined, undefined, fs.readFileSync(base.imageFeeder.getImageFilePath(base.imageFeeder.pngImageFileName)));
       storedImageId = image.id;
@@ -2615,6 +2623,20 @@ describe("Image with module", () =>
       for (const invalidValues of invalidValuesList)
       {
         await expectSetApplicationMetadataError(Base.allPolicyContext, storedImageId, extension1Id, invalidValues, invalidSchemaError);
+      }
+
+      // We verify that invalid "generation" metadata in "storeImage()" is rejected by schema validation.
+      const invalidGenerationMetadataPayloads: readonly Record<string, unknown>[] =
+        [
+          { items: [ { extensionId: extension1Id, generation: { aiModelTechnicalId: "" }, value: { key: "value" } } ] },
+          { items: [ { extensionId: extension1Id, generation: { aiModelTechnicalId: "valid-model", inputSlots: [ { slotId: "reference", assets: [ { kind: "image", id: "not-a-uuid" } ] } ] }, value: { key: "value" } } ] }
+        ];
+      for (const invalidPayload of invalidGenerationMetadataPayloads)
+      {
+        await expect(async () =>
+        {
+          await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(invalidPayload), undefined, undefined, undefined, base.imageFeeder.readImage(base.imageFeeder.pngImageFileName));
+        }).rejects.toThrow(invalidSchemaError);
       }
 
       // We verify that malformed embedded application metadata causes getApplicationMetadata to throw a wrapped internal error.

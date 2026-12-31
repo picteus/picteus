@@ -403,7 +403,7 @@ test("Executes synchronous Remove Background and asynchronous Change Camera and 
         assert.equal(storedImages[0]["relativeDirectoryPath"], SOURCE_DIRECTORY_PATH);
         assert.equal(storedImages[0]["parentId"], SOURCE_IMAGE_ID);
         assert.equal(storedImages[0]["sourceUrl"], "https://cdn.example.com/cutout.png");
-        assert.equal(storedImages[0]["jobId"], JOB_ID);
+        assert.equal((storedImages[0]["generationRequest"] as ImageGenerationRequest).jobId, JOB_ID);
         assert.equal(storedImages[0]["withSelfTag"], true);
         assert.deepEqual(storedImages[0]["bytes"], Buffer.from(cutoutBytes));
       }

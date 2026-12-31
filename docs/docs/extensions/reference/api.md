@@ -60,7 +60,7 @@ For the most common extension operations — downloading resized images, attachi
 | `repositories.get(repositoryId)` | `await repositories.get(repository_id)` | Fetches a `Repository` by ID. |
 | `repositories.ensureExtensionRepository(options?)` | `await repositories.ensure_extension_repository(...)` | Ensures the extension's repository — defaulting `name` to `manifest.name` and `comment` to `The <name> repository` — and caches it in memory unless `shouldForceRefresh` / `should_force_refresh` is set. |
 | `repositories.resolveSourceImageLocation(imageIdOrImage)` | `await repositories.resolve_source_image_location(image_id_or_image)` | Resolves `SourceImageLocation` — `repository`, `repositoryId`, `relativeDirectoryPath`, and `nameWithoutExtension` — for storing derived images beside a source image. |
-| `repositories.storeImage(options)` | `await repositories.store_image(...)` | Stores image bytes into a repository — wrapping `recipe` or `applicationMetadataValue` into `ApplicationMetadata` — and optionally attaches tags, self-tag, JSON/UI recipe features, and `extraFeatures`. Errors from the back-end propagate directly without silent fallback. |
+| `repositories.storeImage(options)` | `await repositories.store_image(...)` | Stores image bytes into a repository — wrapping `recipe` or `applicationMetadataValue` into `ApplicationMetadata`, embedding `ApplicationMetadataGeneration` provenance and deriving `jobId` when `generationRequest` / `generation_request` is supplied — and optionally attaches tags, self-tag, JSON/UI recipe features, and `extraFeatures`. Errors from the back-end propagate directly without silent fallback. |
 
 ### `extension` sub-helper — `ExtensionApiHelper`
 
@@ -339,6 +339,7 @@ protected async onGenerateImage(
     repositoryId: targetRepositoryId,
     parentId: apiHelper.generation.getPrimarySourceImageId(request),
     bytes: generatedBytes,
+    generationRequest: request,
     recipe,
     withSelfTag: true
   });
@@ -385,6 +386,7 @@ async def on_generate_image(
         repository_id=target_repository_id,
         parent_id=api_helper.generation.get_primary_source_image_id(request),
         bytes_data=generated_bytes,
+        generation_request=request,
         recipe=recipe,
         with_self_tag=True
     )

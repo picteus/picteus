@@ -8342,7 +8342,7 @@
           "kind"
         ]
       },
-      "GenerationAssetReference": {
+      "AssetReference": {
         "type": "object",
         "properties": {
           "kind": {
@@ -8356,14 +8356,14 @@
           },
           "id": {
             "type": "string",
-            "description": "Identifier of a media asset referenced by a generation job",
+            "description": "Identifier of a media asset",
             "pattern": "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}",
             "minLength": 36,
             "maxLength": 36,
             "example": "fb6af249-1061-48a0-9e47-026d7428d709"
           }
         },
-        "description": "Typed reference to a media asset consumed or produced by a generation job",
+        "description": "Typed reference to a media asset",
         "required": [
           "kind",
           "id"
@@ -8438,7 +8438,7 @@
             "minItems": 1,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/GenerationAssetReference"
+              "$ref": "#/components/schemas/AssetReference"
             }
           },
           "usage": {
@@ -8525,7 +8525,7 @@
           "error"
         ]
       },
-      "GenerationJobInputSlot": {
+      "GenerationInputSlot": {
         "type": "object",
         "properties": {
           "slotId": {
@@ -8541,11 +8541,11 @@
             "minItems": 1,
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/GenerationAssetReference"
+              "$ref": "#/components/schemas/AssetReference"
             }
           }
         },
-        "description": "Input media assets assigned to a declared model input slot",
+        "description": "Input media assets assigned to an AI model input slot",
         "required": [
           "slotId",
           "assets"
@@ -8599,7 +8599,7 @@
             "description": "Typed input media assets assigned to declared model input slots",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/GenerationJobInputSlot"
+              "$ref": "#/components/schemas/GenerationInputSlot"
             }
           },
           "targetRepositoryId": {
@@ -8731,7 +8731,7 @@
             "description": "Typed input media assets assigned to model input slots",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/GenerationJobInputSlot"
+              "$ref": "#/components/schemas/GenerationInputSlot"
             }
           },
           "targetRepositoryId": {
@@ -8762,7 +8762,7 @@
             "description": "Typed references to output media assets stored by the extension upon completion",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/GenerationAssetReference"
+              "$ref": "#/components/schemas/AssetReference"
             }
           },
           "usage": {
@@ -10015,6 +10015,30 @@
           "tags"
         ]
       },
+      "ApplicationMetadataGeneration": {
+        "type": "object",
+        "properties": {
+          "aiModelTechnicalId": {
+            "type": "string",
+            "description": "The technical identifier of the AI model that generated the image",
+            "pattern": "^[a-z0-9A-Z-_.:;|/]{1,128}$",
+            "minLength": 1,
+            "maxLength": 128,
+            "example": "gemini-3-pro-image-preview"
+          },
+          "inputSlots": {
+            "description": "Input media assets assigned to each AI model input slot when generating the image",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenerationInputSlot"
+            }
+          }
+        },
+        "description": "Image generation provenance stored alongside an extension's application metadata",
+        "required": [
+          "aiModelTechnicalId"
+        ]
+      },
       "ApplicationMetadataItem": {
         "type": "object",
         "properties": {
@@ -10025,6 +10049,14 @@
             "minLength": 1,
             "maxLength": 32,
             "example": "extension-id"
+          },
+          "generation": {
+            "description": "Optional Picteus image generation provenance enabling remixing even without a local generation job",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ApplicationMetadataGeneration"
+              }
+            ]
           },
           "value": {
             "description": "The application metadata item associated with an extension",

@@ -263,7 +263,7 @@ export class OpenAiImageGenerator
           repositoryId,
           bytes: generatedImage.bytes,
           parentId,
-          jobId: request.jobId,
+          generationRequest: request,
           recipe,
           uiContainer,
           withSelfTag: true

@@ -272,7 +272,7 @@ class RepositoriesApiHelperTestCase(unittest.IsolatedAsyncioTestCase):
             name_without_extension="generated-sunset",
             relative_directory_path=SAMPLE_RELATIVE_DIRECTORY,
             parent_id=IMAGE_IDENTIFIER,
-            job_id=JOB_IDENTIFIER,
+            generation_request=create_sample_generation_request(inputSlots=[]),
             provider_job_id=PROVIDER_JOB_IDENTIFIER,
             recipe=recipe,
             with_self_tag=True,
@@ -315,7 +315,7 @@ class RepositoriesApiHelperTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(written_features[2].value.actual_instance, JOB_IDENTIFIER)
         self.assertEqual(written_features[3].value.actual_instance, PROVIDER_JOB_IDENTIFIER)
 
-        # Stores without recipe but with job_id and custom application_metadata_value
+        # Stores without recipe but with provider_job_id and custom application_metadata_value
         context.repository_api.repository_store_image.reset_mock()
         context.image_api.image_ensure_features.reset_mock()
         context.image_api.image_ensure_tags.reset_mock()
@@ -324,14 +324,14 @@ class RepositoriesApiHelperTestCase(unittest.IsolatedAsyncioTestCase):
         await context.helper.repositories.store_image(
             repository_id=REPOSITORY_IDENTIFIER,
             bytes_data=b"\x01\x02",
-            job_id=JOB_IDENTIFIER,
+            provider_job_id=PROVIDER_JOB_IDENTIFIER,
             application_metadata_value=custom_metadata_payload
         )
         custom_metadata = json.loads(context.repository_api.repository_store_image.call_args.kwargs["application_metadata"])
         self.assertEqual(custom_metadata["items"][0]["value"], custom_metadata_payload)
         identity_only_features = context.image_api.image_ensure_features.call_args.kwargs["image_feature"]
         self.assertEqual(len(identity_only_features), 1)
-        self.assertEqual(identity_only_features[0].name, "jobId")
+        self.assertEqual(identity_only_features[0].name, "providerJobId")
         context.image_api.image_ensure_tags.assert_not_called()
 
         # Stores minimal image without recipe or identity features
@@ -343,6 +343,63 @@ class RepositoriesApiHelperTestCase(unittest.IsolatedAsyncioTestCase):
         )
         self.assertIsNone(context.repository_api.repository_store_image.call_args.kwargs["application_metadata"])
         context.image_api.image_ensure_features.assert_not_called()
+
+    async def test_store_image_embeds_generation_provenance_from_generation_request(self) -> None:
+        context = create_mock_api_helper_context()
+        source_asset_id = "11111111-1111-4111-8111-111111111111"
+        request_with_slots = create_sample_generation_request(
+            inputSlots=[
+                {"slotId": "source", "assets": [{"kind": AssetKind.IMAGE.value, "id": source_asset_id}]},
+                {"slotId": "reference", "assets": []}
+            ]
+        )
+        recipe = context.helper.generation.build_recipe(
+            request_with_slots,
+            model_tags=MODEL_TAGS,
+            inception_date=SAMPLE_INCEPTION_DATE
+        )
+
+        await context.helper.repositories.store_image(
+            repository_id=REPOSITORY_IDENTIFIER,
+            bytes_data=b"\x01\x02\x03",
+            generation_request=request_with_slots,
+            recipe=recipe
+        )
+
+        parsed_metadata = json.loads(context.repository_api.repository_store_image.call_args.kwargs["application_metadata"])
+        self.assertEqual(
+            parsed_metadata["items"][0]["generation"],
+            {
+                "aiModelTechnicalId": MODEL_TECHNICAL_IDENTIFIER,
+                "inputSlots": [{"slotId": "source", "assets": [{"kind": AssetKind.IMAGE.value, "id": source_asset_id}]}]
+            }
+        )
+        written_features: List[ImageFeature] = context.image_api.image_ensure_features.call_args.kwargs["image_feature"]
+        self.assertTrue(
+            any(
+                feature.type == ImageFeatureType.IDENTITY
+                and feature.name == "jobId"
+                and feature.value.actual_instance == JOB_IDENTIFIER
+                for feature in written_features
+            )
+        )
+
+        # Omits inputSlots when generation_request has no populated slots
+        context.repository_api.repository_store_image.reset_mock()
+        request_without_slots = create_sample_generation_request(inputSlots=[])
+        await context.helper.repositories.store_image(
+            repository_id=REPOSITORY_IDENTIFIER,
+            bytes_data=b"\x04\x05",
+            generation_request=request_without_slots,
+            recipe=recipe
+        )
+        metadata_without_slots = json.loads(
+            context.repository_api.repository_store_image.call_args.kwargs["application_metadata"]
+        )
+        self.assertEqual(
+            metadata_without_slots["items"][0]["generation"],
+            {"aiModelTechnicalId": MODEL_TECHNICAL_IDENTIFIER}
+        )
 
 
 class ExtensionApiHelperTestCase(unittest.IsolatedAsyncioTestCase):

@@ -2,6 +2,7 @@ import path from "node:path";
 
 import {
   type ApplicationMetadata,
+  type ApplicationMetadataGeneration,
   type GenerationRecipe,
   type Image,
   type ImageFeature,
@@ -11,7 +12,11 @@ import {
   RepositoryApi,
   type RepositoryApiRepositoryStoreImageRequest
 } from "../picteus-ws-client";
-import { type EnsureExtensionRepositoryOptions, type SourceImageLocation } from "../generated/sdkModels";
+import {
+  type EnsureExtensionRepositoryOptions,
+  type ImageGenerationRequest,
+  type SourceImageLocation
+} from "../generated/sdkModels";
 import { type UiContainer } from "../generated/viewKit";
 import { ImagesApiHelper } from "./imagesApiHelper";
 
@@ -23,13 +28,13 @@ export interface StoreImageOptions extends Readonly<Omit<RepositoryApiRepository
 
   readonly bytes: Buffer | Uint8Array | Blob;
 
-  readonly jobId?: string;
-
   readonly providerJobId?: string;
+
+  readonly generationRequest?: ImageGenerationRequest;
 
   readonly recipe?: GenerationRecipe;
 
-  readonly applicationMetadataValue?: GenerationRecipe | Record<string, unknown>;
+  readonly applicationMetadataValue?: Record<string, unknown>;
 
   readonly tags?: string[];
 
@@ -109,6 +114,10 @@ export class RepositoriesApiHelper
   {
     const blob = this.toBlob(options.bytes);
     const applicationMetadataPayload = options.applicationMetadataValue ?? options.recipe;
+    const resolvedGeneration = options.generationRequest === undefined
+      ? undefined
+      : this.buildApplicationMetadataGeneration(options.generationRequest);
+    const resolvedJobId = options.generationRequest?.jobId;
     let applicationMetadataJson: string | undefined = undefined;
     if (applicationMetadataPayload !== undefined)
     {
@@ -117,6 +126,7 @@ export class RepositoriesApiHelper
           items: [
             {
               extensionId: this.extensionId,
+              ...(resolvedGeneration !== undefined ? { generation: resolvedGeneration } : {}),
               value: applicationMetadataPayload
             }
           ]
@@ -150,7 +160,7 @@ export class RepositoriesApiHelper
     }
 
     const combinedExtraFeatures: ImageFeature[] = [
-      ...this.buildIdentityFeatures(options.jobId, options.providerJobId),
+      ...this.buildIdentityFeatures(resolvedJobId, options.providerJobId),
       ...(options.extraFeatures ?? [])
     ];
 
@@ -167,6 +177,17 @@ export class RepositoriesApiHelper
     }
 
     return storedImage;
+  }
+
+  private buildApplicationMetadataGeneration(
+    request: ImageGenerationRequest
+  ): ApplicationMetadataGeneration
+  {
+    const inputSlots = (request.inputSlots ?? []).filter(slot => slot.assets.length > 0);
+    return {
+      aiModelTechnicalId: request.aiModel.technicalId,
+      ...(inputSlots.length > 0 ? { inputSlots } : {})
+    };
   }
 
   private buildIdentityFeatures(jobId?: string, providerJobId?: string): ImageFeature[]

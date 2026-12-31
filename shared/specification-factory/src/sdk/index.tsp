@@ -38,7 +38,7 @@ model DiagnosticSeverity {}
 model GenerationJobError {}
 
 @openApiModel
-model GenerationJobInputSlot {}
+model GenerationInputSlot {}
 
 @openApiModel
 model GenerationJobProgress {}
@@ -311,7 +311,7 @@ model ImageGenerationRequest {
   outputCount: int32;
 
   @summary("Typed media asset references assigned to declared model input slots.")
-  inputSlots: GenerationJobInputSlot[];
+  inputSlots: GenerationInputSlot[];
 
   @summary("Optional target repository identifier selected by the caller.")
   targetRepositoryId?: string;

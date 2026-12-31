@@ -4,10 +4,15 @@ import { describe, it } from "node:test";
 import { strict as assert } from "node:assert/strict";
 
 import {
+  type AiModelImageGenerationSpecificationParameters,
+  type ApplicationMetadata,
   AssetKind,
+  type BooleanElement,
+  type DimensionsElement,
   GenerationApiHelper,
   GenerationError,
   GenerationErrorCode,
+  GenerationExecutionMode,
   GenerationInputSlotRole,
   GenerationParameterRole,
   type GenerationRecipe,
@@ -17,14 +22,17 @@ import {
   ImageFormat,
   type ImageGenerationRequest,
   ImageResizeRender,
+  type NumberBoundedMeterElement,
   numberMeter,
+  type NumberUnboundedElement,
   PromptKind,
   Software,
   string,
   type StringElement,
   type SurfaceElement,
   type TableElement,
-  type UiContainer
+  type UiContainer,
+  type UiElement
 } from "../dist/index.js";
 import {
   createMockApiHelperContext,
@@ -301,7 +309,7 @@ describe("RepositoriesApiHelper", () =>
       nameWithoutExtension: "generated-sunset",
       relativeDirectoryPath: SAMPLE_RELATIVE_DIRECTORY,
       parentId: IMAGE_IDENTIFIER,
-      jobId: JOB_IDENTIFIER,
+      generationRequest: createSampleGenerationRequest({ inputSlots: [] }),
       providerJobId: PROVIDER_JOB_IDENTIFIER,
       recipe,
       withSelfTag: true,
@@ -347,13 +355,13 @@ describe("RepositoriesApiHelper", () =>
     assert.equal(writtenFeatures[2].value, JOB_IDENTIFIER);
     assert.equal(writtenFeatures[3].value, PROVIDER_JOB_IDENTIFIER);
 
-    // Stores without recipe but with jobId and custom applicationMetadataValue
+    // Stores without recipe but with "providerJobId" and custom "applicationMetadataValue"
     context.calls.length = 0;
     const customMetadataPayload = { customFlag: true };
     await context.helper.repositories.storeImage({
       repositoryId: REPOSITORY_IDENTIFIER,
       bytes: new Uint8Array([ 1, 2 ]),
-      jobId: JOB_IDENTIFIER,
+      providerJobId: PROVIDER_JOB_IDENTIFIER,
       applicationMetadataValue: customMetadataPayload
     });
     assert.deepEqual(context.calls.map(call => call.method), [
@@ -368,7 +376,7 @@ describe("RepositoriesApiHelper", () =>
       imageFeature: Array<{ name?: string; value: string }>
     }).imageFeature;
     assert.equal(identityOnlyFeatures.length, 1);
-    assert.equal(identityOnlyFeatures[0].name, "jobId");
+    assert.equal(identityOnlyFeatures[0].name, "providerJobId");
 
     // Stores minimal image with neither recipe nor identity features
     context.calls.length = 0;
@@ -378,6 +386,57 @@ describe("RepositoriesApiHelper", () =>
     });
     assert.deepEqual(context.calls.map(call => call.method), [ "repositoryStoreImage" ]);
     assert.equal((context.calls[0].arguments as { applicationMetadata?: string }).applicationMetadata, undefined);
+  });
+
+  it("embeds generation provenance and jobId from generationRequest when storing an image", async (): Promise<void> =>
+  {
+    const context = createMockApiHelperContext();
+    const requestWithSlots = createSampleGenerationRequest({
+      inputSlots:
+        [
+          { slotId: "source", assets: [ { kind: AssetKind.Image, id: IMAGE_IDENTIFIER } ] },
+          { slotId: "reference", assets: [] }
+        ]
+    });
+    const recipe: GenerationRecipe = context.helper.generation.buildRecipe(requestWithSlots, {
+      modelTags: MODEL_TAGS,
+      inceptionDate: SAMPLE_INCEPTION_DATE
+    });
+
+    await context.helper.repositories.storeImage({
+      repositoryId: REPOSITORY_IDENTIFIER,
+      bytes: Buffer.from([ 1, 2, 3 ]),
+      generationRequest: requestWithSlots,
+      recipe
+    });
+
+    const parsedMetadata = JSON.parse((context.calls[0].arguments as {
+      applicationMetadata: string
+    }).applicationMetadata) as ApplicationMetadata;
+    assert.deepEqual(parsedMetadata.items[0].generation, {
+      aiModelTechnicalId: MODEL_TECHNICAL_IDENTIFIER,
+      inputSlots: [ { slotId: "source", assets: [ { kind: AssetKind.Image, id: IMAGE_IDENTIFIER } ] } ]
+    });
+    const writtenFeatures = (context.calls[1].arguments as {
+      imageFeature: Array<{ type: ImageFeatureType; name?: string; value: string }>
+    }).imageFeature;
+    assert.equal(writtenFeatures.some(feature => feature.type === ImageFeatureType.Identity && feature.name === "jobId" && feature.value === JOB_IDENTIFIER), true);
+
+    // Omits "inputSlots" when "generationRequest" has no populated input slots
+    context.calls.length = 0;
+    const requestWithoutSlots = createSampleGenerationRequest({ inputSlots: [] });
+    await context.helper.repositories.storeImage({
+      repositoryId: REPOSITORY_IDENTIFIER,
+      bytes: Buffer.from([ 4, 5 ]),
+      generationRequest: requestWithoutSlots,
+      recipe
+    });
+    const metadataWithoutSlots = JSON.parse((context.calls[0].arguments as {
+      applicationMetadata: string
+    }).applicationMetadata) as ApplicationMetadata;
+    assert.deepEqual(metadataWithoutSlots.items[0].generation, {
+      aiModelTechnicalId: MODEL_TECHNICAL_IDENTIFIER
+    });
   });
 
 });
@@ -689,24 +748,34 @@ describe("GenerationApiHelper", () =>
     assert.equal(parametersSurface.title, "Parameters");
     const tableElement = parametersSurface.elements[0] as TableElement;
     assert.equal(tableElement.type, "table");
-    const rowByLabel = new Map(tableElement.rows.map(row => [ (row.cells[0] as { value: string }).value, row.cells[1] as Record<string, unknown> ]));
+    const rowByLabel = new Map<string, UiElement>(
+      tableElement.rows.map(row => [ (row.cells[0] as StringElement).value, row.cells[1] ])
+    );
 
     assert.equal(rowByLabel.has("Prompt"), false);
-    assert.equal(rowByLabel.get("Size")?.["type"], "dimensions");
-    assert.equal(rowByLabel.get("Size")?.["width"], 1024);
-    assert.equal(rowByLabel.get("Size")?.["height"], 768);
-    assert.equal(rowByLabel.get("Size")?.["role"], GenerationParameterRole.Dimensions);
-    assert.equal(rowByLabel.get("Width")?.["unit"], "px");
-    assert.equal(rowByLabel.get("Width")?.["role"], GenerationParameterRole.Width);
-    assert.equal(rowByLabel.get("Seed")?.["role"], GenerationParameterRole.Seed);
-    assert.equal(rowByLabel.get("Enhance prompt")?.["type"], "boolean");
-    assert.equal(rowByLabel.get("Enhance prompt")?.["role"], GenerationParameterRole.PromptEnhancement);
-    assert.equal(rowByLabel.get("Output compression")?.["type"], "number-meter");
+    const sizeElement = rowByLabel.get("Size") as DimensionsElement;
+    assert.equal(sizeElement.type, "dimensions");
+    assert.equal(sizeElement.width, 1024);
+    assert.equal(sizeElement.height, 768);
+    assert.equal(sizeElement.role, GenerationParameterRole.Dimensions);
+    const widthElement = rowByLabel.get("Width") as NumberUnboundedElement;
+    assert.equal(widthElement.unit, "px");
+    assert.equal(widthElement.role, GenerationParameterRole.Width);
+    const seedElement = rowByLabel.get("Seed") as NumberUnboundedElement;
+    assert.equal(seedElement.role, GenerationParameterRole.Seed);
+    const enhancePromptElement = rowByLabel.get("Enhance prompt") as BooleanElement;
+    assert.equal(enhancePromptElement.type, "boolean");
+    assert.equal(enhancePromptElement.role, GenerationParameterRole.PromptEnhancement);
+    const compressionElement = rowByLabel.get("Output compression") as NumberBoundedMeterElement;
+    assert.equal(compressionElement.type, "number-meter");
     assert.equal(rowByLabel.has("Hidden field"), false);
-    assert.equal(rowByLabel.get("Output format")?.["value"], "WEBP");
-    assert.equal(rowByLabel.get("Output format")?.["role"], GenerationParameterRole.OutputFormat);
-    assert.equal(rowByLabel.get("Output count")?.["value"], 2);
-    assert.equal(rowByLabel.get("Upsampled prompt")?.["value"], "Expanded prompt");
+    const outputFormatElement = rowByLabel.get("Output format") as StringElement;
+    assert.equal(outputFormatElement.value, "WEBP");
+    assert.equal(outputFormatElement.role, GenerationParameterRole.OutputFormat);
+    const outputCountElement = rowByLabel.get("Output count") as NumberUnboundedElement;
+    assert.equal(outputCountElement.value, 2);
+    const upsampledPromptElement = rowByLabel.get("Upsampled prompt") as StringElement;
+    assert.equal(upsampledPromptElement.value, "Expanded prompt");
   });
 
   it("orders parameter schemas with mandatory prompt first and remaining required inputs ahead of optionals", (): void =>
@@ -744,7 +813,7 @@ describe("GenerationApiHelper", () =>
     const { helper } = createMockApiHelperContext();
 
     function createSchemaRequest(
-      properties: Record<string, unknown>,
+      properties: AiModelImageGenerationSpecificationParameters["properties"],
       parameters: Record<string, unknown>
     ): ImageGenerationRequest
     {
@@ -754,7 +823,7 @@ describe("GenerationApiHelper", () =>
             {
               imageGeneration:
                 {
-                  executionMode: "synchronous" as never,
+                  executionMode: GenerationExecutionMode.Synchronous,
                   parameters: { type: "object", properties }
                 }
             }

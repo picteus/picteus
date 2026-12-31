@@ -26,6 +26,7 @@ import { ApiExtraModels, ApiProperty, ApiSchema, getSchemaPath } from "@nestjs/s
 import { TypeBasedValidation } from "./validators.dtos";
 import { forceInteger, jsonTransform } from "./transformers.dtos";
 import {
+  aiModelTechnicalIdSchema,
   alphaNumericPlusPattern,
   type CollectionIdType,
   computeRegexPattern,
@@ -36,6 +37,7 @@ import {
   FieldLengths,
   fileUrlPattern,
   generateItemsResultClass,
+  GenerationInputSlot,
   generationJobIdSchema,
   type GenerationJobIdType,
   ImageFeatureFormat,
@@ -552,15 +554,60 @@ export class ApplicationMetadataItemFreeValue extends Map<string, any>
 
 }
 
+@ApiSchema({ description: "Image generation provenance stored alongside an extension's application metadata" })
+export class ApplicationMetadataGeneration
+{
+
+  constructor(aiModelTechnicalId: string, inputSlots?: GenerationInputSlot[])
+  {
+    this.aiModelTechnicalId = aiModelTechnicalId;
+    this.inputSlots = inputSlots;
+  }
+
+  @ApiProperty(
+    {
+      ...aiModelTechnicalIdSchema,
+      description: "The technical identifier of the AI model that generated the image",
+      type: String,
+      required: true
+    }
+  )
+  @IsString()
+  @MinLength(1)
+  @MaxLength(FieldLengths.l128)
+  @Matches(technicalVeryLongRelaxedPattern)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly aiModelTechnicalId: string;
+
+  @ApiProperty(
+    {
+      description: "Input media assets assigned to each AI model input slot when generating the image",
+      type: GenerationInputSlot,
+      isArray: true,
+      required: false
+    }
+  )
+  @IsArray()
+  @ValidateNested({ each: true })
+  @IsOptional()
+  @Type(() => GenerationInputSlot)
+  @Expose()
+  readonly inputSlots?: GenerationInputSlot[];
+
+}
+
 @ApiExtraModels(GenerationRecipe)
 @ApiSchema({ description: "The application metadata item specific to an extension" })
 export class ApplicationMetadataItem
 {
 
-  constructor(extensionId: ExtensionIdType, value: GenerationRecipe | Json)
+  constructor(extensionId: ExtensionIdType, value: GenerationRecipe | Json, generation?: ApplicationMetadataGeneration)
   {
     this.extensionId = extensionId;
     this.value = value;
+    this.generation = generation;
   }
 
   @ApiProperty(
@@ -577,6 +624,19 @@ export class ApplicationMetadataItem
   @IsString()
   @Expose()
   readonly extensionId: ExtensionIdType;
+
+  @ApiProperty(
+    {
+      description: "Optional Picteus image generation provenance enabling remixing even without a local generation job",
+      type: ApplicationMetadataGeneration,
+      required: false
+    }
+  )
+  @ValidateNested()
+  @IsOptional()
+  @Type(() => ApplicationMetadataGeneration)
+  @Expose()
+  readonly generation?: ApplicationMetadataGeneration;
 
   @ApiProperty(
     {

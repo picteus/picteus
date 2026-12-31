@@ -4,12 +4,14 @@ import posixpath
 from typing import Any, Callable, Dict, List, Optional, Sequence, Union
 
 from picteus_extension_sdk.api_helper.images_api_helper import ExecutorRunner, ImagesApiHelper
-from picteus_extension_sdk.generated.sdk_models import SourceImageLocation
+from picteus_extension_sdk.generated.sdk_models import ImageGenerationRequest, SourceImageLocation
 from picteus_extension_sdk.generated.view_kit import UiContainer, UiContainerBuilder
 from picteus_ws_client import (
     ApplicationMetadata,
+    ApplicationMetadataGeneration,
     ApplicationMetadataItem,
     ApplicationMetadataItemValue,
+    GenerationInputSlot,
     GenerationRecipe,
     Image,
     ImageFeature,
@@ -89,10 +91,10 @@ class RepositoriesApiHelper:
             relative_directory_path: Optional[str] = None,
             parent_id: Optional[str] = None,
             source_url: Optional[str] = None,
-            job_id: Optional[str] = None,
             provider_job_id: Optional[str] = None,
+            generation_request: Optional[ImageGenerationRequest] = None,
             recipe: Optional[GenerationRecipe] = None,
-            application_metadata_value: Optional[Union[GenerationRecipe, Dict[str, Any]]] = None,
+            application_metadata_value: Optional[Dict[str, Any]] = None,
             tags: Optional[Sequence[str]] = None,
             with_self_tag: bool = False,
             ui_container: Optional[UiContainer | UiContainerBuilder] = None,
@@ -100,12 +102,19 @@ class RepositoriesApiHelper:
     ) -> Image:
         payload_bytes: bytes = bytes(bytes_data) if isinstance(bytes_data, bytearray) else bytes_data
         metadata_payload = application_metadata_value if application_metadata_value is not None else recipe
+        resolved_generation: Optional[ApplicationMetadataGeneration] = (
+            self._build_application_metadata_generation(generation_request)
+            if generation_request is not None
+            else None
+        )
+        resolved_job_id: Optional[str] = generation_request.get("jobId") if generation_request is not None else None
         application_metadata_json: Optional[str] = None
         if metadata_payload is not None:
             application_metadata = ApplicationMetadata(
                 items=[
                     ApplicationMetadataItem(
                         extensionId=self._extension_id,
+                        generation=resolved_generation,
                         value=ApplicationMetadataItemValue(metadata_payload)
                     )
                 ]
@@ -134,7 +143,7 @@ class RepositoriesApiHelper:
             await self._images_helper.ensure_tags(stored_image.id, tags_to_write)
 
         combined_extra_features: List[ImageFeature] = [
-            *self._build_identity_features(job_id, provider_job_id),
+            *self._build_identity_features(resolved_job_id, provider_job_id),
             *(extra_features if extra_features is not None else [])
         ]
 
@@ -149,6 +158,24 @@ class RepositoriesApiHelper:
             await self._images_helper.ensure_features(stored_image.id, combined_extra_features)
 
         return stored_image
+
+    @staticmethod
+    def _build_application_metadata_generation(
+            request: ImageGenerationRequest
+    ) -> ApplicationMetadataGeneration:
+        ai_model = request["aiModel"]
+        ai_model_technical_id: str = (
+            ai_model["technicalId"] if isinstance(ai_model, dict) else ai_model.technical_id
+        )
+        input_slots = [
+            slot
+            for slot in (request.get("inputSlots") or [])
+            if len(slot.assets if isinstance(slot, GenerationInputSlot) else (slot.get("assets") or [])) > 0
+        ]
+        return ApplicationMetadataGeneration(
+            aiModelTechnicalId=ai_model_technical_id,
+            inputSlots=input_slots or None
+        )
 
     @staticmethod
     def _build_identity_features(job_id: Optional[str], provider_job_id: Optional[str]) -> List[ImageFeature]:

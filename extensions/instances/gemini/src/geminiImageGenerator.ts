@@ -158,7 +158,8 @@ export class GeminiImageGenerator
     const recipe: GenerationRecipe = generationHelper.buildRecipe(
       request,
       {
-        modelTags: [ `google/${model}` ]
+        modelTags: [ `google/${model}` ],
+        shouldUseInstructionsPrompt: true
       }
     );
     const uiContainer = generationHelper.buildRecipeUi(request);
@@ -171,7 +172,7 @@ export class GeminiImageGenerator
           bytes: Buffer.from(generatedImage.data, "base64"),
           nameWithoutExtension: generatedImage.displayName,
           parentId,
-          jobId: request.jobId,
+          generationRequest: request,
           recipe,
           uiContainer,
           withSelfTag: true

@@ -14,11 +14,12 @@ import {
   AiModelImageGenerationSpecification,
   AiModelModality,
   AssetKind,
+  AssetReference,
   CreateGenerationJob,
   ExtensionAiModel,
-  GenerationAssetReference,
   GenerationErrorCode,
   GenerationExecutionMode,
+  GenerationInputSlot,
   GenerationJob,
   GenerationJobAiModelCount,
   GenerationJobCompletedReport,
@@ -29,7 +30,6 @@ import {
   GenerationJobFailedReport,
   GenerationJobFilter,
   type GenerationJobIdType,
-  GenerationJobInputSlot,
   GenerationJobModalityCount,
   GenerationJobProgress,
   GenerationJobProgressReport,
@@ -124,7 +124,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
 
   private static readonly idColumnIdentifier = Prisma.raw(`"${Prisma.GenerationJobScalarFieldEnum.id}"`);
 
-  private static readonly assetIdJsonPath = `$.${"id" satisfies keyof GenerationAssetReference}`;
+  private static readonly assetIdJsonPath = `$.${"id" satisfies keyof AssetReference}`;
 
   private static readonly terminalJobStatuses: ReadonlySet<GenerationJobStatus> = new Set<GenerationJobStatus>([ GenerationJobStatus.Completed, GenerationJobStatus.Failed, GenerationJobStatus.Cancelled ]);
 
@@ -1219,7 +1219,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
       modality: job.modality as AiModelModality,
       outputFormat: job.outputFormat === null ? undefined : (job.outputFormat as ImageFormat),
       outputCount: job.outputCount,
-      inputSlots: this.hydrateJsonArray(job.inputSlots, GenerationJobInputSlot),
+      inputSlots: this.hydrateJsonArray(job.inputSlots, GenerationInputSlot),
       targetRepositoryId: job.targetRepositoryId === null ? undefined : job.targetRepositoryId,
       parameters: job.parameters === null ? {} : (job.parameters as Json)
     };
@@ -1280,7 +1280,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
     }
   }
 
-  private emitJobEvent(action: GenerationEventAction, job: PersistedGenerationJob, outputAssets?: GenerationAssetReference[]): void
+  private emitJobEvent(action: GenerationEventAction, job: PersistedGenerationJob, outputAssets?: AssetReference[]): void
   {
     const eventValue: Record<string, unknown> = {
       id: job.id,
@@ -1326,7 +1326,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
   private async findByInputAssetId(inputAssetId: string): Promise<GenerationJobIdType[]>
   {
     const inputSlotsColumnIdentifier = Prisma.raw(`"${Prisma.GenerationJobScalarFieldEnum.inputSlots}"`);
-    const assetsJsonPath = `$.${"assets" satisfies keyof GenerationJobInputSlot}`;
+    const assetsJsonPath = `$.${"assets" satisfies keyof GenerationInputSlot}`;
     const matchingJobs = await this.regularDatabaseService.prisma.$queryRaw<{ id: string }[]>(
       Prisma.sql`SELECT ${GenerationService.idColumnIdentifier}
                  FROM ${GenerationService.tableIdentifier}
@@ -1347,7 +1347,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
     }
     if (outputAssetKind !== undefined)
     {
-      const assetKindJsonPath = `$.${"kind" satisfies keyof GenerationAssetReference}`;
+      const assetKindJsonPath = `$.${"kind" satisfies keyof AssetReference}`;
       conditions.push(Prisma.sql`json_extract(value, ${assetKindJsonPath}) = ${outputAssetKind}`);
     }
     const whereClause = Prisma.join(conditions, " AND ");
@@ -1398,11 +1398,11 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
     }
   }
 
-  private async validateInputSlots(inputSlots: GenerationJobInputSlot[], specification: AiModelImageGenerationSpecification): Promise<void>
+  private async validateInputSlots(inputSlots: GenerationInputSlot[], specification: AiModelImageGenerationSpecification): Promise<void>
   {
     const declaredSlots = specification.inputSlots ?? [];
     const perSlotIdAcceptedAssetsMap = new Map(declaredSlots.map(slot => [ slot.id, slot ]));
-    const suppliedSlotsById = new Map<string, GenerationJobInputSlot>();
+    const suppliedSlotsById = new Map<string, GenerationInputSlot>();
 
     for (let index = 0; index < inputSlots.length; index++)
     {
@@ -1429,7 +1429,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
       suppliedSlotsById.set(suppliedSlot.slotId, suppliedSlot);
     }
 
-    const allAssetReferences: GenerationAssetReference[] = [];
+    const allAssetReferences: AssetReference[] = [];
     for (const declaredSlot of declaredSlots)
     {
       const suppliedSlot = suppliedSlotsById.get(declaredSlot.id);
@@ -1455,7 +1455,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
     }
   }
 
-  private validateSuppliedImageFormats(inputSlots: GenerationJobInputSlot[], perSlotIdAcceptedAssetsMap: Map<string, {
+  private validateSuppliedImageFormats(inputSlots: GenerationInputSlot[], perSlotIdAcceptedAssetsMap: Map<string, {
     readonly acceptedAssets?: AiModelGenerationImageInputAsset[]
   }>, perIdImageFormatMap: Map<string, ImageFormat>): void
   {
@@ -1484,7 +1484,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
     }
   }
 
-  private async verifyAssetReferencesExist(assets: GenerationAssetReference[], parameterName: string): Promise<Map<string, ImageFormat>>
+  private async verifyAssetReferencesExist(assets: AssetReference[], parameterName: string): Promise<Map<string, ImageFormat>>
   {
     const imageIds = Array.from(new Set(assets.filter(asset => asset.kind === AssetKind.Image).map(asset => asset.id)));
     if (imageIds.length === 0)
@@ -1596,8 +1596,8 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
       job.executionMode as GenerationExecutionMode,
       job.status as GenerationJobStatus,
       job.outputCount,
-      this.hydrateJsonArray(job.inputSlots, GenerationJobInputSlot),
-      this.hydrateJsonArray(job.outputAssets, GenerationAssetReference),
+      this.hydrateJsonArray(job.inputSlots, GenerationInputSlot),
+      this.hydrateJsonArray(job.outputAssets, AssetReference),
       job.creationDate.getTime(),
       job.updateDate.getTime(),
       job.progress === null ? undefined : plainToInstanceViaJSON(GenerationJobProgress, job.progress as Json),

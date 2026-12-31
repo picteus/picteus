@@ -22,12 +22,15 @@ import { ApiProperty, ApiSchema, SchemaObject } from "@nestjs/swagger";
 
 import {
   aiModelTechnicalIdSchema,
+  assetIdSchema,
   AssetKind,
+  AssetReference,
   extensionIdPattern,
   extensionIdSchema,
   type ExtensionIdType,
   FieldLengths,
   generateItemsResultClass,
+  GenerationInputSlot,
   generationJobIdSchema,
   type GenerationJobIdType,
   ImageFormat,
@@ -35,8 +38,6 @@ import {
   repositoryIdSchema,
   type RepositoryIdType,
   SearchRange,
-  shortTechnicalIdPattern,
-  shortTechnicalSchema,
   technicalVeryLongRelaxedPattern,
   uniqueIdPattern,
   WithCount,
@@ -86,18 +87,6 @@ export enum GenerationJobReportKind
   Failed = "failed"
 }
 
-export { generationJobIdSchema };
-
-export const generationAssetIdSchema: SchemaObject =
-  {
-    description: "Identifier of a media asset referenced by a generation job",
-    type: "string",
-    pattern: uniqueIdPattern,
-    minLength: FieldLengths.l36,
-    maxLength: FieldLengths.l36,
-    example: "fb6af249-1061-48a0-9e47-026d7428d709"
-  };
-
 export const generationOutputFormatSchema: SchemaObject =
   {
     description: "Requested output media format (validated against the modality specification, such as ImageFormat for image modalities)",
@@ -130,93 +119,6 @@ export const generationParametersSchema: SchemaObject =
     additionalProperties: true,
     example: { aspectRatio: "16:9", seed: 42 }
   };
-
-@ApiSchema({ description: "Typed reference to a media asset consumed or produced by a generation job" })
-export class GenerationAssetReference
-{
-
-  constructor(kind: AssetKind, id: string)
-  {
-    this.kind = kind;
-    this.id = id;
-  }
-
-  @ApiProperty(
-    {
-      description: "Media category of the referenced asset",
-      enum: AssetKind,
-      enumName: "AssetKind",
-      required: true,
-      example: AssetKind.Image
-    }
-  )
-  @IsEnum(AssetKind)
-  @IsDefined()
-  @NotEquals(null)
-  @Expose()
-  readonly kind: AssetKind;
-
-  @ApiProperty(
-    {
-      ...generationAssetIdSchema,
-      type: "string",
-      required: true
-    }
-  )
-  @IsString()
-  @Matches(uniqueIdPattern)
-  @IsDefined()
-  @NotEquals(null)
-  @Expose()
-  readonly id: string;
-
-}
-
-@ApiSchema({ description: "Input media assets assigned to a declared model input slot" })
-export class GenerationJobInputSlot
-{
-
-  constructor(slotId: string, assets: GenerationAssetReference[])
-  {
-    this.slotId = slotId;
-    this.assets = assets;
-  }
-
-  @ApiProperty(
-    {
-      ...shortTechnicalSchema,
-      description: "Identifier matching a declared AiModelGenerationInputSlot.id",
-      type: "string",
-      required: true,
-      example: "source"
-    }
-  )
-  @IsString()
-  @Matches(shortTechnicalIdPattern)
-  @IsDefined()
-  @NotEquals(null)
-  @Expose()
-  readonly slotId: string;
-
-  @ApiProperty(
-    {
-      description: "Ordered list of typed media asset references assigned to this slot",
-      type: GenerationAssetReference,
-      isArray: true,
-      minItems: 1,
-      required: true
-    }
-  )
-  @IsArray()
-  @ArrayMinSize(1)
-  @ValidateNested({ each: true })
-  @Type(() => GenerationAssetReference)
-  @IsDefined()
-  @NotEquals(null)
-  @Expose()
-  readonly assets: GenerationAssetReference[];
-
-}
 
 @ApiSchema({ description: "Structured progress snapshot of an active generation job" })
 export class GenerationJobProgress
@@ -445,7 +347,7 @@ export class GenerationJobUsage
 export class CreateGenerationJob
 {
 
-  constructor(extensionId: ExtensionIdType, aiModelTechnicalId: string, modality: AiModelModality, outputFormat?: string, outputCount?: number, inputSlots?: GenerationJobInputSlot[], targetRepositoryId?: RepositoryIdType, parameters?: Json)
+  constructor(extensionId: ExtensionIdType, aiModelTechnicalId: string, modality: AiModelModality, outputFormat?: string, outputCount?: number, inputSlots?: GenerationInputSlot[], targetRepositoryId?: RepositoryIdType, parameters?: Json)
   {
     this.extensionId = extensionId;
     this.aiModelTechnicalId = aiModelTechnicalId;
@@ -541,17 +443,17 @@ export class CreateGenerationJob
   @ApiProperty(
     {
       description: "Typed input media assets assigned to declared model input slots",
-      type: GenerationJobInputSlot,
+      type: GenerationInputSlot,
       isArray: true,
       required: false
     }
   )
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => GenerationJobInputSlot)
+  @Type(() => GenerationInputSlot)
   @IsOptional()
   @Expose()
-  readonly inputSlots?: GenerationJobInputSlot[];
+  readonly inputSlots?: GenerationInputSlot[];
 
   @ApiProperty(
     {
@@ -594,8 +496,8 @@ export class GenerationJob
     executionMode: GenerationExecutionMode,
     status: GenerationJobStatus,
     outputCount: number,
-    inputSlots: GenerationJobInputSlot[],
-    outputAssets: GenerationAssetReference[],
+    inputSlots: GenerationInputSlot[],
+    outputAssets: AssetReference[],
     creationDate: number,
     updateDate: number,
     progress?: GenerationJobProgress,
@@ -762,14 +664,14 @@ export class GenerationJob
   @ApiProperty(
     {
       description: "Typed input media assets assigned to model input slots",
-      type: GenerationJobInputSlot,
+      type: GenerationInputSlot,
       isArray: true,
       required: true
     }
   )
-  @Type(() => GenerationJobInputSlot)
+  @Type(() => GenerationInputSlot)
   @Expose()
-  readonly inputSlots: GenerationJobInputSlot[];
+  readonly inputSlots: GenerationInputSlot[];
 
   @ApiProperty(
     {
@@ -806,14 +708,14 @@ export class GenerationJob
   @ApiProperty(
     {
       description: "Typed references to output media assets stored by the extension upon completion",
-      type: GenerationAssetReference,
+      type: AssetReference,
       isArray: true,
       required: true
     }
   )
-  @Type(() => GenerationAssetReference)
+  @Type(() => AssetReference)
   @Expose()
-  readonly outputAssets: GenerationAssetReference[];
+  readonly outputAssets: AssetReference[];
 
   @ApiProperty(
     {
@@ -1014,7 +916,7 @@ export class GenerationJobFilter
 
   @ApiProperty(
     {
-      ...generationAssetIdSchema,
+      ...assetIdSchema,
       description: "The input asset identifier filter",
       type: "string",
       required: false
@@ -1029,7 +931,7 @@ export class GenerationJobFilter
 
   @ApiProperty(
     {
-      ...generationAssetIdSchema,
+      ...assetIdSchema,
       description: "The stored output asset identifier filter",
       type: "string",
       required: false
@@ -1513,7 +1415,7 @@ export class GenerationJobProgressReport extends GenerationJobBaseReport
 export class GenerationJobCompletedReport extends GenerationJobBaseReport
 {
 
-  constructor(outputAssets: GenerationAssetReference[], usage?: GenerationJobUsage)
+  constructor(outputAssets: AssetReference[], usage?: GenerationJobUsage)
   {
     super(GenerationJobReportKind.Completed);
     this.kind = GenerationJobReportKind.Completed;
@@ -1537,7 +1439,7 @@ export class GenerationJobCompletedReport extends GenerationJobBaseReport
   @ApiProperty(
     {
       description: "Typed references to stored output media assets produced by the job",
-      type: GenerationAssetReference,
+      type: AssetReference,
       isArray: true,
       minItems: 1,
       required: true
@@ -1546,11 +1448,11 @@ export class GenerationJobCompletedReport extends GenerationJobBaseReport
   @IsArray()
   @ArrayMinSize(1)
   @ValidateNested({ each: true })
-  @Type(() => GenerationAssetReference)
+  @Type(() => AssetReference)
   @IsDefined()
   @NotEquals(null)
   @Expose()
-  readonly outputAssets: GenerationAssetReference[];
+  readonly outputAssets: AssetReference[];
 
   @ApiProperty(
     {

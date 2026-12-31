@@ -1,9 +1,13 @@
 import {
+  ArrayMinSize,
+  IsArray,
   IsBoolean,
   IsDefined,
+  IsEnum,
   IsInt,
   IsOptional,
   IsString,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -218,6 +222,16 @@ export const aiModelTechnicalIdSchema: SchemaObject =
     example: "gemini-3-pro-image-preview"
   };
 
+export const assetIdSchema: SchemaObject =
+  {
+    description: "Identifier of a media asset",
+    type: "string",
+    pattern: uniqueIdPattern,
+    minLength: FieldLengths.l36,
+    maxLength: FieldLengths.l36,
+    example: "fb6af249-1061-48a0-9e47-026d7428d709"
+  };
+
 export const formParametersSchema: SchemaObject =
   {
     description: "A JSON Schema (Draft-07) with optional \"ui\" extensions describing form parameters",
@@ -256,6 +270,62 @@ export const attachmentUriSchema: SchemaObject =
   };
 
 export const applicationXGzipMimeType = "application/x-gzip";
+
+/**
+ * All the image supported types.
+ */
+// TODO: add the "bmp" format
+export enum ImageFormat
+{
+  PNG = "PNG",
+  JPEG = "JPEG",
+  WEBP = "WEBP",
+  GIF = "GIF",
+  AVIF = "AVIF",
+  HEIF = "HEIF"
+}
+
+/**
+ * Media asset categories.
+ */
+export enum AssetKind
+{
+  Image = "image"
+}
+
+/**
+ * All feature formats.
+ */
+export enum ImageFeatureFormat
+{
+  STRING = "string",
+  INTEGER = "integer",
+  FLOAT = "float",
+  BOOLEAN = "boolean",
+  JSON = "json",
+  YAML = "yaml",
+  XML = "xml",
+  MARKDOWN = "markdown",
+  HTML = "html",
+  BINARY = "binary",
+  UI = "ui"
+}
+
+/**
+ * All feature types.
+ */
+export enum ImageFeatureType
+{
+  CAPTION = "caption",
+  DESCRIPTION = "description",
+  COMMENT = "comment",
+  ANNOTATION = "annotation",
+  METADATA = "metadata",
+  RECIPE = "recipe",
+  IDENTITY = "identity",
+  PHYSICS = "physics",
+  OTHER = "other"
+}
 
 /**
  * Dates about an entity.
@@ -374,6 +444,93 @@ export class WithIdCreationDateNameComment
   @IsOptional()
   @Expose()
   readonly comment?: string;
+
+}
+
+@ApiSchema({ description: "Typed reference to a media asset" })
+export class AssetReference
+{
+
+  constructor(kind: AssetKind, id: string)
+  {
+    this.kind = kind;
+    this.id = id;
+  }
+
+  @ApiProperty(
+    {
+      description: "Media category of the referenced asset",
+      enum: AssetKind,
+      enumName: "AssetKind",
+      required: true,
+      example: AssetKind.Image
+    }
+  )
+  @IsEnum(AssetKind)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly kind: AssetKind;
+
+  @ApiProperty(
+    {
+      ...assetIdSchema,
+      type: "string",
+      required: true
+    }
+  )
+  @IsString()
+  @Matches(uniqueIdPattern)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly id: string;
+
+}
+
+@ApiSchema({ description: "Input media assets assigned to an AI model input slot" })
+export class GenerationInputSlot
+{
+
+  constructor(slotId: string, assets: AssetReference[])
+  {
+    this.slotId = slotId;
+    this.assets = assets;
+  }
+
+  @ApiProperty(
+    {
+      ...shortTechnicalSchema,
+      description: "Identifier matching a declared AiModelGenerationInputSlot.id",
+      type: "string",
+      required: true,
+      example: "source"
+    }
+  )
+  @IsString()
+  @Matches(shortTechnicalIdPattern)
+  @IsDefined()
+  @NotEquals(null)
+  @Expose()
+  readonly slotId: string;
+
+  @ApiProperty(
+    {
+      description: "Ordered list of typed media asset references assigned to this slot",
+      type: AssetReference,
+      isArray: true,
+      minItems: 1,
+      required: true
+    }
+  )
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @IsDefined()
+  @NotEquals(null)
+  @Type(() => AssetReference)
+  @Expose()
+  readonly assets: AssetReference[];
 
 }
 
@@ -549,62 +706,6 @@ export function generateItemsResultClass<T>(type: NestType<T>): NestType<{ items
   }
 
   return ItemsResult;
-}
-
-/**
- * All the image supported types.
- */
-// TODO: add the "bmp" format
-export enum ImageFormat
-{
-  PNG = "PNG",
-  JPEG = "JPEG",
-  WEBP = "WEBP",
-  GIF = "GIF",
-  AVIF = "AVIF",
-  HEIF = "HEIF"
-}
-
-/**
- * Media asset categories consumed or produced by generation jobs.
- */
-export enum AssetKind
-{
-  Image = "image"
-}
-
-/**
- * All feature formats.
- */
-export enum ImageFeatureFormat
-{
-  STRING = "string",
-  INTEGER = "integer",
-  FLOAT = "float",
-  BOOLEAN = "boolean",
-  JSON = "json",
-  YAML = "yaml",
-  XML = "xml",
-  MARKDOWN = "markdown",
-  HTML = "html",
-  BINARY = "binary",
-  UI = "ui"
-}
-
-/**
- * All feature types.
- */
-export enum ImageFeatureType
-{
-  CAPTION = "caption",
-  DESCRIPTION = "description",
-  COMMENT = "comment",
-  ANNOTATION = "annotation",
-  METADATA = "metadata",
-  RECIPE = "recipe",
-  IDENTITY = "identity",
-  PHYSICS = "physics",
-  OTHER = "other"
 }
 
 export const ImageFormats: ImageFormat[] = Object.keys(ImageFormat) as ImageFormat [];

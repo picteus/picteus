@@ -19,7 +19,7 @@ from picteus_extension_sdk.generated.sdk_models import (
 )
 from picteus_ws_client import (
     AssetKind,
-    GenerationAssetReference,
+    AssetReference,
     GenerationErrorCode,
     GenerationJobCompletedReport,
     GenerationJobError,
@@ -238,7 +238,7 @@ class ImageGenerationHandler:
                 GenerationJobCompletedReport(
                     kind=GenerationJobReportKind.COMPLETED,
                     outputAssets=[
-                        GenerationAssetReference(kind=AssetKind.IMAGE, id=image_id)
+                        AssetReference(kind=AssetKind.IMAGE, id=image_id)
                         for image_id in output_image_ids
                     ],
                     usage=self._coerce_model(usage, GenerationJobUsage)

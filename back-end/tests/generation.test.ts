@@ -18,11 +18,12 @@ import {
   AiModelModality,
   AiModelSpecifications,
   AssetKind,
+  AssetReference,
   CreateGenerationJob,
   ExtensionState,
-  GenerationAssetReference,
   GenerationErrorCode,
   GenerationExecutionMode,
+  GenerationInputSlot,
   GenerationInputSlotRole,
   GenerationJob,
   GenerationJobAiModelCount,
@@ -33,7 +34,6 @@ import {
   GenerationJobExtensionCount,
   GenerationJobFailedReport,
   GenerationJobFilter,
-  GenerationJobInputSlot,
   GenerationJobModalityCount,
   GenerationJobProgress,
   GenerationJobProgressReport,
@@ -227,7 +227,7 @@ async function reportJobCompleted(
   await base.getGenerationController().report(
     policyContext,
     jobId,
-    new GenerationJobCompletedReport([ new GenerationAssetReference(AssetKind.Image, imageId) ], usage)
+    new GenerationJobCompletedReport([ new AssetReference(AssetKind.Image, imageId) ], usage)
   );
 }
 
@@ -690,9 +690,9 @@ describe("Generation with module", () =>
       ]
     );
 
-    const createUpscaleRequest = (inputSlots?: GenerationJobInputSlot[], parameters?: Record<string, unknown>): CreateGenerationJob =>
+    const createUpscaleRequest = (inputSlots?: GenerationInputSlot[], parameters?: Record<string, unknown>): CreateGenerationJob =>
       new CreateGenerationJob(extensionId, upscaleModelId, AiModelModality.ImageUpscaling, undefined, 1, inputSlots, undefined, parameters);
-    const sourceImageSlot = new GenerationJobInputSlot(sourceSlotId, [ new GenerationAssetReference(AssetKind.Image, image.id) ]);
+    const sourceImageSlot = new GenerationInputSlot(sourceSlotId, [ new AssetReference(AssetKind.Image, image.id) ]);
 
     const invalidJobRequests: CreateGenerationJob[] =
       [
@@ -712,11 +712,11 @@ describe("Generation with module", () =>
         new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, ImageFormat.PNG, 1, undefined, randomUUID(), { prompt: validPrompt }),
         // Rejects missing required slot, unknown slot, duplicate slot, too many assets, unsupported image format, and unknown image id
         createUpscaleRequest(),
-        createUpscaleRequest([ new GenerationJobInputSlot("unknownSlot", [ new GenerationAssetReference(AssetKind.Image, image.id) ]) ]),
+        createUpscaleRequest([ new GenerationInputSlot("unknownSlot", [ new AssetReference(AssetKind.Image, image.id) ]) ]),
         createUpscaleRequest([ sourceImageSlot, sourceImageSlot ]),
-        createUpscaleRequest([ new GenerationJobInputSlot(sourceSlotId, [ new GenerationAssetReference(AssetKind.Image, image.id), new GenerationAssetReference(AssetKind.Image, image.id) ]) ]),
-        createUpscaleRequest([ sourceImageSlot, new GenerationJobInputSlot("mask", [ new GenerationAssetReference(AssetKind.Image, image.id) ]) ]),
-        createUpscaleRequest([ new GenerationJobInputSlot(sourceSlotId, [ new GenerationAssetReference(AssetKind.Image, randomUUID()) ]) ]),
+        createUpscaleRequest([ new GenerationInputSlot(sourceSlotId, [ new AssetReference(AssetKind.Image, image.id), new AssetReference(AssetKind.Image, image.id) ]) ]),
+        createUpscaleRequest([ sourceImageSlot, new GenerationInputSlot("mask", [ new AssetReference(AssetKind.Image, image.id) ]) ]),
+        createUpscaleRequest([ new GenerationInputSlot(sourceSlotId, [ new AssetReference(AssetKind.Image, randomUUID()) ]) ]),
         // Rejects invalid enum values and unknown extra properties
         new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, ImageFormat.PNG, 1, undefined, repository.id, { prompt: validPrompt, quality: "ultra" }),
         new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, ImageFormat.PNG, 1, undefined, repository.id, { prompt: validPrompt, unexpectedField: true })
@@ -873,7 +873,7 @@ describe("Generation with module", () =>
 
     async function createEditJob(prompt: string, inputImageId: string): Promise<GenerationJob>
     {
-      const inputSlot = new GenerationJobInputSlot(sourceSlotId, [ new GenerationAssetReference(AssetKind.Image, inputImageId) ]);
+      const inputSlot = new GenerationInputSlot(sourceSlotId, [ new AssetReference(AssetKind.Image, inputImageId) ]);
       return await generationController.create(
         new CreateGenerationJob(primaryExtensionId, editModelId, AiModelModality.ImageEditing, undefined, 1, [ inputSlot ], undefined, { prompt })
       );
