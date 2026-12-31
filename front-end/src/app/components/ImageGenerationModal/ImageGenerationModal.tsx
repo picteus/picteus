@@ -3,13 +3,7 @@ import { Anchor, Group, Text } from "@mantine/core";
 import { IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
-import {
-  CreateGenerationJob,
-  Extension,
-  ExtensionAiModel,
-  GenerationJob,
-  GenerationJobStatus
-} from "@picteus/ws-client";
+import { CreateGenerationJob, Extension, ExtensionAiModel, GenerationJobStatus } from "@picteus/ws-client";
 
 import { ImageOrSummary } from "types";
 import { useModalContext } from "app/context";
@@ -21,7 +15,7 @@ import {
   useImageSummariesByIds,
   useOpenGeneratedImagesInDesk
 } from "app/hooks";
-import { GenerationService } from "app/services";
+import { type GenerationInitialConfigurationType, GenerationService } from "app/services";
 import Common from "../Common/Common.ts";
 import EmptyStateBox from "../EmptyStateBox/EmptyStateBox.tsx";
 import GenerationStatusPill from "../GenerationStatusPill/GenerationStatusPill.tsx";
@@ -49,7 +43,7 @@ export type ImageGenerationInitialModelType =
 type ImageGenerationModalPropsType =
   {
     readonly seedImages?: readonly ImageOrSummary[];
-    readonly initialJob?: GenerationJob;
+    readonly initialJob?: GenerationInitialConfigurationType;
     readonly initialModel?: ImageGenerationInitialModelType;
   };
 

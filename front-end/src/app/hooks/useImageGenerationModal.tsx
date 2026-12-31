@@ -3,10 +3,9 @@ import { IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 import { type TFunction } from "i18next";
 
-import { GenerationJob } from "@picteus/ws-client";
-
 import { ImageOrSummary } from "types";
 import { useActionModalContext } from "app/context";
+import { type GenerationInitialConfigurationType } from "app/services";
 import { Common, type ImageGenerationInitialModelType, ImageGenerationModal } from "app/components";
 
 
@@ -15,7 +14,7 @@ type ImageGenerationModalTitleModeType = "new" | "rerun" | "remix";
 export type OpenImageGenerationModalParametersType =
   {
     readonly seedImages?: readonly ImageOrSummary[];
-    readonly initialJob?: GenerationJob;
+    readonly initialJob?: GenerationInitialConfigurationType;
     readonly initialModel?: ImageGenerationInitialModelType;
     readonly titleMode?: ImageGenerationModalTitleModeType;
     readonly isStackable?: boolean;
@@ -27,7 +26,7 @@ function resolveModalTitle(
   t: TFunction,
   titleMode: ImageGenerationModalTitleModeType | undefined,
   seedImages: readonly ImageOrSummary[] | undefined,
-  initialJob: GenerationJob | undefined
+  initialJob: GenerationInitialConfigurationType | undefined
 ): string
 {
   if (titleMode === "remix")

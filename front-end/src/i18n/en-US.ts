@@ -786,6 +786,8 @@ export default {
         onThePanel: "On the panel",
         moreCommands: "More commands",
         customizeCommands: "Customize commands",
+        customizePanel: "Customize panel…",
+        searchCommandsPlaceholder: "Search commands",
         cardsDragToReorder: "Cards · drag to reorder",
         hiddenExtensionsCount: "{{count}} hidden",
         notOnThisImage: "Not on this image",
@@ -1521,7 +1523,7 @@ export default {
       },
       deleteConfirm: {
         title: "Delete generation job",
-        message: "This removes the generation job from history. Generated images remain in their repository, but their saved parameters will be lost and they can no longer be remixed.",
+        message: "This removes the generation job from history. Generated images remain in their repository.",
         question: "Delete the generation job run with \"{{modelName}}\"?"
       }
     },

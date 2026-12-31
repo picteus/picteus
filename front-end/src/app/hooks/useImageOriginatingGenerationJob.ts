@@ -1,11 +1,19 @@
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
 
-import { GenerationJob, GenerationJobSearchResult, Image, ImageFeatureType } from "@picteus/ws-client";
+import {
+  ApplicationMetadata,
+  GenerationJob,
+  GenerationJobSearchResult,
+  Image,
+  ImageFeatureType
+} from "@picteus/ws-client";
 
 import { ImageOrSummary } from "types";
-import { GenerationService } from "app/services";
+import { type GenerationInitialConfigurationType, GenerationService, ImageService } from "app/services";
 import { queryKeys } from "app/query";
+
+import { useAiModels } from "./queries";
 
 
 const JOB_ID_FEATURE_NAME = "jobId";
@@ -28,7 +36,7 @@ function extractJobIdFromFeatures(image: Image): string | undefined
 
 export type UseImageOriginatingGenerationJobResultType =
   {
-    readonly job?: GenerationJob;
+    readonly initialConfiguration?: GenerationInitialConfigurationType;
     readonly isLoading: boolean;
   };
 
@@ -36,6 +44,7 @@ export default function useImageOriginatingGenerationJob(
   image: ImageOrSummary
 ): UseImageOriginatingGenerationJobResultType
 {
+  const { data: aiModels = [] } = useAiModels();
   const isFullImage = hasImageFeatures(image);
   const featureJobId = useMemo<string | undefined>(
     () => (isFullImage === true ? extractJobIdFromFeatures(image) : undefined),
@@ -72,24 +81,54 @@ export default function useImageOriginatingGenerationJob(
     }
   );
 
-  if (shouldQueryByJobId === true)
-  {
-    return {
-      job: jobByIdQuery.isError === true ? undefined : jobByIdQuery.data,
-      isLoading: jobByIdQuery.isLoading
-    };
-  }
+  const activeLocalJobQuery = shouldQueryByJobId === true
+    ? jobByIdQuery
+    : shouldQueryByOutputAssetId === true
+      ? jobByOutputAssetQuery
+      : undefined;
 
-  if (shouldQueryByOutputAssetId === true)
-  {
-    return {
-      job: jobByOutputAssetQuery.isError === true ? undefined : jobByOutputAssetQuery.data?.items[0],
-      isLoading: jobByOutputAssetQuery.isLoading
-    };
-  }
+  const localJob: GenerationJob | undefined = shouldQueryByJobId === true
+    ? (jobByIdQuery.isError === true ? undefined : jobByIdQuery.data)
+    : shouldQueryByOutputAssetId === true
+      ? (jobByOutputAssetQuery.isError === true ? undefined : jobByOutputAssetQuery.data?.items[0])
+      : undefined;
+
+  const isLocalJobLoading: boolean = activeLocalJobQuery?.isLoading === true;
+  const isLocalJobSettled: boolean = activeLocalJobQuery === undefined || activeLocalJobQuery.status !== "pending";
+
+  const shouldQueryApplicationMetadata: boolean =
+    image.id.length > 0
+    && isLocalJobSettled === true
+    && localJob === undefined
+    && ImageService.isApplicationMetadataSupported(image.format) === true;
+
+  const applicationMetadataQuery = useQuery<ApplicationMetadata, Error>(
+    {
+      queryKey: queryKeys.images.applicationMetadata(image.id),
+      queryFn: (): Promise<ApplicationMetadata> => ImageService.getApplicationMetadata(image.id),
+      enabled: shouldQueryApplicationMetadata,
+      retry: false
+    }
+  );
+
+  const metadataConfiguration = useMemo<GenerationInitialConfigurationType | undefined>(
+    () =>
+    {
+      if (localJob !== undefined || applicationMetadataQuery.isError === true)
+      {
+        return undefined;
+      }
+      return GenerationService.buildInitialConfigurationFromApplicationMetadata(
+        image,
+        applicationMetadataQuery.data,
+        aiModels
+      );
+    },
+    [ localJob, applicationMetadataQuery.isError, applicationMetadataQuery.data, image, aiModels ]
+  );
 
   return {
-    job: undefined,
-    isLoading: false
+    initialConfiguration: localJob ?? metadataConfiguration,
+    isLoading: isLocalJobLoading === true || (shouldQueryApplicationMetadata === true && applicationMetadataQuery.isLoading === true)
   };
 }

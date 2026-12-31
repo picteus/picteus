@@ -1,10 +1,11 @@
-import React, { ReactElement, useState } from "react";
+import { ReactElement, useState } from "react";
 import { ActionIcon, Box, Collapse, Group, Stack, Switch, Text } from "@mantine/core";
-import { IconChevronDown, IconChevronRight, IconGripVertical } from "@tabler/icons-react";
+import { IconChevronDown, IconChevronRight } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import useDragReorder from "../../useDragReorder.ts";
 import CustomizeCardExtensionsList from "../CustomizeCardExtensionsList/CustomizeCardExtensionsList.tsx";
+import DragHandle, { DRAGGING_ITEM_OPACITY } from "../DragHandle/DragHandle.tsx";
 
 import style from "../../ImagePanelCustomizeDrawer.module.scss";
 
@@ -70,12 +71,9 @@ export default function CustomizeCardsTab({
         const hiddenExtensionsCount = card.extensions.filter(extension => extension.isVisible === false).length;
         const isDraggingCard = dragReorder.draggedIndex === cardIndex;
         const isDragOverCard = dragReorder.dragOverIndex === cardIndex && isDraggingCard === false;
-        const cardRowClasses = [
-          style.draggableRow,
-          isExpanded ? style.expandedCardRow : "",
-          isDraggingCard ? style.dragging : "",
-          isDragOverCard ? style.dragOver : ""
-        ].filter(Boolean).join(" ");
+        const cardRowClasses = isDragOverCard === true
+          ? `${style.draggableRow} ${style.dragOver}`
+          : style.draggableRow;
 
         return (
           <Box key={card.id}>
@@ -85,6 +83,8 @@ export default function CustomizeCardsTab({
               py={6}
               wrap="nowrap"
               align="center"
+              bg={isExpanded === true && isDragOverCard === false ? "var(--mantine-color-default-hover)" : undefined}
+              opacity={isDraggingCard === true ? DRAGGING_ITEM_OPACITY : undefined}
               draggable
               className={cardRowClasses}
               onClick={() =>
@@ -109,9 +109,7 @@ export default function CustomizeCardsTab({
               }}
               onDragEnd={dragReorder.handleDragEnd}
             >
-              <Box className={style.gripIcon}>
-                <IconGripVertical size={14}/>
-              </Box>
+              <DragHandle/>
               <Text
                 size="sm"
                 flex={1}

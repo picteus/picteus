@@ -1,6 +1,5 @@
-import React, { ReactElement } from "react";
-import { Box, Divider, Group, Stack, Text } from "@mantine/core";
-import { IconGripVertical } from "@tabler/icons-react";
+import { ReactElement } from "react";
+import { Divider, Group, Stack, Text } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
 import { CommandIcon, ExtensionIcon } from "app/components";
@@ -9,6 +8,7 @@ import {
   MAX_VISIBLE_PANEL_COMMANDS
 } from "../../../../context/ImagePanelCustomizationContext.tsx";
 import useDragReorder from "../../useDragReorder.ts";
+import DragHandle, { DIMMED_ITEM_OPACITY, DRAGGING_ITEM_OPACITY } from "../DragHandle/DragHandle.tsx";
 import NotOnThisImageBadge from "../NotOnThisImageBadge/NotOnThisImageBadge.tsx";
 
 import style from "../../ImagePanelCustomizeDrawer.module.scss";
@@ -35,11 +35,9 @@ export default function CustomizeCommandsTab({
   {
     const isDragging = dragReorder.draggedIndex === globalIndex;
     const isDragOver = dragReorder.dragOverIndex === globalIndex && isDragging === false;
-    const rowClasses = [
-      style.draggableRow,
-      isDragging ? style.dragging : "",
-      isDragOver ? style.dragOver : ""
-    ].filter(Boolean).join(" ");
+    const rowClasses = isDragOver === true
+      ? `${style.draggableRow} ${style.dragOver}`
+      : style.draggableRow;
 
     return (
       <Group
@@ -49,6 +47,7 @@ export default function CustomizeCommandsTab({
         py={6}
         wrap="nowrap"
         align="center"
+        opacity={isDragging === true ? DRAGGING_ITEM_OPACITY : undefined}
         draggable
         className={rowClasses}
         onDragStart={event =>
@@ -66,13 +65,11 @@ export default function CustomizeCommandsTab({
         }}
         onDragEnd={dragReorder.handleDragEnd}
       >
-        <Box className={style.gripIcon}>
-          <IconGripVertical size={14}/>
-        </Box>
+        <DragHandle/>
         <Group
           align="center"
           flex="0 0 auto"
-          className={command.isAvailableOnImage ? undefined : style.dimmedItem}
+          opacity={command.isAvailableOnImage === true ? undefined : DIMMED_ITEM_OPACITY}
         >
           <CommandIcon extensionId={command.extensionId} command={command.command} size="xs"/>
         </Group>
@@ -91,7 +88,7 @@ export default function CustomizeCommandsTab({
           align="center"
           wrap="nowrap"
           flex="0 0 auto"
-          className={command.isAvailableOnImage ? undefined : style.dimmedItem}
+          opacity={command.isAvailableOnImage === true ? undefined : DIMMED_ITEM_OPACITY}
         >
           <ExtensionIcon idOrExtension={command.extensionId} size="xs"/>
           <Text size="xs" c="dimmed" truncate="end" maw={140}>

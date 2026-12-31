@@ -162,7 +162,9 @@ export {
   COMBOBOX_OPTION_TRUNCATION_STYLES,
   DEFAULT_FLOATING_HEIGHT_MIDDLEWARES,
   FLOATING_DROPDOWN_MAX_HEIGHT,
-  MODAL_LIST_MAX_HEIGHT
+  MODAL_LIST_MAX_HEIGHT,
+  SCROLL_AREA_BLOCK_CONTENT_STYLES,
+  useFloatingHeightMiddlewares
 } from "./FloatingDropdown/FloatingDropdown.ts";
 export { default as SearchableComboboxDropdown } from "./SearchableComboboxDropdown/SearchableComboboxDropdown.tsx";
 export { default as ExpandableContent } from "./ExpandableContent/ExpandableContent.tsx";

@@ -1,4 +1,5 @@
 import {
+  ApplicationMetadata,
   ExtensionImageEmbeddings,
   ExtensionImageTag,
   type Image,
@@ -26,6 +27,14 @@ import { BASE_PATH } from "utils";
 
 const imageApi = new ImageApi();
 const IMAGE_IDS_FETCH_MAXIMUM_BATCH_SIZE = 100;
+const APPLICATION_METADATA_SUPPORTED_FORMATS: ReadonlySet<ImageFormat> = new Set<ImageFormat>([
+  ImageFormat.Png,
+  ImageFormat.Jpeg,
+  ImageFormat.Webp,
+  ImageFormat.Gif,
+  ImageFormat.Avif,
+  ImageFormat.Heif
+]);
 
 const defaultSearchCriteria: SearchParameters = {
   filter: {
@@ -336,6 +345,16 @@ async function getReferences(imageId: string): Promise<ImageReferences>
   return imageApi.imageGetReferences({ id: imageId });
 }
 
+function isApplicationMetadataSupported(format: ImageFormat | undefined): boolean
+{
+  return format !== undefined && APPLICATION_METADATA_SUPPORTED_FORMATS.has(format) === true;
+}
+
+async function getApplicationMetadata(imageId: string): Promise<ApplicationMetadata>
+{
+  return imageApi.imageGetApplicationMetadata({ id: imageId });
+}
+
 function computeImageDimensions(imageDimensions: ImageDimensions, areaDimensions: ImageDimensions, resizeRender: ImageResizeRender): ImageDimensions
 {
   const imageRatio = imageDimensions.width / imageDimensions.height;
@@ -380,6 +399,8 @@ export default {
   destroy,
   getAllTags,
   getReferences,
+  isApplicationMetadataSupported,
+  getApplicationMetadata,
   textToImages,
   computeImageDimensions,
   computeImageUriFromUrls,

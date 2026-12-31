@@ -2,11 +2,13 @@ import {
   AiModelGenerationInputSlot,
   AiModelImageGenerationSpecification,
   AiModelModality,
+  ApplicationMetadata,
   AssetKind,
   CreateGenerationJob,
   ExtensionAiModel,
   GenerationApi,
   GenerationErrorCode,
+  GenerationInputSlot,
   GenerationInputSlotRole,
   GenerationJob,
   GenerationJobCountsParameters,
@@ -14,10 +16,28 @@ import {
   GenerationJobSearchParameters,
   GenerationJobSearchResult,
   GenerationJobStatus,
-  ImageFormat
+  ImageFormat,
+  instanceOfGenerationRecipe,
+  PromptKind
 } from "@picteus/ws-client";
 
 import { ImageOrSummary } from "types";
+import { isPlainRecord } from "utils";
+
+
+export type GenerationInitialConfigurationType =
+  {
+    readonly extensionId: string;
+    readonly aiModelTechnicalId: string;
+    readonly aiModelName: string;
+    readonly modality?: AiModelModality;
+    readonly parameters?: Record<string, unknown>;
+    readonly textualPrompt?: string;
+    readonly inputSlots?: readonly GenerationInputSlot[];
+    readonly outputCount?: number;
+    readonly outputFormat?: string;
+    readonly targetRepositoryId?: string;
+  };
 
 
 const generationApi = new GenerationApi();
@@ -295,6 +315,53 @@ function extractOutputImageIds(job: GenerationJob): string[]
     .map(asset => asset.id);
 }
 
+function buildInitialConfigurationFromApplicationMetadata(
+  image: ImageOrSummary,
+  applicationMetadata: ApplicationMetadata | undefined,
+  aiModels: readonly ExtensionAiModel[]
+): GenerationInitialConfigurationType | undefined
+{
+  const items = applicationMetadata?.items ?? [];
+  const candidateItem = items.find(
+    item => item.generation !== undefined && instanceOfGenerationRecipe(item.value) === true
+  ) ?? items.find(item => item.generation !== undefined);
+  if (candidateItem === undefined || candidateItem.generation === undefined)
+  {
+    return undefined;
+  }
+
+  const { extensionId, generation, value } = candidateItem;
+  const matchingModel = aiModels.find(
+    model => model.extensionId === extensionId && model.technicalId === generation.aiModelTechnicalId
+  );
+
+  let parameters: Record<string, unknown> | undefined = undefined;
+  let textualPrompt: string | undefined = undefined;
+  if (instanceOfGenerationRecipe(value) === true)
+  {
+    if (value.prompt.kind === PromptKind.Instructions && isPlainRecord(value.prompt.value) === true)
+    {
+      parameters = value.prompt.value;
+    }
+    else if (value.prompt.kind === PromptKind.Textual && typeof value.prompt.text === "string" && value.prompt.text.length > 0)
+    {
+      textualPrompt = value.prompt.text;
+    }
+  }
+
+  return {
+    extensionId,
+    aiModelTechnicalId: generation.aiModelTechnicalId,
+    aiModelName: matchingModel?.name ?? generation.aiModelTechnicalId,
+    ...(parameters !== undefined ? { parameters } : {}),
+    ...(textualPrompt !== undefined ? { textualPrompt } : {}),
+    ...(generation.inputSlots !== undefined && generation.inputSlots.length > 0 ? { inputSlots: generation.inputSlots } : {}),
+    outputCount: 1,
+    outputFormat: image.format,
+    targetRepositoryId: image.repositoryId
+  };
+}
+
 export default {
   search,
   counts,
@@ -317,5 +384,6 @@ export default {
   getModalityTranslationKey,
   getJobStatusPresentation,
   getErrorCodeTranslationKey,
-  extractOutputImageIds
+  extractOutputImageIds,
+  buildInitialConfigurationFromApplicationMetadata
 };

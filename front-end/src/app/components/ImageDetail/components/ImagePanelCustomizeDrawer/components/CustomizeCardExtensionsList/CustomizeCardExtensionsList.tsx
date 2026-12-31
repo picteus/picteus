@@ -1,11 +1,12 @@
-import React, { ReactElement } from "react";
-import { ActionIcon, Box, Group, Stack, Switch, Text, Tooltip } from "@mantine/core";
-import { IconChevronDown, IconChevronUp, IconGripVertical } from "@tabler/icons-react";
+import { ReactElement } from "react";
+import { ActionIcon, Group, Stack, Switch, Text, Tooltip } from "@mantine/core";
+import { IconChevronDown, IconChevronUp } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { ExtensionIcon } from "app/components";
 import { reorderItems } from "../../reorderItems.ts";
 import useDragReorder from "../../useDragReorder.ts";
+import DragHandle, { DIMMED_ITEM_OPACITY, DRAGGING_ITEM_OPACITY } from "../DragHandle/DragHandle.tsx";
 import NotOnThisImageBadge from "../NotOnThisImageBadge/NotOnThisImageBadge.tsx";
 import type { CustomizeCardExtensionDraftItemType } from "../CustomizeCardsTab/CustomizeCardsTab.tsx";
 
@@ -48,11 +49,9 @@ export default function CustomizeCardExtensionsList({
       {
         const isDragging = dragReorder.draggedIndex === extensionIndex;
         const isDragOver = dragReorder.dragOverIndex === extensionIndex && isDragging === false;
-        const rowClasses = [
-          style.extensionRow,
-          isDragging ? style.dragging : "",
-          isDragOver ? style.dragOver : ""
-        ].filter(Boolean).join(" ");
+        const rowClasses = isDragOver === true
+          ? `${style.extensionRow} ${style.dragOver}`
+          : style.extensionRow;
         const isDimmed = extension.isPresentOnImage === false || extension.isVisible === false;
 
         return (
@@ -63,6 +62,7 @@ export default function CustomizeCardExtensionsList({
             py={4}
             wrap="nowrap"
             align="center"
+            opacity={isDragging === true ? DRAGGING_ITEM_OPACITY : undefined}
             draggable
             className={rowClasses}
             onDragStart={event =>
@@ -80,16 +80,14 @@ export default function CustomizeCardExtensionsList({
             }}
             onDragEnd={dragReorder.handleDragEnd}
           >
-            <Box className={style.gripIcon}>
-              <IconGripVertical size={14}/>
-            </Box>
+            <DragHandle/>
             <Group
               gap={6}
               align="center"
               wrap="nowrap"
               flex={1}
               miw={0}
-              className={isDimmed ? style.dimmedItem : undefined}
+              opacity={isDimmed === true ? DIMMED_ITEM_OPACITY : undefined}
             >
               <ExtensionIcon idOrExtension={extension.extensionId} size="xs"/>
               <Text size="xs" c="dimmed" truncate="end">

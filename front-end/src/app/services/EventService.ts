@@ -1,6 +1,6 @@
 import i18n from "i18n/i18n.ts";
 
-import { AssetKind, GenerationAssetReference, GenerationJobStatus, ImageSummary } from "@picteus/ws-client";
+import { AssetKind, AssetReference, GenerationJobStatus, ImageSummary } from "@picteus/ws-client";
 import {
   isActionIntent,
   isDialogIntent,
@@ -150,7 +150,7 @@ function computeLog(event: SocketEventType): LogType
   }
   else if (type === "generation" && Array.isArray(value.outputAssets) === true)
   {
-    const firstImageAsset = (value.outputAssets as GenerationAssetReference[])
+    const firstImageAsset = (value.outputAssets as AssetReference[])
       .find(asset => asset.kind === AssetKind.Image);
     if (firstImageAsset !== undefined)
     {

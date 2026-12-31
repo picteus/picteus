@@ -1,8 +1,20 @@
-import React, { ReactElement, useEffect, useMemo, useState } from "react";
-import { Box, Button, CloseButton, Group, Kbd, ScrollArea, SegmentedControl, Stack, Text } from "@mantine/core";
+import { ReactElement, useEffect, useMemo, useState } from "react";
+import {
+  Box,
+  Button,
+  CloseButton,
+  Divider,
+  Group,
+  Kbd,
+  ScrollArea,
+  SegmentedControl,
+  Stack,
+  Text
+} from "@mantine/core";
+import { IconRestore } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
-import { Drawer } from "app/components";
+import { Common, Drawer } from "app/components";
 import {
   ImagePanelCustomizableCommandType,
   ImagePanelCustomizationDraftType,
@@ -14,8 +26,6 @@ import {
 import { defaultOrderSectionIds } from "../ImageData/ImageDataComputer.ts";
 import { cloneSectionExtensionMap, mergeReorderedIds } from "./reorderItems.ts";
 import { CustomizeCardDraftItemType, CustomizeCardsTab, CustomizeCommandsTab } from "./components";
-
-import style from "./ImagePanelCustomizeDrawer.module.scss";
 
 
 export default function ImagePanelCustomizeDrawer(): ReactElement
@@ -182,7 +192,7 @@ export default function ImagePanelCustomizeDrawer(): ReactElement
       zIndex={200}
       isFlush={true}
     >
-      <Group justify="space-between" align="flex-start" wrap="nowrap" px="md" py="sm" className={style.header}>
+      <Group justify="space-between" align="flex-start" wrap="nowrap" px="md" py="sm">
         <Stack gap={2} flex={1} miw={0}>
           <Text fw={600} size="md">
             {t("imageDetail.settings.title")}
@@ -198,6 +208,7 @@ export default function ImagePanelCustomizeDrawer(): ReactElement
           <CloseButton size="sm" variant="subtle" onClick={closeDrawer}/>
         </Group>
       </Group>
+      <Divider/>
 
       <Stack gap="xs" px="md" pt="sm" pb="xs">
         <SegmentedControl
@@ -240,25 +251,23 @@ export default function ImagePanelCustomizeDrawer(): ReactElement
         </Box>
       </ScrollArea>
 
-      <Group justify="space-between" align="center" px="md" py="xs" className={style.footer}>
-        <Button
-          variant="subtle"
-          color="blue"
-          size="xs"
-          px="xs"
-          onClick={handleResetActiveTab}
-        >
-          {t("imageDetail.settings.resetToDefault")}
-        </Button>
-        <Button
-          color="dark"
-          size="xs"
-          radius="sm"
-          onClick={handleDone}
-        >
-          {t("imageDetail.settings.done")}
-        </Button>
-      </Group>
+      <Box flex="0 0 auto" bg="var(--mantine-color-body)">
+        <Divider/>
+        <Group justify="space-between" align="center" px="md" py="sm">
+          <Button
+            variant="subtle"
+            color="gray"
+            size="xs"
+            leftSection={<IconRestore size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+            onClick={handleResetActiveTab}
+          >
+            {t("imageDetail.settings.resetToDefault")}
+          </Button>
+          <Button onClick={handleDone}>
+            {t("imageDetail.settings.done")}
+          </Button>
+        </Group>
+      </Box>
     </Drawer>
   );
 }

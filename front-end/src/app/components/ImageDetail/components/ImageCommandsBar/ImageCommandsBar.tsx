@@ -1,7 +1,6 @@
-import React, { ReactElement, useMemo } from "react";
-import { ActionIcon, Box, Group, Stack, Text, Tooltip } from "@mantine/core";
+import { ReactElement, useMemo } from "react";
+import { Box, Stack, Text } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
-import { IconDots } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { ImageSummary } from "@picteus/ws-client";
@@ -13,6 +12,7 @@ import {
   MAX_VISIBLE_PANEL_COMMANDS,
   useImagePanelCustomizationContext
 } from "../../context/ImagePanelCustomizationContext.tsx";
+import { MoreCommandsPopover } from "./components";
 
 
 type ImageCommandsBarPropsType =
@@ -57,10 +57,29 @@ export default function ImageCommandsBar({ image, viewMode }: ImageCommandsBarPr
     [ orderedCommands, width ]
   );
 
+  const overflowCommands = useMemo<ImageCommandType[]>(
+    () => orderedCommands.slice(visibleCommands.length),
+    [ orderedCommands, visibleCommands.length ]
+  );
+
   if (orderedCommands.length === 0)
   {
     return null;
   }
+
+  const visibleCommandButtons = visibleCommands.map(
+    (command: ImageCommandType) => (
+      <ImageCommand.ActionIcon
+        key={command.id}
+        image={image}
+        command={command}
+        viewMode={viewMode}
+        size={COMMAND_BUTTON_SIZE}
+        radius="xs"
+        variant="default"
+      />
+    )
+  );
 
   return (
     <Stack gap="sm" w="100%">
@@ -68,40 +87,12 @@ export default function ImageCommandsBar({ image, viewMode }: ImageCommandsBarPr
         {t("imageDetail.commands")}
       </Text>
       <Box ref={ref} w="100%">
-        <Group justify="space-between" align="center" wrap="nowrap" w="100%">
-          <Group gap={COMMAND_BUTTON_GAP} align="center" wrap="nowrap">
-            {visibleCommands.map(
-              (command: ImageCommandType) => (
-                <ImageCommand.ActionIcon
-                  key={command.id}
-                  image={image}
-                  command={command}
-                  viewMode={viewMode}
-                  size={COMMAND_BUTTON_SIZE}
-                  radius="xs"
-                  variant="default"
-                />
-              )
-            )}
-          </Group>
-          <Tooltip
-            label={t("imageDetail.settings.customizeCommands")}
-            withArrow
-            position="left"
-          >
-            <ActionIcon
-              variant="default"
-              size={32}
-              radius="md"
-              onClick={() =>
-              {
-                openDrawer("commands");
-              }}
-            >
-              <IconDots size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>
-            </ActionIcon>
-          </Tooltip>
-        </Group>
+        <MoreCommandsPopover
+          commands={overflowCommands}
+          targetContent={visibleCommandButtons}
+          gap={COMMAND_BUTTON_GAP}
+          onCustomizePanel={() => openDrawer("commands")}
+        />
       </Box>
     </Stack>
   );

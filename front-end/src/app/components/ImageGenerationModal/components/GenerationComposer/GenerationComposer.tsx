@@ -12,15 +12,14 @@ import {
   CreateGenerationJob,
   Extension,
   ExtensionAiModel,
-  GenerationInputSlotRole,
-  GenerationJob,
-  GenerationJobInputSlot
+  GenerationInputSlot,
+  GenerationInputSlotRole
 } from "@picteus/ws-client";
 
 import { ImageOrSummary } from "types";
 import { isPlainRecord } from "utils";
 import { useImageSummariesByIds, useRepositories } from "app/hooks";
-import { GenerationService } from "app/services";
+import { type GenerationInitialConfigurationType, GenerationService } from "app/services";
 import Common from "../../../Common/Common.ts";
 import ErrorAlert from "../../../ErrorAlert/ErrorAlert.tsx";
 import FlexScrollArea from "../../../FlexScrollArea/FlexScrollArea.tsx";
@@ -230,7 +229,7 @@ type GenerationComposerPropsType =
     readonly isGenerating?: boolean;
     readonly submitErrorMessage?: string;
     readonly seedImages?: readonly ImageOrSummary[];
-    readonly initialJob?: GenerationJob;
+    readonly initialJob?: GenerationInitialConfigurationType;
     readonly initialModel?: ImageGenerationInitialModelType;
     readonly initialTargetRepositoryId?: string;
     readonly footerLeftSection?: ReactNode;
@@ -304,7 +303,7 @@ function inferGenerationModality(
 
 function buildInitialSlotImageIdsFromJob(
   specification: AiModelImageGenerationSpecification | undefined,
-  initialJob: GenerationJob
+  initialJob: GenerationInitialConfigurationType
 ): Record<string, string[]>
 {
   const result: Record<string, string[]> = {};
@@ -331,9 +330,61 @@ function buildInitialSlotImageIdsFromJob(
   return result;
 }
 
+function resolveInitialParameters(
+  specification: AiModelImageGenerationSpecification | undefined,
+  initialJob: GenerationInitialConfigurationType | undefined,
+  isInitialModelAvailable: boolean
+): Readonly<Record<string, unknown>>
+{
+  if (initialJob === undefined || isInitialModelAvailable === false)
+  {
+    return EMPTY_INITIAL_PARAMETERS;
+  }
+
+  const rawSchema = specification?.parameters as Record<string, unknown> | undefined;
+  const schemaProperties = isPlainRecord(rawSchema?.properties) === true
+    ? rawSchema.properties
+    : undefined;
+
+  const resolved: Record<string, unknown> = {};
+  if (isPlainRecord(initialJob.parameters) === true)
+  {
+    for (const [ key, value ] of Object.entries(initialJob.parameters))
+    {
+      if (value === undefined)
+      {
+        continue;
+      }
+      if (schemaProperties === undefined)
+      {
+        resolved[key] = value;
+      }
+      else if (key in schemaProperties && isCarriedOverValueCompatible(value, schemaProperties[key]) === true)
+      {
+        resolved[key] = value;
+      }
+    }
+  }
+
+  if (initialJob.textualPrompt !== undefined && initialJob.textualPrompt.length > 0 && rawSchema !== undefined)
+  {
+    const parameterRoles = extractParameterRoles(rawSchema);
+    for (const [ propertyName, role ] of parameterRoles.entries())
+    {
+      if (role === GenerationParameterRole.Prompt && resolved[propertyName] === undefined)
+      {
+        resolved[propertyName] = initialJob.textualPrompt;
+        break;
+      }
+    }
+  }
+
+  return Object.keys(resolved).length > 0 ? resolved : EMPTY_INITIAL_PARAMETERS;
+}
+
 function resolveInitialOutputCount(
   specification: AiModelImageGenerationSpecification | undefined,
-  initialJob: GenerationJob | undefined,
+  initialJob: GenerationInitialConfigurationType | undefined,
   isInitialModelAvailable: boolean
 ): number
 {
@@ -342,12 +393,12 @@ function resolveInitialOutputCount(
     return 1;
   }
   const maximumOutputCount = specification?.output?.maximumCount ?? 1;
-  return Math.min(Math.max(1, initialJob.outputCount), maximumOutputCount);
+  return Math.min(Math.max(1, initialJob.outputCount ?? 1), maximumOutputCount);
 }
 
 function resolveInitialOutputFormat(
   specification: AiModelImageGenerationSpecification | undefined,
-  initialJob: GenerationJob | undefined,
+  initialJob: GenerationInitialConfigurationType | undefined,
   isInitialModelAvailable: boolean
 ): string | null
 {
@@ -399,18 +450,14 @@ export default function GenerationComposer({
     : models[0];
   const initialSpecification = initialModel?.specifications?.imageGeneration;
 
-  const initialParameters = useMemo<Readonly<Record<string, unknown>>>(() =>
-  {
-    if (initialJob !== undefined && isInitialModelAvailable === true && initialJob.parameters !== undefined)
-    {
-      return initialJob.parameters as Record<string, unknown>;
-    }
-    return EMPTY_INITIAL_PARAMETERS;
-  }, [ initialJob, isInitialModelAvailable ]);
+  const initialParameters = useMemo<Readonly<Record<string, unknown>>>(
+    () => resolveInitialParameters(initialSpecification, initialJob, isInitialModelAvailable),
+    [ initialSpecification, initialJob, isInitialModelAvailable ]
+  );
 
   const [ selectedModelKey, setSelectedModelKey ] = useState<string | null>(initialModelKey);
   const [ selectedModality, setSelectedModality ] = useState<AiModelModality | null>(
-    initialJob !== undefined && isInitialModelAvailable === true ? initialJob.modality : null
+    initialJob !== undefined && isInitialModelAvailable === true && initialJob.modality !== undefined ? initialJob.modality : null
   );
   const [ slotImageIds, setSlotImageIds ] = useState<Record<string, string[]>>(() =>
   {
@@ -654,7 +701,7 @@ export default function GenerationComposer({
       return;
     }
 
-    const inputSlots: GenerationJobInputSlot[] = [];
+    const inputSlots: GenerationInputSlot[] = [];
     for (const slot of specification.inputSlots ?? [])
     {
       const imageIds = slotImageIds[slot.id] ?? [];

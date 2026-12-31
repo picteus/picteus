@@ -82,7 +82,7 @@ export default function useImageCommands({
   const extensionsImageCommands = useExtensionCommands(commandEntities);
   const extensionsWithImageEmbeddingsCapability = useExtensionsWithCapability(ManifestCapabilityId.ImageEmbeddings);
   const { data: aiModels = [] } = useAiModels();
-  const { job: originatingGenerationJob } = useImageOriginatingGenerationJob(image);
+  const { initialConfiguration: originatingGenerationConfiguration } = useImageOriginatingGenerationJob(image);
 
   useEffect(() =>
   {
@@ -155,7 +155,7 @@ export default function useImageCommands({
       });
     }
 
-    if (originatingGenerationJob !== undefined)
+    if (originatingGenerationConfiguration !== undefined)
     {
       list.push({
         id: "remix",
@@ -171,7 +171,7 @@ export default function useImageCommands({
         },
         execute: () =>
         {
-          openImageGenerationModal({ initialJob: originatingGenerationJob, titleMode: "remix" });
+          openImageGenerationModal({ initialJob: originatingGenerationConfiguration, titleMode: "remix" });
         }
       });
     }
@@ -376,7 +376,7 @@ export default function useImageCommands({
     });
 
     return list;
-  }, [ image, viewMode, hasCompatibleGenerationModels, originatingGenerationJob, hasImageEmbeddingsCapability, runningCommandId, addModal, openImageGenerationModal, openDeleteImagesModal, runCapabilities, sendCommand ]);
+  }, [ image, viewMode, hasCompatibleGenerationModels, originatingGenerationConfiguration, hasImageEmbeddingsCapability, runningCommandId, addModal, openImageGenerationModal, openDeleteImagesModal, runCapabilities, sendCommand ]);
 
   const extensionCommands = useMemo<ImageCommandType[]>(() =>
   {
