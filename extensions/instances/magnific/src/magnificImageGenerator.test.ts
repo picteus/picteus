@@ -3,12 +3,14 @@ import { Buffer } from "node:buffer";
 import { test } from "node:test";
 
 import {
+  type AiModelImageGenerationSpecification,
   type ApiHelper,
   GenerationApiHelper,
   GenerationError,
   GenerationErrorCode,
   GenerationExecutionMode,
   GenerationInputSlotRole,
+  GenerationParameterRole,
   type ImageGenerationContext,
   type ImageGenerationRequest,
   PromptKind
@@ -16,6 +18,7 @@ import {
 
 import { UploadContentType } from "./generated";
 import { MagnificClient, MagnificModelTechnicalId } from "./magnificClient.js";
+import { PARAMETER_KEYS } from "./magnificDescriptorHelpers.js";
 import { MagnificImageGenerator } from "./magnificImageGenerator.js";
 import { getMagnificModelDescriptor } from "./magnificModelDescriptors.js";
 
@@ -78,8 +81,7 @@ function createMockApiHelper(
                 value:
                   {
                     ...(request.parameters ?? {}),
-                    ...(options.extraInstructions ?? {}),
-                    ...(request.prompt === undefined ? {} : { prompt: request.prompt })
+                    ...(options.extraInstructions ?? {})
                   }
               }
           }),
@@ -99,6 +101,20 @@ function createMockApiHelper(
   return { apiHelper, storedImages };
 }
 
+interface ParametersSchema
+{
+
+  readonly properties?: Record<string, Record<string, unknown>>;
+
+  readonly required?: readonly string[];
+
+}
+
+function getParametersSchema(specification: AiModelImageGenerationSpecification): ParametersSchema | undefined
+{
+  return specification.parameters as ParametersSchema | undefined;
+}
+
 function createGenerationRequest(
   technicalId: MagnificModelTechnicalId,
   overrides: Partial<ImageGenerationRequest> = {}
@@ -112,13 +128,28 @@ function createGenerationRequest(
   } as ImageGenerationRequest;
 }
 
-test("Declares the Runway API's maximum prompt length", () =>
+test("Declares the Runway API's maximum prompt length and omits prompt on promptless models", () =>
 {
   const { apiHelper } = createMockApiHelper();
   const generator = new MagnificImageGenerator(apiHelper);
-  const specification = generator.computeSpecification(MagnificModelTechnicalId.Runway);
+  const runwaySpecification = generator.computeSpecification(MagnificModelTechnicalId.Runway);
+  const promptProperty = getParametersSchema(runwaySpecification)?.properties?.[PARAMETER_KEYS.prompt];
 
-  assert.equal(specification.prompt?.maximumLength, 1000);
+  assert.equal(promptProperty?.["maxLength"], 1000);
+  assert.equal(generator.computeSpecification(MagnificModelTechnicalId.RemoveBackground).parameters, undefined);
+
+  const promptlessModelIds: readonly MagnificModelTechnicalId[] =
+    [
+      MagnificModelTechnicalId.UpscalerPrecision,
+      MagnificModelTechnicalId.UpscalerPrecisionV2,
+      MagnificModelTechnicalId.ImageChangeCamera,
+      MagnificModelTechnicalId.SkinEnhancer
+    ];
+  for (const promptlessModelId of promptlessModelIds)
+  {
+    const properties = getParametersSchema(generator.computeSpecification(promptlessModelId))?.properties;
+    assert.equal(properties?.[PARAMETER_KEYS.prompt], undefined);
+  }
 });
 
 async function withMockedFetch(
@@ -161,6 +192,41 @@ test("Aligns every declared model with a descriptor and enforces slot and dispat
       {
         assert.ok(specification.inputSlots.length > 0, `Model '${model.technicalId}' declared an empty inputSlots array`);
       }
+      const parametersSchema = getParametersSchema(specification);
+      const properties = parametersSchema?.properties;
+      const required = parametersSchema?.required ?? [];
+      if (properties !== undefined)
+      {
+        const propertyKeys = Object.keys(properties);
+        const requiredSet = new Set<string>(required);
+        let hasSeenOptionalProperty = false;
+        for (const propertyKey of propertyKeys)
+        {
+          if (requiredSet.has(propertyKey) === true)
+          {
+            assert.equal(
+              hasSeenOptionalProperty,
+              false,
+              `Model '${model.technicalId}' declares required parameter '${propertyKey}' after an optional parameter`
+            );
+          }
+          else
+          {
+            hasSeenOptionalProperty = true;
+          }
+        }
+
+        const mandatoryPromptKey = propertyKeys.find(propertyKey =>
+        {
+          const semantics = properties[propertyKey]["semantics"] as { readonly role?: string } | undefined;
+          return requiredSet.has(propertyKey) === true && semantics?.role === GenerationParameterRole.Prompt;
+        });
+        if (mandatoryPromptKey !== undefined)
+        {
+          assert.equal(propertyKeys[0], mandatoryPromptKey, `Model '${model.technicalId}' must declare mandatory prompt '${mandatoryPromptKey}' first`);
+          assert.equal(required[0], mandatoryPromptKey, `Model '${model.technicalId}' must list mandatory prompt '${mandatoryPromptKey}' first in required`);
+        }
+      }
       if (descriptor.executionMode === GenerationExecutionMode.Synchronous)
       {
         assert.equal(descriptor.poll, undefined);
@@ -177,7 +243,7 @@ test("Aligns every declared model with a descriptor and enforces slot and dispat
     await assert.rejects(
       () => generator.submitImageGeneration(
         client,
-        createGenerationRequest(MagnificModelTechnicalId.IdeogramImageEdit, { prompt: "Replace sky" })
+        createGenerationRequest(MagnificModelTechnicalId.IdeogramImageEdit, { parameters: { prompt: "Replace sky" } })
       ),
       (error: unknown) =>
       {
@@ -194,7 +260,7 @@ test("Aligns every declared model with a descriptor and enforces slot and dispat
     await assert.rejects(
       () => generator.submitImageGeneration(
         client,
-        createGenerationRequest(MagnificModelTechnicalId.SeedreamV5ProEdit, { prompt: "Make it golden hour" })
+        createGenerationRequest(MagnificModelTechnicalId.SeedreamV5ProEdit, { parameters: { prompt: "Make it golden hour" } })
       ),
       (error: unknown) =>
       {
@@ -272,8 +338,7 @@ test("Executes synchronous Remove Background and asynchronous Change Camera and 
         const result = await generator.submitImageGeneration(
           client,
           createGenerationRequest(MagnificModelTechnicalId.MagnificOne, {
-            prompt: "Editorial lighthouse at dusk",
-            parameters: { aspectRatio: "16:9", mode: "quality", resolution: "2k" }
+            parameters: { prompt: "Editorial lighthouse at dusk", aspectRatio: "16:9", mode: "quality", resolution: "2k" }
           })
         );
 
@@ -445,8 +510,7 @@ test("Executes synchronous Remove Background and asynchronous Change Camera and 
         const result = await generator.generateImage(
           client,
           createGenerationRequest(MagnificModelTechnicalId.ClassicFast, {
-            prompt: "Minimalist ceramic vase",
-            parameters: { aspectRatio: "widescreen_16_9", numImages: 2, guidanceScale: 1.5 }
+            parameters: { prompt: "Minimalist ceramic vase", aspectRatio: "widescreen_16_9", numImages: 2, guidanceScale: 1.5 }
           }),
           createGenerationContext()
         );
@@ -497,8 +561,7 @@ test("Executes synchronous Remove Background and asynchronous Change Camera and 
         const submitted = await generator.submitImageGeneration(
           client,
           createGenerationRequest(MagnificModelTechnicalId.NanoBananaPro, {
-            prompt: "Product studio render",
-            parameters: { aspectRatio: "16:9", resolution: "2K" }
+            parameters: { prompt: "Product studio render", aspectRatio: "16:9", resolution: "2K" }
           })
         );
 
@@ -542,8 +605,7 @@ test("Executes synchronous Remove Background and asynchronous Change Camera and 
         const submitted = await generator.submitImageGeneration(
           client,
           createGenerationRequest(MagnificModelTechnicalId.Flux2Pro, {
-            prompt: "Combine both scenes",
-            parameters: { width: 1024, height: 768 }
+            parameters: { prompt: "Combine both scenes", width: 1024, height: 768 }
           })
         );
 

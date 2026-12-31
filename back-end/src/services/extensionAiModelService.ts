@@ -462,10 +462,6 @@ export class ExtensionAiModelService
 
   private validateImageGenerationSpecification(specificationPath: string, specification: AiModelImageGenerationSpecification): void
   {
-    if (specification.prompt?.maximumLength !== undefined && specification.prompt.maximumLength < 1)
-    {
-      parametersChecker.throwBadParameter(`${specificationPath}.prompt.maximumLength`, specification.prompt.maximumLength, "it must be at least 1");
-    }
     if (specification.output?.maximumCount !== undefined && specification.output.maximumCount < 1)
     {
       parametersChecker.throwBadParameter(`${specificationPath}.output.maximumCount`, specification.output.maximumCount, "it must be at least 1");
@@ -552,7 +548,8 @@ export class ExtensionAiModelService
       {
         return true;
       }
-      if (canonicalizeJson(existing.specifications) !== canonicalizeJson(incoming.specifications))
+      const orderedSpecificationsKeys: ReadonlySet<string> = new Set<string>([ "properties" ]);
+      if (canonicalizeJson(existing.specifications, orderedSpecificationsKeys) !== canonicalizeJson(incoming.specifications, orderedSpecificationsKeys))
       {
         return true;
       }

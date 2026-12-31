@@ -23,6 +23,8 @@ import { GeminiClient, GeminiError, type GenerateImageResult, type ReferenceImag
 export class GeminiImageGenerator
 {
 
+  private static readonly promptParameterName = "prompt";
+
   private static readonly aspectRatioParameterName = "aspectRatio";
 
   private static readonly defaultAspectRatio = "1:1";
@@ -58,7 +60,6 @@ export class GeminiImageGenerator
     return {
       executionMode: GenerationExecutionMode.Synchronous,
       supportsCancel: true,
-      prompt: { required: true },
       inputSlots: [
         {
           id: "reference",
@@ -75,6 +76,14 @@ export class GeminiImageGenerator
           type: "object",
           properties:
             {
+              [GeminiImageGenerator.promptParameterName]:
+                {
+                  type: "string",
+                  title: "Prompt",
+                  description: "Describe the image to generate or edit.",
+                  minLength: 1,
+                  semantics: { role: GenerationParameterRole.Prompt }
+                },
               [GeminiImageGenerator.aspectRatioParameterName]:
                 {
                   type: "string",
@@ -85,7 +94,11 @@ export class GeminiImageGenerator
                   semantics: { role: GenerationParameterRole.AspectRatio }
                 }
             },
-          required: [ GeminiImageGenerator.aspectRatioParameterName ]
+          required:
+            [
+              GeminiImageGenerator.promptParameterName,
+              GeminiImageGenerator.aspectRatioParameterName
+            ]
         }
     };
   }
@@ -98,6 +111,7 @@ export class GeminiImageGenerator
   {
     const generationHelper = this.apiHelper.generation;
     const model: string = request.aiModel.technicalId;
+    const prompt: string = request.parameters[GeminiImageGenerator.promptParameterName] as string;
     const rawAspectRatio = request.parameters[GeminiImageGenerator.aspectRatioParameterName];
     const aspectRatio: string = typeof rawAspectRatio === "string"
       ? rawAspectRatio
@@ -125,7 +139,7 @@ export class GeminiImageGenerator
       result = await geminiClient.generateImage(
         {
           model,
-          prompt: request.prompt!,
+          prompt,
           aspectRatio,
           referenceImages,
           signal: context.signal
@@ -144,8 +158,7 @@ export class GeminiImageGenerator
     const recipe: GenerationRecipe = generationHelper.buildRecipe(
       request,
       {
-        modelTags: [ `google/${model}` ],
-        aspectRatio: this.computeNumericAspectRatio(aspectRatio)
+        modelTags: [ `google/${model}` ]
       }
     );
     const uiContainer = generationHelper.buildRecipeUi(request);
@@ -176,22 +189,6 @@ export class GeminiImageGenerator
           outputTokens: result.outputTokens
         }
     };
-  }
-
-  private computeNumericAspectRatio(aspectRatio: string): number | undefined
-  {
-    const tokens = aspectRatio.split(":");
-    if (tokens.length !== 2)
-    {
-      return undefined;
-    }
-    const width: number = Number.parseFloat(tokens[0]);
-    const height: number = Number.parseFloat(tokens[1]);
-    if (Number.isFinite(width) === false || Number.isFinite(height) === false || width <= 0 || height <= 0)
-    {
-      return undefined;
-    }
-    return Number.parseFloat((width / height).toFixed(4));
   }
 
   private toGenerationError(error: unknown, signal: AbortSignal): GenerationError

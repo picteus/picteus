@@ -3,6 +3,7 @@ import {
   type ApiHelper,
   boolean,
   createUiContainer,
+  GenerationApiHelper,
   GenerationError,
   GenerationErrorCode,
   GenerationExecutionMode,
@@ -38,7 +39,11 @@ import {
   type MagnificTaskStatus,
   MagnificTaskStatusValue
 } from "./magnificClient.js";
-import { type MagnificDownloadedImage, type MagnificModelDescriptor } from "./magnificDescriptorHelpers.js";
+import {
+  type MagnificDownloadedImage,
+  type MagnificModelDescriptor,
+  PARAMETER_KEYS
+} from "./magnificDescriptorHelpers.js";
 import { getMagnificModelDescriptor, RECIPE_UI_FIELDS } from "./magnificModelDescriptors.js";
 
 
@@ -59,12 +64,12 @@ export class MagnificImageGenerator
     const inputSlots = descriptor.inputSlots.length > 0
       ? descriptor.inputSlots.map(slot => ({ ...slot, acceptedAssets: [ ...(slot.acceptedAssets ?? []) ] }))
       : undefined;
+    const parameters = GenerationApiHelper.withPromptParameter(descriptor.parameters, descriptor.prompt);
     return {
       executionMode: descriptor.executionMode,
       supportsCancel: false,
-      prompt: { ...descriptor.prompt },
       ...(inputSlots === undefined ? {} : { inputSlots }),
-      parameters: descriptor.parameters
+      ...(parameters === undefined ? {} : { parameters })
     };
   }
 
@@ -287,13 +292,15 @@ export class MagnificImageGenerator
     slotsByRole: ReadonlyMap<GenerationInputSlotRole, readonly MagnificDownloadedImage[]>
   ): Promise<MagnificTaskStatus>
   {
+    const parameters = request.parameters ?? {};
+    const prompt = this.extractPrompt(parameters);
     try
     {
       return await descriptor.submit({
         client,
         request,
-        parameters: request.parameters ?? {},
-        prompt: request.prompt,
+        parameters,
+        prompt,
         slotsByRole
       });
     }
@@ -345,14 +352,15 @@ export class MagnificImageGenerator
       });
       const uiContainer = this.apiHelper.generation.buildRecipeUi(request);
       const extraFeatures: ImageFeature[] = [];
-      if (request.prompt !== undefined && request.prompt.length > 0)
+      const prompt = this.extractPrompt(request.parameters);
+      if (prompt !== undefined)
       {
         extraFeatures.push(
           {
             type: ImageFeatureType.Description,
             format: ImageFeatureFormat.String,
-            name: "prompt",
-            value: request.prompt
+            name: PARAMETER_KEYS.prompt,
+            value: prompt
           }
         );
       }
@@ -376,6 +384,12 @@ export class MagnificImageGenerator
     }
 
     return outputImageIds;
+  }
+
+  private extractPrompt(parameters: Record<string, unknown> | undefined): string | undefined
+  {
+    const rawPrompt = parameters?.[PARAMETER_KEYS.prompt];
+    return typeof rawPrompt === "string" && rawPrompt.length > 0 ? rawPrompt : undefined;
   }
 
   private createRecipeRow(label: string, value: UiElement): TableRow

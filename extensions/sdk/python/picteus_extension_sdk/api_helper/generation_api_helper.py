@@ -80,6 +80,10 @@ class GenerationApiHelper:
     _DEFAULT_POLL_TIMEOUT_MILLISECONDS: int = 300_000
     _POLL_BACKOFF_FACTOR: float = 1.5
     _POLLING_CANCELLED_MESSAGE: str = "Polling was cancelled"
+    _DEFAULT_PROMPT_PARAMETER_NAME: str = "prompt"
+    _DEFAULT_PROMPT_TITLE: str = "Prompt"
+    _DEFAULT_REQUIRED_PROMPT_DESCRIPTION: str = "Describe the image to generate or edit."
+    _DEFAULT_OPTIONAL_PROMPT_DESCRIPTION: str = "Optional textual prompt guiding the generation."
 
     def __init__(
             self,
@@ -88,6 +92,91 @@ class GenerationApiHelper:
     ) -> None:
         self._images_helper: ImagesApiHelper = images_helper
         self._repositories_helper: RepositoriesApiHelper = repositories_helper
+
+    @classmethod
+    def order_parameter_properties(
+            cls,
+            properties: Mapping[str, Any],
+            required: Sequence[str] = ()
+    ) -> Tuple[Dict[str, Any], List[str]]:
+        """Order schema properties so mandatory prompt-role inputs come first, followed by other required inputs, then optionals."""
+        required_set: Set[str] = set(required)
+        mandatory_prompt_entries: List[Tuple[str, Any]] = []
+        other_required_entries: List[Tuple[str, Any]] = []
+        optional_entries: List[Tuple[str, Any]] = []
+
+        for property_key, property_schema in properties.items():
+            if property_key in required_set:
+                if cls._extract_parameter_role(property_schema) == GenerationParameterRole.PROMPT:
+                    mandatory_prompt_entries.append((property_key, property_schema))
+                else:
+                    other_required_entries.append((property_key, property_schema))
+            else:
+                optional_entries.append((property_key, property_schema))
+
+        ordered_required_entries: List[Tuple[str, Any]] = mandatory_prompt_entries + other_required_entries
+        ordered_properties: Dict[str, Any] = dict(ordered_required_entries + optional_entries)
+        ordered_required: List[str] = [property_key for property_key, _ in ordered_required_entries]
+        return ordered_properties, ordered_required
+
+    @classmethod
+    def create_parameters_schema(
+            cls,
+            properties: Mapping[str, Any],
+            required: Sequence[str] = ()
+    ) -> Dict[str, Any]:
+        ordered_properties, ordered_required = cls.order_parameter_properties(properties, required)
+        return {
+            "type": "object",
+            "properties": ordered_properties,
+            "required": ordered_required
+        }
+
+    @classmethod
+    def with_prompt_parameter(
+            cls,
+            parameters: Optional[Mapping[str, Any]],
+            *,
+            required: bool,
+            maximum_length: Optional[int] = None,
+            parameter_name: Optional[str] = None,
+            title: Optional[str] = None,
+            description: Optional[str] = None
+    ) -> Dict[str, Any]:
+        resolved_name: str = parameter_name or cls._DEFAULT_PROMPT_PARAMETER_NAME
+        raw_properties = parameters.get("properties") if isinstance(parameters, Mapping) else None
+        existing_properties: Dict[str, Any] = dict(raw_properties) if isinstance(raw_properties, Mapping) else {}
+        raw_required = parameters.get("required") if isinstance(parameters, Mapping) else None
+        existing_required: List[str] = [str(key) for key in raw_required] if isinstance(raw_required, list) else []
+
+        prompt_schema: Dict[str, Any] = {
+            "type": "string",
+            "title": title or cls._DEFAULT_PROMPT_TITLE,
+            "description": description or (
+                cls._DEFAULT_REQUIRED_PROMPT_DESCRIPTION if required else cls._DEFAULT_OPTIONAL_PROMPT_DESCRIPTION
+            ),
+            "semantics": {"role": GenerationParameterRole.PROMPT.value}
+        }
+        if required:
+            prompt_schema["minLength"] = 1
+        if maximum_length is not None:
+            prompt_schema["maxLength"] = maximum_length
+
+        merged_required: List[str] = (
+            [resolved_name, *existing_required]
+            if required and resolved_name not in existing_required
+            else existing_required
+        )
+        merged_properties: Dict[str, Any] = {resolved_name: prompt_schema, **existing_properties}
+        ordered_properties, ordered_required = cls.order_parameter_properties(merged_properties, merged_required)
+
+        result: Dict[str, Any] = {"type": "object"}
+        if isinstance(parameters, Mapping):
+            result.update(parameters)
+        result["properties"] = ordered_properties
+        if len(ordered_required) > 0:
+            result["required"] = ordered_required
+        return result
 
     @staticmethod
     async def poll_until(
@@ -216,6 +305,52 @@ class GenerationApiHelper:
             downloaded_images.append(DownloadedSlotImage(image_id=image_id, bytes_data=bytes_data))
         return downloaded_images
 
+    def get_prompt(self, request: ImageGenerationRequest) -> Optional[str]:
+        """Returns the primary non-empty Prompt-role parameter value from the request, if any."""
+        schema_properties = self._get_parameter_schema_properties(request)
+        if schema_properties is None:
+            return None
+        parameters: Mapping[str, Any] = request.get("parameters") or {}
+        for key, property_schema in schema_properties.items():
+            if self._extract_parameter_role(property_schema) == GenerationParameterRole.PROMPT:
+                value = parameters.get(key)
+                return value if isinstance(value, str) and len(value) > 0 else None
+        return None
+
+    def get_aspect_ratio(self, request: ImageGenerationRequest) -> Optional[float]:
+        """Derives a 4-decimal numeric aspect ratio from AspectRatio, Dimensions, or Width/Height semantic parameters."""
+        schema_properties = self._get_parameter_schema_properties(request)
+        if schema_properties is None:
+            return None
+        parameters: Mapping[str, Any] = request.get("parameters") or {}
+
+        aspect_ratio_from_role: Optional[float] = None
+        aspect_ratio_from_dimensions: Optional[float] = None
+        width: Optional[float] = None
+        height: Optional[float] = None
+
+        for key, property_schema in schema_properties.items():
+            role = self._extract_parameter_role(property_schema)
+            if role is None:
+                continue
+            value = parameters.get(key)
+            if role == GenerationParameterRole.ASPECT_RATIO and aspect_ratio_from_role is None:
+                aspect_ratio_from_role = self._parse_aspect_ratio_value(value)
+            elif role == GenerationParameterRole.DIMENSIONS and aspect_ratio_from_dimensions is None:
+                aspect_ratio_from_dimensions = self._parse_aspect_ratio_value(value)
+            elif role == GenerationParameterRole.WIDTH and width is None:
+                width = self._read_positive_finite_number(value)
+            elif role == GenerationParameterRole.HEIGHT and height is None:
+                height = self._read_positive_finite_number(value)
+
+        if aspect_ratio_from_role is not None:
+            return aspect_ratio_from_role
+        if aspect_ratio_from_dimensions is not None:
+            return aspect_ratio_from_dimensions
+        if width is not None and height is not None:
+            return self._compute_numeric_ratio(width, height)
+        return None
+
     def build_recipe(
             self,
             request: ImageGenerationRequest,
@@ -239,17 +374,15 @@ class GenerationApiHelper:
                     seen_asset_ids.add(asset_id)
                     input_asset_ids.append(asset_id)
 
-        request_prompt: Optional[str] = request.get("prompt")
+        primary_prompt: Optional[str] = self.get_prompt(request)
         should_use_instructions: bool = (
                 should_use_instructions_prompt
                 or extra_instructions is not None
-                or request_prompt is None
+                or primary_prompt is None
         )
 
         if should_use_instructions:
             instructions: Dict[str, Any] = {}
-            if request_prompt is not None:
-                instructions["prompt"] = request_prompt
             request_parameters = request.get("parameters")
             if isinstance(request_parameters, dict):
                 instructions.update(request_parameters)
@@ -260,8 +393,12 @@ class GenerationApiHelper:
             )
         else:
             prompt = GenerationRecipePrompt(
-                TextualPrompt(kind=PromptKind.TEXTUAL, text=request_prompt)
+                TextualPrompt(kind=PromptKind.TEXTUAL, text=primary_prompt)
             )
+
+        resolved_aspect_ratio: Optional[float] = (
+            aspect_ratio if aspect_ratio is not None else self.get_aspect_ratio(request)
+        )
 
         return GenerationRecipe(
             schemaVersion=int(GenerationRecipeVersion.NUMBER_2),
@@ -271,12 +408,20 @@ class GenerationApiHelper:
             url=url,
             author=author,
             inceptionDate=inception_date if inception_date is not None else int(time.time() * 1000),
-            aspectRatio=aspect_ratio,
+            aspectRatio=resolved_aspect_ratio,
             inputAssets=input_asset_ids if len(input_asset_ids) > 0 else None,
             prompt=prompt
         )
 
-    _DIMENSIONS_PATTERN = re.compile(r"^([1-9]\d*)x([1-9]\d*)$")
+    _DIMENSIONS_PATTERN = re.compile(r"^([1-9]\d*)\s*[x×]\s*([1-9]\d*)$", re.IGNORECASE)
+    _TWO_PART_RATIO_PATTERNS: Tuple[re.Pattern[str], ...] = (
+        re.compile(r"^(\d+(?:\.\d+)?)\s*[:/]\s*(\d+(?:\.\d+)?)$"),
+        _DIMENSIONS_PATTERN,
+        re.compile(r"^(?:[a-z][a-z0-9]*_)+([1-9]\d*)_([1-9]\d*)$", re.IGNORECASE)
+    )
+    _NAMED_SQUARE_RATIO_PATTERN = re.compile(r"^square(?:_hd)?$", re.IGNORECASE)
+    _POSITIVE_DECIMAL_PATTERN = re.compile(r"^\d+(?:\.\d+)?$")
+    _ASPECT_RATIO_DECIMAL_PLACES: int = 4
     _LABEL_COLUMN_MODIFIERS = PrimitiveModifiers(intensity=TextIntensity.low)
 
     def build_recipe_ui(
@@ -290,25 +435,7 @@ class GenerationApiHelper:
             should_include_output_count: bool = False
     ) -> UiContainer:
         """Builds a ViewKit UiContainer for a generation recipe using the model's parameter schema and semantics."""
-        elements: List[UiElement] = []
-
-        request_prompt: Optional[str] = request.get("prompt")
-        if request_prompt is not None:
-            elements.append(
-                surface(
-                    elements=[
-                        string(
-                            value=request_prompt,
-                            representation=StringRepresentation.multiline,
-                            modifiers=PrimitiveModifiers(copyable=True),
-                            role=GenerationParameterRole.PROMPT
-                        )
-                    ],
-                    title="Prompt",
-                    variant=SurfaceVariant.plain
-                )
-            )
-
+        prompt_elements: List[UiElement] = []
         rows: List[TableRow] = []
         excluded_keys: Set[str] = set(excluded_parameter_keys) if excluded_parameter_keys is not None else set()
         schema_properties = self._get_parameter_schema_properties(request)
@@ -333,6 +460,24 @@ class GenerationApiHelper:
                 continue
 
             value = parameters.get(key)
+            if semantic_role == GenerationParameterRole.PROMPT:
+                if isinstance(value, str) and len(value) > 0:
+                    prompt_elements.append(
+                        surface(
+                            elements=[
+                                string(
+                                    value=value,
+                                    representation=StringRepresentation.multiline,
+                                    modifiers=PrimitiveModifiers(copyable=True),
+                                    role=GenerationParameterRole.PROMPT
+                                )
+                            ],
+                            title=label,
+                            variant=SurfaceVariant.plain
+                        )
+                    )
+                continue
+
             element = self._build_parameter_ui_element(value, semantic_role)
             if element is not None:
                 rows.append(self._create_recipe_ui_row(label, element))
@@ -357,6 +502,7 @@ class GenerationApiHelper:
             for extra_field in extra_fields:
                 rows.append(self._create_recipe_ui_row(extra_field.label, extra_field.element))
 
+        elements: List[UiElement] = list(prompt_elements)
         if len(rows) > 0:
             elements.append(
                 surface(
@@ -415,6 +561,42 @@ class GenerationApiHelper:
                 return title.strip()
         spaced = re.sub(r"[_-]+", " ", re.sub(r"([a-z0-9])([A-Z])", r"\1 \2", key)).strip()
         return f"{spaced[0].upper()}{spaced[1:]}" if len(spaced) > 0 else key
+
+    @staticmethod
+    def _read_positive_finite_number(value: Any) -> Optional[float]:
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value > 0:
+            return float(value)
+        return None
+
+    @classmethod
+    def _compute_numeric_ratio(cls, width: float, height: float) -> Optional[float]:
+        if not math.isfinite(width) or not math.isfinite(height) or width <= 0 or height <= 0:
+            return None
+        return round(width / height, cls._ASPECT_RATIO_DECIMAL_PLACES)
+
+    @classmethod
+    def _parse_aspect_ratio_value(cls, raw_value: Any) -> Optional[float]:
+        if isinstance(raw_value, (int, float)) and not isinstance(raw_value, bool):
+            return cls._compute_numeric_ratio(float(raw_value), 1.0)
+        if not isinstance(raw_value, str):
+            return None
+
+        trimmed_value: str = raw_value.strip()
+        if len(trimmed_value) == 0:
+            return None
+
+        for pattern in cls._TWO_PART_RATIO_PATTERNS:
+            match = pattern.match(trimmed_value)
+            if match is not None:
+                return cls._compute_numeric_ratio(float(match.group(1)), float(match.group(2)))
+
+        if cls._NAMED_SQUARE_RATIO_PATTERN.match(trimmed_value) is not None:
+            return 1.0
+
+        if cls._POSITIVE_DECIMAL_PATTERN.match(trimmed_value) is not None:
+            return cls._compute_numeric_ratio(float(trimmed_value), 1.0)
+
+        return None
 
     @classmethod
     def _extract_parameter_role(cls, property_schema: Optional[Mapping[str, Any]]) -> Optional[GenerationParameterRole]:

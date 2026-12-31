@@ -15,6 +15,7 @@ import {
   ImageFeatureFormat,
   ImageFeatureType,
   ImageFormat,
+  type ImageGenerationRequest,
   ImageResizeRender,
   numberMeter,
   PromptKind,
@@ -538,7 +539,7 @@ describe("GenerationApiHelper", () =>
 
     // Builds InstructionsPrompt when prompt is omitted
     const promptlessRecipe = context.helper.generation.buildRecipe(
-      createSampleGenerationRequest({ prompt: undefined, inputSlots: [] }),
+      createSampleGenerationRequest({ parameters: { steps: SAMPLE_STEP_COUNT }, inputSlots: [] }),
       { modelTags: MODEL_TAGS, inceptionDate: SAMPLE_INCEPTION_DATE }
     );
     assert.equal(promptlessRecipe.inputAssets, undefined);
@@ -546,6 +547,11 @@ describe("GenerationApiHelper", () =>
       kind: PromptKind.Instructions,
       value: { steps: SAMPLE_STEP_COUNT }
     });
+    assert.equal(context.helper.generation.getPrompt(requestWithDuplicateAssets), SAMPLE_PROMPT);
+    assert.equal(
+      context.helper.generation.getPrompt(createSampleGenerationRequest({ parameters: { steps: SAMPLE_STEP_COUNT } })),
+      undefined
+    );
   });
 
   it("polls until completion, times out, and cancels both before and during sleep", async (): Promise<void> =>
@@ -619,7 +625,6 @@ describe("GenerationApiHelper", () =>
   {
     const { helper } = createMockApiHelperContext();
     const request = createSampleGenerationRequest({
-      prompt: "A lighthouse at dusk",
       outputFormat: ImageFormat.Webp,
       outputCount: 2,
       aiModel: createSampleAiModel({
@@ -633,6 +638,7 @@ describe("GenerationApiHelper", () =>
                     type: "object",
                     properties:
                       {
+                        prompt: { type: "string", title: "Prompt", semantics: { role: GenerationParameterRole.Prompt } },
                         size: { type: "string", title: "Size", semantics: { role: GenerationParameterRole.Dimensions } },
                         width: { type: "integer", title: "Width", semantics: { role: GenerationParameterRole.Width } },
                         seed: { type: "integer", title: "Seed", semantics: { role: GenerationParameterRole.Seed } },
@@ -646,6 +652,7 @@ describe("GenerationApiHelper", () =>
       }),
       parameters:
         {
+          prompt: "A lighthouse at dusk",
           size: "1024x768",
           width: 1024,
           seed: 42,
@@ -700,6 +707,93 @@ describe("GenerationApiHelper", () =>
     assert.equal(rowByLabel.get("Output format")?.["role"], GenerationParameterRole.OutputFormat);
     assert.equal(rowByLabel.get("Output count")?.["value"], 2);
     assert.equal(rowByLabel.get("Upsampled prompt")?.["value"], "Expanded prompt");
+  });
+
+  it("orders parameter schemas with mandatory prompt first and remaining required inputs ahead of optionals", (): void =>
+  {
+    const baseSchema = GenerationApiHelper.createParametersSchema(
+      {
+        seed: { type: "integer", title: "Seed" },
+        width: { type: "integer", title: "Width" },
+        height: { type: "integer", title: "Height" }
+      },
+      [ "width", "height" ]
+    );
+    assert.deepEqual(Object.keys(baseSchema["properties"] as Record<string, unknown>), [ "width", "height", "seed" ]);
+    assert.deepEqual(baseSchema["required"], [ "width", "height" ]);
+
+    const withRequiredPrompt = GenerationApiHelper.withPromptParameter(baseSchema, { required: true, maximumLength: 1_000 }) as Record<string, unknown>;
+    const requiredPromptProperties = withRequiredPrompt["properties"] as Record<string, Record<string, unknown>>;
+    assert.deepEqual(Object.keys(requiredPromptProperties), [ "prompt", "width", "height", "seed" ]);
+    assert.deepEqual(withRequiredPrompt["required"], [ "prompt", "width", "height" ]);
+    assert.equal(requiredPromptProperties["prompt"]["minLength"], 1);
+    assert.equal(requiredPromptProperties["prompt"]["maxLength"], 1_000);
+    assert.deepEqual(requiredPromptProperties["prompt"]["semantics"], { role: GenerationParameterRole.Prompt });
+
+    const withOptionalPrompt = GenerationApiHelper.withPromptParameter(baseSchema, { required: false }) as Record<string, unknown>;
+    const optionalPromptProperties = withOptionalPrompt["properties"] as Record<string, Record<string, unknown>>;
+    assert.deepEqual(Object.keys(optionalPromptProperties), [ "width", "height", "prompt", "seed" ]);
+    assert.deepEqual(withOptionalPrompt["required"], [ "width", "height" ]);
+    assert.equal(optionalPromptProperties["prompt"]["minLength"], undefined);
+
+    assert.equal(GenerationApiHelper.withPromptParameter(undefined, undefined), undefined);
+  });
+
+  it("derives numeric recipe aspectRatio from AspectRatio, Dimensions, and Width/Height parameter roles", (): void =>
+  {
+    const { helper } = createMockApiHelperContext();
+
+    function createSchemaRequest(
+      properties: Record<string, unknown>,
+      parameters: Record<string, unknown>
+    ): ImageGenerationRequest
+    {
+      return createSampleGenerationRequest({
+        aiModel: createSampleAiModel({
+          specifications:
+            {
+              imageGeneration:
+                {
+                  executionMode: "synchronous" as never,
+                  parameters: { type: "object", properties }
+                }
+            }
+        }),
+        parameters
+      });
+    }
+
+    const aspectRatioSchema =
+      {
+        prompt: { type: "string", semantics: { role: GenerationParameterRole.Prompt } },
+        aspectRatio: { type: "string", semantics: { role: GenerationParameterRole.AspectRatio } },
+        width: { type: "integer", semantics: { role: GenerationParameterRole.Width } },
+        height: { type: "integer", semantics: { role: GenerationParameterRole.Height } }
+      };
+
+    // Parses colon, slash, Magnific-style suffixed enums, and named square presets
+    assert.equal(helper.generation.buildRecipe(createSchemaRequest(aspectRatioSchema, { prompt: SAMPLE_PROMPT, aspectRatio: "16:9" }), { modelTags: MODEL_TAGS }).aspectRatio, 1.7778);
+    assert.equal(helper.generation.buildRecipe(createSchemaRequest(aspectRatioSchema, { prompt: SAMPLE_PROMPT, aspectRatio: "4/3" }), { modelTags: MODEL_TAGS }).aspectRatio, 1.3333);
+    assert.equal(helper.generation.buildRecipe(createSchemaRequest(aspectRatioSchema, { prompt: SAMPLE_PROMPT, aspectRatio: "widescreen_16_9" }), { modelTags: MODEL_TAGS }).aspectRatio, 1.7778);
+    assert.equal(helper.generation.buildRecipe(createSchemaRequest(aspectRatioSchema, { prompt: SAMPLE_PROMPT, aspectRatio: "social_story_9_16" }), { modelTags: MODEL_TAGS }).aspectRatio, 0.5625);
+    assert.equal(helper.generation.buildRecipe(createSchemaRequest(aspectRatioSchema, { prompt: SAMPLE_PROMPT, aspectRatio: "square_hd" }), { modelTags: MODEL_TAGS }).aspectRatio, 1);
+    assert.equal(helper.generation.buildRecipe(createSchemaRequest(aspectRatioSchema, { prompt: SAMPLE_PROMPT, aspectRatio: "1920:1080" }), { modelTags: MODEL_TAGS }).aspectRatio, 1.7778);
+
+    // Falls back to "Width"/"Height" when "AspectRatio" is a sentinel like "auto", and omits when neither is numeric
+    assert.equal(helper.generation.buildRecipe(createSchemaRequest(aspectRatioSchema, { prompt: SAMPLE_PROMPT, aspectRatio: "auto", width: 1024, height: 768 }), { modelTags: MODEL_TAGS }).aspectRatio, 1.3333);
+    assert.equal(helper.generation.buildRecipe(createSchemaRequest(aspectRatioSchema, { prompt: SAMPLE_PROMPT, aspectRatio: "auto" }), { modelTags: MODEL_TAGS }).aspectRatio, undefined);
+
+    // Falls back to "Dimensions" role (e.g., OpenAI "1536x1024")
+    const dimensionsSchema =
+      {
+        prompt: { type: "string", semantics: { role: GenerationParameterRole.Prompt } },
+        size: { type: "string", semantics: { role: GenerationParameterRole.Dimensions } }
+      };
+    assert.equal(helper.generation.buildRecipe(createSchemaRequest(dimensionsSchema, { prompt: SAMPLE_PROMPT, size: "1536x1024" }), { modelTags: MODEL_TAGS }).aspectRatio, 1.5);
+    assert.equal(helper.generation.buildRecipe(createSchemaRequest(dimensionsSchema, { prompt: SAMPLE_PROMPT, size: "auto" }), { modelTags: MODEL_TAGS }).aspectRatio, undefined);
+
+    // Explicit caller "aspectRatio" takes precedence
+    assert.equal(helper.generation.buildRecipe(createSchemaRequest(aspectRatioSchema, { prompt: SAMPLE_PROMPT, aspectRatio: "16:9" }), { modelTags: MODEL_TAGS, aspectRatio: 2.0 }).aspectRatio, 2.0);
   });
 
 });

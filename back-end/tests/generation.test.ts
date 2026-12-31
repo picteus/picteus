@@ -13,7 +13,6 @@ import {
   AiModel,
   AiModelGenerationImageInputAsset,
   AiModelGenerationInputSlot,
-  AiModelGenerationPromptSpecification,
   AiModelImageGenerationOutputSpecification,
   AiModelImageGenerationSpecification,
   AiModelModality,
@@ -55,6 +54,7 @@ import {
   SearchRange
 } from "../src/dtos/app.dtos";
 import { ManifestThrottlingPolicy } from "../src/dtos/extension.dtos";
+import { GenerationParameterRole } from "../src/generated/generationParameterRoles";
 import { GenerationService } from "../src/services/app.service";
 import {
   EventEntity,
@@ -100,6 +100,32 @@ function createExtensionPolicyContext(extensionId: string): PolicyContext
   return Base.createExtensionPolicyContext(extensionId, [ ApiScope.GenerationReport ]);
 }
 
+function createPromptParametersSchema(options?: {
+  readonly propertyName?: string;
+  readonly isRequired?: boolean;
+  readonly maximumLength?: number;
+  readonly extraProperties?: Record<string, unknown>;
+}): Record<string, unknown>
+{
+  const propertyName = options?.propertyName ?? "prompt";
+  const isRequired = options?.isRequired ?? true;
+  return {
+    type: "object",
+    properties:
+      {
+        [propertyName]:
+          {
+            type: "string",
+            ...(isRequired === true ? { minLength: 1 } : {}),
+            ...(options?.maximumLength !== undefined ? { maxLength: options.maximumLength } : {}),
+            semantics: { role: GenerationParameterRole.Prompt }
+          },
+        ...(options?.extraProperties ?? {})
+      },
+    ...(isRequired === true ? { required: [ propertyName ] } : {})
+  };
+}
+
 function createSynchronousImageModel(
   technicalId: string,
   overrides?: Partial<AiModelImageGenerationSpecification>
@@ -108,10 +134,9 @@ function createSynchronousImageModel(
   const specification = new AiModelImageGenerationSpecification(
     overrides?.executionMode ?? GenerationExecutionMode.Synchronous,
     overrides?.supportsCancel,
-    overrides !== undefined && "prompt" in overrides ? overrides.prompt : new AiModelGenerationPromptSpecification(true, 200),
     overrides?.inputSlots,
     overrides !== undefined && "output" in overrides ? overrides.output : new AiModelImageGenerationOutputSpecification([ ImageFormat.PNG, ImageFormat.WEBP ], 4),
-    overrides?.parameters
+    overrides !== undefined && "parameters" in overrides ? overrides.parameters : createPromptParametersSchema({ maximumLength: 200 })
   );
   return new AiModel(
     technicalId,
@@ -130,28 +155,27 @@ function createAsynchronousImageModel(
   const specification = new AiModelImageGenerationSpecification(
     GenerationExecutionMode.Asynchronous,
     supportsCancel,
-    new AiModelGenerationPromptSpecification(true, 500),
     undefined,
     new AiModelImageGenerationOutputSpecification([ ImageFormat.PNG ], 2),
-    {
-      type: "object",
-      properties:
+    createPromptParametersSchema({
+      maximumLength: 500,
+      extraProperties:
         {
           aspectRatio:
             {
               type: "string",
               enum: [ "1:1", "16:9" ],
               default: "1:1",
-              semantics: { role: "aspectRatio" }
+              semantics: { role: GenerationParameterRole.AspectRatio }
             },
           seed:
             {
               type: "integer",
               minimum: 0,
-              semantics: { role: "seed" }
+              semantics: { role: GenerationParameterRole.Seed }
             }
         }
-    }
+    })
   );
   return new AiModel(
     technicalId,
@@ -165,7 +189,7 @@ function createAsynchronousImageModel(
 async function createImageJob(base: Base, extensionId: string, aiModelTechnicalId: string, prompt: string): Promise<GenerationJob>
 {
   return await base.getGenerationController().create(
-    new CreateGenerationJob(extensionId, aiModelTechnicalId, AiModelModality.ImageGeneration, prompt, ImageFormat.PNG, 1)
+    new CreateGenerationJob(extensionId, aiModelTechnicalId, AiModelModality.ImageGeneration, ImageFormat.PNG, 1, undefined, undefined, { prompt })
   );
 }
 
@@ -385,6 +409,22 @@ describe("Generation with module", () =>
             {
               seed: { semantics: { role: "seed" } }
             }
+        },
+        {
+          type: "object",
+          properties:
+            {
+              prompt: { type: "string", semantics: { role: GenerationParameterRole.Prompt } }
+            },
+          required: [ "prompt" ]
+        },
+        {
+          type: "object",
+          properties:
+            {
+              prompt: { type: "string", minLength: 0, semantics: { role: GenerationParameterRole.Prompt } }
+            },
+          required: [ "prompt" ]
         }
       ];
 
@@ -419,12 +459,7 @@ describe("Generation with module", () =>
           generationExtensionId,
           [ createSynchronousImageModel("oversized", { parameters: oversizedParameters }) ]
         ),
-        // Invalid prompt.maximumLength and output.maximumCount are rejected
-        () => extensionController.setAiModels(
-          Base.allPolicyContext,
-          generationExtensionId,
-          [ createSynchronousImageModel("bad-prompt-length", { prompt: new AiModelGenerationPromptSpecification(true, 0) }) ]
-        ),
+        // Invalid output.maximumCount is rejected
         () => extensionController.setAiModels(
           Base.allPolicyContext,
           generationExtensionId,
@@ -494,7 +529,6 @@ describe("Generation with module", () =>
         new AiModelImageGenerationSpecification(
           GenerationExecutionMode.Synchronous,
           true,
-          new AiModelGenerationPromptSpecification(false, 300),
           validInputSlots,
           new AiModelImageGenerationOutputSpecification([ ImageFormat.PNG ], 2),
           parameters
@@ -516,23 +550,17 @@ describe("Generation with module", () =>
     expect(listedModel).toBeDefined();
     expect(listedModel?.specifications?.imageGeneration?.parameters).toEqual(validParameters);
 
-    // Re-declaring the same model with reordered object keys inside specifications does not trigger a change event
-    const reorderedParameters: Record<string, unknown> =
+    // Re-declaring the same model with reordered schema metadata keys (preserving "properties" parameter order) does not trigger a change event
+    const reorderedMetadataParameters: Record<string, unknown> =
       {
         properties:
           {
-            quality:
+            negativePrompt:
               {
-                semantics: { role: "quality" },
-                default: "standard",
-                enum: [ "standard", "high" ],
+                semantics: { role: "negativePrompt" },
+                ui: { widget: "textarea" },
+                title: "Negative prompt",
                 type: "string"
-              },
-            seed:
-              {
-                semantics: { role: "seed" },
-                minimum: 0,
-                type: "integer"
               },
             aspectRatio:
               {
@@ -541,18 +569,45 @@ describe("Generation with module", () =>
                 enum: [ "1:1", "4:3", "16:9" ],
                 type: "string"
               },
-            negativePrompt:
+            seed:
               {
-                semantics: { role: "negativePrompt" },
-                ui: { widget: "textarea" },
-                title: "Negative prompt",
+                semantics: { role: "seed" },
+                minimum: 0,
+                type: "integer"
+              },
+            quality:
+              {
+                semantics: { role: "quality" },
+                default: "standard",
+                enum: [ "standard", "high" ],
                 type: "string"
               }
           },
         type: "object"
       };
-    await extensionController.setAiModels(Base.allPolicyContext, generationExtensionId, [ createEditModel(reorderedParameters) ]);
-    base.expectEvent(aiModelsListener, EventEntity.Extension, ExtensionEventAction.AiModels, { id: generationExtensionId });
+    await extensionController.setAiModels(Base.allPolicyContext, generationExtensionId, [ createEditModel(reorderedMetadataParameters) ]);
+    base.expectEvent(aiModelsListener, EventEntity.Extension, ExtensionEventAction.AiModels, { id: generationExtensionId }, undefined, 1);
+
+    // Re-declaring the same model with reordered "properties" parameter keys persists the new order and triggers a change event
+    const reorderedParameterKeysOrder = [ "quality", "seed", "aspectRatio", "negativePrompt" ];
+    const reorderedPropertiesParameters: Record<string, unknown> =
+      {
+        type: "object",
+        properties:
+          {
+            quality: (validParameters.properties as Record<string, unknown>).quality,
+            seed: (validParameters.properties as Record<string, unknown>).seed,
+            aspectRatio: (validParameters.properties as Record<string, unknown>).aspectRatio,
+            negativePrompt: (validParameters.properties as Record<string, unknown>).negativePrompt
+          }
+      };
+    const updatedModels = await extensionController.setAiModels(Base.allPolicyContext, generationExtensionId, [ createEditModel(reorderedPropertiesParameters) ]);
+    base.expectEvent(aiModelsListener, EventEntity.Extension, ExtensionEventAction.AiModels, { id: generationExtensionId }, undefined, 2);
+    expect(Object.keys((updatedModels[0].specifications?.imageGeneration?.parameters?.properties ?? {}) as Record<string, unknown>)).toEqual(reorderedParameterKeysOrder);
+
+    const updatedListedModels = await extensionController.listAiModels();
+    const updatedListedModel = updatedListedModels.find(model => model.extensionId === generationExtensionId && model.technicalId === editModelTechnicalId);
+    expect(Object.keys((updatedListedModel?.specifications?.imageGeneration?.parameters?.properties ?? {}) as Record<string, unknown>)).toEqual(reorderedParameterKeysOrder);
   });
 
   test("Job creation validation and parameter defaults", async () =>
@@ -567,10 +622,12 @@ describe("Generation with module", () =>
     const generationController = base.getGenerationController();
 
     const requiredPromptModelId = "required-prompt-model";
+    const customPromptKeyModelId = "custom-prompt-key-model";
     const upscaleModelId = "upscale-model";
     const defaultQuality = "high";
     const validPrompt = "sunset";
     const greetingPrompt = "hello";
+    const customPromptKey = "textPrompt";
 
     await extensionController.setAiModels(
       Base.allPolicyContext,
@@ -585,17 +642,31 @@ describe("Generation with module", () =>
             new AiModelImageGenerationSpecification(
               GenerationExecutionMode.Synchronous,
               false,
-              new AiModelGenerationPromptSpecification(true, 20),
               undefined,
               new AiModelImageGenerationOutputSpecification([ ImageFormat.PNG ], 2),
-              {
-                type: "object",
-                properties:
+              createPromptParametersSchema({
+                maximumLength: 20,
+                extraProperties:
                   {
                     quality: { type: "string", enum: [ "standard", defaultQuality ], default: defaultQuality },
                     steps: { type: "integer", minimum: 1, maximum: 50, default: 20 }
                   }
-              }
+              })
+            )
+          )
+        ),
+        new AiModel(
+          customPromptKeyModelId,
+          "Custom Prompt Key",
+          undefined,
+          [ AiModelModality.ImageGeneration ],
+          new AiModelSpecifications(
+            new AiModelImageGenerationSpecification(
+              GenerationExecutionMode.Synchronous,
+              false,
+              undefined,
+              new AiModelImageGenerationOutputSpecification([ ImageFormat.PNG ], 1),
+              createPromptParametersSchema({ propertyName: customPromptKey })
             )
           )
         ),
@@ -608,7 +679,6 @@ describe("Generation with module", () =>
             new AiModelImageGenerationSpecification(
               GenerationExecutionMode.Synchronous,
               false,
-              undefined,
               [
                 new AiModelGenerationInputSlot(sourceSlotId, "Source", GenerationInputSlotRole.Source, 1, 1, [ new AiModelGenerationImageInputAsset([ ImageFormat.PNG ]) ]),
                 new AiModelGenerationInputSlot("mask", "Mask", GenerationInputSlotRole.Mask, 0, 1, [ new AiModelGenerationImageInputAsset([ ImageFormat.WEBP ]) ])
@@ -620,26 +690,26 @@ describe("Generation with module", () =>
       ]
     );
 
-    const createUpscaleRequest = (inputSlots?: GenerationJobInputSlot[], prompt?: string): CreateGenerationJob =>
-      new CreateGenerationJob(extensionId, upscaleModelId, AiModelModality.ImageUpscaling, prompt, undefined, 1, inputSlots);
+    const createUpscaleRequest = (inputSlots?: GenerationJobInputSlot[], parameters?: Record<string, unknown>): CreateGenerationJob =>
+      new CreateGenerationJob(extensionId, upscaleModelId, AiModelModality.ImageUpscaling, undefined, 1, inputSlots, undefined, parameters);
     const sourceImageSlot = new GenerationJobInputSlot(sourceSlotId, [ new GenerationAssetReference(AssetKind.Image, image.id) ]);
 
     const invalidJobRequests: CreateGenerationJob[] =
       [
         // Rejects non-generation modality, non-generation extension, undeclared model, wrong modality
-        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageCaptions, greetingPrompt),
-        new CreateGenerationJob(plainExtensionId, requiredPromptModelId, AiModelModality.ImageGeneration, greetingPrompt),
-        new CreateGenerationJob(extensionId, "unknown-model", AiModelModality.ImageGeneration, greetingPrompt),
-        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageEditing, greetingPrompt),
-        // Rejects missing, empty, too-long, or forbidden prompts
-        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, undefined),
-        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, ""),
-        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, "This prompt is definitely longer than 20 characters"),
-        createUpscaleRequest([ sourceImageSlot ], "Forbidden prompt"),
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageCaptions, undefined, undefined, undefined, undefined, { prompt: greetingPrompt }),
+        new CreateGenerationJob(plainExtensionId, requiredPromptModelId, AiModelModality.ImageGeneration, undefined, undefined, undefined, undefined, { prompt: greetingPrompt }),
+        new CreateGenerationJob(extensionId, "unknown-model", AiModelModality.ImageGeneration, undefined, undefined, undefined, undefined, { prompt: greetingPrompt }),
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageEditing, undefined, undefined, undefined, undefined, { prompt: greetingPrompt }),
+        // Rejects missing, empty, too-long, or unexpected prompt parameters
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration),
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, undefined, undefined, undefined, undefined, { prompt: "" }),
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, undefined, undefined, undefined, undefined, { prompt: "This prompt is definitely longer than 20 characters" }),
+        createUpscaleRequest([ sourceImageSlot ], { prompt: "Forbidden prompt" }),
         // Rejects unsupported output format, excess output count, and unknown targetRepositoryId
-        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.JPEG),
-        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.PNG, 3),
-        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.PNG, 1, undefined, randomUUID()),
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, ImageFormat.JPEG, undefined, undefined, undefined, { prompt: validPrompt }),
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, ImageFormat.PNG, 3, undefined, undefined, { prompt: validPrompt }),
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, ImageFormat.PNG, 1, undefined, randomUUID(), { prompt: validPrompt }),
         // Rejects missing required slot, unknown slot, duplicate slot, too many assets, unsupported image format, and unknown image id
         createUpscaleRequest(),
         createUpscaleRequest([ new GenerationJobInputSlot("unknownSlot", [ new GenerationAssetReference(AssetKind.Image, image.id) ]) ]),
@@ -648,24 +718,34 @@ describe("Generation with module", () =>
         createUpscaleRequest([ sourceImageSlot, new GenerationJobInputSlot("mask", [ new GenerationAssetReference(AssetKind.Image, image.id) ]) ]),
         createUpscaleRequest([ new GenerationJobInputSlot(sourceSlotId, [ new GenerationAssetReference(AssetKind.Image, randomUUID()) ]) ]),
         // Rejects invalid enum values and unknown extra properties
-        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.PNG, 1, undefined, repository.id, { quality: "ultra" }),
-        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.PNG, 1, undefined, repository.id, { unexpectedField: true })
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, ImageFormat.PNG, 1, undefined, repository.id, { prompt: validPrompt, quality: "ultra" }),
+        new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, ImageFormat.PNG, 1, undefined, repository.id, { prompt: validPrompt, unexpectedField: true })
       ];
     await base.expectAllToReject(invalidJobRequests.map(createJob => () => generationController.create(createJob)), ServiceError);
 
-    // Valid creation applies AJV defaults and stays queued while the extension is disconnected
+    // Valid creation applies AJV defaults, derives "prompt" from the "Prompt"-role parameter, and stays queued while disconnected
     const createdJob = await generationController.create(
-      new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt, ImageFormat.PNG, 1, undefined, repository.id, { steps: 30 })
+      new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, ImageFormat.PNG, 1, undefined, repository.id, { prompt: validPrompt, steps: 30 })
     );
     expect(createdJob.status).toEqual(GenerationJobStatus.Queued);
     expect(createdJob.executionMode).toEqual(GenerationExecutionMode.Synchronous);
-    expect(createdJob.parameters).toEqual({ quality: defaultQuality, steps: 30 });
+    expect(createdJob.prompt).toEqual(validPrompt);
+    expect(createdJob.parameters).toEqual({ prompt: validPrompt, quality: defaultQuality, steps: 30 });
     expect(typeof createdJob.updateDate).toEqual("number");
     expect(createdJob.updateDate).toBeGreaterThanOrEqual(createdJob.creationDate);
 
+    // Derives "prompt" from a custom-named "Prompt"-role property without trimming, and omits "prompt" for promptless models
+    const verbatimPrompt = "  padded prompt  ";
+    const customPromptJob = await generationController.create(
+      new CreateGenerationJob(extensionId, customPromptKeyModelId, AiModelModality.ImageGeneration, ImageFormat.PNG, 1, undefined, repository.id, { [customPromptKey]: verbatimPrompt })
+    );
+    expect(customPromptJob.prompt).toEqual(verbatimPrompt);
+    const upscaleJob = await generationController.create(createUpscaleRequest([ sourceImageSlot ]));
+    expect(upscaleJob.prompt).toBeUndefined();
+
     // A paused extension rejects new generation jobs
     await extensionController.changeState(extensionId, ExtensionState.Paused);
-    await expect(generationController.create(new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, validPrompt))).rejects.toThrow(ServiceError);
+    await expect(generationController.create(new CreateGenerationJob(extensionId, requiredPromptModelId, AiModelModality.ImageGeneration, undefined, undefined, undefined, undefined, { prompt: validPrompt }))).rejects.toThrow(ServiceError);
   });
 
   test("Cross-extension ownership enforcement", async () =>
@@ -782,8 +862,9 @@ describe("Generation with module", () =>
         new AiModelImageGenerationSpecification(
           GenerationExecutionMode.Synchronous,
           false,
-          new AiModelGenerationPromptSpecification(false),
-          [ sourceSlot ]
+          [ sourceSlot ],
+          undefined,
+          createPromptParametersSchema({ isRequired: false })
         )
       )
     );
@@ -794,7 +875,7 @@ describe("Generation with module", () =>
     {
       const inputSlot = new GenerationJobInputSlot(sourceSlotId, [ new GenerationAssetReference(AssetKind.Image, inputImageId) ]);
       return await generationController.create(
-        new CreateGenerationJob(primaryExtensionId, editModelId, AiModelModality.ImageEditing, prompt, undefined, 1, [ inputSlot ])
+        new CreateGenerationJob(primaryExtensionId, editModelId, AiModelModality.ImageEditing, undefined, 1, [ inputSlot ], undefined, { prompt })
       );
     }
 
@@ -1109,10 +1190,11 @@ describe("Generation with application", () =>
     {
       const generateEvents = connection.getChannelEvents(generateChannel);
       expect(generateEvents).toHaveLength(1);
-      const eventValue = generateEvents[0].value as { mode: string; request: { jobId: string; prompt?: string } };
+      const eventValue = generateEvents[0].value as { mode: string; request: { jobId: string; parameters?: Record<string, unknown> } };
       expect(eventValue.mode).toEqual("execute");
       expect(eventValue.request.jobId).toEqual(createdJob.id);
-      expect(eventValue.request.prompt).toEqual(firstPrompt);
+      expect(eventValue.request.parameters).toEqual({ prompt: firstPrompt });
+      expect("prompt" in eventValue.request).toEqual(false);
     });
 
     const runningJob = await expectJobStatus(base, createdJob.id, GenerationJobStatus.Running);

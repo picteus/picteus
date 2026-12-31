@@ -1297,7 +1297,10 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       maximumPromptLength: 1_000,
       properties:
         {
-          [PARAMETER_KEYS.ratio]: createEnumProperty("Ratio", "Output resolution ratio.", Object.values(TtirunwayRequestContentRatioEnum), TtirunwayRequestContentRatioEnum._10241024),
+          [PARAMETER_KEYS.ratio]: withSemanticRole(
+            createEnumProperty("Ratio", "Output resolution ratio.", Object.values(TtirunwayRequestContentRatioEnum), TtirunwayRequestContentRatioEnum._10241024),
+            GenerationParameterRole.AspectRatio
+          ),
           [PARAMETER_KEYS.seed]: createSeedProperty()
         },
       requiredParameters: [ PARAMETER_KEYS.ratio ],
@@ -1316,7 +1319,10 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.magnific, "z-image"),
       properties:
         {
-          [PARAMETER_KEYS.imageSize]: createEnumProperty("Image size", "Output image size preset.", Object.values(TtiziRequestContentImageSizeEnum), TtiziRequestContentImageSizeEnum.SquareHd),
+          [PARAMETER_KEYS.imageSize]: withSemanticRole(
+            createEnumProperty("Image size", "Output image size preset.", Object.values(TtiziRequestContentImageSizeEnum), TtiziRequestContentImageSizeEnum.SquareHd),
+            GenerationParameterRole.AspectRatio
+          ),
           [PARAMETER_KEYS.numInferenceSteps]: withSemanticRole(
             createIntegerRangeProperty("Inference steps", "Number of denoising inference steps.", 1, 50, 8),
             GenerationParameterRole.InferenceSteps

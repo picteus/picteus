@@ -6806,27 +6806,6 @@
         ],
         "description": "Execution model used by the extension for this model"
       },
-      "AiModelGenerationPromptSpecification": {
-        "type": "object",
-        "properties": {
-          "required": {
-            "type": "boolean",
-            "description": "Whether a textual prompt is required to invoke this model",
-            "example": true
-          },
-          "maximumLength": {
-            "type": "integer",
-            "description": "Maximum prompt character length accepted by the model",
-            "format": "int32",
-            "minimum": 1,
-            "example": 4000
-          }
-        },
-        "description": "Prompt configuration for a generative AI model",
-        "required": [
-          "required"
-        ]
-      },
       "AssetKind": {
         "type": "string",
         "enum": [
@@ -7008,14 +6987,6 @@
             "type": "boolean",
             "description": "Whether the extension supports cooperative or remote cancellation for in-flight jobs",
             "example": true
-          },
-          "prompt": {
-            "description": "Prompt configuration",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/AiModelGenerationPromptSpecification"
-              }
-            ]
           },
           "inputSlots": {
             "description": "Declared typed input media slots",
@@ -8608,13 +8579,6 @@
               }
             ]
           },
-          "prompt": {
-            "type": "string",
-            "description": "Optional textual prompt (validated against the modality specification)",
-            "minLength": 1,
-            "maxLength": 131072,
-            "example": "Editorial portrait of a watchmaker in natural window light"
-          },
           "outputFormat": {
             "type": "string",
             "description": "Requested output media format (validated against the modality specification, such as ImageFormat for image modalities)",
@@ -8744,7 +8708,7 @@
           },
           "prompt": {
             "type": "string",
-            "description": "Textual prompt submitted with the job, if any",
+            "description": "Textual prompt extracted from the primary 'prompt'-role parameter, if any",
             "minLength": 1,
             "maxLength": 131072
           },

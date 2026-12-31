@@ -33,6 +33,8 @@ import {
 export class OpenAiImageGenerator
 {
 
+  private static readonly promptParameterName = "prompt";
+
   private static readonly sizeParameterName = "size";
 
   private static readonly qualityParameterName = "quality";
@@ -56,7 +58,6 @@ export class OpenAiImageGenerator
     return {
       executionMode: GenerationExecutionMode.Synchronous,
       supportsCancel: true,
-      prompt: { required: true, maximumLength: 32_000 },
       inputSlots: [
         {
           id: "reference",
@@ -86,6 +87,15 @@ export class OpenAiImageGenerator
           type: "object",
           properties:
             {
+              [OpenAiImageGenerator.promptParameterName]:
+                {
+                  type: "string",
+                  title: "Prompt",
+                  description: "Describe the image to generate or edit.",
+                  minLength: 1,
+                  maxLength: 32_000,
+                  semantics: { role: GenerationParameterRole.Prompt }
+                },
               [OpenAiImageGenerator.sizeParameterName]:
                 {
                   type: "string",
@@ -124,11 +134,13 @@ export class OpenAiImageGenerator
                   ui: { widget: "range" }
                 }
             },
-          required: [
-            OpenAiImageGenerator.sizeParameterName,
-            OpenAiImageGenerator.qualityParameterName,
-            OpenAiImageGenerator.backgroundParameterName
-          ]
+          required:
+            [
+              OpenAiImageGenerator.promptParameterName,
+              OpenAiImageGenerator.sizeParameterName,
+              OpenAiImageGenerator.qualityParameterName,
+              OpenAiImageGenerator.backgroundParameterName
+            ]
         }
     };
   }
@@ -165,6 +177,7 @@ export class OpenAiImageGenerator
       throw new GenerationError(GenerationErrorCode.InvalidParameters, "Inpainting requires a mask image");
     }
 
+    const prompt = request.parameters[OpenAiImageGenerator.promptParameterName] as string;
     const size = request.parameters[OpenAiImageGenerator.sizeParameterName] as OpenAiImageSize | undefined;
     const quality = request.parameters[OpenAiImageGenerator.qualityParameterName] as OpenAiImageQuality | undefined;
     const background = request.parameters[OpenAiImageGenerator.backgroundParameterName] as OpenAiImageBackground | undefined;
@@ -193,7 +206,7 @@ export class OpenAiImageGenerator
       result = await openAiClient.generateImage(
         {
           model,
-          prompt: request.prompt!,
+          prompt,
           referenceImages,
           maskImage,
           outputCount: request.outputCount,
@@ -224,7 +237,6 @@ export class OpenAiImageGenerator
       request,
       {
         modelTags: [ `openai/${model}` ],
-        aspectRatio: this.computeNumericAspectRatio(size),
         shouldUseInstructionsPrompt: true,
         ...(Object.keys(extraInstructions).length > 0 ? { extraInstructions } : {})
       }
@@ -284,36 +296,6 @@ export class OpenAiImageGenerator
       default:
         return undefined;
     }
-  }
-
-  private parseSizeDimensions(size: OpenAiImageSize | undefined): { readonly width: number; readonly height: number } | undefined
-  {
-    if (size === undefined || size === "auto")
-    {
-      return undefined;
-    }
-    const tokens = size.split("x");
-    if (tokens.length !== 2)
-    {
-      return undefined;
-    }
-    const width: number = Number.parseFloat(tokens[0]);
-    const height: number = Number.parseFloat(tokens[1]);
-    if (Number.isFinite(width) === false || Number.isFinite(height) === false || width <= 0 || height <= 0)
-    {
-      return undefined;
-    }
-    return { width, height };
-  }
-
-  private computeNumericAspectRatio(size: OpenAiImageSize | undefined): number | undefined
-  {
-    const parsedDimensions = this.parseSizeDimensions(size);
-    if (parsedDimensions === undefined)
-    {
-      return undefined;
-    }
-    return Number.parseFloat((parsedDimensions.width / parsedDimensions.height).toFixed(4));
   }
 
   private toGenerationError(error: unknown, signal: AbortSignal): GenerationError

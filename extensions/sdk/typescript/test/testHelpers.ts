@@ -8,6 +8,7 @@ import {
   type ExtensionApi,
   type GenerationApi,
   GenerationInputSlotRole,
+  GenerationParameterRole,
   type Image,
   type ImageApi,
   type ImageGenerationRequest,
@@ -181,7 +182,16 @@ export function createSampleAiModel(overrides?: Partial<AiModel>): AiModel
                 { id: "source", role: GenerationInputSlotRole.Source, minCount: 0, maxCount: 1 },
                 { id: "reference", role: GenerationInputSlotRole.Reference, minCount: 0, maxCount: 3 },
                 { id: "mask", role: GenerationInputSlotRole.Mask, minCount: 0, maxCount: 1 }
-              ]
+              ],
+            parameters:
+              {
+                type: "object",
+                properties:
+                  {
+                    prompt: { type: "string", title: "Prompt", semantics: { role: GenerationParameterRole.Prompt } },
+                    steps: { type: "integer", title: "Steps" }
+                  }
+              }
           }
       },
     ...overrides
@@ -195,7 +205,6 @@ export function createSampleGenerationRequest(overrides?: Partial<ImageGeneratio
     aiModel: createSampleAiModel(),
     modality: AiModelModality.ImageGeneration,
     outputCount: 1,
-    prompt: SAMPLE_PROMPT,
     inputSlots:
       [
         {
@@ -211,7 +220,7 @@ export function createSampleGenerationRequest(overrides?: Partial<ImageGeneratio
           assets: [ { kind: AssetKind.Image, id: MASK_IMAGE_IDENTIFIER } ]
         }
       ],
-    parameters: { steps: SAMPLE_STEP_COUNT },
+    parameters: { prompt: SAMPLE_PROMPT, steps: SAMPLE_STEP_COUNT },
     ...overrides
   };
 }

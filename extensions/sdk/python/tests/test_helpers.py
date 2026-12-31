@@ -9,6 +9,7 @@ from unittest.mock import MagicMock
 
 from picteus_extension_sdk.api_helper import ApiHelper
 from picteus_extension_sdk.extension_error_handler import ExtensionErrorHandler
+from picteus_extension_sdk.generated.generation_parameter_roles import GenerationParameterRole
 from picteus_extension_sdk.generated.sdk_models import ImageGenerationRequest
 from picteus_extension_sdk.image_generation_handler import ImageGenerationHandler, ImageGenerationHooks
 from picteus_extension_sdk.picteus_extension import Communicator, PicteusExtension
@@ -123,17 +124,23 @@ def create_sample_generation_request(**overrides: Any) -> ImageGenerationRequest
                         {"id": "source", "role": GenerationInputSlotRole.SOURCE.value, "minCount": 0, "maxCount": 1},
                         {"id": "reference", "role": GenerationInputSlotRole.REFERENCE.value, "minCount": 0, "maxCount": 3},
                         {"id": "mask", "role": GenerationInputSlotRole.MASK.value, "minCount": 0, "maxCount": 1}
-                    ]
+                    ],
+                    "parameters": {
+                        "type": "object",
+                        "properties": {
+                            "prompt": {"type": "string", "title": "Prompt", "semantics": {"role": GenerationParameterRole.PROMPT.value}},
+                            "steps": {"type": "integer", "title": "Steps"}
+                        }
+                    }
                 }
             }
         },
-        "prompt": SAMPLE_PROMPT,
         "inputSlots": [
             {"slotId": "source", "assets": [{"kind": AssetKind.IMAGE.value, "id": IMAGE_IDENTIFIER}]},
             {"slotId": "reference", "assets": [{"kind": AssetKind.IMAGE.value, "id": SECOND_IMAGE_IDENTIFIER}]},
             {"slotId": "mask", "assets": [{"kind": AssetKind.IMAGE.value, "id": MASK_IMAGE_IDENTIFIER}]}
         ],
-        "parameters": {"steps": SAMPLE_STEP_COUNT}
+        "parameters": {"prompt": SAMPLE_PROMPT, "steps": SAMPLE_STEP_COUNT}
     }
     request.update(overrides)
     return request  # type: ignore[return-value]

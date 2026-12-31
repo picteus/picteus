@@ -4,6 +4,7 @@ import piexif from "piexifjs";
 import Exifr from "exifr";
 
 import { logger } from "../../logger";
+import { isPlainRecord } from "../../utils";
 import { Json } from "../../bos";
 import { ImageFormat } from "../../dtos/app.dtos";
 import {
@@ -373,7 +374,7 @@ function isEmptyExifDict(exifDict: Record<string, unknown>): boolean
   const hasIfdTag = ifdKeys.some(key =>
   {
     const section = exifDict[key];
-    return section !== undefined && section !== null && typeof section === "object" && Object.keys(section as Record<string, unknown>).length > 0;
+    return isPlainRecord(section) === true && Object.keys(section).length > 0;
   });
   const hasThumbnail = exifDict["thumbnail"] !== undefined && exifDict["thumbnail"] !== null && exifDict["thumbnail"] !== "";
   return hasIfdTag === false && hasThumbnail === false;

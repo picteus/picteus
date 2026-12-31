@@ -1,6 +1,7 @@
 import { PrismaClient } from ".prisma/client";
 
 import { logger } from "../../logger";
+import { isPlainRecord } from "../../utils";
 
 
 type JsonPrimitive = string | number | boolean | null;
@@ -26,7 +27,7 @@ export type DatabaseDataMigrationHandler = (prismaClient: PrismaClient) => Promi
 
 function isLegacyViewKitNode(value: JsonValue | undefined): value is LegacyViewKitNode
 {
-  return typeof value === "object" && value !== null && Array.isArray(value) === false;
+  return isPlainRecord(value);
 }
 
 /**

@@ -1,16 +1,5 @@
 import { type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Alert,
-  Button,
-  Divider,
-  Group,
-  NumberInput,
-  SegmentedControl,
-  Select,
-  Stack,
-  Text,
-  Textarea
-} from "@mantine/core";
+import { Alert, Button, Divider, Group, NumberInput, SegmentedControl, Select, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle, IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
@@ -29,6 +18,7 @@ import {
 } from "@picteus/ws-client";
 
 import { ImageOrSummary } from "types";
+import { isPlainRecord } from "utils";
 import { useImageSummariesByIds, useRepositories } from "app/hooks";
 import { GenerationService } from "app/services";
 import Common from "../../../Common/Common.ts";
@@ -45,6 +35,16 @@ import AiModelSelect from "../AiModelSelect/AiModelSelect.tsx";
 const EMPTY_INITIAL_PARAMETERS: Readonly<Record<string, unknown>> = {};
 const EMPTY_SEED_IMAGES: readonly ImageOrSummary[] = [];
 
+const ROOT_SCHEMA_COMBINATOR_KEYS: readonly string[] =
+  [
+    "allOf",
+    "anyOf",
+    "oneOf",
+    "dependencies",
+    "dependentRequired",
+    "if"
+  ];
+
 const SLOT_INFERABLE_MODALITIES: ReadonlySet<AiModelModality> = new Set<AiModelModality>(
   [
     AiModelModality.ImageGeneration,
@@ -53,14 +53,87 @@ const SLOT_INFERABLE_MODALITIES: ReadonlySet<AiModelModality> = new Set<AiModelM
   ]
 );
 
-function isRecord(value: unknown): value is Record<string, unknown>
+type ExtractedRjsfSchemaType = ReturnType<typeof extractSchemaAndUiSchema>;
+
+type PartitionedParametersSchemaType =
+  {
+    readonly requiredSection?: ExtractedRjsfSchemaType;
+    readonly optionalSection?: ExtractedRjsfSchemaType;
+  };
+
+function partitionParametersSchema(
+  rawParameters: Record<string, unknown> | undefined
+): PartitionedParametersSchemaType | undefined
 {
-  return value !== null && typeof value === "object" && Array.isArray(value) === false;
+  if (rawParameters === undefined)
+  {
+    return undefined;
+  }
+
+  const rawProperties = rawParameters.properties;
+  const hasRootCombinator = ROOT_SCHEMA_COMBINATOR_KEYS.some(combinatorKey => combinatorKey in rawParameters);
+  if (isPlainRecord(rawProperties) === false || hasRootCombinator === true)
+  {
+    return {
+      requiredSection: extractSchemaAndUiSchema(rawParameters)
+    };
+  }
+
+  const requiredSet = new Set<string>(
+    Array.isArray(rawParameters.required) === true
+      ? rawParameters.required.filter((entry): entry is string => typeof entry === "string")
+      : []
+  );
+
+  const requiredEntries: [ string, unknown ][] = [];
+  const optionalEntries: [ string, unknown ][] = [];
+  for (const [ propertyKey, propertySchema ] of Object.entries(rawProperties))
+  {
+    if (requiredSet.has(propertyKey) === true)
+    {
+      requiredEntries.push([ propertyKey, propertySchema ]);
+    }
+    else
+    {
+      optionalEntries.push([ propertyKey, propertySchema ]);
+    }
+  }
+
+  if (requiredEntries.length === 0 && optionalEntries.length === 0)
+  {
+    return undefined;
+  }
+
+  const { properties: _ignoredProperties, required: _ignoredRequired, ...sharedSchemaFields } = rawParameters;
+  const requiredSection = requiredEntries.length > 0
+    ? extractSchemaAndUiSchema(
+      {
+        ...sharedSchemaFields,
+        type: "object",
+        properties: Object.fromEntries(requiredEntries),
+        required: requiredEntries.map(([ propertyKey ]) => propertyKey)
+      }
+    )
+    : undefined;
+  const optionalSection = optionalEntries.length > 0
+    ? extractSchemaAndUiSchema(
+      {
+        ...sharedSchemaFields,
+        type: "object",
+        properties: Object.fromEntries(optionalEntries)
+      }
+    )
+    : undefined;
+
+  return {
+    requiredSection,
+    optionalSection
+  };
 }
 
 function isCarriedOverValueCompatible(value: unknown, targetPropertySchema: unknown): boolean
 {
-  if (isRecord(targetPropertySchema) === false)
+  if (isPlainRecord(targetPropertySchema) === false)
   {
     return false;
   }
@@ -127,7 +200,7 @@ function carryOverParametersByRole(
   }
 
   const nextProperties = nextParametersSchema.properties;
-  if (isRecord(nextProperties) === false)
+  if (isPlainRecord(nextProperties) === false)
   {
     return {};
   }
@@ -339,7 +412,6 @@ export default function GenerationComposer({
   const [ selectedModality, setSelectedModality ] = useState<AiModelModality | null>(
     initialJob !== undefined && isInitialModelAvailable === true ? initialJob.modality : null
   );
-  const [ prompt, setPrompt ] = useState<string>(initialJob?.prompt ?? "");
   const [ slotImageIds, setSlotImageIds ] = useState<Record<string, string[]>>(() =>
   {
     if (initialJob !== undefined && isInitialModelAvailable === true)
@@ -357,10 +429,15 @@ export default function GenerationComposer({
   const [ targetRepositoryId, setTargetRepositoryId ] = useState<string | null>(
     initialJob?.targetRepositoryId ?? initialTargetRepositoryId ?? null
   );
-  const [ parametersData, setParametersData ] = useState<Record<string, unknown>>(() =>
+  const [ requiredParametersData, setRequiredParametersData ] = useState<Record<string, unknown>>(() =>
     ({ ...initialParameters })
   );
-  const [ isParametersValid, setIsParametersValid ] = useState<boolean>(true);
+  const [ optionalParametersData, setOptionalParametersData ] = useState<Record<string, unknown>>(() =>
+    ({ ...initialParameters })
+  );
+  const [ rjsfInitialFormData, setRjsfInitialFormData ] = useState<Readonly<Record<string, unknown>>>(initialParameters);
+  const [ isRequiredParametersValid, setIsRequiredParametersValid ] = useState<boolean>(true);
+  const [ isOptionalParametersValid, setIsOptionalParametersValid ] = useState<boolean>(true);
   const [ missingInitialInputCount, setMissingInitialInputCount ] = useState<number>(0);
 
   const initialJobSlotImageIds = useMemo<string[]>(() =>
@@ -432,41 +509,48 @@ export default function GenerationComposer({
     return modelModalities[0] ?? null;
   }, [ shouldShowModalitySwitch, modelModalities, specification, slotImageIds, selectedModality ]);
 
-  const extractedParametersSchema = useMemo(() =>
-  {
-    if (specification?.parameters === undefined)
-    {
-      return undefined;
-    }
-    return extractSchemaAndUiSchema(specification.parameters);
-  }, [ specification ]);
+  const partitionedParametersSchema = useMemo<PartitionedParametersSchemaType | undefined>(() =>
+    partitionParametersSchema(specification?.parameters as Record<string, unknown> | undefined),
+  [ specification ]);
 
-  const previousModelKeyRef = useRef<string | null>(effectiveModelKey);
-  const previousSpecificationRef = useRef<AiModelImageGenerationSpecification | undefined>(specification);
-  const parametersDataRef = useRef<Record<string, unknown>>(parametersData);
-  parametersDataRef.current = parametersData;
+  const mergedParametersData = useMemo<Record<string, unknown>>(() =>
+    ({
+      ...(partitionedParametersSchema?.requiredSection !== undefined ? requiredParametersData : {}),
+      ...(partitionedParametersSchema?.optionalSection !== undefined ? optionalParametersData : {})
+    }),
+  [ partitionedParametersSchema, requiredParametersData, optionalParametersData ]);
 
-  // We reset model-specific controls only when the user actively switches to a different model, carrying over compatible values sharing the same ui.role
-  useEffect(() =>
+  const isParametersValid =
+    (partitionedParametersSchema?.requiredSection === undefined || isRequiredParametersValid === true)
+    && (partitionedParametersSchema?.optionalSection === undefined || isOptionalParametersValid === true);
+
+  const parametersDataRef = useRef<Record<string, unknown>>(mergedParametersData);
+  parametersDataRef.current = mergedParametersData;
+
+  const handleModelChange = useCallback((nextModelKey: string | null): void =>
   {
-    if (previousModelKeyRef.current === effectiveModelKey)
+    if (nextModelKey === effectiveModelKey)
     {
       return;
     }
-    const previousSpecification = previousSpecificationRef.current;
-    previousModelKeyRef.current = effectiveModelKey;
-    previousSpecificationRef.current = specification;
-    setSlotImageIds(buildInitialSlotImageIds(specification, seedImages));
+    const nextModel = nextModelKey !== null ? modelsByKey.get(nextModelKey) : undefined;
+    const nextSpecification = nextModel?.specifications?.imageGeneration;
+    const carriedOverParameters = carryOverParametersByRole(
+      specification?.parameters as Record<string, unknown> | undefined,
+      nextSpecification?.parameters as Record<string, unknown> | undefined,
+      parametersDataRef.current
+    );
+    setSelectedModelKey(nextModelKey);
+    setSlotImageIds(buildInitialSlotImageIds(nextSpecification, seedImages));
     setMissingInitialInputCount(0);
     setOutputCount(1);
     setOutputFormat(null);
-    setParametersData(carryOverParametersByRole(
-      previousSpecification?.parameters as Record<string, unknown> | undefined,
-      specification?.parameters as Record<string, unknown> | undefined,
-      parametersDataRef.current
-    ));
-    setIsParametersValid(true);
-  }, [ effectiveModelKey, specification, seedImages ]);
+    setRequiredParametersData(carriedOverParameters);
+    setOptionalParametersData(carriedOverParameters);
+    setRjsfInitialFormData(carriedOverParameters);
+    setIsRequiredParametersValid(true);
+    setIsOptionalParametersValid(true);
+  }, [ effectiveModelKey, modelsByKey, specification, seedImages ]);
 
   // We clear a pre-populated target repository if it no longer exists once repositories finish loading
   useEffect(() =>
@@ -518,9 +602,14 @@ export default function GenerationComposer({
     }));
   }, []);
 
-  const handleParametersChange = useCallback((formData: object): void =>
+  const handleRequiredParametersChange = useCallback((formData: object): void =>
   {
-    setParametersData(formData as Record<string, unknown>);
+    setRequiredParametersData(formData as Record<string, unknown>);
+  }, []);
+
+  const handleOptionalParametersChange = useCallback((formData: object): void =>
+  {
+    setOptionalParametersData(formData as Record<string, unknown>);
   }, []);
 
   const canSubmit = useMemo<boolean>(() =>
@@ -536,10 +625,6 @@ export default function GenerationComposer({
     {
       return false;
     }
-    if (specification.prompt?.required === true && prompt.trim().length === 0)
-    {
-      return false;
-    }
     for (const slot of specification.inputSlots ?? [])
     {
       const count = (slotImageIds[slot.id] ?? []).length;
@@ -548,7 +633,7 @@ export default function GenerationComposer({
         return false;
       }
     }
-    return !(extractedParametersSchema !== undefined && isParametersValid === false);
+    return !(partitionedParametersSchema !== undefined && isParametersValid === false);
   }, [
     selectedModel,
     specification,
@@ -557,9 +642,8 @@ export default function GenerationComposer({
     isGenerating,
     initialJobSlotImageIds,
     isResolvingInitialSlots,
-    prompt,
     slotImageIds,
-    extractedParametersSchema,
+    partitionedParametersSchema,
     isParametersValid
   ]);
 
@@ -583,17 +667,15 @@ export default function GenerationComposer({
       }
     }
 
-    const trimmedPrompt = prompt.trim();
     const request: CreateGenerationJob = {
       extensionId: selectedModel.extensionId,
       aiModelTechnicalId: selectedModel.technicalId,
       modality: effectiveModality,
-      ...(specification.prompt !== undefined && trimmedPrompt.length > 0 ? { prompt: trimmedPrompt } : {}),
       ...(outputFormat !== null ? { outputFormat } : {}),
       ...(outputCount > 1 ? { outputCount } : {}),
       ...(inputSlots.length > 0 ? { inputSlots } : {}),
       ...(targetRepositoryId !== null ? { targetRepositoryId } : {}),
-      ...(extractedParametersSchema !== undefined ? { parameters: parametersData } : {})
+      ...(partitionedParametersSchema !== undefined ? { parameters: mergedParametersData } : {})
     };
 
     await onSubmit(request);
@@ -602,21 +684,43 @@ export default function GenerationComposer({
     specification,
     effectiveModality,
     slotImageIds,
-    prompt,
     outputFormat,
     outputCount,
     targetRepositoryId,
-    extractedParametersSchema,
-    parametersData,
+    partitionedParametersSchema,
+    mergedParametersData,
     onSubmit
   ]);
 
   const maximumOutputCount = specification?.output?.maximumCount ?? 1;
   const outputFormats = specification?.output?.formats ?? [];
+  const declaredInputSlots = specification?.inputSlots ?? [];
+  const requiredInputSlots = declaredInputSlots.filter(slot => slot.minimumCount > 0);
+  const optionalInputSlots = declaredInputSlots.filter(slot => slot.minimumCount <= 0);
+  const hasOutputControls = maximumOutputCount > 1 || outputFormats.length > 0;
+  const hasRequiredInputs = requiredInputSlots.length > 0 || partitionedParametersSchema?.requiredSection !== undefined;
+  const hasOptionalInputs =
+    optionalInputSlots.length > 0
+    || hasOutputControls === true
+    || partitionedParametersSchema?.optionalSection !== undefined;
 
-  const rjsfInitialFormData = effectiveModelKey === initialModelKey && isInitialModelAvailable === true
-    ? initialParameters
-    : EMPTY_INITIAL_PARAMETERS;
+  function renderInputSlot(slot: AiModelGenerationInputSlot): ReactElement
+  {
+    return (
+      <ImagePickerField
+        key={slot.id}
+        label={slot.label}
+        description={slot.description}
+        required={slot.minimumCount > 0}
+        constraints={{
+          countRange: { minimum: slot.minimumCount, maximum: slot.maximumCount },
+          acceptedFormats: slot.acceptedAssets?.find(asset => asset.kind === AssetKind.Image)?.formats
+        }}
+        value={slotImageIds[slot.id] ?? []}
+        onChange={imageIds => handleSlotChange(slot.id, slot.maximumCount, imageIds)}
+      />
+    );
+  }
 
   return (
     <Stack h="100%" flex={1} mih={0} gap={0}>
@@ -637,7 +741,7 @@ export default function GenerationComposer({
             models={models}
             extensionsById={extensionsById}
             value={effectiveModelKey}
-            onChange={setSelectedModelKey}
+            onChange={handleModelChange}
           />
           <RepositorySelect
             label={t("generation.composer.targetRepositoryLabel")}
@@ -695,72 +799,64 @@ export default function GenerationComposer({
             </Stack>
           )}
 
-          {specification?.prompt !== undefined && (
-            <Textarea
-              label={t("generation.composer.promptLabel")}
-              placeholder={t("generation.composer.promptPlaceholder")}
-              required={specification.prompt.required}
-              maxLength={specification.prompt.maximumLength}
-              autosize
-              minRows={3}
-              maxRows={8}
-              value={prompt}
-              onChange={event => setPrompt(event.currentTarget.value)}
+          {requiredInputSlots.map(renderInputSlot)}
+
+          {partitionedParametersSchema?.requiredSection !== undefined && effectiveModelKey !== null && (
+            <RjsfForm
+              key={`${effectiveModelKey}-required`}
+              initialFormData={rjsfInitialFormData}
+              schema={partitionedParametersSchema.requiredSection.schema}
+              uiSchema={partitionedParametersSchema.requiredSection.uiSchema}
+              autoFocus={false}
+              onChange={handleRequiredParametersChange}
+              onValidationChange={setIsRequiredParametersValid}
             />
           )}
 
-          {(specification?.inputSlots ?? []).map(slot => (
-            <ImagePickerField
-              key={slot.id}
-              label={slot.label}
-              description={slot.description}
-              required={slot.minimumCount > 0}
-              constraints={{
-                countRange: { minimum: slot.minimumCount, maximum: slot.maximumCount },
-                acceptedFormats: slot.acceptedAssets?.find(asset => asset.kind === AssetKind.Image)?.formats
-              }}
-              value={slotImageIds[slot.id] ?? []}
-              onChange={imageIds => handleSlotChange(slot.id, slot.maximumCount, imageIds)}
-            />
-          ))}
+          {hasOptionalInputs === true && (
+            <Stack gap="md">
+              {hasRequiredInputs === true && (
+                <Divider label={t("generation.composer.optionalSectionTitle")} labelPosition="left"/>
+              )}
 
-          {(maximumOutputCount > 1 || outputFormats.length > 0) && (
-            <Group grow align="flex-start" gap="sm">
-              {maximumOutputCount > 1 && (
-                <NumberInput
-                  label={t("generation.composer.outputCountLabel")}
-                  min={1}
-                  max={maximumOutputCount}
-                  allowDecimal={false}
-                  value={outputCount}
-                  onChange={value => setOutputCount(typeof value === "number" ? value : 1)}
+              {optionalInputSlots.map(renderInputSlot)}
+
+              {hasOutputControls === true && (
+                <Group grow align="flex-start" gap="sm">
+                  {maximumOutputCount > 1 && (
+                    <NumberInput
+                      label={t("generation.composer.outputCountLabel")}
+                      min={1}
+                      max={maximumOutputCount}
+                      allowDecimal={false}
+                      value={outputCount}
+                      onChange={value => setOutputCount(typeof value === "number" ? value : 1)}
+                    />
+                  )}
+                  {outputFormats.length > 0 && (
+                    <Select
+                      label={t("generation.composer.outputFormatLabel")}
+                      placeholder={t("generation.composer.outputFormatPlaceholder")}
+                      clearable
+                      data={outputFormats.map(format => ({ value: format, label: format }))}
+                      value={outputFormat}
+                      onChange={value => setOutputFormat(typeof value === "string" ? value : null)}
+                    />
+                  )}
+                </Group>
+              )}
+
+              {partitionedParametersSchema?.optionalSection !== undefined && effectiveModelKey !== null && (
+                <RjsfForm
+                  key={`${effectiveModelKey}-optional`}
+                  initialFormData={rjsfInitialFormData}
+                  schema={partitionedParametersSchema.optionalSection.schema}
+                  uiSchema={partitionedParametersSchema.optionalSection.uiSchema}
+                  autoFocus={false}
+                  onChange={handleOptionalParametersChange}
+                  onValidationChange={setIsOptionalParametersValid}
                 />
               )}
-              {outputFormats.length > 0 && (
-                <Select
-                  label={t("generation.composer.outputFormatLabel")}
-                  placeholder={t("generation.composer.outputFormatPlaceholder")}
-                  clearable
-                  data={outputFormats.map(format => ({ value: format, label: format }))}
-                  value={outputFormat}
-                  onChange={value => setOutputFormat(typeof value === "string" ? value : null)}
-                />
-              )}
-            </Group>
-          )}
-
-          {extractedParametersSchema !== undefined && effectiveModelKey !== null && (
-            <Stack gap="xs">
-              <Divider label={t("generation.composer.parametersTitle")} labelPosition="left"/>
-              <RjsfForm
-                key={effectiveModelKey}
-                initialFormData={rjsfInitialFormData}
-                schema={extractedParametersSchema.schema}
-                uiSchema={extractedParametersSchema.uiSchema}
-                autoFocus={false}
-                onChange={handleParametersChange}
-                onValidationChange={setIsParametersValid}
-              />
             </Stack>
           )}
         </Stack>

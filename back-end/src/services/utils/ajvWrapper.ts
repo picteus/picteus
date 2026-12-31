@@ -8,7 +8,7 @@ import {
   GENERATION_PARAMETER_ROLES_SET,
   GenerationParameterRole
 } from "../../generated/generationParameterRoles";
-import { deepCopy } from "../../utils";
+import { deepCopy, isPlainRecord } from "../../utils";
 import { parametersChecker } from "./parametersChecker";
 
 
@@ -183,6 +183,7 @@ export type SemanticsProperty =
     property: string;
     semantics: Record<string, any>;
     propertySchema?: Record<string, any>;
+    isRequired?: boolean;
   };
 
 const uiPropertyName = "ui";
@@ -191,17 +192,22 @@ const semanticsPropertyName = "semantics";
 function stripNamedSchemaProperties(
   parameters: Record<string, any>,
   targetPropertyName: string
-): Array<{ property: string; value: Record<string, any>; propertySchema?: Record<string, any> }>
+): Array<{ property: string; value: Record<string, any>; propertySchema?: Record<string, any>; isRequired?: boolean }>
 {
-  const extracted: Array<{ property: string; value: Record<string, any>; propertySchema?: Record<string, any> }> = [];
+  const extracted: Array<{
+    property: string;
+    value: Record<string, any>;
+    propertySchema?: Record<string, any>;
+    isRequired?: boolean
+  }> = [];
   if (parameters === null || typeof parameters !== "object")
   {
     return extracted;
   }
 
-  function traverse(schemaNode: unknown, pathPrefix: string): void
+  function traverse(schemaNode: unknown, pathPrefix: string, isRequired: boolean = false): void
   {
-    if (schemaNode === null || typeof schemaNode !== "object" || Array.isArray(schemaNode) === true)
+    if (isPlainRecord(schemaNode) === false)
     {
       return;
     }
@@ -214,16 +220,17 @@ function stripNamedSchemaProperties(
       delete node[targetPropertyName];
       if (extractedValue !== undefined)
       {
-        extracted.push({ property: pathPrefix, value: extractedValue, propertySchema: node });
+        extracted.push({ property: pathPrefix, value: extractedValue, propertySchema: node, isRequired });
       }
     }
 
-    if (node.properties !== null && typeof node.properties === "object" && Array.isArray(node.properties) === false)
+    if (isPlainRecord(node.properties) === true)
     {
+      const requiredPropertyNames = Array.isArray(node.required) === true ? new Set<string>(node.required.filter((entry): entry is string => typeof entry === "string")) : undefined;
       for (const propertyName of Object.keys(node.properties))
       {
         const currentPath = pathPrefix.length > 0 ? `${pathPrefix}.${propertyName}` : propertyName;
-        traverse(node.properties[propertyName], currentPath);
+        traverse(node.properties[propertyName], currentPath, requiredPropertyNames?.has(propertyName) === true);
       }
     }
 
@@ -255,7 +262,7 @@ function stripNamedSchemaProperties(
 
     for (const defsKey of [ "definitions", "$defs" ])
     {
-      if (node[defsKey] !== null && typeof node[defsKey] === "object" && Array.isArray(node[defsKey]) === false)
+      if (isPlainRecord(node[defsKey]) === true)
       {
         for (const defName of Object.keys(node[defsKey]))
         {
@@ -283,7 +290,8 @@ export function stripAndExtractParametersSemanticsProperties(parameters: Record<
   return stripNamedSchemaProperties(parameters, semanticsPropertyName).map(entry => ({
     property: entry.property,
     semantics: entry.value,
-    propertySchema: entry.propertySchema
+    propertySchema: entry.propertySchema,
+    isRequired: entry.isRequired
   }));
 }
 
@@ -312,7 +320,7 @@ function checkSchemaValuesForRole<TValue extends number | string>(
   }
 }
 
-function checkRoleConstraints(propertyPath: string, role: GenerationParameterRole, propertySchema: Record<string, any>): void
+function checkRoleConstraints(propertyPath: string, role: GenerationParameterRole, propertySchema: Record<string, any>, isRequired: boolean = false): void
 {
   const constraint = GENERATION_PARAMETER_ROLE_CONSTRAINTS[role];
   const rawType = propertySchema.type;
@@ -321,6 +329,11 @@ function checkRoleConstraints(propertyPath: string, role: GenerationParameterRol
   if (isCompatible === false)
   {
     parametersChecker.throwBadParameter(`${semanticsPropertyName}.role on '${propertyPath}'`, role, `the role '${role}' is not compatible with property type '${rawType}'. Expected type: '${constraint.type}'`);
+  }
+
+  if (role === GenerationParameterRole.Prompt && isRequired === true && (typeof propertySchema.minLength !== "number" || propertySchema.minLength < 1))
+  {
+    parametersChecker.throwBadParameter(`${semanticsPropertyName}.role on '${propertyPath}'`, role, `a required property with role '${role}' must declare a 'minLength' of at least 1`);
   }
 
   if (constraint.minimum !== undefined)
@@ -440,7 +453,7 @@ export function checkSemanticsProperties(semanticsProperties: SemanticsProperty[
     }
     if (semanticsProperty.propertySchema !== undefined)
     {
-      checkRoleConstraints(semanticsProperty.property, role as GenerationParameterRole, semanticsProperty.propertySchema);
+      checkRoleConstraints(semanticsProperty.property, role as GenerationParameterRole, semanticsProperty.propertySchema, semanticsProperty.isRequired);
     }
   }
 }
@@ -487,4 +500,26 @@ export function validateParametersJsonSchema(schema: Json, parameterName: string
     }
     parametersChecker.throwBadParameter(parameterName, undefined, `its JSON Schema is invalid: ${error instanceof Error ? error.message : String(error)}`);
   }
+}
+
+export function findFirstParameterNameByRole(schema: Json, role: GenerationParameterRole): string | undefined
+{
+  const properties = schema.properties;
+  if (isPlainRecord(properties) === false)
+  {
+    return undefined;
+  }
+  for (const [ propertyName, propertySchema ] of Object.entries(properties))
+  {
+    if (isPlainRecord(propertySchema) === false)
+    {
+      continue;
+    }
+    const semantics = propertySchema[semanticsPropertyName];
+    if (isPlainRecord(semantics) === true && semantics.role === role)
+    {
+      return propertyName;
+    }
+  }
+  return undefined;
 }

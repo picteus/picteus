@@ -13,6 +13,8 @@ export {
   type BuildGenerationRecipeUiOptions,
   type DownloadedSlotImage,
   GenerationApiHelper,
+  type GenerationPromptParameterOptions,
+  type OrderedGenerationParameterProperties,
   type PollCheckResult,
   type PollUntilOptions,
   type RecipeUiExtraField,

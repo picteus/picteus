@@ -27,10 +27,9 @@ front-end can render model-specific controls:
 |:---|:---|
 | `executionMode` | Declares whether the extension runs jobs in `synchronous` or `asynchronous` mode. |
 | `supportsCancel` | Indicates whether the extension supports cooperative or remote cancellation of in-flight jobs. |
-| `prompt` | Specifies whether a textual prompt is required and its optional `maximumLength`. |
 | `inputSlots` | Declares typed input media slots — each with an `id`, display `label`, semantic `role` among `source`, `reference`, `mask`, `style`, `character`, `control`, `lighting`, `background`, and `other`, accepted media formats, and `minimumCount` / `maximumCount` bounds. |
 | `output` | Lists supported output `ImageFormat` values and the `maximumCount` of images produced per job. |
-| `parameters` | Defines model-specific parameters using the shared JSON Schema form contract — supporting semantic `ui.role` annotations `prompt`, `aspectRatio`, `seed`, `size`, and `quality`, where `seed` requires an `integer` type. |
+| `parameters` | Defines model-specific parameters using the shared JSON Schema form contract — including textual prompts declared with `semantics: { role: "prompt" }` and other canonical semantic roles (e.g., `negativePrompt`, `aspectRatio`, `dimensions`, `seed`, `quality`). The back-end extracts the first non-empty `prompt`-role parameter value onto `GenerationJob.prompt` for job summaries and search. |
 
 ---
 

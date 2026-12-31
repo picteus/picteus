@@ -109,6 +109,30 @@ export interface PollCheckResult<T>
 
 }
 
+export interface GenerationPromptParameterOptions
+{
+
+  readonly required: boolean;
+
+  readonly maximumLength?: number;
+
+  readonly parameterName?: string;
+
+  readonly title?: string;
+
+  readonly description?: string;
+
+}
+
+export interface OrderedGenerationParameterProperties
+{
+
+  readonly properties: Record<string, unknown>;
+
+  readonly required: string[];
+
+}
+
 export class GenerationApiHelper
 {
 
@@ -122,7 +146,28 @@ export class GenerationApiHelper
 
   private static readonly pollingCancelledMessage = "Polling was cancelled";
 
-  private static readonly dimensionsPattern = /^([1-9]\d*)x([1-9]\d*)$/;
+  private static readonly defaultPromptParameterName = "prompt";
+
+  private static readonly defaultPromptTitle = "Prompt";
+
+  private static readonly defaultRequiredPromptDescription = "Describe the image to generate or edit.";
+
+  private static readonly defaultOptionalPromptDescription = "Optional textual prompt guiding the generation.";
+
+  private static readonly dimensionsPattern = /^([1-9]\d*)\s*[x×]\s*([1-9]\d*)$/i;
+
+  private static readonly twoPartRatioPatterns: readonly RegExp[] =
+    [
+      /^(\d+(?:\.\d+)?)\s*[:/]\s*(\d+(?:\.\d+)?)$/,
+      GenerationApiHelper.dimensionsPattern,
+      /^(?:[a-z][a-z0-9]*_)+([1-9]\d*)_([1-9]\d*)$/i
+    ];
+
+  private static readonly namedSquareRatioPattern = /^square(?:_hd)?$/i;
+
+  private static readonly positiveDecimalPattern = /^\d+(?:\.\d+)?$/;
+
+  private static readonly aspectRatioDecimalPlaces = 4;
 
   private static readonly labelColumnOptions =
     {
@@ -144,6 +189,103 @@ export class GenerationApiHelper
 
   constructor(private readonly imagesHelper: ImagesApiHelper, private readonly repositoriesHelper: RepositoriesApiHelper)
   {
+  }
+
+  // We order schema properties so mandatory "prompt"-role inputs come first, followed by other required inputs, then optional inputs.
+  static orderParameterProperties(
+    properties: Record<string, unknown>,
+    required: readonly string[] = []
+  ): OrderedGenerationParameterProperties
+  {
+    const requiredSet = new Set<string>(required);
+    const mandatoryPromptEntries: [ string, unknown ][] = [];
+    const otherRequiredEntries: [ string, unknown ][] = [];
+    const optionalEntries: [ string, unknown ][] = [];
+
+    for (const [ propertyKey, propertySchema ] of Object.entries(properties))
+    {
+      if (requiredSet.has(propertyKey) === true)
+      {
+        if (GenerationApiHelper.extractParameterRole(propertySchema) === GenerationParameterRole.Prompt)
+        {
+          mandatoryPromptEntries.push([ propertyKey, propertySchema ]);
+        }
+        else
+        {
+          otherRequiredEntries.push([ propertyKey, propertySchema ]);
+        }
+      }
+      else
+      {
+        optionalEntries.push([ propertyKey, propertySchema ]);
+      }
+    }
+
+    const orderedRequiredEntries = [ ...mandatoryPromptEntries, ...otherRequiredEntries ];
+    return {
+      properties: Object.fromEntries([ ...orderedRequiredEntries, ...optionalEntries ]),
+      required: orderedRequiredEntries.map(([ propertyKey ]) => propertyKey)
+    };
+  }
+
+  static createParametersSchema(
+    properties: Record<string, unknown>,
+    required: readonly string[] = []
+  ): Record<string, unknown>
+  {
+    const ordered = GenerationApiHelper.orderParameterProperties(properties, required);
+    return {
+      type: "object",
+      properties: ordered.properties,
+      required: ordered.required
+    };
+  }
+
+  static withPromptParameter(
+    parameters: Record<string, unknown> | undefined,
+    promptOptions: GenerationPromptParameterOptions | undefined
+  ): Record<string, unknown> | undefined
+  {
+    if (promptOptions === undefined)
+    {
+      return parameters;
+    }
+
+    const parameterName = promptOptions.parameterName ?? GenerationApiHelper.defaultPromptParameterName;
+    const existingProperties = (parameters?.["properties"] as Record<string, unknown> | undefined) ?? {};
+    const existingRequired = Array.isArray(parameters?.["required"])
+      ? (parameters["required"] as string[])
+      : [];
+    const promptSchema: Record<string, unknown> =
+      {
+        type: "string",
+        title: promptOptions.title ?? GenerationApiHelper.defaultPromptTitle,
+        description: promptOptions.description ?? (
+          promptOptions.required === true
+            ? GenerationApiHelper.defaultRequiredPromptDescription
+            : GenerationApiHelper.defaultOptionalPromptDescription
+        ),
+        ...(promptOptions.required === true ? { minLength: 1 } : {}),
+        ...(promptOptions.maximumLength === undefined ? {} : { maxLength: promptOptions.maximumLength }),
+        semantics: { role: GenerationParameterRole.Prompt }
+      };
+    const required = promptOptions.required === true && existingRequired.includes(parameterName) === false
+      ? [ parameterName, ...existingRequired ]
+      : existingRequired;
+    const ordered = GenerationApiHelper.orderParameterProperties(
+      {
+        [parameterName]: promptSchema,
+        ...existingProperties
+      },
+      required
+    );
+
+    return {
+      type: "object",
+      ...(parameters ?? {}),
+      properties: ordered.properties,
+      ...(ordered.required.length > 0 ? { required: ordered.required } : {})
+    };
   }
 
   static async pollUntil<T>(
@@ -275,6 +417,78 @@ export class GenerationApiHelper
     return downloadedImages;
   }
 
+  getPrompt(request: ImageGenerationRequest): string | undefined
+  {
+    const schemaProperties = GenerationApiHelper.getParameterSchemaProperties(request);
+    if (schemaProperties === undefined)
+    {
+      return undefined;
+    }
+    for (const [ key, propertySchema ] of Object.entries(schemaProperties))
+    {
+      if (GenerationApiHelper.extractParameterRole(propertySchema) === GenerationParameterRole.Prompt)
+      {
+        const value = request.parameters[key];
+        return typeof value === "string" && value.length > 0 ? value : undefined;
+      }
+    }
+    return undefined;
+  }
+
+  getAspectRatio(request: ImageGenerationRequest): number | undefined
+  {
+    const schemaProperties = GenerationApiHelper.getParameterSchemaProperties(request);
+    if (schemaProperties === undefined)
+    {
+      return undefined;
+    }
+
+    let aspectRatioFromRole: number | undefined;
+    let aspectRatioFromDimensions: number | undefined;
+    let width: number | undefined;
+    let height: number | undefined;
+
+    for (const [ key, propertySchema ] of Object.entries(schemaProperties))
+    {
+      const role = GenerationApiHelper.extractParameterRole(propertySchema);
+      if (role === undefined)
+      {
+        continue;
+      }
+      const value = request.parameters[key];
+      if (role === GenerationParameterRole.AspectRatio && aspectRatioFromRole === undefined)
+      {
+        aspectRatioFromRole = GenerationApiHelper.parseAspectRatioValue(value);
+      }
+      else if (role === GenerationParameterRole.Dimensions && aspectRatioFromDimensions === undefined)
+      {
+        aspectRatioFromDimensions = GenerationApiHelper.parseAspectRatioValue(value);
+      }
+      else if (role === GenerationParameterRole.Width && width === undefined)
+      {
+        width = GenerationApiHelper.readPositiveFiniteNumber(value);
+      }
+      else if (role === GenerationParameterRole.Height && height === undefined)
+      {
+        height = GenerationApiHelper.readPositiveFiniteNumber(value);
+      }
+    }
+
+    if (aspectRatioFromRole !== undefined)
+    {
+      return aspectRatioFromRole;
+    }
+    if (aspectRatioFromDimensions !== undefined)
+    {
+      return aspectRatioFromDimensions;
+    }
+    if (width !== undefined && height !== undefined)
+    {
+      return GenerationApiHelper.computeNumericRatio(width, height);
+    }
+    return undefined;
+  }
+
   buildRecipe(request: ImageGenerationRequest, options: BuildGenerationRecipeOptions): GenerationRecipe
   {
     const { shouldUseInstructionsPrompt, extraInstructions, ...recipeFields } = options;
@@ -292,14 +506,13 @@ export class GenerationApiHelper
       }
     }
 
-    const shouldUseInstructions = shouldUseInstructionsPrompt === true || extraInstructions !== undefined || request.prompt === undefined;
+    const primaryPrompt = this.getPrompt(request);
 
     let prompt: GenerationRecipePrompt;
-    if (shouldUseInstructions === true)
+    if (shouldUseInstructionsPrompt === true || extraInstructions !== undefined || primaryPrompt === undefined)
     {
       const instructions: Record<string, unknown> =
         {
-          ...(request.prompt !== undefined ? { prompt: request.prompt } : {}),
           ...request.parameters,
           ...(extraInstructions ?? {})
         };
@@ -314,9 +527,11 @@ export class GenerationApiHelper
       prompt =
         {
           kind: PromptKind.Textual,
-          text: request.prompt!
+          text: primaryPrompt
         };
     }
+
+    const aspectRatio = recipeFields.aspectRatio ?? this.getAspectRatio(request);
 
     return {
       ...recipeFields,
@@ -324,6 +539,7 @@ export class GenerationApiHelper
       software: Software.Picteus,
       id: recipeFields.id ?? request.jobId,
       inceptionDate: recipeFields.inceptionDate ?? Date.now(),
+      ...(aspectRatio !== undefined ? { aspectRatio } : {}),
       ...(inputAssetIds.length > 0 ? { inputAssets: inputAssetIds } : {}),
       prompt
     };
@@ -331,24 +547,7 @@ export class GenerationApiHelper
 
   buildRecipeUi(request: ImageGenerationRequest, options?: BuildGenerationRecipeUiOptions): UiContainer
   {
-    const elements: UiElement[] = [];
-
-    if (request.prompt !== undefined)
-    {
-      elements.push(
-        surface(
-          [
-            string(request.prompt, {
-              representation: StringRepresentation.multiline,
-              modifiers: { copyable: true },
-              role: GenerationParameterRole.Prompt
-            })
-          ],
-          { title: "Prompt", variant: SurfaceVariant.plain }
-        )
-      );
-    }
-
+    const promptElements: UiElement[] = [];
     const rows: TableRow[] = [];
     const excludedKeys = new Set<string>(options?.excludedParameterKeys ?? []);
     const parameterOverrides = options?.parameterOverrides;
@@ -382,6 +581,26 @@ export class GenerationApiHelper
       }
 
       const value = request.parameters[key];
+      if (semanticRole === GenerationParameterRole.Prompt)
+      {
+        if (typeof value === "string" && value.length > 0)
+        {
+          promptElements.push(
+            surface(
+              [
+                string(value, {
+                  representation: StringRepresentation.multiline,
+                  modifiers: { copyable: true },
+                  role: GenerationParameterRole.Prompt
+                })
+              ],
+              { title: label, variant: SurfaceVariant.plain }
+            )
+          );
+        }
+        continue;
+      }
+
       const element = GenerationApiHelper.buildParameterUiElement(value, semanticRole);
       if (element !== undefined)
       {
@@ -414,6 +633,7 @@ export class GenerationApiHelper
       rows.push(GenerationApiHelper.createRecipeUiRow(extraField.label, extraField.element));
     }
 
+    const elements: UiElement[] = [ ...promptElements ];
     if (rows.length > 0)
     {
       elements.push(
@@ -483,10 +703,67 @@ export class GenerationApiHelper
     return spaced.length > 0 ? `${spaced[0].toUpperCase()}${spaced.slice(1)}` : key;
   }
 
-  private static extractParameterRole(propertySchema?: Readonly<Record<string, unknown>>): GenerationParameterRole | undefined
+  private static readPositiveFiniteNumber(value: unknown): number | undefined
   {
-    const rawSemantics = propertySchema?.["semantics"];
-    if (rawSemantics === undefined || rawSemantics === null || typeof rawSemantics !== "object")
+    return typeof value === "number" && Number.isFinite(value) === true && value > 0 ? value : undefined;
+  }
+
+  private static computeNumericRatio(width: number, height: number): number | undefined
+  {
+    if (Number.isFinite(width) === false || Number.isFinite(height) === false || width <= 0 || height <= 0)
+    {
+      return undefined;
+    }
+    return Number.parseFloat((width / height).toFixed(GenerationApiHelper.aspectRatioDecimalPlaces));
+  }
+
+  private static parseAspectRatioValue(rawValue: unknown): number | undefined
+  {
+    if (typeof rawValue === "number")
+    {
+      return GenerationApiHelper.computeNumericRatio(rawValue, 1);
+    }
+    if (typeof rawValue !== "string")
+    {
+      return undefined;
+    }
+
+    const trimmedValue = rawValue.trim();
+    if (trimmedValue.length === 0)
+    {
+      return undefined;
+    }
+
+    for (const pattern of GenerationApiHelper.twoPartRatioPatterns)
+    {
+      const match = pattern.exec(trimmedValue);
+      if (match !== null)
+      {
+        return GenerationApiHelper.computeNumericRatio(Number.parseFloat(match[1]), Number.parseFloat(match[2]));
+      }
+    }
+
+    if (GenerationApiHelper.namedSquareRatioPattern.test(trimmedValue) === true)
+    {
+      return 1;
+    }
+
+    if (GenerationApiHelper.positiveDecimalPattern.test(trimmedValue) === true)
+    {
+      return GenerationApiHelper.computeNumericRatio(Number.parseFloat(trimmedValue), 1);
+    }
+
+    return undefined;
+  }
+
+  private static extractParameterRole(propertySchema?: unknown): GenerationParameterRole | undefined
+  {
+    if (propertySchema === null || typeof propertySchema !== "object")
+    {
+      return undefined;
+    }
+    const rawSemantics = (propertySchema as Record<string, unknown>)["semantics"];
+    if (rawSemantics === null || typeof rawSemantics !== "object")
     {
       return undefined;
     }

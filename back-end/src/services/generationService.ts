@@ -6,7 +6,7 @@ import { GenerationJob as PersistedGenerationJob, Prisma } from ".prisma/client"
 import HttpCodes from "http-codes";
 
 import { logger } from "../logger";
-import { deepCopy, plainToInstanceViaJSON } from "../utils";
+import { deepCopy, isPlainRecord, plainToInstanceViaJSON } from "../utils";
 import { ServiceError } from "../app.exceptions";
 import {
   AiModel,
@@ -49,6 +49,7 @@ import {
   ManifestEvent,
   SearchRange
 } from "../dtos/app.dtos";
+import { GenerationParameterRole } from "../generated/generationParameterRoles";
 import {
   type ImageGenerateCancelPayload,
   type ImageGenerateDispatchMode,
@@ -73,6 +74,7 @@ import { RegularDatabaseService } from "./regularDatabaseService";
 import {
   addJsonSchemaAdditionalProperties,
   computeAjv,
+  findFirstParameterNameByRole,
   stripAndExtractParametersSemanticsProperties,
   stripAndExtractParametersUiProperties,
   validateSchema
@@ -262,7 +264,6 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
       parametersChecker.throwBadParameter("aiModelTechnicalId", createJob.aiModelTechnicalId, "the AI model does not declare an imageGeneration specification");
     }
 
-    this.validatePrompt(createJob.prompt, specification);
     this.validateOutputFormat(createJob.outputFormat, specification);
     const outputCount = createJob.outputCount ?? 1;
     const maximumOutputCount = specification.output?.maximumCount ?? 1;
@@ -283,6 +284,8 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
     const inputSlots = createJob.inputSlots ?? [];
     await this.validateInputSlots(inputSlots, specification);
     const validatedParameters = this.validateParameters(createJob.parameters, specification);
+    const promptParameterName = (validatedParameters === undefined || specification.parameters === undefined) ? undefined : findFirstParameterNameByRole(specification.parameters, GenerationParameterRole.Prompt);
+    const prompt = promptParameterName === undefined ? undefined : (validatedParameters as Record<string, unknown>)[promptParameterName] as string;
 
     const persistedJob = await this.regularDatabaseService.generationJob.create({
       data: {
@@ -292,7 +295,7 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
         modality: createJob.modality,
         executionMode: specification.executionMode,
         status: GenerationJobStatus.Queued,
-        prompt: createJob.prompt,
+        prompt,
         outputFormat: createJob.outputFormat,
         outputCount,
         inputSlots: instanceToPlain(inputSlots, GenerationService.toPlainOptions),
@@ -442,9 +445,9 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
 
     function extractDurationMilliseconds(usage: Prisma.JsonValue): number | undefined
     {
-      if (usage !== null && typeof usage === "object" && Array.isArray(usage) === false)
+      if (isPlainRecord(usage) === true)
       {
-        const rawDuration = (usage as Record<string, unknown>)["durationMilliseconds"];
+        const rawDuration = usage["durationMilliseconds"];
         if (typeof rawDuration === "number" && Number.isFinite(rawDuration) === true)
         {
           return rawDuration;
@@ -568,7 +571,6 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
       job.extensionId,
       job.aiModelTechnicalId,
       job.modality,
-      job.prompt,
       job.outputFormat,
       job.outputCount,
       job.inputSlots.length > 0 ? job.inputSlots : undefined,
@@ -1215,7 +1217,6 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
       jobId: job.id,
       aiModel,
       modality: job.modality as AiModelModality,
-      prompt: job.prompt === null ? undefined : job.prompt,
       outputFormat: job.outputFormat === null ? undefined : (job.outputFormat as ImageFormat),
       outputCount: job.outputCount,
       inputSlots: this.hydrateJsonArray(job.inputSlots, GenerationJobInputSlot),
@@ -1381,27 +1382,6 @@ export class GenerationService implements OnModuleInit, OnModuleDestroy
   {
     const model = await this.findDeclaredAiModel(extensionId, technicalId);
     return model?.specifications?.imageGeneration?.supportsCancel === true;
-  }
-
-  private validatePrompt(prompt: string | undefined, specification: AiModelImageGenerationSpecification): void
-  {
-    const promptSpecification = specification.prompt;
-    if (promptSpecification === undefined)
-    {
-      if (prompt !== undefined)
-      {
-        parametersChecker.throwBadParameter("prompt", undefined, "the selected AI model does not accept a textual prompt");
-      }
-      return;
-    }
-    if (promptSpecification.required === true && (prompt === undefined || prompt.length === 0))
-    {
-      parametersChecker.throwMissingParameter("prompt");
-    }
-    if (prompt !== undefined && promptSpecification.maximumLength !== undefined && prompt.length > promptSpecification.maximumLength)
-    {
-      parametersChecker.throwBadParameter("prompt", undefined, `it exceeds the model maximum prompt length of ${promptSpecification.maximumLength} characters`);
-    }
   }
 
   private validateOutputFormat(outputFormat: string | undefined, specification: AiModelImageGenerationSpecification): void

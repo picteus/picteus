@@ -1,12 +1,43 @@
 import { TFunction } from "i18next";
 
+import { GenerationParameterRole } from "@picteus/shared-core";
 import { AiModelModality, ExtensionAiModel } from "@picteus/ws-client";
 
 import { isPlainRecord } from "utils";
 import { GenerationService } from "app/services";
+import { extractParameterRoles } from "../../../RjsfForm/RjsfForm.tsx";
 
 
-function extractParameterLabels(parametersSchema: unknown): string[]
+type ExtractedPromptMetadataType =
+  {
+    readonly key: string;
+    readonly isRequired: boolean;
+  };
+
+function extractPrimaryPromptMetadata(parametersSchema: unknown): ExtractedPromptMetadataType | undefined
+{
+  if (isPlainRecord(parametersSchema) === false)
+  {
+    return undefined;
+  }
+  const requiredKeys = Array.isArray(parametersSchema.required) === true
+    ? new Set<string>(parametersSchema.required.filter((entry): entry is string => typeof entry === "string"))
+    : new Set<string>();
+
+  for (const [ key, role ] of extractParameterRoles(parametersSchema).entries())
+  {
+    if (role === GenerationParameterRole.Prompt)
+    {
+      return {
+        key,
+        isRequired: requiredKeys.has(key)
+      };
+    }
+  }
+  return undefined;
+}
+
+function extractParameterLabels(parametersSchema: unknown, excludedKey?: string): string[]
 {
   if (isPlainRecord(parametersSchema) === false)
   {
@@ -21,6 +52,10 @@ function extractParameterLabels(parametersSchema: unknown): string[]
   const labels: string[] = [];
   for (const [ key, definition ] of Object.entries(properties))
   {
+    if (key === excludedKey)
+    {
+      continue;
+    }
     if (isPlainRecord(definition) === true && typeof definition.title === "string" && definition.title.trim().length > 0)
     {
       labels.push(definition.title.trim());
@@ -68,11 +103,12 @@ export function extractGenerationModelMetadata(
   }
 
   const parts: string[] = [];
+  const promptMetadata = extractPrimaryPromptMetadata(specification.parameters);
 
-  if (specification.prompt !== undefined)
+  if (promptMetadata !== undefined)
   {
     parts.push(
-      t(specification.prompt.required === true
+      t(promptMetadata.isRequired === true
         ? "extensionPage.generationModels.promptRequired"
         : "extensionPage.generationModels.promptOptional")
     );
@@ -99,7 +135,7 @@ export function extractGenerationModelMetadata(
     }
   }
 
-  const parameterLabels = extractParameterLabels(specification.parameters);
+  const parameterLabels = extractParameterLabels(specification.parameters, promptMetadata?.key);
   if (parameterLabels.length > 0)
   {
     parts.push(t("extensionPage.generationModels.parametersLabel", { parameters: parameterLabels.join(", ") }));

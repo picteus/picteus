@@ -8,6 +8,7 @@ from typing import Any, Dict, List
 
 from picteus_extension_sdk.api_helper import GenerationApiHelper, PollCheckResult
 from picteus_extension_sdk.errors import GenerationError
+from picteus_extension_sdk.generated.generation_parameter_roles import GenerationParameterRole
 from picteus_extension_sdk.generated.view_kit import UiContainer
 from picteus_ws_client import (
     AssetKind,
@@ -473,13 +474,17 @@ class GenerationApiHelperTestCase(unittest.IsolatedAsyncioTestCase):
         )
 
         promptless_recipe = context.helper.generation.build_recipe(
-            create_sample_generation_request(prompt=None, inputSlots=[]),
+            create_sample_generation_request(parameters={"steps": SAMPLE_STEP_COUNT}, inputSlots=[]),
             model_tags=MODEL_TAGS,
             inception_date=SAMPLE_INCEPTION_DATE
         )
         self.assertIsNone(promptless_recipe.input_assets)
         self.assertEqual(promptless_recipe.prompt.actual_instance.kind, PromptKind.INSTRUCTIONS)
         self.assertEqual(promptless_recipe.prompt.actual_instance.value, {"steps": SAMPLE_STEP_COUNT})
+        self.assertEqual(context.helper.generation.get_prompt(request_with_duplicate_assets), SAMPLE_PROMPT)
+        self.assertIsNone(
+            context.helper.generation.get_prompt(create_sample_generation_request(parameters={"steps": SAMPLE_STEP_COUNT}))
+        )
 
     async def test_poll_until_completion_timeout_and_cancellation(self) -> None:
         expected_attempts = 3
@@ -549,12 +554,10 @@ class GenerationApiHelperTestCase(unittest.IsolatedAsyncioTestCase):
 
     def test_build_recipe_ui_uses_parameter_schema_semantics_and_overrides(self) -> None:
         from picteus_extension_sdk.api_helper.generation_api_helper import RecipeUiExtraField
-        from picteus_extension_sdk.generated.generation_parameter_roles import GenerationParameterRole
         from picteus_extension_sdk.generated.view_kit import number_meter, string
 
         context = create_mock_api_helper_context()
         request = create_sample_generation_request(
-            prompt="A lighthouse at dusk",
             outputFormat="webp",
             outputCount=2,
             aiModel={
@@ -566,6 +569,7 @@ class GenerationApiHelperTestCase(unittest.IsolatedAsyncioTestCase):
                         "parameters": {
                             "type": "object",
                             "properties": {
+                                "prompt": {"type": "string", "title": "Prompt", "semantics": {"role": "prompt"}},
                                 "size": {"type": "string", "title": "Size", "semantics": {"role": "dimensions"}},
                                 "width": {"type": "integer", "title": "Width", "semantics": {"role": "width"}},
                                 "seed": {"type": "integer", "title": "Seed", "semantics": {"role": "seed"}},
@@ -578,6 +582,7 @@ class GenerationApiHelperTestCase(unittest.IsolatedAsyncioTestCase):
                 }
             },
             parameters={
+                "prompt": "A lighthouse at dusk",
                 "size": "1024x768",
                 "width": 1024,
                 "seed": 42,
@@ -626,6 +631,72 @@ class GenerationApiHelperTestCase(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(rows_by_label["Output format"].role, GenerationParameterRole.OUTPUT_FORMAT)
         self.assertEqual(rows_by_label["Output count"].value, 2.0)
         self.assertEqual(rows_by_label["Upsampled prompt"].value, "Expanded prompt")
+
+    def test_parameter_schema_ordering_and_with_prompt_parameter(self) -> None:
+        base_schema = GenerationApiHelper.create_parameters_schema(
+            {
+                "seed": {"type": "integer", "title": "Seed"},
+                "width": {"type": "integer", "title": "Width"},
+                "height": {"type": "integer", "title": "Height"}
+            },
+            ["width", "height"]
+        )
+        self.assertEqual(list(base_schema["properties"].keys()), ["width", "height", "seed"])
+        self.assertEqual(base_schema["required"], ["width", "height"])
+
+        with_required_prompt = GenerationApiHelper.with_prompt_parameter(base_schema, required=True, maximum_length=1000)
+        self.assertEqual(list(with_required_prompt["properties"].keys()), ["prompt", "width", "height", "seed"])
+        self.assertEqual(with_required_prompt["required"], ["prompt", "width", "height"])
+        self.assertEqual(with_required_prompt["properties"]["prompt"]["minLength"], 1)
+        self.assertEqual(with_required_prompt["properties"]["prompt"]["maxLength"], 1000)
+        self.assertEqual(with_required_prompt["properties"]["prompt"]["semantics"], {"role": GenerationParameterRole.PROMPT.value})
+
+        with_optional_prompt = GenerationApiHelper.with_prompt_parameter(base_schema, required=False)
+        self.assertEqual(list(with_optional_prompt["properties"].keys()), ["width", "height", "prompt", "seed"])
+        self.assertEqual(with_optional_prompt["required"], ["width", "height"])
+        self.assertNotIn("minLength", with_optional_prompt["properties"]["prompt"])
+
+    def test_build_recipe_derives_aspect_ratio_from_semantic_roles(self) -> None:
+        context = create_mock_api_helper_context()
+
+        def make_request(properties: Dict[str, Any], parameters: Dict[str, Any]) -> Any:
+            return create_sample_generation_request(
+                aiModel={
+                    "technicalId": "sample-model",
+                    "name": "Sample Model",
+                    "modalities": [],
+                    "specifications": {
+                        "imageGeneration": {
+                            "parameters": {"type": "object", "properties": properties}
+                        }
+                    }
+                },
+                parameters=parameters
+            )
+
+        aspect_ratio_schema = {
+            "prompt": {"type": "string", "semantics": {"role": GenerationParameterRole.PROMPT.value}},
+            "aspectRatio": {"type": "string", "semantics": {"role": GenerationParameterRole.ASPECT_RATIO.value}},
+            "width": {"type": "integer", "semantics": {"role": GenerationParameterRole.WIDTH.value}},
+            "height": {"type": "integer", "semantics": {"role": GenerationParameterRole.HEIGHT.value}}
+        }
+
+        self.assertEqual(context.helper.generation.build_recipe(make_request(aspect_ratio_schema, {"prompt": SAMPLE_PROMPT, "aspectRatio": "16:9"}), model_tags=MODEL_TAGS).aspect_ratio, 1.7778)
+        self.assertEqual(context.helper.generation.build_recipe(make_request(aspect_ratio_schema, {"prompt": SAMPLE_PROMPT, "aspectRatio": "4/3"}), model_tags=MODEL_TAGS).aspect_ratio, 1.3333)
+        self.assertEqual(context.helper.generation.build_recipe(make_request(aspect_ratio_schema, {"prompt": SAMPLE_PROMPT, "aspectRatio": "widescreen_16_9"}), model_tags=MODEL_TAGS).aspect_ratio, 1.7778)
+        self.assertEqual(context.helper.generation.build_recipe(make_request(aspect_ratio_schema, {"prompt": SAMPLE_PROMPT, "aspectRatio": "social_story_9_16"}), model_tags=MODEL_TAGS).aspect_ratio, 0.5625)
+        self.assertEqual(context.helper.generation.build_recipe(make_request(aspect_ratio_schema, {"prompt": SAMPLE_PROMPT, "aspectRatio": "square_hd"}), model_tags=MODEL_TAGS).aspect_ratio, 1.0)
+        self.assertEqual(context.helper.generation.build_recipe(make_request(aspect_ratio_schema, {"prompt": SAMPLE_PROMPT, "aspectRatio": "1920:1080"}), model_tags=MODEL_TAGS).aspect_ratio, 1.7778)
+        self.assertEqual(context.helper.generation.build_recipe(make_request(aspect_ratio_schema, {"prompt": SAMPLE_PROMPT, "aspectRatio": "auto", "width": 1024, "height": 768}), model_tags=MODEL_TAGS).aspect_ratio, 1.3333)
+        self.assertIsNone(context.helper.generation.build_recipe(make_request(aspect_ratio_schema, {"prompt": SAMPLE_PROMPT, "aspectRatio": "auto"}), model_tags=MODEL_TAGS).aspect_ratio)
+
+        dimensions_schema = {
+            "prompt": {"type": "string", "semantics": {"role": GenerationParameterRole.PROMPT.value}},
+            "size": {"type": "string", "semantics": {"role": GenerationParameterRole.DIMENSIONS.value}}
+        }
+        self.assertEqual(context.helper.generation.build_recipe(make_request(dimensions_schema, {"prompt": SAMPLE_PROMPT, "size": "1536x1024"}), model_tags=MODEL_TAGS).aspect_ratio, 1.5)
+        self.assertIsNone(context.helper.generation.build_recipe(make_request(dimensions_schema, {"prompt": SAMPLE_PROMPT, "size": "auto"}), model_tags=MODEL_TAGS).aspect_ratio)
+        self.assertEqual(context.helper.generation.build_recipe(make_request(aspect_ratio_schema, {"prompt": SAMPLE_PROMPT, "aspectRatio": "16:9"}), model_tags=MODEL_TAGS, aspect_ratio=2.0).aspect_ratio, 2.0)
 
 
 if __name__ == "__main__":

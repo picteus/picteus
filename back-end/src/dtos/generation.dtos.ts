@@ -445,12 +445,11 @@ export class GenerationJobUsage
 export class CreateGenerationJob
 {
 
-  constructor(extensionId: ExtensionIdType, aiModelTechnicalId: string, modality: AiModelModality, prompt?: string, outputFormat?: string, outputCount?: number, inputSlots?: GenerationJobInputSlot[], targetRepositoryId?: RepositoryIdType, parameters?: Json)
+  constructor(extensionId: ExtensionIdType, aiModelTechnicalId: string, modality: AiModelModality, outputFormat?: string, outputCount?: number, inputSlots?: GenerationJobInputSlot[], targetRepositoryId?: RepositoryIdType, parameters?: Json)
   {
     this.extensionId = extensionId;
     this.aiModelTechnicalId = aiModelTechnicalId;
     this.modality = modality;
-    this.prompt = prompt;
     this.outputFormat = outputFormat;
     this.outputCount = outputCount;
     this.inputSlots = inputSlots;
@@ -504,23 +503,6 @@ export class CreateGenerationJob
   @NotEquals(null)
   @Expose()
   readonly modality: AiModelModality;
-
-  @ApiProperty(
-    {
-      description: "Optional textual prompt (validated against the modality specification)",
-      type: String,
-      minLength: 1,
-      maxLength: FieldLengths.l128k,
-      required: false,
-      example: "Editorial portrait of a watchmaker in natural window light"
-    }
-  )
-  @IsString()
-  @MinLength(1)
-  @MaxLength(FieldLengths.l128k)
-  @IsOptional()
-  @Expose()
-  readonly prompt?: string;
 
   @ApiProperty(
     {
@@ -743,7 +725,7 @@ export class GenerationJob
 
   @ApiProperty(
     {
-      description: "Textual prompt submitted with the job, if any",
+      description: "Textual prompt extracted from the primary 'prompt'-role parameter, if any",
       type: String,
       minLength: 1,
       maxLength: FieldLengths.l128k,

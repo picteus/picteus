@@ -96,8 +96,8 @@ export const RECIPE_UI_FIELDS: readonly MagnificRecipeUiField[] =
     { key: PARAMETER_KEYS.style, label: "Style", role: GenerationParameterRole.Style },
     { key: PARAMETER_KEYS.styleType, label: "Style type", role: GenerationParameterRole.Style },
     { key: PARAMETER_KEYS.aspectRatio, label: "Aspect ratio", role: GenerationParameterRole.AspectRatio },
-    { key: PARAMETER_KEYS.ratio, label: "Ratio" },
-    { key: PARAMETER_KEYS.imageSize, label: "Image size" },
+    { key: PARAMETER_KEYS.ratio, label: "Ratio", role: GenerationParameterRole.AspectRatio },
+    { key: PARAMETER_KEYS.imageSize, label: "Image size", role: GenerationParameterRole.AspectRatio },
     { key: PARAMETER_KEYS.resolution, label: "Resolution", role: GenerationParameterRole.Resolution },
     { key: PARAMETER_KEYS.width, label: "Width", unit: "px", role: GenerationParameterRole.Width },
     { key: PARAMETER_KEYS.height, label: "Height", unit: "px", role: GenerationParameterRole.Height },
@@ -327,7 +327,6 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
     {
       technicalId: MagnificModelTechnicalId.UpscalerPrecision,
       executionMode: GenerationExecutionMode.Asynchronous,
-      prompt: { required: false },
       inputSlots: [ createSourceSlot(`The image to upscale faithfully with ${MAGNIFIC_PROVIDER_NAME} Upscaler Precision.`) ],
       parameters: createPrecisionUpscaleParameters(false),
       resolveRecipeModelTag: () => createRecipeTag(RECIPE_TAG_PREFIX.magnific, "upscaler-precision"),
@@ -341,7 +340,6 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
     {
       technicalId: MagnificModelTechnicalId.UpscalerPrecisionV2,
       executionMode: GenerationExecutionMode.Asynchronous,
-      prompt: { required: false },
       inputSlots: [ createSourceSlot(`The image to upscale faithfully with ${MAGNIFIC_PROVIDER_NAME} Upscaler Precision V2.`) ],
       parameters: createPrecisionUpscaleParameters(true),
       resolveRecipeModelTag: () => createRecipeTag(RECIPE_TAG_PREFIX.magnific, "upscaler-precision-v2"),
@@ -448,7 +446,6 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
     {
       technicalId: MagnificModelTechnicalId.RemoveBackground,
       executionMode: GenerationExecutionMode.Synchronous,
-      prompt: { required: false },
       inputSlots: [ createSourceSlot("The image whose background will be removed.") ],
       resolveRecipeModelTag: () => createRecipeTag(RECIPE_TAG_PREFIX.magnific, "remove-background"),
       submit: async context =>
@@ -539,7 +536,6 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
     {
       technicalId: MagnificModelTechnicalId.ImageChangeCamera,
       executionMode: GenerationExecutionMode.Asynchronous,
-      prompt: { required: false },
       inputSlots: [ createSourceSlot("The image whose camera viewpoint will be changed.") ],
       parameters: createObjectSchema({
         [PARAMETER_KEYS.horizontalAngle]: createIntegerRangeProperty("Horizontal angle", "Horizontal rotation angle in degrees around the subject.", 0, 360, 0),
@@ -570,7 +566,6 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
     {
       technicalId: MagnificModelTechnicalId.SkinEnhancer,
       executionMode: GenerationExecutionMode.Asynchronous,
-      prompt: { required: false },
       inputSlots: [ createSourceSlot("The portrait image to enhance.") ],
       parameters: createObjectSchema(
         {

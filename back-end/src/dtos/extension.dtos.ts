@@ -2065,49 +2065,6 @@ export enum GenerationInputSlotRole
   Other = "other"
 }
 
-@ApiSchema({ description: "Prompt configuration for a generative AI model" })
-export class AiModelGenerationPromptSpecification
-{
-
-  constructor(required: boolean, maximumLength?: number)
-  {
-    this.required = required;
-    this.maximumLength = maximumLength;
-  }
-
-  @ApiProperty(
-    {
-      description: "Whether a textual prompt is required to invoke this model",
-      type: Boolean,
-      required: true,
-      example: true
-    }
-  )
-  @IsBoolean()
-  @IsDefined()
-  @NotEquals(null)
-  @Expose()
-  readonly required: boolean;
-
-  @ApiProperty(
-    {
-      description: "Maximum prompt character length accepted by the model",
-      type: "integer",
-      format: "int32",
-      minimum: 1,
-      required: false,
-      example: 4000
-    }
-  )
-  @IsInt()
-  @Min(1)
-  @Type(() => Number)
-  @IsOptional()
-  @Expose()
-  readonly maximumLength?: number;
-
-}
-
 @ApiSchema({ description: "Output configuration for an image generation AI model" })
 export class AiModelImageGenerationOutputSpecification
 {
@@ -2403,11 +2360,10 @@ export class GenerationParameterSemantics
 export class AiModelImageGenerationSpecification
 {
 
-  constructor(executionMode: GenerationExecutionMode, supportsCancel?: boolean, prompt?: AiModelGenerationPromptSpecification, inputSlots?: AiModelGenerationInputSlot[], output?: AiModelImageGenerationOutputSpecification, parameters?: Json)
+  constructor(executionMode: GenerationExecutionMode, supportsCancel?: boolean, inputSlots?: AiModelGenerationInputSlot[], output?: AiModelImageGenerationOutputSpecification, parameters?: Json)
   {
     this.executionMode = executionMode;
     this.supportsCancel = supportsCancel;
-    this.prompt = prompt;
     this.inputSlots = inputSlots;
     this.output = output;
     this.parameters = parameters;
@@ -2440,19 +2396,6 @@ export class AiModelImageGenerationSpecification
   @IsOptional()
   @Expose()
   readonly supportsCancel?: boolean;
-
-  @ApiProperty(
-    {
-      description: "Prompt configuration",
-      type: AiModelGenerationPromptSpecification,
-      required: false
-    }
-  )
-  @Type(() => AiModelGenerationPromptSpecification)
-  @ValidateNested()
-  @IsOptional()
-  @Expose()
-  readonly prompt?: AiModelGenerationPromptSpecification;
 
   @ApiProperty(
     {

@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import {
   type AiModelGenerationInputSlot,
   AssetKind,
+  GenerationApiHelper,
   GenerationError,
   GenerationErrorCode,
   type GenerationExecutionMode,
@@ -60,7 +61,7 @@ export interface MagnificModelDescriptor
 
   readonly executionMode: GenerationExecutionMode;
 
-  readonly prompt: { readonly required: boolean; readonly maximumLength?: number };
+  readonly prompt?: { readonly required: boolean; readonly maximumLength?: number };
 
   readonly inputSlots: readonly AiModelGenerationInputSlot[];
 
@@ -180,11 +181,7 @@ export function createObjectSchema(
   required: readonly string[] = []
 ): Record<string, unknown>
 {
-  return {
-    type: "object",
-    properties,
-    required: [ ...required ]
-  };
+  return GenerationApiHelper.createParametersSchema(properties, required);
 }
 
 // We decode YAML 1.1 sexagesimal integers (e.g. "61" -> "1:1", "969" -> "16:9") back into ratio strings.

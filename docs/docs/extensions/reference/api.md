@@ -79,7 +79,12 @@ For the most common extension operations — downloading resized images, attachi
 | `generation.getPrimarySourceImageId(request)` | `generation.get_primary_source_image_id(request)` | Returns the first `source` slot image ID, or the first non-`mask` image ID when no `source` slot is populated. |
 | `generation.resolveTargetRepositoryId(request, options?)` | `await generation.resolve_target_repository_id(request, ...)` | Resolves the output repository ID in priority order: `request.targetRepositoryId`, source image's repository when `shouldPreferSourceRepository` / `should_prefer_source_repository` is enabled, `fallbackRepositoryId` / `fallback_repository_id`, or the extension's repository via `ensureExtensionRepository`. |
 | `generation.downloadSlotImages(request, role, options?)` | `await generation.download_slot_images(request, role, ...)` | Downloads all images in slots matching `role` as `DownloadedSlotImage[]`. |
-| `generation.buildRecipe(request, options)` | `generation.build_recipe(request, ...)` | Builds a schema v2 `GenerationRecipe` populated with `software`, `jobId`, deduplicated `inputAssets`, and either a `textual` or `instructions` prompt. |
+| `generation.getPrompt(request)` | `generation.get_prompt(request)` | Returns the first non-empty parameter value declared with `semantics: { role: "prompt" }`, or `undefined` / `None`. |
+| `generation.getAspectRatio(request)` | `generation.get_aspect_ratio(request)` | Derives a 4-decimal numeric aspect ratio from `aspectRatio`, `dimensions`, or `width`/`height` semantic parameters, returning `undefined` / `None` for non-numeric presets such as `"auto"`. |
+| `generation.buildRecipe(request, options)` | `generation.build_recipe(request, ...)` | Builds a schema v2 `GenerationRecipe` populated with `software`, `jobId`, deduplicated `inputAssets`, either a `textual` or `instructions` prompt, and an automatically derived `aspectRatio` when not explicitly provided. |
+| `GenerationApiHelper.orderParameterProperties(properties, required?)` | `GenerationApiHelper.order_parameter_properties(properties, required=())` | Static helper that orders JSON Schema properties with mandatory `prompt`-role parameters first, followed by other required parameters, then optional parameters, returning aligned `properties` and `required`. |
+| `GenerationApiHelper.createParametersSchema(properties, required?)` | `GenerationApiHelper.create_parameters_schema(properties, required=())` | Static helper that builds an ordered Draft-07 `object` JSON Schema using `orderParameterProperties` / `order_parameter_properties`. |
+| `GenerationApiHelper.withPromptParameter(parameters, promptOptions)` | `GenerationApiHelper.with_prompt_parameter(parameters, ...)` | Static helper that injects a `prompt`-role string parameter — adding `minLength: 1` when required — and reorders `properties` and `required` consistently. |
 | `GenerationApiHelper.pollUntil(check, options?)` | `await GenerationApiHelper.poll_until(check, ...)` | Static helper that polls an async check with exponential backoff — 1.5x up to `maximumIntervalMilliseconds` — and respects timeouts and `signal` / `cancel_event`, throwing `GenerationError` with `Timeout` or `Cancelled`. |
 
 ---
@@ -322,7 +327,7 @@ protected async onGenerateImage(
 
   await context.reportProgress({ percentage: 25, message: "Generating image" });
   const generatedBytes: Buffer = await providerClient.generate({
-    prompt: request.prompt,
+    prompt: apiHelper.generation.getPrompt(request),
     sourceBytes: sourceImages[0]?.bytes,
     signal: context.signal
   });
@@ -367,7 +372,7 @@ async def on_generate_image(
 
     await context.report_progress(percentage=25, message="Generating image")
     generated_bytes: bytes = await provider_client.generate(
-        prompt=request.get("prompt"),
+        prompt=api_helper.generation.get_prompt(request),
         source_bytes=source_images[0].bytes_data if source_images else None,
         cancel_event=context.cancel_event
     )

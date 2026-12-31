@@ -20,28 +20,39 @@ export function stringify(object: Record<string, any>, indent: boolean = true): 
   return indent === false ? JSON.stringify(object) : JSON.stringify(object, (_key, value) => value, 2);
 }
 
+export function isPlainRecord(value: unknown): value is Record<string, unknown>
+{
+  return value !== null && typeof value === "object" && Array.isArray(value) === false;
+}
+
 export function deepCopy<T = Record<string, any>>(object: Record<string, any>): T
 {
   return JSON.parse(JSON.stringify(object));
 }
 
-export function canonicalizeJson(value: unknown): string
+export function canonicalizeJson(value: unknown, orderedObjectKeys?: ReadonlySet<string>): string
 {
-  if (value === null || value === undefined)
+  function serialize(currentValue: unknown, shouldPreserveKeyOrder: boolean): string
   {
-    return "null";
+    if (currentValue === null || currentValue === undefined)
+    {
+      return "null";
+    }
+    if (Array.isArray(currentValue) === true)
+    {
+      return `[${currentValue.map(item => serialize(item, false)).join(",")}]`;
+    }
+    if (typeof currentValue === "object")
+    {
+      const record = currentValue as Record<string, unknown>;
+      const definedKeys = Object.keys(record).filter(key => record[key] !== undefined);
+      const keys = shouldPreserveKeyOrder === true ? definedKeys : definedKeys.sort();
+      return `{${keys.map(key => `${JSON.stringify(key)}:${serialize(record[key], orderedObjectKeys?.has(key) === true)}`).join(",")}}`;
+    }
+    return JSON.stringify(currentValue);
   }
-  if (Array.isArray(value) === true)
-  {
-    return `[${value.map(item => canonicalizeJson(item)).join(",")}]`;
-  }
-  if (typeof value === "object")
-  {
-    const record = value as Record<string, unknown>;
-    const sortedKeys = Object.keys(record).filter(key => record[key] !== undefined).sort();
-    return `{${sortedKeys.map(key => `${JSON.stringify(key)}:${canonicalizeJson(record[key])}`).join(",")}}`;
-  }
-  return JSON.stringify(value);
+
+  return serialize(value, false);
 }
 
 export function checkIsMainThread(): void

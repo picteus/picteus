@@ -304,9 +304,6 @@ model ImageGenerationRequest {
   @summary("Requested generation modality.")
   modality: AiModelModality;
 
-  @summary("Optional textual prompt.")
-  prompt?: string;
-
   @summary("Optional requested output image format.")
   outputFormat?: ImageFormat;
 
