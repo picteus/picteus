@@ -20,6 +20,7 @@ export default function RepositoriesGrid({
   onViewImages,
   onViewInExplore,
   onOpenInNewWindow,
+  onUploadImages,
   onEdit,
   onDeleted
 }: RepositoriesGridPropsType): ReactElement
@@ -35,11 +36,12 @@ export default function RepositoriesGrid({
         onViewImages={onViewImages}
         onViewInExplore={onViewInExplore}
         onOpenInNewWindow={onOpenInNewWindow}
+        onUploadImages={onUploadImages}
         onEdit={onEdit}
         onDeleted={onDeleted}
       />
     )),
-    [ repositories, imageCounts, activities, onOpen, onViewImages, onViewInExplore, onOpenInNewWindow, onEdit, onDeleted ]
+    [ repositories, imageCounts, activities, onOpen, onViewImages, onViewInExplore, onOpenInNewWindow, onUploadImages, onEdit, onDeleted ]
   );
 
   return (

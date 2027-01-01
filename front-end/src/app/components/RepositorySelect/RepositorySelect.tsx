@@ -38,6 +38,7 @@ type RepositorySelectPropsType =
     readonly disabled?: boolean;
     readonly clearable?: boolean;
     readonly mb?: StyleProp<MantineSpacing>;
+    readonly filter?: (repository: Repository) => boolean;
     readonly value: string | null;
     readonly onChange: (repositoryId: string | null) => void;
     readonly onBlur?: FocusEventHandler<HTMLButtonElement>;
@@ -53,6 +54,7 @@ export default function RepositorySelect({
   disabled,
   clearable = true,
   mb,
+  filter,
   value,
   onChange,
   onBlur,
@@ -85,8 +87,11 @@ export default function RepositorySelect({
   const filteredRepositories = useMemo<readonly Repository[]>(() =>
   {
     const normalizedQuery = searchQuery.trim().toLowerCase();
-    return repositories.filter(repository => RepositoriesService.matchesSearch(repository, normalizedQuery) === true);
-  }, [ repositories, searchQuery ]);
+    return repositories.filter(repository =>
+      (filter === undefined || filter(repository) === true)
+      && RepositoriesService.matchesSearch(repository, normalizedQuery) === true
+    );
+  }, [ filter, repositories, searchQuery ]);
 
   const shouldShowClearButton = clearable === true && selectedRepository !== undefined && disabled !== true;
 

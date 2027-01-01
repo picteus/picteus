@@ -250,6 +250,14 @@ enum ImageFeatureNullValue
   value = ImageFeatureNullValueConstant
 }
 
+/**
+ * The maximum binary weight of an image in bytes.
+ */
+enum ImageMaximumBinaryWeightInBytes
+{
+  value = Image.IMAGE_MAXIMUM_BINARY_WEIGHT_IN_BYTES
+}
+
 @ApiSchema(
   {
     description: "Contains the definition of all the application constants"
@@ -265,6 +273,8 @@ class ConstantsRegistry
   static readonly tagsPlaceholder: string = TagsPlaceholder.value;
 
   static readonly imageFeatureNullValue: string = ImageFeatureNullValue.value;
+
+  static readonly imageMaximumBinaryWeightInBytes: number = ImageMaximumBinaryWeightInBytes.value;
 
   @ApiProperty(
     {
@@ -305,6 +315,16 @@ class ConstantsRegistry
     }
   )
   imageFeatureNullValue: ImageFeatureNullValue = ImageFeatureNullValue.value;
+
+  @ApiProperty(
+    {
+      description: "The maximum binary weight of an image in bytes",
+      enum: ImageMaximumBinaryWeightInBytes,
+      enumName: "ImageMaximumBinaryWeightInBytes",
+      required: true
+    }
+  )
+  imageMaximumBinaryWeightInBytes: ImageMaximumBinaryWeightInBytes = ImageMaximumBinaryWeightInBytes.value;
 
 }
 

@@ -82,6 +82,7 @@ export { default as ExtensionBadge } from "./ExtensionBadge/ExtensionBadge.tsx";
 export { default as CommandIcon } from "./CommandIcon/CommandIcon.tsx";
 export { default as ResourceIcon } from "./ResourceIcon/ResourceIcon.tsx";
 export { default as ImageThumbnail } from "./ImageThumbnail/ImageThumbnail.tsx";
+export { default as ImageUploadDropzone } from "./ImageUploadDropzone/ImageUploadDropzone.tsx";
 export { default as ImageThumbnailStrip } from "./ImageThumbnailStrip/ImageThumbnailStrip.tsx";
 export { default as ImageIdentity } from "./ImageIdentity/ImageIdentity.tsx";
 export { default as ImageTag } from "./ImageTag/ImageTag.tsx";

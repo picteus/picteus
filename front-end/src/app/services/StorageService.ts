@@ -38,6 +38,7 @@ export const StorageKeys =
     IMAGE_DETAIL_SECTION_HIDDEN_EXTENSIONS: "imageDetailSectionHiddenExtensions",
     IMAGE_DETAIL_SECTIONS_ORDER: "imageDetailSectionsOrder",
     IMAGE_DETAIL_TRAITS: "imageDetailTraits",
+    LAST_UPLOAD_REPOSITORY_ID: "lastUploadRepositoryId",
     MAIN_TAB: "mainTab",
     RECENT_IMAGE_IDS: "recentImageIds",
     REPOSITORIES_VIEW_SETTINGS: "repositoriesViewSettings",
@@ -582,6 +583,22 @@ function addRecentImageId(imageId: string): void
   setRecentImageIds([ imageId, ...[ ...new Set(otherImageIds) ] ].slice(0, 40));
 }
 
+function getLastUploadRepositoryId(): string | null
+{
+  const repositoryId = get(StorageKeys.LAST_UPLOAD_REPOSITORY_ID);
+  return repositoryId !== undefined && repositoryId.length > 0 ? repositoryId : null;
+}
+
+function setLastUploadRepositoryId(repositoryId: string | null): void
+{
+  if (repositoryId === null || repositoryId.length === 0)
+  {
+    remove(StorageKeys.LAST_UPLOAD_REPOSITORY_ID);
+    return;
+  }
+  set(StorageKeys.LAST_UPLOAD_REPOSITORY_ID, repositoryId);
+}
+
 function getImageDeleteShouldDeleteFile(): boolean
 {
   return getBoolean(StorageKeys.IMAGE_DELETE_SHOULD_DELETE_FILE, true);
@@ -692,6 +709,8 @@ export default {
   setCommandParameters,
   getRecentImageIds,
   addRecentImageId,
+  getLastUploadRepositoryId,
+  setLastUploadRepositoryId,
   getImageDeleteShouldDeleteFile,
   setImageDeleteShouldDeleteFile,
   getActionsCenterUsage,

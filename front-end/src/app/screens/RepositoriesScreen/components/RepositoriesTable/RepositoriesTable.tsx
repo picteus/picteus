@@ -40,6 +40,7 @@ export default function RepositoriesTable({
   onViewImages,
   onViewInExplore,
   onOpenInNewWindow,
+  onUploadImages,
   onEdit,
   onDeleted
 }: RepositoriesTablePropsType): ReactElement
@@ -89,6 +90,7 @@ export default function RepositoriesTable({
                   onViewImages={() => onViewImages(repository)}
                   onViewInExplore={() => onViewInExplore(repository)}
                   onOpenInNewWindow={() => onOpenInNewWindow(repository)}
+                  onUploadImages={onUploadImages}
                   onEdit={onEdit}
                   onDeleted={onDeleted}
                 />
@@ -98,7 +100,7 @@ export default function RepositoriesTable({
         </Table.Tr>
       );
     }),
-    [ repositories, imageCounts, activities, onOpen, onViewImages, onViewInExplore, onOpenInNewWindow, onEdit, onDeleted ]
+    [ repositories, imageCounts, activities, onOpen, onViewImages, onViewInExplore, onOpenInNewWindow, onUploadImages, onEdit, onDeleted ]
   );
 
   return (

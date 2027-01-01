@@ -6,12 +6,13 @@ import { useTranslation } from "react-i18next";
 
 import { useActionModalContext, useModalContext } from "app/context";
 import { useImageSummariesByIds } from "app/hooks";
+import { ImageService } from "app/services";
+
 import { EntityIcons } from "../AppIcons/AppIcons.ts";
 import Common from "../Common/Common.ts";
 import ImagePicker from "../ImagePicker/ImagePicker.tsx";
 import { ImagePickerConstraintBadges } from "../ImagePicker/components";
 import {
-  formatAcceptedFormatsList,
   formatCountRangeHint,
   type ImagePickerConstraintsType,
   isSingleImageSelection
@@ -64,7 +65,7 @@ export default function ImagePickerField({
   const countRange = constraints?.countRange;
   const isSingle = isSingleImageSelection(countRange);
   const countRangeHint = formatCountRangeHint(countRange, t);
-  const formatsLabel = formatAcceptedFormatsList(constraints?.acceptedFormats);
+  const formatsLabel = ImageService.formatAcceptedFormatsList(constraints?.acceptedFormats);
 
   const visibleIds = useMemo<string[]>(
     () => value.slice(0, MAX_VISIBLE_MINI_THUMBS),

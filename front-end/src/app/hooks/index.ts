@@ -53,4 +53,9 @@ export {
 } from "./useRepositoryLifecycleActions.tsx";
 export { default as useExtensionSettingsForm } from "./useExtensionSettingsForm.ts";
 export { default as useModalDiscardGuard } from "./useModalDiscardGuard.ts";
+export { default as useUploadDestinationRepository } from "./useUploadDestinationRepository.ts";
+export {
+  default as useUploadImagesToRepository,
+  type UploadImageErrorType
+} from "./useUploadImagesToRepository.ts";
 export * from "./queries";

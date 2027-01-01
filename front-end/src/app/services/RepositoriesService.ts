@@ -2,6 +2,8 @@ import {
   ExtensionIdImageEmbeddingName,
   ExtensionImageFeatureName,
   ExtensionImageTag,
+  type FileNameCollisionStrategy,
+  type Image,
   Repository,
   RepositoryActivity,
   RepositoryActivityKind,
@@ -149,6 +151,45 @@ function getStatusSortRank(
   return STATUS_SORT_ORDER[deriveStatus(repository, activity)];
 }
 
+type StoreRepositoryImageParametersType =
+  {
+    readonly repositoryId: string;
+    readonly file: File;
+    readonly nameWithoutExtension?: string;
+    readonly relativeDirectoryPath?: string;
+    readonly collisionStrategy?: FileNameCollisionStrategy;
+  };
+
+async function storeImage({
+  repositoryId,
+  file,
+  nameWithoutExtension,
+  relativeDirectoryPath,
+  collisionStrategy
+}: StoreRepositoryImageParametersType): Promise<Image>
+{
+  const initOverrides = file.type.length > 0
+    ? { headers: { "Content-Type": file.type } }
+    : undefined;
+  return await repositoryApi.repositoryStoreImage(
+    {
+      id: repositoryId,
+      body: file,
+      nameWithoutExtension,
+      relativeDirectoryPath,
+      collisionStrategy
+    },
+    initOverrides
+  );
+}
+
+function isOperableUserRepository(repository: Repository): boolean
+{
+  return repository.available === true
+    && repository.mode !== RepositoryMode.Disabled
+    && isFromExtension(repository) === false;
+}
+
 function isFromExtension(repository: Repository): boolean
 {
   return repository.extensionId !== undefined;
@@ -273,11 +314,13 @@ export default {
   getFeatureNames,
   getTags,
   getEmbeddingsNames,
+  storeImage,
   filterableRepositoryStatuses,
   deriveStatus,
   deriveFilterableStatus,
   isWatching,
   getStatusSortRank,
+  isOperableUserRepository,
   isFromExtension,
   matchesOrigin,
   matchesSearch,

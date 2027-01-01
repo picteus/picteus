@@ -10,7 +10,8 @@ import {
   IconPlayerPause,
   IconPlayerPlay,
   IconReload,
-  IconTrash
+  IconTrash,
+  IconUpload
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
@@ -28,6 +29,7 @@ type RepositoryMenuPropsType = {
   readonly repository: Repository;
   readonly imageCount?: number;
   readonly onEdit?: (repository: Repository) => void;
+  readonly onUploadImages?: (repository: Repository) => void;
   readonly onViewImages?: () => void;
   readonly onViewInExplore?: () => void;
   readonly onOpenInNewWindow?: () => void;
@@ -38,6 +40,7 @@ export default function RepositoryMenu({
   repository,
   imageCount,
   onEdit,
+  onUploadImages,
   onViewImages,
   onViewInExplore,
   onOpenInNewWindow,
@@ -57,6 +60,7 @@ export default function RepositoryMenu({
 
   const isDisabled = repository.mode === RepositoryMode.Disabled;
   const isUnavailable = repository.available === false;
+  const isFromExtension = RepositoriesService.isFromExtension(repository) === true;
   const areActionsDisabled = isDisabled === true || isUnavailable === true;
   const isWatching = repository.mode === RepositoryMode.Watching;
   const isIndexing = repository.state === RepositoryState.Indexing;
@@ -96,6 +100,15 @@ export default function RepositoryMenu({
           onClick={onOpenInNewWindow}
         >
           {t("repositoryScreen.drawer.openInNewWindow")}
+        </Menu.Item>
+      )}
+      {isFromExtension === false && onUploadImages !== undefined && (
+        <Menu.Item
+          disabled={areActionsDisabled}
+          leftSection={<IconUpload size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+          onClick={() => onUploadImages(repository)}
+        >
+          {t("repositoryScreen.uploadImages")}
         </Menu.Item>
       )}
       <SearchFilterCommandSubMenu

@@ -1,7 +1,7 @@
 import { type ReactElement, useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Stack } from "@mantine/core";
-import { IconFolderSearch } from "@tabler/icons-react";
+import { IconFolderSearch, IconUpload } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { Repository, RepositoryActivity } from "@picteus/ws-client";
@@ -29,6 +29,7 @@ import {
   CatalogActiveFiltersBar,
   CatalogDetailDrawer,
   CatalogScreenLayout,
+  Common,
   EntityIcons,
   RepositoriesToolbar,
   RepositoryIcon,
@@ -46,7 +47,8 @@ import {
   RepositoriesHeader,
   RepositoriesTable,
   RepositoryDrawerContent,
-  RepositoryDrawerHeader
+  RepositoryDrawerHeader,
+  UploadImagesModal
 } from "./components";
 
 
@@ -261,6 +263,31 @@ function RepositoriesScreenContent(): ReactElement
     });
   }
 
+  function openUploadImagesModal(repository?: Repository): void
+  {
+    if (repository !== undefined)
+    {
+      addModal({
+        title: (
+          <RepositoryModalTitle
+            repository={repository}
+            title={t("repositoryScreen.uploadModal.title")}
+          />
+        ),
+        size: "m",
+        body: <UploadImagesModal repository={repository}/>
+      });
+      return;
+    }
+
+    addModal({
+      title: t("repositoryScreen.uploadModal.title"),
+      icon: { icon: <IconUpload stroke={Common.IconStrokeSize}/> },
+      size: "m",
+      body: <UploadImagesModal/>
+    });
+  }
+
   async function handleOnChooseFolder(): Promise<void>
   {
     const directoryPath = await openFolderPicker(FolderTypes.REPOSITORY);
@@ -343,6 +370,11 @@ function RepositoriesScreenContent(): ReactElement
     return pills;
   }, [ viewSettings.selectedStatuses, viewSettings.isFilteringWatchingOnly, updateSettings, t ]);
 
+  const hasOperableUserRepository = useMemo<boolean>(
+    () => repositories.some(RepositoriesService.isOperableUserRepository),
+    [ repositories ]
+  );
+
   const hasSearchText = viewSettings.searchText.trim().length > 0;
   const hasActiveFiltersOrSearch = hasSearchText === true
     || viewSettings.selectedStatuses.length > 0
@@ -357,7 +389,9 @@ function RepositoriesScreenContent(): ReactElement
             repositoriesCount={repositories.length}
             shownCount={visibleRepositories.length}
             isFiltered={isHeaderFiltered}
+            canUploadImages={hasOperableUserRepository}
             onAddRepository={() => openAddOrUpdateRepositoryModal()}
+            onUploadImages={() => openUploadImagesModal()}
           />
         )}
         toolbar={(
@@ -420,6 +454,7 @@ function RepositoriesScreenContent(): ReactElement
               onViewImages={handleOnViewImages}
               onViewInExplore={handleOpenInExplore}
               onOpenInNewWindow={handleOnOpenInNewWindow}
+              onUploadImages={openUploadImagesModal}
               onEdit={openAddOrUpdateRepositoryModal}
               onDeleted={nothing}
             />
@@ -435,6 +470,7 @@ function RepositoriesScreenContent(): ReactElement
               onViewImages={handleOnViewImages}
               onViewInExplore={handleOpenInExplore}
               onOpenInNewWindow={handleOnOpenInNewWindow}
+              onUploadImages={openUploadImagesModal}
               onEdit={openAddOrUpdateRepositoryModal}
               onDeleted={nothing}
             />
@@ -450,6 +486,7 @@ function RepositoriesScreenContent(): ReactElement
               repository={selectedRepository}
               imageCount={imageCounts[selectedRepository.id]}
               onEdit={openAddOrUpdateRepositoryModal}
+              onUploadImages={openUploadImagesModal}
               onViewImages={() => handleOnViewImages(selectedRepository)}
               onViewInExplore={() => handleOpenInExplore(selectedRepository)}
               onOpenInNewWindow={() => handleOnOpenInNewWindow(selectedRepository)}
@@ -466,6 +503,7 @@ function RepositoriesScreenContent(): ReactElement
             onViewImages={() => handleOnViewImages(selectedRepository)}
             onViewInExplore={() => handleOpenInExplore(selectedRepository)}
             onOpenInNewWindow={() => handleOnOpenInNewWindow(selectedRepository)}
+            onUploadImages={() => openUploadImagesModal(selectedRepository)}
           />
         )}
       </CatalogDetailDrawer>

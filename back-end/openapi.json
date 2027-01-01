@@ -10697,6 +10697,13 @@
         ],
         "description": "The value to pass to the image search web services to designate a 'non-null' feature value"
       },
+      "ImageMaximumBinaryWeightInBytes": {
+        "type": "number",
+        "enum": [
+          33554432
+        ],
+        "description": "The maximum binary weight of an image in bytes"
+      },
       "ConstantsRegistry": {
         "type": "object",
         "properties": {
@@ -10731,6 +10738,14 @@
                 "$ref": "#/components/schemas/ImageFeatureNullValue"
               }
             ]
+          },
+          "imageMaximumBinaryWeightInBytes": {
+            "description": "The maximum binary weight of an image in bytes",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ImageMaximumBinaryWeightInBytes"
+              }
+            ]
           }
         },
         "description": "Contains the definition of all the application constants",
@@ -10738,7 +10753,8 @@
           "applicationName",
           "generationRecipeVersion",
           "tagsPlaceholder",
-          "imageFeatureNullValue"
+          "imageFeatureNullValue",
+          "imageMaximumBinaryWeightInBytes"
         ]
       }
     }

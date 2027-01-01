@@ -1,6 +1,8 @@
 import { ImageFormat, SearchFilter, SearchOriginNature, SearchSortingProperty } from "@picteus/ws-client";
 import { type TFunction } from "i18next";
 
+import { ImageService } from "app/services";
+
 
 export type ImagePickerCountRangeType =
   {
@@ -67,15 +69,6 @@ export function buildPickerConstraintsKey(constraints?: ImagePickerConstraintsTy
   return `${tagsKey}|${formatsKey}`;
 }
 
-export function formatAcceptedFormatsList(acceptedFormats?: readonly ImageFormat[]): string | undefined
-{
-  if (acceptedFormats === undefined || acceptedFormats.length === 0)
-  {
-    return undefined;
-  }
-  return acceptedFormats.map(format => format.toUpperCase()).join(", ");
-}
-
 export function formatCountRangeHint(
   countRange: ImagePickerCountRangeType | undefined,
   translate: TFunction
@@ -138,7 +131,7 @@ export function resolveEmptyStateForConstraints(
 {
   const withTags = constraints?.withTags;
   const hasTagFilter = withTags !== undefined && withTags.length > 0;
-  const formatsLabel = formatAcceptedFormatsList(constraints?.acceptedFormats);
+  const formatsLabel = ImageService.formatAcceptedFormatsList(constraints?.acceptedFormats);
   const hasFormatFilter = formatsLabel !== undefined;
   if (hasTagFilter === false && hasFormatFilter === false)
   {

@@ -2,11 +2,9 @@ import { ReactElement } from "react";
 import { Badge, Group } from "@mantine/core";
 import { useTranslation } from "react-i18next";
 
-import {
-  formatAcceptedFormatsList,
-  formatCountRangeHint,
-  type ImagePickerConstraintsType
-} from "../../ImagePickerUtils.ts";
+import { ImageService } from "app/services";
+
+import { formatCountRangeHint, type ImagePickerConstraintsType } from "../../ImagePickerUtils.ts";
 
 
 type ImagePickerConstraintBadgesPropsType =
@@ -26,7 +24,7 @@ export default function ImagePickerConstraintBadges({
 {
   const [ t ] = useTranslation();
   const countRangeHint = formatCountRangeHint(constraints?.countRange, t);
-  const formatsLabel = formatAcceptedFormatsList(constraints?.acceptedFormats);
+  const formatsLabel = ImageService.formatAcceptedFormatsList(constraints?.acceptedFormats);
 
   if (countRangeHint === undefined && formatsLabel === undefined)
   {

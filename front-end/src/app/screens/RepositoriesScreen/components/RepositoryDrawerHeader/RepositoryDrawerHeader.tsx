@@ -14,6 +14,7 @@ type RepositoryDrawerHeaderPropsType = {
   readonly repository: Repository;
   readonly imageCount: number | undefined;
   readonly onEdit: (repository: Repository) => void;
+  readonly onUploadImages: (repository: Repository) => void;
   readonly onViewImages: () => void;
   readonly onViewInExplore: () => void;
   readonly onOpenInNewWindow: () => void;
@@ -24,6 +25,7 @@ export default function RepositoryDrawerHeader({
   repository,
   imageCount,
   onEdit,
+  onUploadImages,
   onViewImages,
   onViewInExplore,
   onOpenInNewWindow,
@@ -53,6 +55,7 @@ export default function RepositoryDrawerHeader({
           repository={repository}
           imageCount={imageCount}
           onEdit={onEdit}
+          onUploadImages={onUploadImages}
           onViewImages={onViewImages}
           onViewInExplore={onViewInExplore}
           onOpenInNewWindow={onOpenInNewWindow}

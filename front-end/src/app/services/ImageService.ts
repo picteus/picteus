@@ -383,6 +383,15 @@ function computeImageDimensions(imageDimensions: ImageDimensions, areaDimensions
   }
 }
 
+function formatAcceptedFormatsList(acceptedFormats?: readonly ImageFormat[]): string | undefined
+{
+  if (acceptedFormats === undefined || acceptedFormats.length === 0)
+  {
+    return undefined;
+  }
+  return acceptedFormats.map(format => format.toUpperCase()).join(", ");
+}
+
 export default {
   searchIds,
   searchImages,
@@ -404,5 +413,6 @@ export default {
   textToImages,
   computeImageDimensions,
   computeImageUriFromUrls,
-  computeImageUriFromIds
+  computeImageUriFromIds,
+  formatAcceptedFormatsList
 };

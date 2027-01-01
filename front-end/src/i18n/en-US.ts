@@ -285,6 +285,7 @@ export default {
     pickTitleSingle: "Pick the image for {{command}}",
     pickTitleMultiple: "Pick the images for {{command}}",
     tabRecent: "Recent images",
+    tabUpload: "Upload",
     recentCaptionSingle: "Images you opened recently, newest first. Pick one.",
     recentCaptionMultiple: "Images you opened recently, newest first. Pick one or more.",
     recentFallbackCaption: "Nothing opened yet, so here is your whole library, newest first.",
@@ -323,6 +324,29 @@ export default {
     pickMultiple: "Pick images…",
     change: "Change…",
     overflowCount: "+{{count}}"
+  },
+  imageUpload: {
+    repositoryLabel: "Destination repository",
+    repositoryPlaceholder: "Select a repository",
+    savedImmediatelyHint: "Uploaded files are saved immediately to the selected repository.",
+    dragAndDropSingle: "Drop an image here, or choose a file",
+    dragAndDropMultiple: "Drop images here, or choose files",
+    selectFile: "Choose image",
+    selectFiles: "Choose images",
+    maximumReachedTitle: "Maximum number of selected images reached",
+    acceptedFormatsHint: "Accepted formats: {{formats}} (up to {{maximumSize}} each)",
+    uploadingProgress: "Uploading image {{completed}} of {{total}}…",
+    uploadedSectionTitle_one: "Uploaded in this session (1)",
+    uploadedSectionTitle_other: "Uploaded in this session ({{count}})",
+    noRepositoriesTitle: "No available repository",
+    noRepositoriesDescription: "Add or enable a user repository in Repositories before uploading images.",
+    uploadFailedTitle_one: "Failed to upload 1 image",
+    uploadFailedTitle_other: "Failed to upload {{count}} images",
+    errorTooLarge: "File is too large. Maximum size is {{maximumSize}}.",
+    errorInvalidType: "Unsupported file format. Accepted formats: {{formats}}.",
+    errorTooManyFiles_one: "You can upload at most 1 image.",
+    errorTooManyFiles_other: "You can upload at most {{maximum}} images.",
+    errorRejectedGeneric: "One or more selected files could not be accepted."
   },
   emptyImages: {
     title: "No available image",
@@ -826,6 +850,10 @@ export default {
     repositoriesFilteredCount_other: "{{shown}} of {{count}} repositories",
     subtitle: "Folders you add, and the ones your extensions fill.",
     addRepository: "Add repository",
+    uploadImages: "Upload images",
+    uploadModal: {
+      title: "Upload images"
+    },
     filters: {
       watchingHeading: "Watching",
       watchingLabel: "Watching",

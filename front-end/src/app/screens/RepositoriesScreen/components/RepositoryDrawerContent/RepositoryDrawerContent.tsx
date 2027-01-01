@@ -1,6 +1,6 @@
 import { type ReactElement, useMemo } from "react";
 import { Alert, Button, CopyButton, Flex, Paper, Stack, Switch, Text } from "@mantine/core";
-import { IconAppWindow, IconFolderExclamation, IconRadar2 } from "@tabler/icons-react";
+import { IconAppWindow, IconFolderExclamation, IconRadar2, IconUpload } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { Repository, RepositoryActivity, RepositoryMode } from "@picteus/ws-client";
@@ -32,6 +32,7 @@ type RepositoryDrawerContentPropsType = {
   readonly onViewImages?: () => void;
   readonly onViewInExplore?: () => void;
   readonly onOpenInNewWindow?: () => void;
+  readonly onUploadImages?: () => void;
 };
 
 export default function RepositoryDrawerContent({
@@ -40,7 +41,8 @@ export default function RepositoryDrawerContent({
   imageCount,
   onViewImages,
   onViewInExplore,
-  onOpenInNewWindow
+  onOpenInNewWindow,
+  onUploadImages
 }: RepositoryDrawerContentPropsType): ReactElement
 {
   const [ t ] = useTranslation();
@@ -49,14 +51,17 @@ export default function RepositoryDrawerContent({
 
   const isDisabled = repository.mode === RepositoryMode.Disabled;
   const isUnavailable = repository.available === false;
+  const isFromExtension = RepositoriesService.isFromExtension(repository) === true;
   const isWatching = repository.mode === RepositoryMode.Watching;
   const isActivelyWatching = isWatching === true && isUnavailable === false;
   const areActionsDisabled = isDisabled === true || isUnavailable === true;
   const isKnownEmpty = imageCount === 0;
+  const canUploadImages = isFromExtension === false && onUploadImages !== undefined;
   const path = removeFilePrefixFromUrl(repository.url) ?? repository.url;
   const displayPath = shortenPath(path);
   const hasActions = onViewImages !== undefined
     || onViewInExplore !== undefined
+    || canUploadImages === true
     || (REPOSITORY_OPEN_IN_NEW_WINDOW_ENABLED && onOpenInNewWindow !== undefined);
   const repositoryFilter = useMemo(
     () => RepositoriesService.createSearchFilter(repository.id),
@@ -148,6 +153,16 @@ export default function RepositoryDrawerContent({
               onClick={onOpenInNewWindow}
             >
               {t("repositoryScreen.drawer.openInNewWindow")}
+            </Button>
+          )}
+          {canUploadImages === true && (
+            <Button
+              disabled={areActionsDisabled}
+              variant="default"
+              leftSection={<IconUpload size={Common.IconXSmallSize} stroke={Common.IconStrokeSize}/>}
+              onClick={onUploadImages}
+            >
+              {t("repositoryScreen.uploadImages")}
             </Button>
           )}
           <SearchFilterCommandButton

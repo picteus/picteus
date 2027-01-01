@@ -20,6 +20,7 @@ export type RepositoryCardActionsType = {
   readonly onViewImages: (repository: Repository) => void;
   readonly onViewInExplore: (repository: Repository) => void;
   readonly onOpenInNewWindow: (repository: Repository) => void;
+  readonly onUploadImages: (repository: Repository) => void;
   readonly onEdit: (repository: Repository) => void;
   readonly onDeleted: () => void;
 };
@@ -38,6 +39,7 @@ export default function RepositoryCard({
   onViewImages,
   onViewInExplore,
   onOpenInNewWindow,
+  onUploadImages,
   onEdit,
   onDeleted
 }: RepositoryCardPropsType): ReactElement
@@ -67,6 +69,7 @@ export default function RepositoryCard({
                   onViewImages={() => onViewImages(repository)}
                   onViewInExplore={() => onViewInExplore(repository)}
                   onOpenInNewWindow={() => onOpenInNewWindow(repository)}
+                  onUploadImages={onUploadImages}
                   onEdit={onEdit}
                   onDeleted={onDeleted}
                 />

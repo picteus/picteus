@@ -1,6 +1,6 @@
 import { ReactElement, useCallback, useMemo, useState } from "react";
 import { Box, Button, Flex, Group, Stack, Tabs, Text } from "@mantine/core";
-import { IconClock } from "@tabler/icons-react";
+import { IconClock, IconUpload } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { useImageSummariesByIds } from "app/hooks";
@@ -15,7 +15,8 @@ import {
   ImagePickerConstraintBadges,
   PickerOverlayPanel,
   RecentImagesPickerTab,
-  RepositoriesPickerTab
+  RepositoriesPickerTab,
+  UploadImagesPickerTab
 } from "./components";
 import { type ImagePickerConstraintsType, isSingleImageSelection } from "./ImagePickerUtils.ts";
 
@@ -27,7 +28,7 @@ type ImagePickerPropsType = {
   readonly onConfirm: (imageIds: string[]) => void;
 };
 
-type ImagePickerTabType = "recent" | "collections" | "repositories";
+type ImagePickerTabType = "recent" | "collections" | "repositories" | "upload";
 
 const MAX_FOOTER_STACK_THUMBS = 3;
 
@@ -42,7 +43,11 @@ export default function ImagePicker({
   const [ activeTab, setActiveTab ] = useState<ImagePickerTabType>("recent");
   const [ hasVisitedCollections, setHasVisitedCollections ] = useState<boolean>(false);
   const [ hasVisitedRepositories, setHasVisitedRepositories ] = useState<boolean>(false);
+  const [ hasVisitedUpload, setHasVisitedUpload ] = useState<boolean>(false);
   const [ draftIds, setDraftIds ] = useState<string[]>(() => [ ...initialSelectedIds ]);
+
+  const canShowUploadTab = (constraints?.withTags?.length ?? 0) === 0;
+  const effectiveActiveTab: ImagePickerTabType = canShowUploadTab === false && activeTab === "upload" ? "recent" : activeTab;
 
   const countRange = constraints?.countRange;
   const maximumCount = countRange?.maximum;
@@ -129,10 +134,10 @@ export default function ImagePicker({
         <Group justify="space-between" align="center" gap="sm" wrap="wrap">
           <Tabs
             flex={1}
-            value={activeTab}
+            value={effectiveActiveTab}
             onChange={nextValue =>
             {
-              if (nextValue === "recent" || nextValue === "collections" || nextValue === "repositories")
+              if (nextValue === "recent" || nextValue === "collections" || nextValue === "repositories" || nextValue === "upload")
               {
                 setActiveTab(nextValue);
                 if (nextValue === "collections")
@@ -142,6 +147,10 @@ export default function ImagePicker({
                 else if (nextValue === "repositories")
                 {
                   setHasVisitedRepositories(true);
+                }
+                else if (nextValue === "upload")
+                {
+                  setHasVisitedUpload(true);
                 }
               }
             }}
@@ -165,6 +174,14 @@ export default function ImagePicker({
               >
                 {t("field.repositories")}
               </Tabs.Tab>
+              {canShowUploadTab === true && (
+                <Tabs.Tab
+                  value="upload"
+                  leftSection={<IconUpload size={Common.IconSmallSize} stroke={Common.IconStrokeSize}/>}
+                >
+                  {t("imagePicker.tabUpload")}
+                </Tabs.Tab>
+              )}
             </Tabs.List>
           </Tabs>
           <ImagePickerConstraintBadges
@@ -176,7 +193,7 @@ export default function ImagePicker({
       </Stack>
 
       <Box pos="relative" flex={1} mih={0} mr="calc(var(--mantine-spacing-md) * -1)">
-        <PickerOverlayPanel isHidden={activeTab !== "recent"}>
+        <PickerOverlayPanel isHidden={effectiveActiveTab !== "recent"}>
           <FlexScrollArea isContentFlex>
             <Flex direction="column" flex="1 0 auto" w="100%" pt="md" pr="md">
               <RecentImagesPickerTab
@@ -188,9 +205,9 @@ export default function ImagePicker({
           </FlexScrollArea>
         </PickerOverlayPanel>
         {hasVisitedCollections === true && (
-          <PickerOverlayPanel isHidden={activeTab !== "collections"}>
+          <PickerOverlayPanel isHidden={effectiveActiveTab !== "collections"}>
             <CollectionsPickerTab
-              isActive={activeTab === "collections"}
+              isActive={effectiveActiveTab === "collections"}
               selectedIds={draftIds}
               constraints={constraints}
               onToggle={handleToggle}
@@ -199,14 +216,28 @@ export default function ImagePicker({
           </PickerOverlayPanel>
         )}
         {hasVisitedRepositories === true && (
-          <PickerOverlayPanel isHidden={activeTab !== "repositories"}>
+          <PickerOverlayPanel isHidden={effectiveActiveTab !== "repositories"}>
             <RepositoriesPickerTab
-              isActive={activeTab === "repositories"}
+              isActive={effectiveActiveTab === "repositories"}
               selectedIds={draftIds}
               constraints={constraints}
               onToggle={handleToggle}
               onSelectMany={handleSelectMany}
             />
+          </PickerOverlayPanel>
+        )}
+        {canShowUploadTab === true && hasVisitedUpload === true && (
+          <PickerOverlayPanel isHidden={effectiveActiveTab !== "upload"}>
+            <FlexScrollArea isContentFlex>
+              <Flex direction="column" flex="1 0 auto" w="100%" pt="md" pr="md">
+                <UploadImagesPickerTab
+                  selectedIds={draftIds}
+                  constraints={constraints}
+                  onToggle={handleToggle}
+                  onSelectMany={handleSelectMany}
+                />
+              </Flex>
+            </FlexScrollArea>
           </PickerOverlayPanel>
         )}
       </Box>
