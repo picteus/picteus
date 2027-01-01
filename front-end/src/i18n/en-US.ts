@@ -272,6 +272,9 @@ export default {
     addToSelection: "Add to selection",
     removeFromSelection: "Remove from selection"
   },
+  rjsfForm: {
+    internalError: "Internal error: {{message}}"
+  },
   widgets: {
     collectionPlaceHolder: "Select a collection",
     repositoryPlaceHolder: "Select a repository",

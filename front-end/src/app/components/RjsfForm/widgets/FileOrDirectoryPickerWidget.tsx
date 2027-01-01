@@ -1,18 +1,38 @@
-import { ReactElement } from "react";
+import { type ChangeEvent, type ReactElement } from "react";
 import { ActionIcon, TextInput } from "@mantine/core";
 import { IconFileSearch, IconFolderSearch } from "@tabler/icons-react";
-import { WidgetProps } from "@rjsf/utils";
+import { type WidgetProps } from "@rjsf/utils";
 import { useTranslation } from "react-i18next";
+
 import { useFileOrDirectoryPicker } from "app/hooks";
+
+import Common from "../../Common/Common.ts";
+import { createWidgetFocusHandlers, formatWidgetError } from "./widgetUtils.ts";
 
 
 type FileOrDirectoryPickerWidgetPropsType = WidgetProps & {
   readonly kind: "file" | "directory";
 };
 
-export default function FileOrDirectoryPickerWidget(props: FileOrDirectoryPickerWidgetPropsType): ReactElement
+export default function FileOrDirectoryPickerWidget({
+  id,
+  value,
+  required,
+  disabled,
+  readonly,
+  onChange,
+  onBlur,
+  onFocus,
+  schema,
+  label,
+  hideLabel,
+  placeholder,
+  options,
+  rawErrors,
+  hideError,
+  kind
+}: FileOrDirectoryPickerWidgetPropsType): ReactElement
 {
-  const { id, value, required, disabled, readonly, onChange, onBlur, onFocus, schema, label, hideLabel, placeholder, options, kind } = props;
   const [ t ] = useTranslation();
   const pickFileOrDirectory = useFileOrDirectoryPicker();
 
@@ -33,24 +53,18 @@ export default function FileOrDirectoryPickerWidget(props: FileOrDirectoryPicker
       id={id}
       label={hideLabel ? undefined : (schema.title || label)}
       description={schema.description}
+      error={formatWidgetError(rawErrors, hideError)}
       required={required}
       disabled={disabled || readonly}
       readOnly={readonly}
       value={typeof value === "string" ? value : ""}
       placeholder={placeholder || t(`widgets.${kind}PlaceHolder`)}
-      onChange={(event: React.ChangeEvent<HTMLInputElement>): void =>
+      onChange={(event: ChangeEvent<HTMLInputElement>): void =>
       {
         const updatedValue = event.currentTarget.value;
         onChange(updatedValue === "" ? options.emptyValue : updatedValue);
       }}
-      onBlur={id && onBlur ? (): void =>
-      {
-        onBlur(id, value);
-      } : undefined}
-      onFocus={id && onFocus ? (): void =>
-      {
-        onFocus(id, value);
-      } : undefined}
+      {...createWidgetFocusHandlers(id, value, onFocus, onBlur)}
       rightSection={
         canBrowse ? (
           <ActionIcon
@@ -62,11 +76,10 @@ export default function FileOrDirectoryPickerWidget(props: FileOrDirectoryPicker
             size="lg"
             title={t(`useFileOrDirectoryPicker.${kind}`)}
           >
-            {kind === "file" ? <IconFileSearch stroke={1.5}/> : <IconFolderSearch stroke={1.5}/>}
+            {kind === "file" ? <IconFileSearch stroke={Common.IconStrokeSize}/> : <IconFolderSearch stroke={Common.IconStrokeSize}/>}
           </ActionIcon>
         ) : undefined
       }
-      mb="md"
     />
   );
 }

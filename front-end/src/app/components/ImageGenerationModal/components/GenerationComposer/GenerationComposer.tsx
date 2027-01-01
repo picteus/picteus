@@ -771,7 +771,7 @@ export default function GenerationComposer({
 
   return (
     <Stack h="100%" flex={1} mih={0} gap={0}>
-      <Stack gap="xs" pb="md">
+      <Stack gap="xs" pb="md" style={{ flexShrink: 0 }}>
         {isInitialModelUnavailable === true && initialJob !== undefined && (
           <Alert
             color="orange"
@@ -804,7 +804,7 @@ export default function GenerationComposer({
         )}
       </Stack>
 
-      <Divider/>
+      <Divider style={{ flexShrink: 0 }}/>
 
       <FlexScrollArea mr="calc(var(--mantine-spacing-md) * -1)">
         <Stack gap="md" py="md" pr="md">

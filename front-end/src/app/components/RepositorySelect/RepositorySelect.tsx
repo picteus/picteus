@@ -33,6 +33,7 @@ type RepositorySelectPropsType =
     readonly id?: string;
     readonly label?: string;
     readonly description?: string;
+    readonly error?: string;
     readonly placeholder?: string;
     readonly required?: boolean;
     readonly disabled?: boolean;
@@ -49,6 +50,7 @@ export default function RepositorySelect({
   id,
   label,
   description,
+  error,
   placeholder,
   required,
   disabled,
@@ -114,6 +116,7 @@ export default function RepositorySelect({
           id={id}
           label={label}
           description={description}
+          error={error}
           required={required}
           disabled={disabled}
           mb={mb}

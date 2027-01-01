@@ -25,6 +25,7 @@ type ImagePickerFieldPropsType = {
   readonly id?: string;
   readonly label?: string;
   readonly description?: string;
+  readonly error?: string;
   readonly required?: boolean;
   readonly disabled?: boolean;
   readonly constraints?: ImagePickerConstraintsType;
@@ -43,6 +44,7 @@ export default function ImagePickerField({
   id,
   label,
   description,
+  error,
   required = false,
   disabled = false,
   constraints,
@@ -220,6 +222,7 @@ export default function ImagePickerField({
       id={id}
       label={labelNode}
       description={description}
+      error={error}
       required={required}
       mb="sm"
     >

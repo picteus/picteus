@@ -146,7 +146,7 @@ export default defineConfig(({ mode }) =>
               },
               {
                 name: "rjsf",
-                test: /[\\/]node_modules[\\/](@rjsf|@aokiapp)[\\/]/
+                test: /[\\/]node_modules[\\/]@rjsf[\\/]/
               },
               {
                 name: "react-core",

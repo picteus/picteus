@@ -1,7 +1,16 @@
-import { ReactElement, useMemo } from "react";
-import { Group, Input, NumberInput, Slider, Stack, Text } from "@mantine/core";
-import { WidgetProps } from "@rjsf/utils";
+import { type ReactElement, useMemo } from "react";
+import { Group, Input, NumberInput, Slider, Stack } from "@mantine/core";
+import { type WidgetProps } from "@rjsf/utils";
 
+import { createWidgetFocusHandlers, formatWidgetError } from "./widgetUtils.ts";
+
+
+const VALUE_INPUT_STYLES = {
+  input: {
+    textAlign: "center",
+    fontWeight: 500
+  }
+} as const;
 
 export default function RangeWidget({
   id,
@@ -10,7 +19,6 @@ export default function RangeWidget({
   disabled,
   readonly,
   onChange,
-  onChangeOverride,
   onBlur,
   onFocus,
   schema,
@@ -35,7 +43,7 @@ export default function RangeWidget({
     {
       return schema.multipleOf;
     }
-    if (isInteger)
+    if (isInteger === true)
     {
       return 1;
     }
@@ -53,126 +61,84 @@ export default function RangeWidget({
 
   const decimalScale: number = useMemo(() =>
   {
-    if (isInteger)
+    if (isInteger === true)
     {
       return 0;
     }
     const stepText = stepValue.toString();
-    if (stepText.includes("."))
+    if (stepText.includes(".") === true)
     {
       return stepText.split(".")[1].length;
     }
     return 2;
   }, [ isInteger, stepValue ]);
 
-  const hasCustomMarks = Array.isArray(options.marks);
-
-  const marks = useMemo(() =>
-  {
-    if (Array.isArray(options.marks) === true)
-    {
-      return options.marks;
-    }
-    if (minimumValue === maximumValue)
-    {
-      return [
-        { value: minimumValue }
-      ];
-    }
-    return [
-      { value: minimumValue },
-      { value: maximumValue }
-    ];
-  }, [ maximumValue, minimumValue, options.marks ]);
-
-  const triggerChange = onChangeOverride ?? onChange;
+  const customMarks = Array.isArray(options.marks) === true ? options.marks : undefined;
+  const focusHandlers = createWidgetFocusHandlers(id, value, onFocus, onBlur);
 
   function handleNumberInputChange(updatedValue: string | number): void
   {
     if (updatedValue === "" || updatedValue === undefined || updatedValue === null)
     {
-      triggerChange(options.emptyValue ?? undefined);
+      onChange(options.emptyValue ?? undefined);
       return;
     }
     const numericValue = typeof updatedValue === "number" ? updatedValue : Number(updatedValue);
-    if (!Number.isNaN(numericValue))
+    if (Number.isNaN(numericValue) === false)
     {
-      triggerChange(numericValue);
+      onChange(numericValue);
     }
   }
 
   function handleSliderChange(updatedValue: number): void
   {
-    triggerChange(updatedValue);
-  }
-
-  function handleNumberInputBlur(): void
-  {
-    if (id && onBlur)
-    {
-      onBlur(id, value);
-    }
+    onChange(updatedValue);
   }
 
   function handleSliderChangeEnd(updatedValue: number): void
   {
-    if (id && onBlur)
+    if (id.length > 0 && onBlur !== undefined)
     {
       onBlur(id, updatedValue);
     }
   }
 
-  function handleNumberInputFocus(): void
-  {
-    if (id && onFocus)
-    {
-      onFocus(id, value);
-    }
-  }
-
   function formatSliderLabel(sliderValue: number): string
   {
-    return isInteger ? `${sliderValue}` : sliderValue.toFixed(decimalScale);
+    return isInteger === true ? `${sliderValue}` : sliderValue.toFixed(decimalScale);
   }
 
-  const hasErrors = !hideError && rawErrors !== undefined && rawErrors.length > 0;
-  const errorMessage = hasErrors ? rawErrors.join(", ") : undefined;
+  const errorMessage = formatWidgetError(rawErrors, hideError);
   const numericCurrentValue = typeof value === "number" ? value : undefined;
   const sliderCurrentValue = numericCurrentValue ?? (typeof schema.default === "number" ? schema.default : minimumValue);
-  const fieldLabel = hideLabel ? undefined : (schema.title || label);
+  const fieldLabel = hideLabel === true ? undefined : (schema.title || label);
+  const fieldDescription = typeof options.description === "string" ? options.description : schema.description;
+  const isFieldDisabled = disabled === true || readonly === true;
+
+  const hasHeader = fieldLabel !== undefined || fieldDescription !== undefined;
 
   return (
-    <Input.Wrapper
-      id={id}
-      label={fieldLabel}
-      description={schema.description}
-      error={errorMessage}
-      required={required}
-      className="armt-widget-range"
-      mb="md"
-    >
-      <Group align="flex-start" gap="md" mt="xs" wrap="nowrap">
-        <NumberInput
-          id={id}
-          disabled={disabled || readonly}
-          readOnly={readonly}
-          value={numericCurrentValue ?? ""}
-          onChange={handleNumberInputChange}
-          onBlur={handleNumberInputBlur}
-          onFocus={handleNumberInputFocus}
-          min={minimumValue}
-          max={maximumValue}
-          step={stepValue}
-          decimalScale={decimalScale}
-          allowDecimal={!isInteger}
-          clampBehavior="blur"
-          hideControls={false}
-          w={120}
-        />
-        <Stack flex={1} gap={4} mt={8} mb={hasCustomMarks === true ? 16 : undefined}>
+    <Stack gap={4}>
+      <Group align="center" gap="md" wrap="nowrap">
+        {hasHeader === true && (
+          <Stack gap={2} flex="0 1 42%" miw={0}>
+            {fieldLabel !== undefined && (
+              <Input.Label htmlFor={id} required={required}>
+                {fieldLabel}
+              </Input.Label>
+            )}
+            {fieldDescription !== undefined && (
+              <Input.Description>
+                {fieldDescription}
+              </Input.Description>
+            )}
+          </Stack>
+        )}
+        <Group align="center" gap="sm" flex={1} miw={0} mb={customMarks !== undefined ? "md" : undefined} wrap="nowrap">
           <Slider
             id={`${id}-slider`}
-            disabled={disabled || readonly}
+            flex={1}
+            disabled={isFieldDisabled}
             autoFocus={autofocus}
             value={sliderCurrentValue}
             onChange={handleSliderChange}
@@ -180,23 +146,35 @@ export default function RangeWidget({
             min={minimumValue}
             max={maximumValue}
             step={stepValue}
-            marks={marks}
+            marks={customMarks}
             label={formatSliderLabel}
           />
-          {hasCustomMarks === false && (
-            <Group justify="space-between" gap="xs">
-              <Text size="xs" c="dimmed">
-                {minimumValue}
-              </Text>
-              {maximumValue !== minimumValue && (
-                <Text size="xs" c="dimmed">
-                  {maximumValue}
-                </Text>
-              )}
-            </Group>
-          )}
-        </Stack>
+          <NumberInput
+            id={id}
+            size="xs"
+            disabled={isFieldDisabled}
+            readOnly={readonly}
+            value={numericCurrentValue ?? ""}
+            onChange={handleNumberInputChange}
+            onBlur={focusHandlers.onBlur}
+            onFocus={focusHandlers.onFocus}
+            min={minimumValue}
+            max={maximumValue}
+            step={stepValue}
+            decimalScale={decimalScale}
+            allowDecimal={isInteger === false}
+            clampBehavior="blur"
+            hideControls={false}
+            w={88}
+            styles={VALUE_INPUT_STYLES}
+          />
+        </Group>
       </Group>
-    </Input.Wrapper>
+      {errorMessage !== undefined && (
+        <Input.Error>
+          {errorMessage}
+        </Input.Error>
+      )}
+    </Stack>
   );
 }

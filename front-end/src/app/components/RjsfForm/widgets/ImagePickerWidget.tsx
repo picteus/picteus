@@ -2,9 +2,10 @@ import { ReactElement, useMemo } from "react";
 import { WidgetProps } from "@rjsf/utils";
 
 import ImagePickerField from "../../ImagePickerField/ImagePickerField.tsx";
+import { createWidgetFocusHandlers, formatWidgetError } from "./widgetUtils.ts";
 
 
-export function ImagePickerWidget({
+export default function ImagePickerWidget({
   id,
   value,
   required,
@@ -15,7 +16,9 @@ export function ImagePickerWidget({
   onFocus,
   schema,
   label,
-  hideLabel
+  hideLabel,
+  rawErrors,
+  hideError
 }: WidgetProps): ReactElement
 {
   const isMultiple = schema.type === "array" || Array.isArray(value);
@@ -54,13 +57,13 @@ export function ImagePickerWidget({
       id={id}
       label={hideLabel === true ? undefined : (schema.title || label)}
       description={schema.description}
+      error={formatWidgetError(rawErrors, hideError)}
       required={required}
       disabled={disabled === true || readonly === true}
       constraints={{ countRange: { minimum: minimumCount, maximum: maximumCount } }}
       value={selectedIds}
       onChange={handleChange}
-      onBlur={id && onBlur ? () => onBlur(id, value) : undefined}
-      onFocus={id && onFocus ? () => onFocus(id, value) : undefined}
+      {...createWidgetFocusHandlers(id, value, onFocus, onBlur)}
     />
   );
 }

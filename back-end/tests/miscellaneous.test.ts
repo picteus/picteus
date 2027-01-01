@@ -2218,8 +2218,56 @@ describe("Miscellaneous via application", () =>
         property: "count",
         ui: { widget: "updown" },
         propertySchema: { type: "integer" }
+      },
+      {
+        property: "resolution",
+        ui: { widget: "segmented" },
+        propertySchema: { type: "string" }
+      },
+      {
+        property: "dimensions",
+        ui: { gridCols: 2 },
+        propertySchema: { type: "object" }
+      },
+      {
+        property: "stripMetadata",
+        ui: { widget: "switch" },
+        propertySchema: { type: "boolean" }
       }
     ])).not.toThrow();
+
+    expectInvalidUiProperty(
+      {
+        property: "items",
+        ui: { widget: "segmented" },
+        propertySchema: { type: "array" }
+      },
+      "the widget 'segmented' is not compatible with property type 'array'"
+    );
+    expectInvalidUiProperty(
+      {
+        property: "label",
+        ui: { widget: "switch" },
+        propertySchema: { type: "string" }
+      },
+      "the widget 'switch' is not compatible with property type 'string'"
+    );
+    expectInvalidUiProperty(
+      {
+        property: "dimensions",
+        ui: { gridCols: 0 },
+        propertySchema: { type: "object" }
+      },
+      "it must be a positive integer"
+    );
+    expectInvalidUiProperty(
+      {
+        property: "width",
+        ui: { gridCols: 2 },
+        propertySchema: { type: "integer" }
+      },
+      "the 'gridCols' option is only supported on 'object' properties, not 'integer'"
+    );
   });
 
 });

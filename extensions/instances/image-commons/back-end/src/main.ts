@@ -59,8 +59,9 @@ class ImageCommonsExtension extends PicteusExtension
       const rawFormat: string = parameters["format"];
       const format: ImageFormat = rawFormat.toUpperCase() as ImageFormat;
       const stripMetadata: boolean = parameters["stripMetadata"];
-      const width: number | undefined = parameters["width"];
-      const height: number | undefined = parameters["height"];
+      const dimensions: Record<string, number> | undefined = parameters["dimensions"];
+      const width: number | undefined = dimensions["width"];
+      const height: number | undefined = dimensions["height"];
       const resizeRender: ImageResizeRender | undefined = parameters["resizeRender"];
       if ((width !== undefined || height !== undefined) && stripMetadata === false)
       {

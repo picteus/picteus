@@ -2,6 +2,7 @@ import { type ReactElement } from "react";
 import { type WidgetProps } from "@rjsf/utils";
 
 import CollectionSelect from "../../CollectionSelect/CollectionSelect.tsx";
+import { createWidgetFocusHandlers, formatWidgetError } from "./widgetUtils.ts";
 
 
 export default function CollectionWidget({
@@ -13,7 +14,9 @@ export default function CollectionWidget({
   onChange,
   onBlur,
   onFocus,
-  schema
+  schema,
+  rawErrors,
+  hideError
 }: WidgetProps): ReactElement
 {
   return (
@@ -21,6 +24,7 @@ export default function CollectionWidget({
       id={id}
       label={schema.title}
       description={schema.description}
+      error={formatWidgetError(rawErrors, hideError)}
       required={required}
       disabled={disabled || readonly}
       value={value !== undefined && value !== null ? value.toString() : null}
@@ -35,8 +39,7 @@ export default function CollectionWidget({
           onChange(schema.type === "integer" || schema.type === "number" ? Number(updatedValue) : updatedValue);
         }
       }}
-      onBlur={id && onBlur ? () => onBlur(id, value) : undefined}
-      onFocus={id && onFocus ? () => onFocus(id, value) : undefined}
+      {...createWidgetFocusHandlers(id, value, onFocus, onBlur)}
     />
   );
 }

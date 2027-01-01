@@ -1,11 +1,12 @@
-.content
+.content:global(.mantine-Modal-content)
 {
   display: flex;
   flex-direction: column;
   max-height: calc(100dvh - var(--modal-y-offset, 5dvh) * 2);
+  overflow: hidden;
 }
 
-.contentFullHeight
+.contentFullHeight:global(.mantine-Modal-content)
 {
   height: calc(100dvh - var(--modal-y-offset, 5dvh) * 2);
 }
@@ -44,7 +45,7 @@
   }
 }
 
-.body
+.body:global(.mantine-Modal-body)
 {
   position: relative;
   display: grid;
@@ -163,4 +164,13 @@
 .overlayLayerFullBody
 {
   grid-row: 1 / -1;
+}
+
+.childFullScreen
+{
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
 }

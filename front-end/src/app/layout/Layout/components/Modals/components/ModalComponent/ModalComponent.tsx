@@ -97,7 +97,11 @@ function ModalChild({ component, fullScreen, isPadded, isHidden }: ModalChildTyp
   }, [ focusRef, isHidden ]);
 
   return (
-    <Box ref={focusRef} h={fullScreen ? "100%" : undefined} p={isPadded ? "md" : undefined}>
+    <Box
+      ref={focusRef}
+      className={fullScreen ? style.childFullScreen : undefined}
+      p={isPadded ? "md" : undefined}
+    >
       {component}
     </Box>
   );

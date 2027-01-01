@@ -1,6 +1,6 @@
-import { useMemo } from "react";
-import { Group, MultiSelect, MultiSelectProps, Stack, Text } from "@mantine/core";
-import { WidgetProps } from "@rjsf/utils";
+import { type ReactElement, useMemo } from "react";
+import { Group, MultiSelect, type MultiSelectProps, Stack, Text } from "@mantine/core";
+import { type WidgetProps } from "@rjsf/utils";
 import { useTranslation } from "react-i18next";
 
 import { ExtensionImageTag } from "@picteus/ws-client";
@@ -8,11 +8,24 @@ import { ExtensionImageTag } from "@picteus/ws-client";
 import { useExtensions, useTags } from "app/hooks";
 import { ExtensionIcon } from "app/components";
 
+import { createWidgetFocusHandlers, formatWidgetError } from "./widgetUtils.ts";
 
-export default function TagWidget(props: WidgetProps)
+
+export default function TagWidget({
+  id,
+  value,
+  required,
+  disabled,
+  readonly,
+  onChange,
+  onBlur,
+  onFocus,
+  schema,
+  rawErrors,
+  hideError
+}: WidgetProps): ReactElement
 {
   const [ t ] = useTranslation();
-  const { id, value, required, disabled, readonly, onChange, onBlur, onFocus, schema } = props;
   const { data: tags = [] } = useTags();
   const { data: extensions = [] } = useExtensions();
 
@@ -28,7 +41,7 @@ export default function TagWidget(props: WidgetProps)
 
   const selectData = useMemo(() =>
   {
-    return tags.map((tag) => ({
+    return tags.map(tag => ({
       value: JSON.stringify({ id: tag.id, value: tag.value }),
       label: tag.value
     }));
@@ -94,33 +107,32 @@ export default function TagWidget(props: WidgetProps)
       id={id}
       label={schema.title}
       description={schema.description}
+      error={formatWidgetError(rawErrors, hideError)}
       required={required}
       disabled={disabled || readonly}
       value={currentValue}
-      onChange={(values) =>
+      onChange={values =>
       {
-        const parsedValues = values.map(val =>
+        const parsedValues = values.map(rawValue =>
         {
           try
           {
-            return JSON.parse(val).value;
+            return JSON.parse(rawValue).value;
           }
           catch
           {
-            return val;
+            return rawValue;
           }
         });
         const uniqueValues = Array.from(new Set(parsedValues));
         onChange(uniqueValues.length > 0 ? uniqueValues : undefined);
       }}
-      onBlur={id && onBlur ? () => onBlur(id, value) : undefined}
-      onFocus={id && onFocus ? () => onFocus(id, value) : undefined}
+      {...createWidgetFocusHandlers(id, value, onFocus, onBlur)}
       data={selectData}
       renderOption={renderSelectOption}
       searchable
       placeholder={t("widgets.tagsPlaceHolder")}
       clearable
-      mb="md"
     />
   );
 }

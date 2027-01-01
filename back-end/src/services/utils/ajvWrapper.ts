@@ -161,8 +161,10 @@ export const perWidgetSupportedTypes: Record<string, string[]> =
 
     // Standard & theme widgets
     radio: [ "string", "number", "integer", "boolean" ],
+    segmented: [ "string", "number", "integer", "boolean" ],
     checkboxes: [ "array" ],
     checkbox: [ "boolean" ],
+    switch: [ "boolean" ],
     range: [ "integer", "number" ],
     updown: [ "integer", "number" ],
     rating: [ "integer", "number" ],
@@ -416,6 +418,25 @@ export function checkUiProperties(uiProperties: UIProperty[]): void
           if (typeof inline !== "boolean")
           {
             parametersChecker.throwBadParameter(`${uiPropertyName}.inline on '${uiProperty.property}'`, inline, "it must be a boolean");
+          }
+          break;
+        }
+        case "gridCols":
+        {
+          const gridCols = ui.gridCols;
+          if (typeof gridCols !== "number" || Number.isInteger(gridCols) === false || gridCols < 1)
+          {
+            parametersChecker.throwBadParameter(`${uiPropertyName}.gridCols on '${uiProperty.property}'`, gridCols, "it must be a positive integer");
+          }
+          const propertySchema = uiProperty.propertySchema;
+          if (propertySchema !== undefined && propertySchema.type !== undefined)
+          {
+            const rawType = propertySchema.type;
+            const normalizedTypes = (Array.isArray(rawType) ? rawType : [ rawType ]).filter((aType: string) => aType !== "null");
+            if (normalizedTypes.length > 0 && normalizedTypes.includes("object") === false)
+            {
+              parametersChecker.throwBadParameter(`${uiPropertyName}.gridCols on '${uiProperty.property}'`, gridCols, `the 'gridCols' option is only supported on 'object' properties, not '${rawType}'`);
+            }
           }
           break;
         }

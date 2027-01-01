@@ -32,6 +32,7 @@ type CollectionSelectPropsType = {
   readonly id?: string;
   readonly label?: string;
   readonly description?: string;
+  readonly error?: string;
   readonly placeholder?: string;
   readonly required?: boolean;
   readonly disabled?: boolean;
@@ -47,6 +48,7 @@ export default function CollectionSelect({
   id,
   label,
   description,
+  error,
   placeholder,
   required,
   disabled,
@@ -128,6 +130,7 @@ export default function CollectionSelect({
       id={id}
       label={label}
       description={description}
+      error={error}
       placeholder={placeholder ?? t("widgets.collectionPlaceHolder")}
       leftSection={selectedCollection !== undefined ? <CollectionIcon collection={selectedCollection}/> : undefined}
       renderOption={renderSelectOption}

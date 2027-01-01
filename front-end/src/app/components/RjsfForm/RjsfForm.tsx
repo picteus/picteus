@@ -1,38 +1,74 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ErrorBoundary } from "react-error-boundary";
-import { withTheme } from "@rjsf/core";
-// TODO: upgrade to rjsf v6.8.0 and use the "@rjsf/mantine" module instead of "@aokiapp/rjsf-mantine-theme"
-// import { Theme as MantineTheme } from "@rjsf/mantine";
-import { Theme as MantineTheme } from "@aokiapp/rjsf-mantine-theme";
+import { type ReactElement, useEffect, useMemo, useRef, useState } from "react";
+import { Checkbox, createTheme, MantineThemeProvider, Switch, Text, Textarea } from "@mantine/core";
+import { ErrorBoundary, type FallbackProps } from "react-error-boundary";
+import { useTranslation } from "react-i18next";
+import Form, { Widgets as MantineWidgets } from "@rjsf/mantine";
 import validator from "@rjsf/validator-ajv8";
-import { createSchemaUtils, getDefaultFormState, RegistryWidgetsType, RJSFSchema, UiSchema } from "@rjsf/utils";
-import "@mantine/core/styles.css";
-import "@mantine/dates/styles.css";
-import "@mantine/dropzone/styles.css";
+import {
+  createSchemaUtils,
+  type PartialTemplatesType,
+  type RegistryWidgetsType,
+  type RJSFSchema,
+  type UiSchema
+} from "@rjsf/utils";
 
 import { GENERATION_PARAMETER_ROLES_SET, GenerationParameterRole } from "@picteus/shared-core";
-
 import { JsonType } from "types";
-import RepositoryWidget from "./widgets/RepositoryWidget.tsx";
-import CollectionWidget from "./widgets/CollectionWidget.tsx";
-import TagWidget from "./widgets/TagWidget.tsx";
-import FilePickerWidget from "./widgets/FilePickerWidget.tsx";
-import DirectoryPickerWidget from "./widgets/DirectoryPickerWidget.tsx";
-import RangeWidget from "./widgets/RangeWidget.tsx";
-import SelectWidget from "./widgets/SelectWidget.tsx";
-import { ImagePickerWidget } from "./widgets/ImagePickerWidget.tsx";
+
+import {
+  CheckboxWidget,
+  CollectionWidget,
+  DirectoryPickerWidget,
+  FilePickerWidget,
+  ImagePickerWidget,
+  RadioWidget,
+  RangeWidget,
+  RepositoryWidget,
+  SegmentedWidget,
+  SwitchWidget,
+  TagWidget
+} from "./widgets";
+import ObjectFieldTemplate from "./templates/ObjectFieldTemplate.tsx";
+
+import "@mantine/dates/styles.css";
 
 
-type RsfjFormType = {
-  initialFormData?: object;
-  schema: RJSFSchema;
-  uiSchema?: UiSchema;
-  autoFocus?: boolean;
-  onChange: (formData: object) => void;
-  onValidationChange?: (isValid: boolean) => void;
+type RjsfFormPropsType = {
+  readonly initialFormData?: object;
+  readonly schema: RJSFSchema;
+  readonly uiSchema?: UiSchema;
+  readonly autoFocus?: boolean;
+  readonly onChange: (formData: object) => void;
+  readonly onValidationChange?: (isValid: boolean) => void;
 };
 
-const uiPropertyKeys = [ "ui", "ui.widget", "ui:widget" ] as const;
+const UI_PROPERTY_KEYS = [ "ui", "ui.widget", "ui:widget" ] as const;
+const DEFAULT_TEXTAREA_ROWS = 5;
+const MAXIMUM_CHIP_ENUM_OPTIONS = 4;
+const AUTO_FOCUS_DELAY_MS = 100;
+const AUTO_FOCUS_INPUT_SELECTOR = "input.mantine-TextInput-input, textarea";
+
+const MEDIUM_LABEL_STYLES = {
+  label: {
+    fontWeight: 500
+  }
+} as const;
+
+const RJSF_MANTINE_THEME = createTheme({
+  components: {
+    Checkbox: Checkbox.extend({
+      styles: MEDIUM_LABEL_STYLES
+    }),
+    Switch: Switch.extend({
+      styles: MEDIUM_LABEL_STYLES
+    }),
+    Textarea: Textarea.extend({
+      defaultProps: {
+        rows: DEFAULT_TEXTAREA_ROWS
+      }
+    })
+  }
+});
 
 const RJSF_WIDGETS: RegistryWidgetsType =
   {
@@ -43,8 +79,16 @@ const RJSF_WIDGETS: RegistryWidgetsType =
     file: FilePickerWidget,
     directory: DirectoryPickerWidget,
     range: RangeWidget,
-    aspectRatio: SelectWidget,
-    Select: SelectWidget
+    segmented: SegmentedWidget,
+    switch: SwitchWidget,
+    CheckboxWidget,
+    RadioWidget,
+    aspectRatio: MantineWidgets.SelectWidget
+  };
+
+const RJSF_TEMPLATES: PartialTemplatesType =
+  {
+    ObjectFieldTemplate
   };
 
 const BUILTIN_RJSF_WIDGETS: ReadonlySet<string> = new Set<string>([
@@ -78,7 +122,7 @@ function isSupportedRjsfWidget(widgetName: string): boolean
 function extractPropertyUi(childProperty: JsonType): JsonType
 {
   let ui: JsonType = undefined;
-  for (const uiPropertyKey of uiPropertyKeys)
+  for (const uiPropertyKey of UI_PROPERTY_KEYS)
   {
     const propertyValue = childProperty[uiPropertyKey];
     if (propertyValue !== undefined)
@@ -158,15 +202,63 @@ function normalizeNumericSchemaType(schemaNode: JsonType): void
   }
 }
 
-// Extracts UI options for either a single child schema or an array of schemas, preserving positional entries ("{}") so RJSF's MultiSchemaField and tuple items align by index
+// Counts options for a scalar single-choice enum ("enum" or "oneOf" of "const" entries), returning undefined otherwise
+function countSingleChoiceEnumOptions(schemaNode: JsonType): number | undefined
+{
+  if (schemaNode.type === "array")
+  {
+    return undefined;
+  }
+  if (Array.isArray(schemaNode.enum) === true)
+  {
+    return schemaNode.enum.length;
+  }
+  if (
+    Array.isArray(schemaNode.oneOf) === true
+    && schemaNode.oneOf.length > 0
+    && schemaNode.oneOf.every((branch: unknown) => isPlainObject(branch) === true && "const" in branch) === true
+  )
+  {
+    return schemaNode.oneOf.length;
+  }
+  return undefined;
+}
+
+// Infers a default widget when neither an explicit "ui.widget" nor a semantic role determines one
+function inferDefaultWidget(schemaNode: JsonType): string | undefined
+{
+  const enumOptionCount = countSingleChoiceEnumOptions(schemaNode);
+  if (enumOptionCount !== undefined && enumOptionCount >= 1 && enumOptionCount <= MAXIMUM_CHIP_ENUM_OPTIONS)
+  {
+    return "radio";
+  }
+  if (
+    schemaNode.type === "boolean"
+    && schemaNode.enum === undefined
+    && schemaNode.oneOf === undefined
+    && schemaNode.anyOf === undefined
+  )
+  {
+    return "switch";
+  }
+  return undefined;
+}
+
+// Extracts UI options for an array of child schemas, preserving positional entries ("{}") so RJSF's MultiSchemaField and tuple items align by index
+function extractUiSchemaArray(schemaArray: JsonType[]): UiSchema[] | undefined
+{
+  const extracted = schemaArray.map((entry: JsonType) => extractUiSchemaRecursive(entry, false));
+  return extracted.some((entry: UiSchema | undefined) => entry !== undefined) === true
+    ? extracted.map((entry: UiSchema | undefined) => entry ?? {})
+    : undefined;
+}
+
+// Extracts UI options for either a single child schema or an array of schemas
 function extractChildUiSchema(schemaOrArray: JsonType): UiSchema | UiSchema[] | undefined
 {
   if (Array.isArray(schemaOrArray) === true)
   {
-    const extracted = schemaOrArray.map((entry: JsonType) => extractUiSchemaRecursive(entry, false));
-    return extracted.some((entry: UiSchema | undefined) => entry !== undefined) === true
-      ? extracted.map((entry: UiSchema | undefined) => entry ?? {})
-      : undefined;
+    return extractUiSchemaArray(schemaOrArray);
   }
   return extractUiSchemaRecursive(schemaOrArray, false);
 }
@@ -195,11 +287,21 @@ function extractUiSchemaRecursive(schemaNode: JsonType, isRoot: boolean): UiSche
       isExplicitWidgetValid === false && semanticRole !== undefined
         ? inferWidgetFromRole(semanticRole, schemaNode)
         : undefined;
-    const effectiveWidgetName = isExplicitWidgetValid === true ? explicitWidgetName : inferredWidgetName;
+    const defaultWidgetName =
+      isExplicitWidgetValid === false && inferredWidgetName === undefined
+        ? inferDefaultWidget(schemaNode)
+        : undefined;
+    const effectiveWidgetName = isExplicitWidgetValid === true
+      ? explicitWidgetName
+      : (inferredWidgetName ?? defaultWidgetName);
     const sanitizedOptions: JsonType = isPlainObject(ui) === true ? { ...ui } : {};
     if (effectiveWidgetName !== undefined)
     {
       nodeUiSchema["ui:widget"] = effectiveWidgetName;
+      if (effectiveWidgetName === "textarea" && typeof sanitizedOptions.rows !== "number")
+      {
+        sanitizedOptions.rows = DEFAULT_TEXTAREA_ROWS;
+      }
       if (Object.keys(sanitizedOptions).length > 0)
       {
         nodeUiSchema["ui:options"] = sanitizedOptions;
@@ -227,12 +329,21 @@ function extractUiSchemaRecursive(schemaNode: JsonType, isRoot: boolean): UiSche
     }
   }
 
-  for (const nestedKey of [ "items", "oneOf", "anyOf" ] as const)
+  const itemsUiSchema = extractChildUiSchema(schemaNode.items);
+  if (itemsUiSchema !== undefined)
   {
-    const nestedUiSchema = extractChildUiSchema(schemaNode[nestedKey]);
-    if (nestedUiSchema !== undefined)
+    nodeUiSchema.items = itemsUiSchema;
+  }
+
+  for (const unionKey of [ "oneOf", "anyOf" ] as const)
+  {
+    if (Array.isArray(schemaNode[unionKey]) === true)
     {
-      nodeUiSchema[nestedKey] = nestedUiSchema;
+      const unionUiSchema = extractUiSchemaArray(schemaNode[unionKey]);
+      if (unionUiSchema !== undefined)
+      {
+        nodeUiSchema[unionKey] = unionUiSchema;
+      }
     }
   }
 
@@ -324,18 +435,18 @@ export function extractSchemaAndUiSchema(parameters: object): {
   return { schema: flattenedSchema, uiSchema };
 }
 
-function ErrorFallback({ error })
+function ErrorFallback({ error }: FallbackProps): ReactElement
 {
+  const [ t ] = useTranslation();
+  const errorMessage = error instanceof Error ? error.message : String(error);
   return (
-    <div role="alert">
-      Internal error: <span style={{ color: "red" }}>{error.message}</span>
-    </div>
+    <Text role="alert" size="sm" c="red">
+      {t("rjsfForm.internalError", { message: errorMessage })}
+    </Text>
   );
 }
 
-// We use the standard AJV8 validator without in-place mutation options (such as removeAdditional or useDefaults). Those mutative options delete and re-assign properties during schema branch evaluations, which corrupts compound schemas like oneOf and anyOf when users interact with the form.
-const Form = withTheme(MantineTheme);
-
+// Sanitizes stored data against schema constraints without mutative AJV options (such as removeAdditional or useDefaults), which corrupt compound schemas like oneOf and anyOf during branch evaluations.
 function sanitizeStoredDataAgainstSchema(
   candidateData: JsonType,
   schema: RJSFSchema
@@ -369,7 +480,7 @@ function sanitizeStoredDataAgainstSchema(
   return clonedData;
 }
 
-// Sanitizes the initial form data by populating missing defaults and pruning unattended properties. Stored form data (such as extension settings or command parameters) may contain obsolete keys from previous versions, invalid types from schema revisions, or miss new properties. We first sanitize candidate properties against schema constraints, populate defaults using RJSF's engine, retrieve the schema matching the active branch, and recursively filter out any keys not declared in the schema's path tree without resorting to destructive AJV in-place mutations.
+// Sanitizes the initial form data by populating missing defaults and pruning unrecognized properties. Stored form data (such as extension settings or command parameters) may contain obsolete keys from previous versions, invalid types from schema revisions, or miss new properties. We first sanitize candidate properties against schema constraints, populate defaults using RJSF's engine, and omit extra keys without resorting to destructive AJV in-place mutations.
 function cleanFormDataWithSchema(
   formData: object | undefined,
   schema: RJSFSchema
@@ -380,43 +491,13 @@ function cleanFormDataWithSchema(
     return undefined;
   }
   const sanitizedFormData = sanitizeStoredDataAgainstSchema(formData as JsonType, schema);
-  const schemaUtils = createSchemaUtils(validator, schema);
-  const withDefaults = getDefaultFormState(validator, schema, sanitizedFormData, schema);
-  if (withDefaults === undefined || typeof withDefaults !== "object")
+  const schemaUtils = createSchemaUtils({ validator }, schema);
+  const withDefaults = schemaUtils.getDefaultFormState(schema, sanitizedFormData);
+  if (withDefaults === undefined || withDefaults === null || typeof withDefaults !== "object")
   {
-    return withDefaults;
+    return withDefaults as object | undefined;
   }
-  // We resolve the schema for the active branch and build the corresponding path hierarchy
-  const retrievedSchema = schemaUtils.retrieveSchema(schema, withDefaults);
-  const pathSchema = schemaUtils.toPathSchema(retrievedSchema, "", withDefaults);
-
-  // We recursively walk the path schema to keep only recognized properties
-  function filterByPathSchema(currentData: JsonType, currentPathSchema: JsonType): JsonType
-  {
-    if (currentData === null || currentData === undefined || typeof currentData !== "object")
-    {
-      return currentData;
-    }
-    if (Array.isArray(currentData))
-    {
-      return currentData.map((item: JsonType, itemIndex: number) =>
-      {
-        const childPathSchema = currentPathSchema[itemIndex] ?? currentPathSchema[0];
-        return childPathSchema ? filterByPathSchema(item, childPathSchema) : item;
-      });
-    }
-    const result: Record<string, JsonType> = {};
-    for (const propertyKey in currentData)
-    {
-      if (propertyKey in currentPathSchema && propertyKey !== "$name")
-      {
-        result[propertyKey] = filterByPathSchema(currentData[propertyKey], currentPathSchema[propertyKey]);
-      }
-    }
-    return result;
-  }
-
-  return filterByPathSchema(withDefaults as JsonType, pathSchema as JsonType);
+  return schemaUtils.omitExtraData(schema, withDefaults) as object | undefined;
 }
 
 // Ensures boolean schema properties default to false when undefined and normalizes float and double types to number
@@ -462,9 +543,9 @@ export default function RjsfForm({
   autoFocus = true,
   onChange,
   onValidationChange
-}: RsfjFormType)
+}: RjsfFormPropsType): ReactElement
 {
-  const formRef = useRef(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
 
   const withBooleanDefaultValueSchema = useMemo<RJSFSchema>(() =>
   {
@@ -477,7 +558,7 @@ export default function RjsfForm({
     return cleanFormDataWithSchema(initialFormData, withBooleanDefaultValueSchema);
   }, [ initialFormData, withBooleanDefaultValueSchema ]);
 
-  const [ formData, setFormData ] = useState(cleanedInitialFormData);
+  const [ formData, setFormData ] = useState<object | undefined>(cleanedInitialFormData);
 
   useEffect(() =>
   {
@@ -498,34 +579,40 @@ export default function RjsfForm({
     {
       return;
     }
-    const firstInput = formRef?.current?.formElement?.current?.querySelector(
-      "input.mantine-TextInput-input, textarea"
-    ) as HTMLElement | null;
-    if (firstInput)
+    const firstInput = containerRef.current?.querySelector<HTMLElement>(AUTO_FOCUS_INPUT_SELECTOR);
+    if (firstInput !== null && firstInput !== undefined)
     {
-      setTimeout(() =>
+      const timeoutId = window.setTimeout(() =>
       {
         firstInput.focus();
-      }, 100);
+      }, AUTO_FOCUS_DELAY_MS);
+      return (): void =>
+      {
+        window.clearTimeout(timeoutId);
+      };
     }
-  }, [ formRef, autoFocus ]);
+  }, [ autoFocus ]);
 
   return (
     <ErrorBoundary FallbackComponent={ErrorFallback}>
-      <Form
-        ref={formRef}
-        schema={withBooleanDefaultValueSchema}
-        formData={formData}
-        uiSchema={uiSchema}
-        validator={validator}
-        omitExtraData={true}
-        liveOmit={true}
-        onChange={(event) => setFormData(event.formData)}
-        widgets={RJSF_WIDGETS}
-      >
-        {/* This prevents the default "Submit" button from being displayed */}
-        <div></div>
-      </Form>
+      <MantineThemeProvider inherit theme={RJSF_MANTINE_THEME}>
+        <div ref={containerRef}>
+          <Form
+            schema={withBooleanDefaultValueSchema}
+            initialFormData={cleanedInitialFormData}
+            uiSchema={uiSchema}
+            validator={validator}
+            omitExtraData={true}
+            liveOmit="onChange"
+            onChange={event => setFormData(event.formData as object | undefined)}
+            widgets={RJSF_WIDGETS}
+            templates={RJSF_TEMPLATES}
+          >
+            {/* This prevents the default "Submit" button from being displayed */}
+            <div></div>
+          </Form>
+        </div>
+      </MantineThemeProvider>
     </ErrorBoundary>
   );
 }
