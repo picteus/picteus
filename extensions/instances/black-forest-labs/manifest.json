@@ -1,0 +1,88 @@
+{
+  "$schema": "https://picteus.github.io/picteus/jsonschema/manifest-v7.schema.json",
+  "id": "black-forest-labs",
+  "version": "0.1.0",
+  "name": "Black Forest Labs",
+  "description": "Accesses Black Forest Labs FLUX AI image generation, editing, inpainting, and outpainting features.",
+  "categories": [
+    "generation"
+  ],
+  "author": "KoppaSoft",
+  "runtimes": [
+    {
+      "environment": "node"
+    }
+  ],
+  "instructions": [
+    {
+      "events": [
+        "process.started",
+        "image.created",
+        "image.updated",
+        "image.computeTags",
+        "image.computeFeatures",
+        "image.generate"
+      ],
+      "throttlingPolicies": [
+        {
+          "events": [
+            "image.created",
+            "image.updated",
+            "image.computeTags",
+            "image.computeFeatures",
+            "image.generate"
+          ],
+          "maximumCount": 4
+        }
+      ],
+      "capabilities": [
+        {
+          "id": "image.tags"
+        },
+        {
+          "id": "image.features"
+        },
+        {
+          "id": "image.generation"
+        }
+      ],
+      "execution": {
+        "executable": "${node}",
+        "arguments": [
+          "./dist/main.js"
+        ]
+      }
+    }
+  ],
+  "settings": {
+    "type": "object",
+    "properties": {
+      "apiKey": {
+        "type": "string",
+        "title": "API Key",
+        "description": "The API key used when interacting with Black Forest Labs.",
+        "ui": {
+          "widget": "password"
+        }
+      },
+      "endpoint": {
+        "type": "string",
+        "title": "API Endpoint",
+        "description": "The Black Forest Labs API cluster region to target.",
+        "enum": [
+          "global",
+          "eu",
+          "us"
+        ],
+        "default": "global",
+        "ui": {
+          "widget": "radio",
+          "inline": true
+        }
+      }
+    },
+    "required": [
+      "apiKey"
+    ]
+  }
+}
