@@ -91,6 +91,7 @@ import {
   ExtensionSettings,
   ExtensionState,
   FieldLengths,
+  FileNameCollisionStrategy,
   fileUrlSchema,
   GenerationJob,
   GenerationJobCompletedReport,
@@ -1972,6 +1973,14 @@ export class RepositoryController
     required: false,
     example: "relative/path"
   })
+  @ApiQuery({
+    name: "collisionStrategy",
+    description: "Indicates how to handle a file name collision in the target directory",
+    enum: FileNameCollisionStrategy,
+    enumName: "FileNameCollisionStrategy",
+    required: false,
+    example: FileNameCollisionStrategy.Fail
+  })
   @ApiResponse(
     {
       status: OK,
@@ -1980,9 +1989,9 @@ export class RepositoryController
     }
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.RepositoryWrite ]))
-  async renameImage(@Param("id") id: RepositoryIdType, @Query("imageId") imageId: ImageIdType, @Query("nameWithoutExtension") nameWithoutExtension: string, @Query("relativeDirectoryPath") relativeDirectoryPath: string | undefined): Promise<Image>
+  async renameImage(@Param("id") id: RepositoryIdType, @Query("imageId") imageId: ImageIdType, @Query("nameWithoutExtension") nameWithoutExtension: string, @Query("relativeDirectoryPath") relativeDirectoryPath: string | undefined, @Query("collisionStrategy") collisionStrategy: FileNameCollisionStrategy | undefined): Promise<Image>
   {
-    return await this.repositoryService.renameImage(id, imageId, nameWithoutExtension, relativeDirectoryPath);
+    return await this.repositoryService.renameImage(id, imageId, nameWithoutExtension, relativeDirectoryPath, collisionStrategy);
   }
 
   @Post(":id/storeImage")
@@ -2008,6 +2017,14 @@ export class RepositoryController
     pattern: "^[^<>:,?\"*|]+$",
     required: false,
     example: "relative/path"
+  })
+  @ApiQuery({
+    name: "collisionStrategy",
+    description: "Indicates how to handle a file name collision in the target directory",
+    enum: FileNameCollisionStrategy,
+    enumName: "FileNameCollisionStrategy",
+    required: false,
+    example: FileNameCollisionStrategy.Rename
   })
   @ApiExtraModels(ApplicationMetadata)
   @ApiQuery({
@@ -2062,9 +2079,9 @@ export class RepositoryController
   )
   @CheckPolicies(withOneOfPolicies([ ApiScope.RepositoryStoreImage ]))
   @Throttle({ default: { ttl: 1_000, limit: 10 } })
-  async storeImage(@Param("id") id: RepositoryIdType, @Query("nameWithoutExtension") nameWithoutExtension: string | undefined, @Query("relativeDirectoryPath") relativeDirectoryPath: string | undefined, @Query("applicationMetadata"/*, StringifiedJsonPipeTransform<ApplicationMetadata>*/) applicationMetadata: /*ApplicationMetadata*/string | undefined, @Query("parentId") parentId: ImageIdType | undefined, @Query("sourceUrl") sourceUrl: string | undefined, @Query("inceptionDate", new ParseIntPipe({ optional: true })) inceptionDate: number | undefined, @Body() buffer: Buffer): Promise<Image>
+  async storeImage(@Param("id") id: RepositoryIdType, @Query("nameWithoutExtension") nameWithoutExtension: string | undefined, @Query("relativeDirectoryPath") relativeDirectoryPath: string | undefined, @Query("collisionStrategy") collisionStrategy: FileNameCollisionStrategy | undefined, @Query("applicationMetadata"/*, StringifiedJsonPipeTransform<ApplicationMetadata>*/) applicationMetadata: /*ApplicationMetadata*/string | undefined, @Query("parentId") parentId: ImageIdType | undefined, @Query("sourceUrl") sourceUrl: string | undefined, @Query("inceptionDate", new ParseIntPipe({ optional: true })) inceptionDate: number | undefined, @Body() buffer: Buffer): Promise<Image>
   {
-    return await this.repositoryService.storeImage(id, buffer, nameWithoutExtension, relativeDirectoryPath, applicationMetadata, parentId, sourceUrl, inceptionDate);
+    return await this.repositoryService.storeImage(id, buffer, nameWithoutExtension, relativeDirectoryPath, collisionStrategy, applicationMetadata, parentId, sourceUrl, inceptionDate);
   }
 
 }

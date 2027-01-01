@@ -1249,6 +1249,7 @@ describe("Image with module", () =>
         name,
         undefined,
         undefined,
+        undefined,
         parentId,
         undefined,
         undefined,
@@ -2570,7 +2571,7 @@ describe("Image with module", () =>
           new ApplicationMetadataItem(extension1Id, value1Recipe),
           new ApplicationMetadataItem(extension2Id, value2, value2Generation)
         ];
-      const image = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata(expectedItems)), undefined, undefined, undefined, fs.readFileSync(base.imageFeeder.getImageFilePath(base.imageFeeder.pngImageFileName)));
+      const image = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, undefined, JSON.stringify(new ApplicationMetadata(expectedItems)), undefined, undefined, undefined, fs.readFileSync(base.imageFeeder.getImageFilePath(base.imageFeeder.pngImageFileName)));
       storedImageId = image.id;
 
       // We copy the stored image into the watched repository so file discovery ingests it.
@@ -2635,7 +2636,7 @@ describe("Image with module", () =>
       {
         await expect(async () =>
         {
-          await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(invalidPayload), undefined, undefined, undefined, base.imageFeeder.readImage(base.imageFeeder.pngImageFileName));
+          await base.getRepositoryController().storeImage(repository.id, undefined, undefined, undefined, JSON.stringify(invalidPayload), undefined, undefined, undefined, base.imageFeeder.readImage(base.imageFeeder.pngImageFileName));
         }).rejects.toThrow(invalidSchemaError);
       }
 

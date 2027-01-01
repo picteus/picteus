@@ -13,6 +13,7 @@ import {
   ExtensionImageFeatureName,
   ExtensionImageTag,
   FieldLengths,
+  FileNameCollisionStrategy,
   fileWithProtocol,
   Image,
   ImageFeatureFormat,
@@ -588,11 +589,12 @@ export class RepositoryService implements OnModuleInit, OnModuleDestroy
     }));
   }
 
-  async renameImage(id: string, imageId: string, nameWithoutExtension: string, relativeDirectoryPath: string | undefined): Promise<Image>
+  async renameImage(id: string, imageId: string, nameWithoutExtension: string, relativeDirectoryPath: string | undefined, collisionStrategy: FileNameCollisionStrategy = FileNameCollisionStrategy.Fail): Promise<Image>
   {
-    logger.info(`Renaming the image with id '${id}' to '${nameWithoutExtension}'${relativeDirectoryPath === undefined ? "" : ` with the relative directory path '${relativeDirectoryPath}'`}`);
+    logger.info(`Renaming the image with id '${id}' to '${nameWithoutExtension}'${relativeDirectoryPath === undefined ? "" : ` with the relative directory path '${relativeDirectoryPath}'`} using the '${collisionStrategy}' collision strategy`);
     parametersChecker.checkString("nameWithoutExtension", nameWithoutExtension, FieldLengths.l512, StringNature.FileSystemFileName);
     parametersChecker.checkString("relativeDirectoryPath", relativeDirectoryPath, FieldLengths.l4k, StringNature.FileSystemRelativeDirectoryPath, true, true);
+    parametersChecker.checkEnum("collisionStrategy", collisionStrategy, FileNameCollisionStrategy, true);
 
     const repository = await this.getRepository(id);
     RepositoryService.checkOperable(repository);
@@ -610,14 +612,22 @@ export class RepositoryService implements OnModuleInit, OnModuleDestroy
     const currentExtension = path.extname(currentFilePath);
     const repositoryDirectoryPath = toFilePath(repository.url);
     const futureDirectoryPath = relativeDirectoryPath === undefined ? repositoryDirectoryPath : path.join(repositoryDirectoryPath, relativeDirectoryPath);
-    const futureFilePath = path.join(futureDirectoryPath, `${nameWithoutExtension}${currentExtension}`);
+    let futureFilePath = path.join(futureDirectoryPath, `${nameWithoutExtension}${currentExtension}`);
     if (futureFilePath === currentFilePath)
     {
       parametersChecker.throwBadParameterError("The image file path is the same as the current one");
     }
     if (fs.existsSync(futureFilePath) === true)
     {
-      parametersChecker.throwBadParameterError("There is already a file with the same name in the repository");
+      const isSameFile = fs.statSync(currentFilePath).ino === fs.statSync(futureFilePath).ino;
+      if (isSameFile === false)
+      {
+        if (collisionStrategy === FileNameCollisionStrategy.Fail)
+        {
+          parametersChecker.throwBadParameterError("There is already a file with the same name in the repository");
+        }
+        futureFilePath = this.resolveUniqueFilePath(futureDirectoryPath, nameWithoutExtension, currentExtension);
+      }
     }
 
     const imageService = this.moduleRef.get(ImageService);
@@ -634,17 +644,18 @@ export class RepositoryService implements OnModuleInit, OnModuleDestroy
     return await imageService.get(imageId);
   }
 
-  async storeImage(id: string, buffer: Buffer, nameWithoutExtension?: string, relativeDirectoryPath?: string, applicationMetadata?: string, parentId?: string, sourceUrl?: string, inceptionDate?: number): Promise<Image>
+  async storeImage(id: string, buffer: Buffer, nameWithoutExtension?: string, relativeDirectoryPath?: string, collisionStrategy: FileNameCollisionStrategy = FileNameCollisionStrategy.Rename, applicationMetadata?: string, parentId?: string, sourceUrl?: string, inceptionDate?: number): Promise<Image>
   {
     const actualNameWithoutExtension = nameWithoutExtension === undefined ? `image-${randomUUID()}` : nameWithoutExtension;
     const actualInceptionDate = inceptionDate === undefined ? undefined : new Date(inceptionDate);
-    logger.info(`Storing an image with name '${actualNameWithoutExtension}' in the the repository with id '${id}'${relativeDirectoryPath === undefined ? "" : ` in relative path '${relativeDirectoryPath}'`}${parentId === undefined ? "" : ` with the parent image with id '${parentId}'`}${sourceUrl === undefined ? "" : ` from the source URL '${sourceUrl}'`}${actualInceptionDate === undefined ? "" : ` with inception date '${actualInceptionDate}'`}`);
+    logger.info(`Storing an image with name '${actualNameWithoutExtension}' in the repository with id '${id}'${relativeDirectoryPath === undefined ? "" : ` in relative path '${relativeDirectoryPath}'`}${parentId === undefined ? "" : ` with the parent image with id '${parentId}'`}${sourceUrl === undefined ? "" : ` from the source URL '${sourceUrl}'`}${actualInceptionDate === undefined ? "" : ` with inception date '${actualInceptionDate}'`} using the '${collisionStrategy}' collision strategy`);
     if (buffer.length > Image.IMAGE_MAXIMUM_BINARY_WEIGHT_IN_BYTES)
     {
       parametersChecker.throwBadParameterError(`The provided image exceeds the maximum allowed binary weight of ${Image.IMAGE_MAXIMUM_BINARY_WEIGHT_IN_BYTES} bytes`);
     }
     parametersChecker.checkString("nameWithoutExtension", nameWithoutExtension, FieldLengths.l512, StringNature.FileSystemFileName, true);
     parametersChecker.checkString("relativeDirectoryPath", relativeDirectoryPath, FieldLengths.l4k, StringNature.FileSystemRelativeDirectoryPath, true, true);
+    parametersChecker.checkEnum("collisionStrategy", collisionStrategy, FileNameCollisionStrategy, true);
     if (parentId !== undefined)
     {
       const parentImage = await this.regularDatabaseService.images.findUnique({
@@ -676,11 +687,14 @@ export class RepositoryService implements OnModuleInit, OnModuleDestroy
     RepositoryService.checkOperable(repository);
     const repositoryDirectoryPath = toFilePath(repository.url);
     const fileDirectoryPath = relativeDirectoryPath === undefined ? repositoryDirectoryPath : path.resolve(repositoryDirectoryPath, relativeDirectoryPath);
-    const fileName = `${actualNameWithoutExtension}.${fileExtension}`;
-    const filePath = path.resolve(fileDirectoryPath, fileName);
+    let filePath = path.resolve(fileDirectoryPath, `${actualNameWithoutExtension}.${fileExtension}`);
     if (fs.existsSync(filePath) === true)
     {
-      parametersChecker.throwBadParameter("nameWithoutExtension", actualNameWithoutExtension, "a file with the same name already exists in the repository");
+      if (collisionStrategy === FileNameCollisionStrategy.Fail)
+      {
+        parametersChecker.throwBadParameter("nameWithoutExtension", actualNameWithoutExtension, "a file with the same name already exists in the repository");
+      }
+      filePath = this.resolveUniqueFilePath(fileDirectoryPath, actualNameWithoutExtension, `.${fileExtension}`);
     }
     let parsedApplicationMetadata: ApplicationMetadata | undefined;
     if (applicationMetadata !== undefined)
@@ -766,6 +780,23 @@ export class RepositoryService implements OnModuleInit, OnModuleDestroy
       parametersChecker.throwBadParameter("id", id, `there is no repository with that identifier`);
     }
     return entity;
+  }
+
+  private resolveUniqueFilePath(directoryPath: string, nameWithoutExtension: string, extensionWithDot: string): string
+  {
+    for (let suffixIndex = 2; suffixIndex <= 1_001; suffixIndex++)
+    {
+      const suffix = `-${suffixIndex}`;
+      const stem = nameWithoutExtension.slice(0, Math.max(1, FieldLengths.l512 - suffix.length));
+      const candidatePath = path.resolve(directoryPath, `${stem}${suffix}${extensionWithDot}`);
+      if (fs.existsSync(candidatePath) === false)
+      {
+        return candidatePath;
+      }
+    }
+    const fallbackSuffix = `-${randomUUID()}`;
+    const fallbackStem = nameWithoutExtension.slice(0, Math.max(1, FieldLengths.l512 - fallbackSuffix.length));
+    return path.resolve(directoryPath, `${fallbackStem}${fallbackSuffix}${extensionWithDot}`);
   }
 
   private async internalSynchronize(repositoryOrId: string | Repository, onRepository?: (repository: Repository) => Promise<void>, onSuccess?: (repository: Repository, updateStatus: () => Promise<Repository>) => Promise<void>, onFailure?: (repository: Repository) => Promise<void>): Promise<void>

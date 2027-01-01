@@ -19,7 +19,8 @@ from picteus_ws_client import (
     ImageFeatureType,
     ImageFeatureValue,
     Repository,
-    RepositoryApi
+    RepositoryApi,
+    FileNameCollisionStrategy
 )
 
 
@@ -86,11 +87,12 @@ class RepositoriesApiHelper:
             *,
             repository_id: str,
             bytes_data: Union[bytes, bytearray],
-            inception_date: Optional[int] = None,
             name_without_extension: Optional[str] = None,
             relative_directory_path: Optional[str] = None,
+            collision_strategy: Optional[FileNameCollisionStrategy] = None,
             parent_id: Optional[str] = None,
             source_url: Optional[str] = None,
+            inception_date: Optional[int] = None,
             provider_job_id: Optional[str] = None,
             generation_request: Optional[ImageGenerationRequest] = None,
             recipe: Optional[GenerationRecipe] = None,
@@ -125,12 +127,13 @@ class RepositoriesApiHelper:
             lambda: self._repository_api.repository_store_image(
                 id=repository_id,
                 body=payload_bytes,
-                inception_date=inception_date,
-                source_url=source_url,
-                parent_id=parent_id,
-                application_metadata=application_metadata_json,
+                name_without_extension=name_without_extension,
                 relative_directory_path=relative_directory_path,
-                name_without_extension=name_without_extension
+                collision_strategy=collision_strategy,
+                application_metadata=application_metadata_json,
+                parent_id=parent_id,
+                source_url=source_url,
+                inception_date=inception_date
             )
         )
 

@@ -137,12 +137,13 @@ export class RepositoriesApiHelper
     const storedImage = await this.repositoryApi.repositoryStoreImage({
       id: options.repositoryId,
       body: blob,
-      inceptionDate: options.inceptionDate,
-      sourceUrl: options.sourceUrl,
-      parentId: options.parentId,
-      applicationMetadata: applicationMetadataJson,
+      nameWithoutExtension: options.nameWithoutExtension,
       relativeDirectoryPath: options.relativeDirectoryPath,
-      nameWithoutExtension: options.nameWithoutExtension
+      collisionStrategy: options.collisionStrategy,
+      applicationMetadata: applicationMetadataJson,
+      parentId: options.parentId,
+      sourceUrl: options.sourceUrl,
+      inceptionDate: options.inceptionDate
     });
 
     const tagsToWrite: string[] = [];

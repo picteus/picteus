@@ -28,6 +28,7 @@ from picteus_ws_client import (
     Information,
     PromptKind,
     Software,
+    FileNameCollisionStrategy,
     TextualPrompt
 )
 from tests.test_helpers import (
@@ -271,6 +272,7 @@ class RepositoriesApiHelperTestCase(unittest.IsolatedAsyncioTestCase):
             bytes_data=bytearray(stored_bytes),
             name_without_extension="generated-sunset",
             relative_directory_path=SAMPLE_RELATIVE_DIRECTORY,
+            collision_strategy=FileNameCollisionStrategy.FAIL,
             parent_id=IMAGE_IDENTIFIER,
             generation_request=create_sample_generation_request(inputSlots=[]),
             provider_job_id=PROVIDER_JOB_IDENTIFIER,
@@ -292,6 +294,7 @@ class RepositoriesApiHelperTestCase(unittest.IsolatedAsyncioTestCase):
         store_kwargs = context.repository_api.repository_store_image.call_args.kwargs
         self.assertEqual(store_kwargs["body"], stored_bytes)
         self.assertEqual(store_kwargs["relative_directory_path"], SAMPLE_RELATIVE_DIRECTORY)
+        self.assertEqual(store_kwargs["collision_strategy"], FileNameCollisionStrategy.FAIL)
         parsed_metadata = json.loads(store_kwargs["application_metadata"])
         self.assertEqual(parsed_metadata["items"][0]["extensionId"], EXTENSION_IDENTIFIER)
         self.assertEqual(parsed_metadata["items"][0]["value"]["id"], JOB_IDENTIFIER)

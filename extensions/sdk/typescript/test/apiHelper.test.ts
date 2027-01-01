@@ -9,6 +9,7 @@ import {
   AssetKind,
   type BooleanElement,
   type DimensionsElement,
+  FileNameCollisionStrategy,
   GenerationApiHelper,
   GenerationError,
   GenerationErrorCode,
@@ -308,6 +309,7 @@ describe("RepositoriesApiHelper", () =>
       bytes: Buffer.from([ 9, 8, 7 ]),
       nameWithoutExtension: "generated-sunset",
       relativeDirectoryPath: SAMPLE_RELATIVE_DIRECTORY,
+      collisionStrategy: FileNameCollisionStrategy.Fail,
       parentId: IMAGE_IDENTIFIER,
       generationRequest: createSampleGenerationRequest({ inputSlots: [] }),
       providerJobId: PROVIDER_JOB_IDENTIFIER,
@@ -327,8 +329,13 @@ describe("RepositoriesApiHelper", () =>
       "imageEnsureTags",
       "imageEnsureFeatures"
     ]);
-    const storeArguments = context.calls[0].arguments as { applicationMetadata: string; relativeDirectoryPath: string };
+    const storeArguments = context.calls[0].arguments as {
+      applicationMetadata: string;
+      relativeDirectoryPath: string;
+      collisionStrategy?: FileNameCollisionStrategy;
+    };
     assert.equal(storeArguments.relativeDirectoryPath, SAMPLE_RELATIVE_DIRECTORY);
+    assert.equal(storeArguments.collisionStrategy, FileNameCollisionStrategy.Fail);
     const parsedApplicationMetadata = JSON.parse(storeArguments.applicationMetadata) as {
       items: Array<{ extensionId: string; value: GenerationRecipe }>
     };

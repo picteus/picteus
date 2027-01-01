@@ -15,6 +15,7 @@ import {
   ApplicationMetadataItem,
   ExtensionIdImageEmbeddingName,
   FieldLengths,
+  FileNameCollisionStrategy,
   fileWithProtocol,
   GenerationRecipe,
   Image,
@@ -923,7 +924,7 @@ describe("Repository", () =>
       const serviceError = new ServiceError(`The repository with id '${repository.id}' is not available`, BAD_REQUEST, base.badParameterCode);
       await base.expectAllToReject(
         [
-          () => base.getRepositoryController().storeImage(repository.id, "name", undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName))),
+          () => base.getRepositoryController().storeImage(repository.id, "name", undefined, undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName))),
           () => base.getRepositoryController().synchronize(repository.id),
           () => base.getRepositoryController().setMode(repository.id, RepositoryMode.Watching)
         ],
@@ -972,7 +973,7 @@ describe("Repository", () =>
       await base.expectAllToReject(
         [
           () => base.getRepositoryController().setMode(id, RepositoryMode.Watching),
-          () => base.getRepositoryController().storeImage(id, "name", undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName)))
+          () => base.getRepositoryController().storeImage(id, "name", undefined, undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.jpegWithJpegExtensionImageFileName)))
         ],
         new ServiceError(`The repository with id '${id}' is synchronizing`, BAD_REQUEST, base.badParameterCode)
       );
@@ -1041,8 +1042,8 @@ describe("Repository", () =>
     await base.expectAllToReject(
       [
         () => base.getRepositoryController().synchronize(repository1.id),
-        () => base.getRepositoryController().renameImage(repository1.id, image1.id, "newName", undefined),
-        () => base.getRepositoryController().storeImage(repository1.id, "newImage", undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.gifImageFileName))),
+        () => base.getRepositoryController().renameImage(repository1.id, image1.id, "newName", undefined, undefined),
+        () => base.getRepositoryController().storeImage(repository1.id, "newImage", undefined, undefined, undefined, undefined, undefined, undefined, fs.readFileSync(path.join(base.imageFeeder.imagesDirectoryPath, base.imageFeeder.gifImageFileName))),
         () => base.getRepositoryController().getImageByUrl(image1.url),
         () => base.getImageController().get(image1.id),
         () => base.getImageController().getMetadata(image1.id),
@@ -1205,8 +1206,11 @@ describe("Repository", () =>
   {
     const {
       repository,
-      image
-    } = await base.prepareRepositoryWithImage(base.imageFeeder.jpegWithJpegExtensionImageFileName);
+      images: [ image, secondImage ]
+    } = await base.prepareRepositoryWithImages([
+      base.imageFeeder.pngImageFileName,
+      base.imageFeeder.pngWithDescriptionImageFileName
+    ]);
     const fileDirectoryPath = path.dirname(toFilePath(image.url));
 
     {
@@ -1218,7 +1222,7 @@ describe("Repository", () =>
         {
           await expect(async () =>
           {
-            await base.getRepositoryController().renameImage(repository.id, image.id, nameWithoutExtension, undefined);
+            await base.getRepositoryController().renameImage(repository.id, image.id, nameWithoutExtension, undefined, undefined);
           }).rejects.toThrow(new ServiceError(`The parameter 'nameWithoutExtension' with value '${nameWithoutExtension}' is invalid because it contains illegal characters`, BAD_REQUEST, base.badParameterCode));
         }
       }
@@ -1230,7 +1234,7 @@ describe("Repository", () =>
           {
             await expect(async () =>
             {
-              await base.getRepositoryController().renameImage(repository.id, image.id, "newName", relativeDirectoryPath);
+              await base.getRepositoryController().renameImage(repository.id, image.id, "newName", relativeDirectoryPath, undefined);
             }).rejects.toThrow(new ServiceError(`The parameter 'relativeDirectoryPath' with value '${relativeDirectoryPath}' is invalid because it starts with a '/'`, BAD_REQUEST, base.badParameterCode));
           }
         }
@@ -1240,10 +1244,17 @@ describe("Repository", () =>
           {
             await expect(async () =>
             {
-              await base.getRepositoryController().renameImage(repository.id, image.id, "newName", relativeDirectoryPath);
+              await base.getRepositoryController().renameImage(repository.id, image.id, "newName", relativeDirectoryPath, undefined);
             }).rejects.toThrow(new ServiceError(`The parameter 'relativeDirectoryPath' with value '${relativeDirectoryPath}' is invalid because it is a traversal path pointing to a location higher that the repository's on the file system`, BAD_REQUEST, base.badParameterCode));
           }
         }
+      }
+      {
+        // We assess with an invalid collision strategy
+        await expect(async () =>
+        {
+          await base.getRepositoryController().renameImage(repository.id, image.id, "newName", undefined, "invalid" as FileNameCollisionStrategy);
+        }).rejects.toThrow(new ServiceError("The parameter 'collisionStrategy' with value 'invalid' is invalid because it is not a valid enum value", BAD_REQUEST, base.badParameterCode));
       }
     }
     {
@@ -1253,7 +1264,7 @@ describe("Repository", () =>
         const namesWithoutExtension = [ "newName", ".newName", "newName.dot", "newNameWith'" ];
         for (const nameWithoutExtension of namesWithoutExtension)
         {
-          const renamedImage = await base.getRepositoryController().renameImage(repository.id, image.id, nameWithoutExtension, undefined);
+          const renamedImage = await base.getRepositoryController().renameImage(repository.id, image.id, nameWithoutExtension, undefined, undefined);
           const newFileName = nameWithoutExtension + fileExtension;
           expect(renamedImage.name).toEqual(newFileName);
           expect(renamedImage.url).toEqual(fileWithProtocol + path.join(fileDirectoryPath, newFileName));
@@ -1264,11 +1275,39 @@ describe("Repository", () =>
         const nameWithoutExtension = "name";
         for (const relativeDirectoryPath of relativeDirectoryPaths)
         {
-          const renamedImage = await base.getRepositoryController().renameImage(repository.id, image.id, nameWithoutExtension, relativeDirectoryPath);
+          const renamedImage = await base.getRepositoryController().renameImage(repository.id, image.id, nameWithoutExtension, relativeDirectoryPath, undefined);
           const newFileName = nameWithoutExtension + fileExtension;
           expect(renamedImage.name).toEqual(newFileName);
           expect(renamedImage.url).toEqual(fileWithProtocol + path.resolve(fileDirectoryPath, relativeDirectoryPath, newFileName));
         }
+      }
+      {
+        // We assess collision strategies
+        const targetName = "renamed-target";
+        await base.getRepositoryController().renameImage(repository.id, image.id, targetName, undefined, undefined);
+
+        // Default collisionStrategy ("fail") rejects when a file with the same name already exists
+        await expect(async () =>
+        {
+          await base.getRepositoryController().renameImage(repository.id, secondImage.id, targetName, undefined, undefined);
+        }).rejects.toThrow(new ServiceError("There is already a file with the same name in the repository", BAD_REQUEST, base.badParameterCode));
+
+        // Explicit "fail" rejects
+        await expect(async () =>
+        {
+          await base.getRepositoryController().renameImage(repository.id, secondImage.id, targetName, undefined, FileNameCollisionStrategy.Fail);
+        }).rejects.toThrow(new ServiceError("There is already a file with the same name in the repository", BAD_REQUEST, base.badParameterCode));
+
+        // Same-path rename still rejects even with "rename"
+        await expect(async () =>
+        {
+          await base.getRepositoryController().renameImage(repository.id, image.id, targetName, undefined, FileNameCollisionStrategy.Rename);
+        }).rejects.toThrow(new ServiceError("The image file path is the same as the current one", BAD_REQUEST, base.badParameterCode));
+
+        // Explicit "rename" auto-suffixes on collision
+        const renamedSecondImage = await base.getRepositoryController().renameImage(repository.id, secondImage.id, targetName, undefined, FileNameCollisionStrategy.Rename);
+        expect(renamedSecondImage.name).toBe(`${targetName}-2${fileExtension}`);
+        expect(renamedSecondImage.url).toBe(`${repository.url}/${targetName}-2${fileExtension}`);
       }
     }
   });
@@ -1288,20 +1327,20 @@ describe("Repository", () =>
         const nameWithoutExtension = "../file";
         await expect(async () =>
         {
-          await base.getRepositoryController().storeImage(repository.id, nameWithoutExtension, undefined, undefined, undefined, undefined, undefined, noUserCommentBuffer);
+          await base.getRepositoryController().storeImage(repository.id, nameWithoutExtension, undefined, undefined, undefined, undefined, undefined, undefined, noUserCommentBuffer);
         }).rejects.toThrow(new ServiceError(`The parameter 'nameWithoutExtension' with value '${nameWithoutExtension}' is invalid because it contains illegal characters`, BAD_REQUEST, base.badParameterCode));
       }
       {
         const relativeDirectoryPath = "..";
         await expect(async () =>
         {
-          await base.getRepositoryController().storeImage(repository.id, undefined, relativeDirectoryPath, undefined, undefined, undefined, undefined, noUserCommentBuffer);
+          await base.getRepositoryController().storeImage(repository.id, undefined, relativeDirectoryPath, undefined, undefined, undefined, undefined, undefined, noUserCommentBuffer);
         }).rejects.toThrow(new ServiceError(`The parameter 'relativeDirectoryPath' with value '${relativeDirectoryPath}' is invalid because it is a traversal path pointing to a location higher that the repository's on the file system`, BAD_REQUEST, base.badParameterCode));
       }
       {
         await expect(async () =>
         {
-          await base.getRepositoryController().storeImage(repository.id, undefined, undefined, undefined, undefined, undefined, undefined, Buffer.alloc(base.imageMaximumBinaryWeightInBytes + 1));
+          await base.getRepositoryController().storeImage(repository.id, undefined, undefined, undefined, undefined, undefined, undefined, undefined, Buffer.alloc(base.imageMaximumBinaryWeightInBytes + 1));
         }).rejects.toThrow(new ServiceError(`The provided image exceeds the maximum allowed binary weight of ${base.imageMaximumBinaryWeightInBytes} bytes`, BAD_REQUEST, base.badParameterCode));
       }
     }
@@ -1322,7 +1361,7 @@ describe("Repository", () =>
       const extensionId = "inexistent";
       await expect(async () =>
       {
-        await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata([ new ApplicationMetadataItem(extensionId, {}) ])), undefined, undefined, undefined, noUserCommentBuffer);
+        await base.getRepositoryController().storeImage(repository.id, undefined, undefined, undefined, JSON.stringify(new ApplicationMetadata([ new ApplicationMetadataItem(extensionId, {}) ])), undefined, undefined, undefined, noUserCommentBuffer);
       }).rejects.toThrow(new ServiceError(`The parameter 'applicationMetadata.items[0]' with value '${extensionId}' is invalid because that extension is not installed`, BAD_REQUEST, base.badParameterCode));
     }
 
@@ -1354,7 +1393,7 @@ describe("Repository", () =>
           const originalApplicationMetadata = await readApplicationMetadata(buffer, imageFormat);
           expect(originalApplicationMetadata).toBeUndefined();
           const listener = base.registerEventListener(EventEntity.Image, ImageEventAction.Created, undefined, true);
-          const image = await base.getRepositoryController().storeImage(repository.id, nameWithoutExtension, undefined, stringifiedMetadata, parentImageId, sourceUrl, inceptionDateMilliseconds, buffer);
+          const image = await base.getRepositoryController().storeImage(repository.id, nameWithoutExtension, undefined, undefined, stringifiedMetadata, parentImageId, sourceUrl, inceptionDateMilliseconds, buffer);
           base.expectEvent(listener, EventEntity.Image, ImageEventAction.Created, { id: image.id });
           imagesCount++;
           expect(image.repositoryId).toBe(repository.id);
@@ -1415,7 +1454,7 @@ describe("Repository", () =>
         }
         {
           const relativeDirectoryPath = `relative${pathSeparator}path`;
-          const image = await base.getRepositoryController().storeImage(repository.id, nameWithoutExtension, relativeDirectoryPath, stringifiedMetadata, parentImageId, sourceUrl, inceptionDateMilliseconds, buffer);
+          const image = await base.getRepositoryController().storeImage(repository.id, nameWithoutExtension, relativeDirectoryPath, undefined, stringifiedMetadata, parentImageId, sourceUrl, inceptionDateMilliseconds, buffer);
           imagesCount++;
           expect(image.repositoryId).toBe(repository.id);
           expect(image.format).toBe(imageFormat);
@@ -1423,7 +1462,7 @@ describe("Repository", () =>
           expect(image.name).toBe(nameWithoutExtension + "." + toFileExtension(imageFormat));
         }
         {
-          const image = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, stringifiedMetadata, parentImageId, sourceUrl, inceptionDateMilliseconds, buffer);
+          const image = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, undefined, stringifiedMetadata, parentImageId, sourceUrl, inceptionDateMilliseconds, buffer);
           imagesCount++;
           expect(image.repositoryId).toBe(repository.id);
           expect(image.format).toBe(imageFormat);
@@ -1433,16 +1472,51 @@ describe("Repository", () =>
 
         await expect(async () =>
         {
-          await base.getRepositoryController().storeImage(repository.id, nameWithoutExtension, undefined, stringifiedMetadata, parentImageId, sourceUrl, inceptionDateMilliseconds, buffer);
+          await base.getRepositoryController().storeImage(repository.id, nameWithoutExtension, undefined, FileNameCollisionStrategy.Fail, stringifiedMetadata, parentImageId, sourceUrl, inceptionDateMilliseconds, buffer);
         }).rejects.toThrow(new ServiceError(`The parameter 'nameWithoutExtension' with value '${nameWithoutExtension}' is invalid because a file with the same name already exists in the repository`, BAD_REQUEST, base.badParameterCode));
 
         await expect(async () =>
         {
-          await base.getRepositoryController().storeImage(repository.id, undefined, undefined, stringifiedMetadata, parentImageId, sourceUrl, inceptionDateMilliseconds, Buffer.from("dummyString"));
+          await base.getRepositoryController().storeImage(repository.id, undefined, undefined, undefined, stringifiedMetadata, parentImageId, sourceUrl, inceptionDateMilliseconds, Buffer.from("dummyString"));
         }).rejects.toThrow(new ServiceError("The provided file is not a supported image. Reason: 'Unable to parse the image metadata. Reason: 'Input buffer contains unsupported image format''", BAD_REQUEST, base.badParameterCode));
       }
     }
   }, base.xxLargeTimeoutInMilliseconds);
+
+  test("Store image collision strategy", async () =>
+  {
+    const repository = await base.prepareEmptyRepository();
+    const buffer = base.imageFeeder.readImage(base.imageFeeder.pngImageFileName);
+    const nameWithoutExtension = "collision-test";
+
+    const firstImage = await base.getRepositoryController().storeImage(repository.id, nameWithoutExtension, undefined, undefined, undefined, undefined, undefined, undefined, buffer);
+    expect(firstImage.name).toBe(`${nameWithoutExtension}.png`);
+    expect(firstImage.url).toBe(`${repository.url}/${nameWithoutExtension}.png`);
+
+    // Default collisionStrategy ("rename") auto-suffixes on duplicate file names
+    const secondImage = await base.getRepositoryController().storeImage(repository.id, nameWithoutExtension, undefined, undefined, undefined, undefined, undefined, undefined, buffer);
+    expect(secondImage.id).not.toBe(firstImage.id);
+    expect(secondImage.name).toBe(`${nameWithoutExtension}-2.png`);
+    expect(secondImage.url).toBe(`${repository.url}/${nameWithoutExtension}-2.png`);
+
+    // Explicit "rename" increments the suffix
+    const thirdImage = await base.getRepositoryController().storeImage(repository.id, nameWithoutExtension, undefined, FileNameCollisionStrategy.Rename, undefined, undefined, undefined, undefined, buffer);
+    expect(thirdImage.id).not.toBe(secondImage.id);
+    expect(thirdImage.name).toBe(`${nameWithoutExtension}-3.png`);
+    expect(thirdImage.url).toBe(`${repository.url}/${nameWithoutExtension}-3.png`);
+
+    // Explicit "fail" rejects when a file with the same name already exists
+    await expect(async () =>
+    {
+      await base.getRepositoryController().storeImage(repository.id, nameWithoutExtension, undefined, FileNameCollisionStrategy.Fail, undefined, undefined, undefined, undefined, buffer);
+    }).rejects.toThrow(new ServiceError(`The parameter 'nameWithoutExtension' with value '${nameWithoutExtension}' is invalid because a file with the same name already exists in the repository`, BAD_REQUEST, base.badParameterCode));
+
+    // Invalid collisionStrategy value is rejected
+    await expect(async () =>
+    {
+      await base.getRepositoryController().storeImage(repository.id, nameWithoutExtension, undefined, "invalid" as FileNameCollisionStrategy, undefined, undefined, undefined, undefined, buffer);
+    }).rejects.toThrow(new ServiceError("The parameter 'collisionStrategy' with value 'invalid' is invalid because it is not a valid enum value", BAD_REQUEST, base.badParameterCode));
+  }, base.largeTimeoutInMilliseconds);
 
   test("Application metadata", async () =>
   {
@@ -1465,16 +1539,16 @@ describe("Repository", () =>
     for (const imageFileName of imageFileNames)
     {
       const imageBuffer = base.imageFeeder.readImage(imageFileName);
-      const image = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata([ item1, item1Second ])), undefined, undefined, undefined, imageBuffer);
+      const image = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, undefined, JSON.stringify(new ApplicationMetadata([ item1, item1Second ])), undefined, undefined, undefined, imageBuffer);
       const storedBuffer = fs.readFileSync(toFilePath(image.url));
-      const newImage = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata([ item2 ])), undefined, undefined, undefined, storedBuffer);
+      const newImage = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, undefined, JSON.stringify(new ApplicationMetadata([ item2 ])), undefined, undefined, undefined, storedBuffer);
       const mergedBuffer = fs.readFileSync(toFilePath(newImage.url));
       const applicationMetadata = await readApplicationMetadata(mergedBuffer, newImage.format);
       expect(applicationMetadata).toEqual(new ApplicationMetadata([ item1, item1Second, item2 ]));
 
       // Re-storing with another item for extension1 appends it while preserving all previously stored items
       const item1Third = new ApplicationMetadataItem(extension1.manifest.id, new GenerationRecipe(2, [ "model1-v2" ], new TextualPrompt("prompt1-updated")));
-      const appendedImage = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, JSON.stringify(new ApplicationMetadata([ item1Third ])), undefined, undefined, undefined, mergedBuffer);
+      const appendedImage = await base.getRepositoryController().storeImage(repository.id, undefined, undefined, undefined, JSON.stringify(new ApplicationMetadata([ item1Third ])), undefined, undefined, undefined, mergedBuffer);
       const appendedMetadata = await readApplicationMetadata(fs.readFileSync(toFilePath(appendedImage.url)), appendedImage.format);
       expect(appendedMetadata).toEqual(new ApplicationMetadata([ item1, item1Second, item2, item1Third ]));
     }

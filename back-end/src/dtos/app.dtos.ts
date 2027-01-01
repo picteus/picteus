@@ -164,6 +164,7 @@ import {
   SearchTags
 } from "./search.dtos";
 import {
+  FileNameCollisionStrategy,
   Repository,
   RepositoryActivities,
   RepositoryActivity,
@@ -474,6 +475,7 @@ export {
   RepositoryLocationType,
   RepositoryMode,
   RepositoryState,
+  FileNameCollisionStrategy,
   RunCommandParameters,
   SearchCriteria,
   SearchFeatureCondition,

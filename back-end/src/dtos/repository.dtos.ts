@@ -98,6 +98,15 @@ export enum RepositoryState
 }
 
 /**
+ * All strategies for handling file name collisions in a repository.
+ */
+export enum FileNameCollisionStrategy
+{
+  Fail = "fail",
+  Rename = "rename"
+}
+
+/**
  * A repository of images.
  */
 @ApiSchema({ description: "A warehouse of images located in the same unit" })

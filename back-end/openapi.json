@@ -2860,6 +2860,20 @@
             }
           },
           {
+            "name": "collisionStrategy",
+            "required": false,
+            "in": "query",
+            "description": "Indicates how to handle a file name collision in the target directory",
+            "schema": {
+              "example": "fail",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/FileNameCollisionStrategy"
+                }
+              ]
+            }
+          },
+          {
             "name": "relativeDirectoryPath",
             "required": false,
             "in": "query",
@@ -2954,6 +2968,20 @@
             "description": "The JSON string representing the application metadata",
             "schema": {
               "type": "string"
+            }
+          },
+          {
+            "name": "collisionStrategy",
+            "required": false,
+            "in": "query",
+            "description": "Indicates how to handle a file name collision in the target directory",
+            "schema": {
+              "example": "rename",
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/FileNameCollisionStrategy"
+                }
+              ]
             }
           },
           {
@@ -10013,6 +10041,13 @@
           "metadata",
           "features",
           "tags"
+        ]
+      },
+      "FileNameCollisionStrategy": {
+        "type": "string",
+        "enum": [
+          "fail",
+          "rename"
         ]
       },
       "ApplicationMetadataGeneration": {
