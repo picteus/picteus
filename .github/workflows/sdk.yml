@@ -8,6 +8,10 @@ jobs:
   build-and-publish:
     name: Build and Publish
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # Required by the npm trusted publishing (OIDC)
+      id-token: write
     steps:
       - id: checkout
         name: Checks out the project
@@ -39,10 +43,13 @@ jobs:
       - id: build
         name: Builds the SDKs
         run: npm run build:sdk:ci
+      - id: npm-setup
+        # The npm trusted publishing requires npm 11.5.1 or later, whereas Node.js 22 bundles npm 10
+        name: Upgrades npm
+        run: npm install --global npm@11
       - id: publish
         name: Publishes the SDKs
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NODE_AUTH_TOKEN }}
           TWINE_USERNAME: __token__
           TWINE_PASSWORD: ${{ secrets.TWINE_PASSWORD }}
         run: npm run publish:sdk:ci
