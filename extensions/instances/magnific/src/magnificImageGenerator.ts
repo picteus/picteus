@@ -64,11 +64,18 @@ export class MagnificImageGenerator
     const inputSlots = descriptor.inputSlots.length > 0
       ? descriptor.inputSlots.map(slot => ({ ...slot, acceptedAssets: [ ...(slot.acceptedAssets ?? []) ] }))
       : undefined;
+    const output = descriptor.output === undefined
+      ? undefined
+      : {
+          ...(descriptor.output.formats === undefined ? {} : { formats: [ ...descriptor.output.formats ] }),
+          ...(descriptor.output.maximumCount === undefined ? {} : { maximumCount: descriptor.output.maximumCount })
+        };
     const parameters = GenerationApiHelper.withPromptParameter(descriptor.parameters, descriptor.prompt);
     return {
       executionMode: descriptor.executionMode,
       supportsCancel: false,
       ...(inputSlots === undefined ? {} : { inputSlots }),
+      ...(output === undefined ? {} : { output }),
       ...(parameters === undefined ? {} : { parameters })
     };
   }
@@ -350,7 +357,9 @@ export class MagnificImageGenerator
         shouldUseInstructionsPrompt: true,
         extraInstructions: { model: modelTag }
       });
-      const uiContainer = this.apiHelper.generation.buildRecipeUi(request);
+      const uiContainer = this.apiHelper.generation.buildRecipeUi(request, {
+        shouldIncludeOutputCount: true
+      });
       const extraFeatures: ImageFeature[] = [];
       const prompt = this.extractPrompt(request.parameters);
       if (prompt !== undefined)

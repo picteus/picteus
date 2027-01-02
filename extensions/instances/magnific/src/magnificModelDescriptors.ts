@@ -38,11 +38,15 @@ import {
 import {
   CHARACTER_SLOT_ID,
   CONTROL_SLOT_ID,
+  createAspectRatioProperty,
   createBooleanProperty,
   createEnumProperty,
   createIntegerRangeProperty,
+  createMagicPromptProperty,
   createObjectSchema,
   createRecipeTag,
+  createRenderingSpeedProperty,
+  createResolutionProperty,
   createSeedProperty,
   createSlot,
   createSourceSlot,
@@ -52,10 +56,12 @@ import {
   getRequiredSourceImage,
   getSlotBase64Images,
   LIGHTING_SLOT_ID,
+  MAGNIFIC_JPEG_PNG_FORMATS,
   type MagnificDownloadedImage,
   type MagnificModelDescriptor,
   type MagnificRecipeUiField,
   type MagnificSubmitContext,
+  mapOutputFormatToMagnificFormat,
   MASK_SLOT_ID,
   PARAMETER_KEYS,
   readOptionalBoolean,
@@ -63,8 +69,7 @@ import {
   readOptionalString,
   RECIPE_TAG_PREFIX,
   STYLE_SLOT_ID,
-  toBase64,
-  withSemanticRole
+  toBase64
 } from "./magnificDescriptorHelpers.js";
 import { createTextToImageModelDescriptors } from "./magnificTextToImageDescriptors.js";
 
@@ -90,7 +95,7 @@ export const RECIPE_UI_FIELDS: readonly MagnificRecipeUiField[] =
     { key: PARAMETER_KEYS.negativePrompt, label: "Negative prompt", isMultiline: true, role: GenerationParameterRole.NegativePrompt },
     { key: PARAMETER_KEYS.mode, label: "Mode" },
     { key: PARAMETER_KEYS.variant, label: "Variant" },
-    { key: PARAMETER_KEYS.tier, label: "Tier" },
+    { key: PARAMETER_KEYS.tier, label: "Tier", role: GenerationParameterRole.Quality },
     { key: PARAMETER_KEYS.engine, label: "Engine" },
     { key: PARAMETER_KEYS.flavor, label: "Flavor" },
     { key: PARAMETER_KEYS.style, label: "Style", role: GenerationParameterRole.Style },
@@ -123,13 +128,13 @@ export const RECIPE_UI_FIELDS: readonly MagnificRecipeUiField[] =
     { key: PARAMETER_KEYS.smartGrain, label: "Smart grain" },
     { key: PARAMETER_KEYS.ultraDetail, label: "Ultra detail" },
     { key: PARAMETER_KEYS.skinDetail, label: "Skin detail" },
-    { key: PARAMETER_KEYS.styleStrength, label: "Style strength" },
-    { key: PARAMETER_KEYS.structureStrength, label: "Structure strength" },
-    { key: PARAMETER_KEYS.lightTransferStrength, label: "Light transfer strength" },
+    { key: PARAMETER_KEYS.styleStrength, label: "Style strength", role: GenerationParameterRole.Strength },
+    { key: PARAMETER_KEYS.structureStrength, label: "Structure strength", role: GenerationParameterRole.Strength },
+    { key: PARAMETER_KEYS.lightTransferStrength, label: "Light transfer strength", role: GenerationParameterRole.Strength },
     { key: PARAMETER_KEYS.adherence, label: "Adherence" },
     { key: PARAMETER_KEYS.creativeDetailing, label: "Creative detailing" },
     { key: PARAMETER_KEYS.imagination, label: "Imagination" },
-    { key: PARAMETER_KEYS.renderingSpeed, label: "Rendering speed" },
+    { key: PARAMETER_KEYS.renderingSpeed, label: "Rendering speed", role: GenerationParameterRole.Quality },
     { key: PARAMETER_KEYS.magicPrompt, label: "Magic prompt" },
     { key: PARAMETER_KEYS.horizontalAngle, label: "Horizontal angle", unit: "°" },
     { key: PARAMETER_KEYS.verticalAngle, label: "Vertical angle", unit: "°" },
@@ -181,9 +186,13 @@ function createPrecisionUpscaleParameters(isVersion2: boolean): Record<string, u
     };
   if (isVersion2 === true)
   {
-    properties[PARAMETER_KEYS.flavor] = createEnumProperty("Flavor", "Upscaling style preset.", Object.values(Flavor), Flavor.Sublime, true);
-    properties[PARAMETER_KEYS.scaleFactor] = withSemanticRole(
-      createIntegerRangeProperty("Scale factor", "Image scaling factor from 2 to 16.", 2, 16, 2),
+    properties[PARAMETER_KEYS.flavor] = createEnumProperty("Flavor", "Upscaling style preset.", Object.values(Flavor), Flavor.Sublime, { widget: "segmented" });
+    properties[PARAMETER_KEYS.scaleFactor] = createIntegerRangeProperty(
+      "Scale factor",
+      "Image scaling factor from 2 to 16.",
+      2,
+      16,
+      2,
       GenerationParameterRole.UpscaleFactor
     );
   }
@@ -268,17 +277,14 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
             `The ${MAGNIFIC_PROVIDER_NAME} model engine.`,
             Object.values(ImageUpscaleRequestContentEngineEnum),
             DEFAULT_UPSCALE_ENGINE,
-            true
+            { widget: "radio" }
           ),
-          [PARAMETER_KEYS.scaleFactor]: withSemanticRole(
-            createEnumProperty(
-              "Scale factor",
-              "Indicates the scale factor of the image. For higher scales, the image will take longer to process.",
-              [ ...SCALE_FACTOR_BY_NUMBER.keys() ],
-              DEFAULT_SCALE_FACTOR_NUMBER,
-              true
-            ),
-            GenerationParameterRole.UpscaleFactor
+          [PARAMETER_KEYS.scaleFactor]: createEnumProperty(
+            "Scale factor",
+            "Indicates the scale factor of the image. For higher scales, the image will take longer to process.",
+            [ ...SCALE_FACTOR_BY_NUMBER.keys() ],
+            DEFAULT_SCALE_FACTOR_NUMBER,
+            { widget: "segmented", role: GenerationParameterRole.UpscaleFactor, labelSuffix: "×" }
           ),
           [PARAMETER_KEYS.optimizedFor]: createEnumProperty(
             "Optimize for",
@@ -397,28 +403,20 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
           createSlot(CHARACTER_SLOT_ID, "Character references", GenerationInputSlotRole.Character, 0, 3, "Optional character reference images.")
         ],
       parameters: createObjectSchema({
-        [PARAMETER_KEYS.renderingSpeed]: createEnumProperty(
-          "Rendering speed",
-          "Controls speed versus rendering quality.",
+        [PARAMETER_KEYS.renderingSpeed]: createRenderingSpeedProperty(
           Object.values(RequestContent9RenderingSpeedEnum),
-          RequestContent9RenderingSpeedEnum.Default,
-          true
+          RequestContent9RenderingSpeedEnum.Default
         ),
-        [PARAMETER_KEYS.magicPrompt]: createEnumProperty(
-          "Magic prompt",
-          "Controls automatic prompt enhancement.",
+        [PARAMETER_KEYS.magicPrompt]: createMagicPromptProperty(
           Object.values(RequestContent9MagicPromptEnum),
-          RequestContent9MagicPromptEnum.Auto,
-          true
+          RequestContent9MagicPromptEnum.Auto
         ),
-        [PARAMETER_KEYS.styleType]: withSemanticRole(
-          createEnumProperty(
-            "Style type",
-            "Visual style preset for the edited region.",
-            Object.values(RequestContent9StyleTypeEnum),
-            RequestContent9StyleTypeEnum.Auto
-          ),
-          GenerationParameterRole.Style
+        [PARAMETER_KEYS.styleType]: createEnumProperty(
+          "Style type",
+          "Visual style preset for the edited region.",
+          Object.values(RequestContent9StyleTypeEnum),
+          RequestContent9StyleTypeEnum.Auto,
+          { widget: "radio", role: GenerationParameterRole.Style }
         ),
         [PARAMETER_KEYS.seed]: createSeedProperty()
       }),
@@ -465,11 +463,8 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
           createSlot(LIGHTING_SLOT_ID, "Lighting reference", GenerationInputSlotRole.Lighting, 0, 1, "Optional reference image to transfer lighting from.")
         ],
       parameters: createObjectSchema({
-        [PARAMETER_KEYS.lightTransferStrength]: createIntegerRangeProperty("Light transfer strength", "Strength of the applied lighting transfer.", 0, 100, 100),
-        [PARAMETER_KEYS.style]: withSemanticRole(
-          createEnumProperty("Style", "Visual lighting style preset.", Object.values(RelightRequestStyleEnum), RelightRequestStyleEnum.Standard),
-          GenerationParameterRole.Style
-        ),
+        [PARAMETER_KEYS.lightTransferStrength]: createIntegerRangeProperty("Light transfer strength", "Strength of the applied lighting transfer.", 0, 100, 100, GenerationParameterRole.Strength),
+        [PARAMETER_KEYS.style]: createEnumProperty("Style", "Visual lighting style preset.", Object.values(RelightRequestStyleEnum), RelightRequestStyleEnum.Standard, { role: GenerationParameterRole.Style }),
         [PARAMETER_KEYS.interpolateFromOriginal]: createBooleanProperty("Interpolate from original", "Blends the relit output with the original image.", false),
         [PARAMETER_KEYS.changeBackground]: createBooleanProperty("Change background", "Allows modifying the background during relighting.", true),
         [PARAMETER_KEYS.preserveDetails]: createBooleanProperty("Preserve details", "Preserves fine details from the original image.", true)
@@ -502,13 +497,13 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
           createSlot(STYLE_SLOT_ID, "Style reference", GenerationInputSlotRole.Style, 1, 1, "Reference image providing the target visual style.")
         ],
       parameters: createObjectSchema({
-        [PARAMETER_KEYS.styleStrength]: createIntegerRangeProperty("Style strength", "Intensity of the transferred style.", 0, 100, 100),
-        [PARAMETER_KEYS.structureStrength]: createIntegerRangeProperty("Structure strength", "Preservation of the source image structure.", 0, 100, 50),
+        [PARAMETER_KEYS.styleStrength]: createIntegerRangeProperty("Style strength", "Intensity of the transferred style.", 0, 100, 100, GenerationParameterRole.Strength),
+        [PARAMETER_KEYS.structureStrength]: createIntegerRangeProperty("Structure strength", "Preservation of the source image structure.", 0, 100, 50, GenerationParameterRole.Strength),
         [PARAMETER_KEYS.flavor]: createEnumProperty("Flavor", "Style transfer flavor preset.", Object.values(StyleTransferRequestContentFlavorEnum), StyleTransferRequestContentFlavorEnum.Faithful),
         [PARAMETER_KEYS.engine]: createEnumProperty("Engine", `${MAGNIFIC_PROVIDER_NAME} style transfer engine.`, Object.values(StyleTransferRequestContentEngineEnum), StyleTransferRequestContentEngineEnum.Balanced),
         [PARAMETER_KEYS.isPortrait]: createBooleanProperty("Portrait", "Enables portrait-specific styling and beautification options.", false),
-        [PARAMETER_KEYS.portraitStyle]: createEnumProperty("Portrait style", "Portrait visual style (applied when Portrait is enabled).", Object.values(StyleTransferRequestContentPortraitStyleEnum), StyleTransferRequestContentPortraitStyleEnum.Standard),
-        [PARAMETER_KEYS.portraitBeautifier]: createEnumProperty("Portrait beautifier", "Portrait beautification level (applied when Portrait is enabled).", Object.values(StyleTransferRequestContentPortraitBeautifierEnum), StyleTransferRequestContentPortraitBeautifierEnum.BeautifyFace),
+        [PARAMETER_KEYS.portraitStyle]: createEnumProperty("Portrait style", "Portrait visual style (applied when Portrait is enabled).", Object.values(StyleTransferRequestContentPortraitStyleEnum), StyleTransferRequestContentPortraitStyleEnum.Standard, { widget: "segmented" }),
+        [PARAMETER_KEYS.portraitBeautifier]: createEnumProperty("Portrait beautifier", "Portrait beautification level (applied when Portrait is enabled).", Object.values(StyleTransferRequestContentPortraitBeautifierEnum), StyleTransferRequestContentPortraitBeautifierEnum.BeautifyFace, { widget: "segmented" }),
         [PARAMETER_KEYS.fixedGeneration]: createBooleanProperty("Fixed generation", "Produces consistent results when reusing the same settings.", false)
       }),
       resolveRecipeModelTag: () => createRecipeTag(RECIPE_TAG_PREFIX.magnific, "style-transfer"),
@@ -537,14 +532,11 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
       technicalId: MagnificModelTechnicalId.ImageChangeCamera,
       executionMode: GenerationExecutionMode.Asynchronous,
       inputSlots: [ createSourceSlot("The image whose camera viewpoint will be changed.") ],
+      output: { formats: MAGNIFIC_JPEG_PNG_FORMATS },
       parameters: createObjectSchema({
         [PARAMETER_KEYS.horizontalAngle]: createIntegerRangeProperty("Horizontal angle", "Horizontal rotation angle in degrees around the subject.", 0, 360, 0),
         [PARAMETER_KEYS.verticalAngle]: createIntegerRangeProperty("Vertical angle", "Vertical tilt angle in degrees relative to the subject.", -30, 90, 0),
         [PARAMETER_KEYS.zoom]: createIntegerRangeProperty("Zoom", "Camera zoom level from wide shot (0) to close-up (10).", 0, 10, 5),
-        [PARAMETER_KEYS.outputFormat]: withSemanticRole(
-          createEnumProperty("Output format", "Output image file format.", Object.values(OutputFormat1), OutputFormat1.Png, true),
-          GenerationParameterRole.OutputFormat
-        ),
         [PARAMETER_KEYS.seed]: createSeedProperty()
       }),
       resolveRecipeModelTag: () => createRecipeTag(RECIPE_TAG_PREFIX.magnific, "change-camera"),
@@ -557,7 +549,7 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
           horizontalAngle: readOptionalNumber(context.parameters, PARAMETER_KEYS.horizontalAngle),
           verticalAngle: readOptionalNumber(context.parameters, PARAMETER_KEYS.verticalAngle),
           zoom: readOptionalNumber(context.parameters, PARAMETER_KEYS.zoom),
-          outputFormat: readOptionalString<OutputFormat1>(context.parameters, PARAMETER_KEYS.outputFormat),
+          outputFormat: mapOutputFormatToMagnificFormat<OutputFormat1>(context.request.outputFormat),
           seed: readOptionalNumber(context.parameters, PARAMETER_KEYS.seed)
         });
       },
@@ -574,7 +566,7 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
             "Enhancement mode: creative, faithful, or flexible.",
             Object.values(MagnificSkinEnhancerMode),
             MagnificSkinEnhancerMode.Creative,
-            true
+            { widget: "segmented" }
           ),
           [PARAMETER_KEYS.sharpen]: createIntegerRangeProperty("Sharpen", "Sharpening intensity.", 0, 100, 0),
           [PARAMETER_KEYS.smartGrain]: createIntegerRangeProperty("Smart grain", "Smart grain intensity.", 0, 100, 2),
@@ -626,24 +618,23 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
       executionMode: GenerationExecutionMode.Synchronous,
       prompt: { required: false },
       inputSlots: [ createSourceSlot("The image to reimagine with Flux.") ],
-      parameters: createObjectSchema({
-        [PARAMETER_KEYS.imagination]: createEnumProperty(
-          "Imagination",
-          "Creative variation level applied to the source image.",
-          Object.values(ReimagineFluxRequestImaginationEnum),
-          ReimagineFluxRequestImaginationEnum.Subtle,
-          true
-        ),
-        [PARAMETER_KEYS.aspectRatio]: withSemanticRole(
-          createEnumProperty(
-            "Aspect ratio",
-            "Output aspect ratio.",
+      parameters: createObjectSchema(
+        {
+          [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(
             Object.values(ReimagineFluxRequestAspectRatioEnum),
-            ReimagineFluxRequestAspectRatioEnum.Original
+            ReimagineFluxRequestAspectRatioEnum.Original,
+            "Output aspect ratio."
           ),
-          GenerationParameterRole.AspectRatio
-        )
-      }),
+          [PARAMETER_KEYS.imagination]: createEnumProperty(
+            "Imagination",
+            "Creative variation level applied to the source image.",
+            Object.values(ReimagineFluxRequestImaginationEnum),
+            ReimagineFluxRequestImaginationEnum.Subtle,
+            { widget: "segmented" }
+          )
+        },
+        [ PARAMETER_KEYS.aspectRatio ]
+      ),
       resolveRecipeModelTag: () => createRecipeTag(RECIPE_TAG_PREFIX.magnific, "reimagine-flux"),
       submit: async context =>
       {
@@ -665,24 +656,21 @@ const MODEL_DESCRIPTORS_LIST: readonly MagnificModelDescriptor[] =
           createSlot(CONTROL_SLOT_ID, "Structure reference", GenerationInputSlotRole.Control, 0, 1, "Optional structure reference image guiding composition."),
           createSlot(STYLE_SLOT_ID, "Style reference", GenerationInputSlotRole.Style, 0, 1, "Optional style reference image guiding visual aesthetics.")
         ],
-      parameters: createObjectSchema({
-        [PARAMETER_KEYS.model]: createEnumProperty("Model", "Mystic model preset.", Object.values(MysticRequestModelEnum), MysticRequestModelEnum.Realism),
-        [PARAMETER_KEYS.resolution]: withSemanticRole(
-          createEnumProperty("Resolution", "Output image resolution.", Object.values(MysticRequestResolutionEnum), MysticRequestResolutionEnum._2k, true),
-          GenerationParameterRole.Resolution
-        ),
-        [PARAMETER_KEYS.aspectRatio]: withSemanticRole(
-          createEnumProperty("Aspect ratio", "Output image aspect ratio.", MYSTIC_ASPECT_RATIOS, MysticRequestAspectRatioEnum.Square11),
-          GenerationParameterRole.AspectRatio
-        ),
-        [PARAMETER_KEYS.engine]: createEnumProperty("Engine", `${MAGNIFIC_PROVIDER_NAME} detail engine.`, Object.values(MysticRequestEngineEnum), MysticRequestEngineEnum.Automatic),
-        [PARAMETER_KEYS.structureStrength]: createIntegerRangeProperty("Structure strength", "Strength of the optional structure reference.", 0, 100, 50),
-        [PARAMETER_KEYS.adherence]: createIntegerRangeProperty("Adherence", "Prompt adherence level.", 0, 100, 50),
-        [PARAMETER_KEYS.hdr]: createIntegerRangeProperty("HDR", "Definition and detail level.", 0, 100, 50),
-        [PARAMETER_KEYS.creativeDetailing]: createIntegerRangeProperty("Creative detailing", "Level of detail per pixel.", 0, 100, 33),
-        [PARAMETER_KEYS.fixedGeneration]: createBooleanProperty("Fixed generation", "Produces consistent outputs for identical parameters.", false),
-        [PARAMETER_KEYS.filterNsfw]: createBooleanProperty("Filter NSFW", "Enables NSFW content filtering.", true)
-      }),
+      parameters: createObjectSchema(
+        {
+          [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(MYSTIC_ASPECT_RATIOS, MysticRequestAspectRatioEnum.Square11),
+          [PARAMETER_KEYS.resolution]: createResolutionProperty(Object.values(MysticRequestResolutionEnum), MysticRequestResolutionEnum._2k, "Output image resolution."),
+          [PARAMETER_KEYS.model]: createEnumProperty("Model", "Mystic model preset.", Object.values(MysticRequestModelEnum), MysticRequestModelEnum.Realism),
+          [PARAMETER_KEYS.engine]: createEnumProperty("Engine", `${MAGNIFIC_PROVIDER_NAME} detail engine.`, Object.values(MysticRequestEngineEnum), MysticRequestEngineEnum.Automatic),
+          [PARAMETER_KEYS.structureStrength]: createIntegerRangeProperty("Structure strength", "Strength of the optional structure reference.", 0, 100, 50, GenerationParameterRole.Strength),
+          [PARAMETER_KEYS.adherence]: createIntegerRangeProperty("Adherence", "Prompt adherence level.", 0, 100, 50),
+          [PARAMETER_KEYS.hdr]: createIntegerRangeProperty("HDR", "Definition and detail level.", 0, 100, 50),
+          [PARAMETER_KEYS.creativeDetailing]: createIntegerRangeProperty("Creative detailing", "Level of detail per pixel.", 0, 100, 33),
+          [PARAMETER_KEYS.fixedGeneration]: createBooleanProperty("Fixed generation", "Produces consistent outputs for identical parameters.", false),
+          [PARAMETER_KEYS.filterNsfw]: createBooleanProperty("Filter NSFW", "Enables NSFW content filtering.", true)
+        },
+        [ PARAMETER_KEYS.aspectRatio, PARAMETER_KEYS.resolution ]
+      ),
       resolveRecipeModelTag: request =>
       {
         const preset = readOptionalString(request.parameters ?? {}, PARAMETER_KEYS.model) ?? MysticRequestModelEnum.Realism;

@@ -81,7 +81,15 @@ export const CHARACTER_SLOT_ID = "character";
 
 export const SOURCE_IMAGE_REQUIRED_LABEL = "A source image";
 export const DEFAULT_SAFETY_TOLERANCE = 2;
+export const BFL_STANDARD_SAFETY_MAXIMUM_FLUX_3 = 4 as const;
+export const BFL_STANDARD_SAFETY_MAXIMUM_FLUX_2 = 5 as const;
+export const BFL_STANDARD_SAFETY_MAXIMUM_FLUX_1 = 6 as const;
 export const BFL_LATEST_VERSION = "latest" as const;
+
+export type BflStandardSafetyMaximum =
+  | typeof BFL_STANDARD_SAFETY_MAXIMUM_FLUX_3
+  | typeof BFL_STANDARD_SAFETY_MAXIMUM_FLUX_2
+  | typeof BFL_STANDARD_SAFETY_MAXIMUM_FLUX_1;
 
 export const BFL_JPEG_PNG_FORMATS: readonly ImageFormat[] = [ ImageFormat.Jpeg, ImageFormat.Png ];
 export const BFL_ALL_OUTPUT_FORMATS: readonly ImageFormat[] = [ ImageFormat.Jpeg, ImageFormat.Png, ImageFormat.Webp ];
@@ -191,25 +199,58 @@ export function createCharacterSlot(description: string): AiModelGenerationInput
   return createSlot(CHARACTER_SLOT_ID, "Person image", GenerationInputSlotRole.Character, 1, 1, description);
 }
 
+const BFL_ENUM_LABELS: Readonly<Record<string, string>> =
+  {
+    "768sq": "768 px",
+    auto: "Auto",
+    fast: "Fast",
+    fhd: "FHD",
+    force: "Force",
+    hd: "HD",
+    high: "High",
+    match_first_image: "Match first image",
+    match_input: "Match input",
+    off: "Off",
+    qhd: "QHD",
+    quality: "Quality",
+    uhd: "UHD"
+  };
+
+function formatBflEnumLabel(value: string): string
+{
+  const explicitLabel = BFL_ENUM_LABELS[value];
+  if (explicitLabel !== undefined)
+  {
+    return explicitLabel;
+  }
+  const kiloMatch = /^(\d+(?:\.\d+)?)k$/i.exec(value);
+  if (kiloMatch !== null)
+  {
+    return `${kiloMatch[1]}K`;
+  }
+  return value;
+}
+
+function buildEnumConstraint(values: readonly string[]): Record<string, unknown>
+{
+  const labeledOptions = values.map(value => ({ const: value, title: formatBflEnumLabel(value) }));
+  if (labeledOptions.every(option => option.title === option.const) === true)
+  {
+    return { enum: [ ...values ] };
+  }
+  return { oneOf: labeledOptions };
+}
+
 export function createAspectRatioProperty(
   values: readonly string[],
   defaultValue?: string,
   description = "Output aspect ratio."
 ): Record<string, unknown>
 {
-  const schema: Record<string, unknown> =
-    {
-      type: "string",
-      title: "Aspect ratio",
-      description,
-      enum: [ ...values ],
-      semantics: { role: GenerationParameterRole.AspectRatio }
-    };
-  if (defaultValue !== undefined)
-  {
-    schema["default"] = defaultValue;
-  }
-  return schema;
+  return createEnumProperty("Aspect ratio", description, values, defaultValue, {
+    widget: "radio",
+    role: GenerationParameterRole.AspectRatio
+  });
 }
 
 export function createSeedProperty(maximum?: number): Record<string, unknown>
@@ -230,17 +271,19 @@ export function createSeedProperty(maximum?: number): Record<string, unknown>
 }
 
 export function createSafetyToleranceProperty(
-  defaultValue = DEFAULT_SAFETY_TOLERANCE,
-  maximum = 6
+  standardMaximum: BflStandardSafetyMaximum = BFL_STANDARD_SAFETY_MAXIMUM_FLUX_1
 ): Record<string, unknown>
 {
+  const policySuffix = standardMaximum < BFL_STANDARD_SAFETY_MAXIMUM_FLUX_1
+    ? ` Capped at ${standardMaximum} without an approved organization moderation policy.`
+    : "";
   return {
     type: "integer",
     title: "Safety tolerance",
-    description: "Harm moderation tolerance from 0 (strictest) to 6 (least strict).",
+    description: `Harm moderation tolerance from 0 (strictest) to 6 (least strict).${policySuffix}`,
     minimum: 0,
-    maximum,
-    default: defaultValue,
+    maximum: BFL_STANDARD_SAFETY_MAXIMUM_FLUX_1,
+    default: DEFAULT_SAFETY_TOLERANCE,
     semantics: { role: GenerationParameterRole.SafetyTolerance }
   };
 }
@@ -376,7 +419,8 @@ export function createNumberRangeProperty(
   minimum: number,
   maximum: number,
   defaultValue?: number,
-  role?: GenerationParameterRole
+  role?: GenerationParameterRole,
+  multipleOf?: number
 ): Record<string, unknown>
 {
   const schema: Record<string, unknown> =
@@ -391,7 +435,20 @@ export function createNumberRangeProperty(
   {
     schema["default"] = defaultValue;
   }
+  if (multipleOf !== undefined)
+  {
+    schema["multipleOf"] = multipleOf;
+  }
   return applySemanticRole(schema, role);
+}
+
+export interface BflEnumPropertyOptions
+{
+
+  readonly widget?: "radio" | "segmented";
+
+  readonly role?: GenerationParameterRole;
+
 }
 
 export function createEnumProperty(
@@ -399,7 +456,7 @@ export function createEnumProperty(
   description: string,
   values: readonly string[],
   defaultValue?: string,
-  options: { readonly isInlineRadio?: boolean; readonly role?: GenerationParameterRole } = {}
+  options: BflEnumPropertyOptions = {}
 ): Record<string, unknown>
 {
   const schema: Record<string, unknown> =
@@ -407,15 +464,19 @@ export function createEnumProperty(
       type: "string",
       title,
       description,
-      enum: [ ...values ]
+      ...buildEnumConstraint(values)
     };
   if (defaultValue !== undefined)
   {
     schema["default"] = defaultValue;
   }
-  if (options.isInlineRadio === true)
+  if (options.widget === "radio")
   {
     schema["ui"] = { widget: "radio", inline: true };
+  }
+  else if (options.widget === "segmented")
+  {
+    schema["ui"] = { widget: "segmented" };
   }
   return applySemanticRole(schema, options.role);
 }
@@ -556,6 +617,74 @@ export function buildCommonGenerationFields(context: BflSubmitContext): {
     safety_tolerance: readOptionalNumber(context.parameters, PARAMETER_KEYS.safetyTolerance),
     output_format: mapOutputFormatToBflFormat(context.request.outputFormat)
   };
+}
+
+export interface BflDimensionConstraints
+{
+
+  readonly modelLabel: string;
+
+  readonly minimumArea?: number;
+
+  readonly maximumArea: number;
+
+  readonly maximumAspectRatio?: number;
+
+}
+
+export function validateDimensionArea(
+  width: number,
+  height: number,
+  constraints: BflDimensionConstraints
+): void
+{
+  const messagePrefix = `Output dimensions (${width}×${height}) for ${constraints.modelLabel}`;
+  const pixelArea = width * height;
+  if (constraints.minimumArea !== undefined && pixelArea < constraints.minimumArea)
+  {
+    throw new GenerationError(
+      GenerationErrorCode.InvalidParameters,
+      `${messagePrefix} must be at least ${constraints.minimumArea.toLocaleString("en-US")} pixels.`
+    );
+  }
+  if (pixelArea > constraints.maximumArea)
+  {
+    throw new GenerationError(
+      GenerationErrorCode.InvalidParameters,
+      `${messagePrefix} must not exceed ${constraints.maximumArea.toLocaleString("en-US")} pixels.`
+    );
+  }
+  if (constraints.maximumAspectRatio !== undefined)
+  {
+    const aspectRatio = Math.max(width, height) / Math.min(width, height);
+    if (aspectRatio > constraints.maximumAspectRatio)
+    {
+      throw new GenerationError(
+        GenerationErrorCode.InvalidParameters,
+        `${messagePrefix} must have an aspect ratio within ${constraints.maximumAspectRatio}:1.`
+      );
+    }
+  }
+}
+
+export function validateOptionalPairedDimensions(
+  width: number | undefined,
+  height: number | undefined,
+  constraints: BflDimensionConstraints
+): void
+{
+  if (width === undefined && height === undefined)
+  {
+    return;
+  }
+  if (width === undefined || height === undefined)
+  {
+    throw new GenerationError(
+      GenerationErrorCode.InvalidParameters,
+      `Both width and height must be provided together for ${constraints.modelLabel}.`
+    );
+  }
+  validateDimensionArea(width, height, constraints);
 }
 
 export function assignIndexedInputImages(

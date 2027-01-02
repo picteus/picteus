@@ -14,23 +14,22 @@ import {
   MagnificOneRequestContentTilesEnum,
   RequestContent1AspectRatioEnum,
   type TextToImageApi,
-  Ttif2fRequestContentOutputFormatEnum,
+  type Ttif2fRequestContentOutputFormatEnum,
   Ttif2kRequestContentAspectRatioEnum,
-  Ttif2kRequestContentOutputFormatEnum,
+  type Ttif2kRequestContentOutputFormatEnum,
   Ttif2kRequestContentResolutionEnum,
-  Ttif2tRequestContentOutputFormatEnum,
+  type Ttif2tRequestContentOutputFormatEnum,
   TtifdRequestContentAspectRatioEnum,
   TtifkmRequestContentAspectRatioEnum,
-  TtifkmRequestContentOutputFormatEnum,
+  type TtifkmRequestContentOutputFormatEnum,
   TtifkpRequestContentAspectRatioEnum,
-  TtifkpRequestContentOutputFormatEnum,
+  type TtifkpRequestContentOutputFormatEnum,
   Ttifpv11RequestContentAspectRatioEnum,
-  Ttifpv11RequestContentOutputFormatEnum,
+  type Ttifpv11RequestContentOutputFormatEnum,
   type Ttigi25EditRequestContent,
   Ttigi25EditRequestContentAspectRatioEnum,
   Ttigi25EditRequestContentBackgroundEnum,
   Ttigi25EditRequestContentModerationEnum,
-  Ttigi25EditRequestContentOutputFormatEnum,
   Ttigi25EditRequestContentQualityEnum,
   Ttigi25EditRequestContentResolutionEnum,
   Ttigi25EditRequestContentVariantEnum,
@@ -38,7 +37,6 @@ import {
   Ttigi25RequestContentAspectRatioEnum,
   Ttigi25RequestContentBackgroundEnum,
   Ttigi25RequestContentModerationEnum,
-  Ttigi25RequestContentOutputFormatEnum,
   Ttigi25RequestContentQualityEnum,
   Ttigi25RequestContentResolutionEnum,
   Ttigi25RequestContentVariantEnum,
@@ -46,14 +44,12 @@ import {
   Ttigi2EditRequestContentAspectRatioEnum,
   Ttigi2EditRequestContentBackgroundEnum,
   Ttigi2EditRequestContentModerationEnum,
-  Ttigi2EditRequestContentOutputFormatEnum,
   Ttigi2EditRequestContentQualityEnum,
   Ttigi2EditRequestContentResolutionEnum,
   type Ttigi2RequestContent,
   Ttigi2RequestContentAspectRatioEnum,
   Ttigi2RequestContentBackgroundEnum,
   Ttigi2RequestContentModerationEnum,
-  Ttigi2RequestContentOutputFormatEnum,
   Ttigi2RequestContentQualityEnum,
   Ttigi2RequestContentResolutionEnum,
   TtiIdeogram45RequestAspectRatioEnum,
@@ -93,25 +89,33 @@ import {
   Ttisdv5pRequestContentResolutionEnum,
   Ttisdv5pRequestContentThinkingLevelEnum,
   TtiziRequestContentImageSizeEnum,
-  TtiziRequestContentOutputFormatEnum
+  type TtiziRequestContentOutputFormatEnum
 } from "./generated";
 import { MagnificModelTechnicalId, type MagnificRawTaskResponse } from "./magnificClient.js";
 import {
+  createAspectRatioProperty,
   createBooleanProperty,
   createEnumProperty,
   createIntegerRangeProperty,
+  createMagicPromptProperty,
   createNegativePromptProperty,
   createNumberRangeProperty,
   createObjectSchema,
   createRecipeTag,
+  createRenderingSpeedProperty,
+  createResolutionProperty,
   createSeedProperty,
   createSlot,
   decodeAspectRatioValues,
   getRequiredPrompt,
   getRequiredSlotBase64Images,
   getSlotBase64Images,
+  MAGNIFIC_ALL_OUTPUT_FORMATS,
+  MAGNIFIC_JPEG_PNG_FORMATS,
   type MagnificModelDescriptor,
+  type MagnificOutputSpecification,
   type MagnificSubmitContext,
+  mapOutputFormatToMagnificFormat,
   PARAMETER_KEYS,
   readOptionalBoolean,
   readOptionalNumber,
@@ -119,23 +123,20 @@ import {
   RECIPE_TAG_PREFIX,
   REFERENCE_IMAGE_REQUIRED_LABEL,
   REFERENCE_SLOT_ID,
+  resolveCompactEnumWidget,
   withSemanticRole
 } from "./magnificDescriptorHelpers.js";
 
 
 const AUTO_VALUE = "auto";
+const MAXIMUM_MULTI_OUTPUT_COUNT = 4;
 
 const DESCRIPTIONS =
   {
-    aspectRatio: "Output image aspect ratio.",
     guidance: "Prompt guidance scale.",
     guidanceScale: "Prompt adherence strength.",
-    magicPrompt: "Controls automatic prompt enhancement.",
-    numImages: "Number of images to generate.",
-    outputFormat: "Output image file format.",
     promptUpsampling: "Automatically expands the prompt for richer detail.",
     quality: "Rendering quality level.",
-    resolution: "Output resolution tier.",
     safetyChecker: "Enables NSFW safety filtering.",
     safetyTolerance: "Moderation tolerance from strict (0) to permissive (6).",
     steps: "Number of inference steps.",
@@ -168,34 +169,17 @@ function createUploadedReferenceSlot(modelName: string): AiModelGenerationInputS
   return createReferenceSlot(0, 4, `Optional reference images uploaded automatically for ${modelName}.`);
 }
 
-function createAspectRatioProperty(values: readonly string[], defaultValue = values[0]): Record<string, unknown>
-{
-  return withSemanticRole(createEnumProperty("Aspect ratio", DESCRIPTIONS.aspectRatio, values, defaultValue), GenerationParameterRole.AspectRatio);
-}
-
-function createResolutionProperty(values: readonly string[], defaultValue = values[0]): Record<string, unknown>
-{
-  return withSemanticRole(createEnumProperty("Resolution", DESCRIPTIONS.resolution, values, defaultValue, true), GenerationParameterRole.Resolution);
-}
-
-function createOutputFormatProperty(values: readonly string[], defaultValue = values[0]): Record<string, unknown>
-{
-  return withSemanticRole(createEnumProperty("Output format", DESCRIPTIONS.outputFormat, values, defaultValue, true), GenerationParameterRole.OutputFormat);
-}
-
 function createQualityProperty(values: readonly string[], defaultValue: string): Record<string, unknown>
 {
-  return withSemanticRole(createEnumProperty("Quality", DESCRIPTIONS.quality, values, defaultValue, true), GenerationParameterRole.Quality);
+  return createEnumProperty("Quality", DESCRIPTIONS.quality, values, defaultValue, {
+    widget: resolveCompactEnumWidget(values),
+    role: GenerationParameterRole.Quality
+  });
 }
 
 function createThinkingLevelProperty(values: readonly string[], defaultValue = values[0]): Record<string, unknown>
 {
-  return createEnumProperty("Thinking level", DESCRIPTIONS.thinkingLevel, values, defaultValue, true);
-}
-
-function createMagicPromptProperty(values: readonly string[], defaultValue: string): Record<string, unknown>
-{
-  return createEnumProperty("Magic prompt", DESCRIPTIONS.magicPrompt, values, defaultValue, true);
+  return createEnumProperty("Thinking level", DESCRIPTIONS.thinkingLevel, values, defaultValue, { widget: "segmented" });
 }
 
 function createSafetyCheckerProperty(): Record<string, unknown>
@@ -205,7 +189,7 @@ function createSafetyCheckerProperty(): Record<string, unknown>
 
 function createSafetyToleranceProperty(): Record<string, unknown>
 {
-  return withSemanticRole(createIntegerRangeProperty("Safety tolerance", DESCRIPTIONS.safetyTolerance, 0, 6, 2), GenerationParameterRole.SafetyTolerance);
+  return createIntegerRangeProperty("Safety tolerance", DESCRIPTIONS.safetyTolerance, 0, 6, 2, GenerationParameterRole.SafetyTolerance);
 }
 
 function createPromptUpsamplingProperty(): Record<string, unknown>
@@ -218,31 +202,31 @@ function createGoogleSearchProperty(): Record<string, unknown>
   return createBooleanProperty("Use Google Search", DESCRIPTIONS.useGoogleSearchTool, false);
 }
 
-function createNumImagesProperty(): Record<string, unknown>
+function createGuidanceScaleProperty(
+  maximum = 20,
+  defaultValue = 2.5,
+  description: string = DESCRIPTIONS.guidanceScale,
+  multipleOf = 0.5
+): Record<string, unknown>
 {
-  return createIntegerRangeProperty("Number of images", DESCRIPTIONS.numImages, 1, 4, 1);
-}
-
-function createGuidanceScaleProperty(maximum = 20, defaultValue = 2.5, description: string = DESCRIPTIONS.guidanceScale): Record<string, unknown>
-{
-  return withSemanticRole(createNumberRangeProperty("Guidance scale", description, 0, maximum, defaultValue), GenerationParameterRole.GuidanceScale);
+  return createNumberRangeProperty("Guidance scale", description, 0, maximum, defaultValue, GenerationParameterRole.GuidanceScale, multipleOf);
 }
 
 function createGuidanceProperty(minimum: number, maximum: number, defaultValue: number): Record<string, unknown>
 {
-  return withSemanticRole(createNumberRangeProperty("Guidance", DESCRIPTIONS.guidance, minimum, maximum, defaultValue), GenerationParameterRole.GuidanceScale);
+  return createNumberRangeProperty("Guidance", DESCRIPTIONS.guidance, minimum, maximum, defaultValue, GenerationParameterRole.GuidanceScale, 0.5);
 }
 
 function createStepsProperty(): Record<string, unknown>
 {
-  return withSemanticRole(createIntegerRangeProperty("Steps", DESCRIPTIONS.steps, 1, 50, 28), GenerationParameterRole.InferenceSteps);
+  return createIntegerRangeProperty("Steps", DESCRIPTIONS.steps, 1, 50, 28, GenerationParameterRole.InferenceSteps);
 }
 
 function createDimensionsProperties(minimumPixels: number): Record<string, Record<string, unknown>>
 {
   return {
-    [PARAMETER_KEYS.width]: withSemanticRole(createIntegerRangeProperty("Width", "Output image width in pixels.", minimumPixels, 2048, 1024), GenerationParameterRole.Width),
-    [PARAMETER_KEYS.height]: withSemanticRole(createIntegerRangeProperty("Height", "Output image height in pixels.", minimumPixels, 2048, 1024), GenerationParameterRole.Height)
+    [PARAMETER_KEYS.width]: createIntegerRangeProperty("Width", "Output image width in pixels.", minimumPixels, 2048, 1024, GenerationParameterRole.Width),
+    [PARAMETER_KEYS.height]: createIntegerRangeProperty("Height", "Output image height in pixels.", minimumPixels, 2048, 1024, GenerationParameterRole.Height)
   };
 }
 
@@ -271,6 +255,7 @@ function createAsyncTextToImageDescriptor(options: {
   readonly technicalId: MagnificModelTechnicalId;
   readonly recipeModelTag: string;
   readonly inputSlots?: readonly AiModelGenerationInputSlot[];
+  readonly output?: MagnificOutputSpecification;
   readonly properties?: Record<string, unknown>;
   readonly requiredParameters?: readonly string[];
   readonly isPromptRequired?: boolean;
@@ -288,6 +273,7 @@ function createAsyncTextToImageDescriptor(options: {
         ...(options.maximumPromptLength === undefined ? {} : { maximumLength: options.maximumPromptLength })
       },
     inputSlots: options.inputSlots ?? [],
+    ...(options.output === undefined ? {} : { output: options.output }),
     parameters: options.properties === undefined
       ? undefined
       : createObjectSchema(options.properties, options.requiredParameters),
@@ -344,11 +330,18 @@ function createSeedreamDescriptor(options: {
     properties[PARAMETER_KEYS.thinkingLevel] = createThinkingLevelProperty(options.thinkingLevels);
   }
 
+  const requiredParameters: string[] =
+    [
+      PARAMETER_KEYS.aspectRatio,
+      ...(options.resolutions !== undefined ? [ PARAMETER_KEYS.resolution ] : [])
+    ];
+
   return createAsyncTextToImageDescriptor({
     technicalId: options.technicalId,
     recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.seedream, options.modelSlug),
     inputSlots: options.isEdit === true ? [ createEditReferenceSlot("Seedream") ] : [],
     properties,
+    requiredParameters,
     submitCall: async (api, context) =>
     {
       const referenceImages = options.isEdit === true
@@ -377,7 +370,6 @@ function createGptImageDescriptor(options: {
   readonly resolutions: readonly string[];
   readonly aspectRatios: readonly string[];
   readonly qualities: readonly string[];
-  readonly outputFormats: readonly string[];
   readonly backgrounds: readonly string[];
   readonly moderations: readonly string[];
   readonly submitCall: (
@@ -402,25 +394,25 @@ function createGptImageDescriptor(options: {
   const properties: Record<string, unknown> = {};
   if (options.variants !== undefined)
   {
-    properties[PARAMETER_KEYS.variant] = createEnumProperty("Variant", "GPT Image rendering variant.", options.variants, options.variants[0], true);
+    properties[PARAMETER_KEYS.variant] = createEnumProperty("Variant", "GPT Image rendering variant.", options.variants, options.variants[0], { widget: "segmented" });
   }
   properties[PARAMETER_KEYS.aspectRatio] = createAspectRatioProperty(options.aspectRatios);
   properties[PARAMETER_KEYS.resolution] = createResolutionProperty(options.resolutions);
   properties[PARAMETER_KEYS.quality] = createQualityProperty(options.qualities, "high");
-  properties[PARAMETER_KEYS.numImages] = createNumImagesProperty();
-  properties[PARAMETER_KEYS.outputFormat] = createOutputFormatProperty(options.outputFormats);
-  properties[PARAMETER_KEYS.background] = withSemanticRole(
-    createEnumProperty("Background", "Background transparency mode.", options.backgrounds, AUTO_VALUE, true),
-    GenerationParameterRole.Background
-  );
+  properties[PARAMETER_KEYS.background] = createEnumProperty("Background", "Background transparency mode.", options.backgrounds, AUTO_VALUE, {
+    widget: "segmented",
+    role: GenerationParameterRole.Background
+  });
   properties[PARAMETER_KEYS.outputCompression] = createIntegerRangeProperty("Output compression", "Compression percentage for JPEG/WebP outputs.", 0, 100, 100);
-  properties[PARAMETER_KEYS.moderation] = createEnumProperty("Moderation", "Content moderation strictness.", options.moderations, options.moderations[0], true);
+  properties[PARAMETER_KEYS.moderation] = createEnumProperty("Moderation", "Content moderation strictness.", options.moderations, options.moderations[0], { widget: "segmented" });
 
   return createAsyncTextToImageDescriptor({
     technicalId: options.technicalId,
     recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.openai, options.modelSlug),
     inputSlots: options.isEdit === true ? [ createEditReferenceSlot("GPT Image") ] : [],
+    output: { formats: MAGNIFIC_ALL_OUTPUT_FORMATS, maximumCount: MAXIMUM_MULTI_OUTPUT_COUNT },
     properties,
+    requiredParameters: [ PARAMETER_KEYS.aspectRatio, PARAMETER_KEYS.resolution ],
     submitCall: async (api, context) =>
     {
       const referenceImages = options.isEdit === true
@@ -429,12 +421,12 @@ function createGptImageDescriptor(options: {
       return await options.submitCall(api, {
         prompt: getRequiredPrompt(context),
         referenceImages,
-        numImages: readOptionalNumber(context.parameters, PARAMETER_KEYS.numImages),
+        numImages: context.request.outputCount > 1 ? context.request.outputCount : undefined,
         variant: options.variants !== undefined ? readOptionalString(context.parameters, PARAMETER_KEYS.variant) : undefined,
         resolution: readOptionalString(context.parameters, PARAMETER_KEYS.resolution),
         aspectRatio: readOptionalString(context.parameters, PARAMETER_KEYS.aspectRatio),
         quality: readOptionalString(context.parameters, PARAMETER_KEYS.quality),
-        outputFormat: readOptionalString(context.parameters, PARAMETER_KEYS.outputFormat),
+        outputFormat: mapOutputFormatToMagnificFormat(context.request.outputFormat),
         background: readOptionalString(context.parameters, PARAMETER_KEYS.background),
         outputCompression: readOptionalNumber(context.parameters, PARAMETER_KEYS.outputCompression),
         moderation: readOptionalString(context.parameters, PARAMETER_KEYS.moderation)
@@ -465,14 +457,13 @@ async function uploadNanoBananaReferences(
   return uploadedReferences;
 }
 
-function createFluxKontextProperties(aspectRatios: readonly string[], outputFormats: readonly string[]): Record<string, unknown>
+function createFluxKontextProperties(aspectRatios: readonly string[]): Record<string, unknown>
 {
   return {
     [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(aspectRatios),
     [PARAMETER_KEYS.guidance]: createGuidanceProperty(1, 20, 3.5),
     [PARAMETER_KEYS.steps]: createStepsProperty(),
     [PARAMETER_KEYS.safetyTolerance]: createSafetyToleranceProperty(),
-    [PARAMETER_KEYS.outputFormat]: createOutputFormatProperty(outputFormats, "png"),
     [PARAMETER_KEYS.promptUpsampling]: createPromptUpsamplingProperty(),
     [PARAMETER_KEYS.seed]: createSeedProperty()
   };
@@ -507,17 +498,21 @@ function createRecraftDescriptor(options: {
     };
   if (options.tiers !== undefined)
   {
-    properties[PARAMETER_KEYS.tier] = createEnumProperty("Tier", "Model quality tier.", options.tiers, options.tiers[0], true);
+    properties[PARAMETER_KEYS.tier] = createEnumProperty("Tier", "Model quality tier.", options.tiers, options.tiers[0], {
+      widget: "segmented",
+      role: GenerationParameterRole.Quality
+    });
   }
   if (options.variants !== undefined)
   {
-    properties[PARAMETER_KEYS.variant] = createEnumProperty("Variant", "Recraft rendering variant.", options.variants, options.variants[0], true);
+    properties[PARAMETER_KEYS.variant] = createEnumProperty("Variant", "Recraft rendering variant.", options.variants, options.variants[0], { widget: "segmented" });
   }
 
   return createAsyncTextToImageDescriptor({
     technicalId: options.technicalId,
     recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.recraft, options.modelSlug),
     properties,
+    requiredParameters: [ PARAMETER_KEYS.aspectRatio ],
     submitCall: async (api, context) => await options.submitCall(api, {
       prompt: getRequiredPrompt(context),
       aspectRatio: readOptionalString(context.parameters, PARAMETER_KEYS.aspectRatio),
@@ -559,11 +554,18 @@ function createQwenImage3Descriptor(options: {
     properties[PARAMETER_KEYS.resolution] = createResolutionProperty(options.resolutions);
   }
 
+  const requiredParameters: string[] =
+    [
+      PARAMETER_KEYS.aspectRatio,
+      ...(options.resolutions !== undefined ? [ PARAMETER_KEYS.resolution ] : [])
+    ];
+
   return createAsyncTextToImageDescriptor({
     technicalId: options.technicalId,
     recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.qwen, options.modelSlug),
     inputSlots: [ createReferenceSlot(0, 4, "Optional reference images for editing or guidance.") ],
     properties,
+    requiredParameters,
     submitCall: async (api, context) =>
     {
       const images = getSlotBase64Images(context, GenerationInputSlotRole.Reference);
@@ -590,18 +592,13 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       inputSlots: [ createReferenceSlot(0, 4, "Optional reference images guiding the style and art direction.") ],
       properties:
         {
-          [PARAMETER_KEYS.mode]: createEnumProperty("Mode", "Quality produces one finished image; draft produces a sheet of quick variations.", Object.values(MagnificOneRequestContentModeEnum), MagnificOneRequestContentModeEnum.Quality, true),
+          [PARAMETER_KEYS.mode]: createEnumProperty("Mode", "Quality produces one finished image; draft produces a sheet of quick variations.", Object.values(MagnificOneRequestContentModeEnum), MagnificOneRequestContentModeEnum.Quality, { widget: "segmented" }),
           [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(decodeAspectRatioValues(Object.values(MagnificOneRequestContentAspectRatioEnum)), "1:1"),
-          [PARAMETER_KEYS.quality]: withSemanticRole(
-            createEnumProperty("Quality", "Render quality in quality mode.", Object.values(MagnificOneRequestContentQualityEnum), MagnificOneRequestContentQualityEnum.High, true),
-            GenerationParameterRole.Quality
-          ),
-          [PARAMETER_KEYS.resolution]: withSemanticRole(
-            createEnumProperty("Resolution", "Resolution tier in quality mode.", Object.values(MagnificOneRequestContentResolutionEnum), MagnificOneRequestContentResolutionEnum._2k, true),
-            GenerationParameterRole.Resolution
-          ),
-          [PARAMETER_KEYS.tiles]: createEnumProperty("Tiles", "Number of variations returned in draft mode.", Object.values(MagnificOneRequestContentTilesEnum), MagnificOneRequestContentTilesEnum.NUMBER_8, true)
+          [PARAMETER_KEYS.quality]: createQualityProperty(Object.values(MagnificOneRequestContentQualityEnum), MagnificOneRequestContentQualityEnum.High),
+          [PARAMETER_KEYS.resolution]: createResolutionProperty(Object.values(MagnificOneRequestContentResolutionEnum), MagnificOneRequestContentResolutionEnum._2k),
+          [PARAMETER_KEYS.tiles]: createEnumProperty("Tiles", "Number of variations returned in draft mode.", Object.values(MagnificOneRequestContentTilesEnum), MagnificOneRequestContentTilesEnum.NUMBER_8, { widget: "segmented" })
         },
+      requiredParameters: [ PARAMETER_KEYS.mode, PARAMETER_KEYS.aspectRatio, PARAMETER_KEYS.resolution ],
       submitCall: async (api, context) =>
       {
         const referenceImages = getSlotBase64Images(context, GenerationInputSlotRole.Reference);
@@ -634,6 +631,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
           [PARAMETER_KEYS.promptUpsampling]: createPromptUpsamplingProperty(),
           [PARAMETER_KEYS.seed]: createSeedProperty()
         },
+      requiredParameters: [ PARAMETER_KEYS.width, PARAMETER_KEYS.height ],
       submitCall: async (api, context) => await api.createImageFlux2Pro({
         ttif2pRequestContent:
           {
@@ -651,16 +649,17 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       technicalId: MagnificModelTechnicalId.Flux2Flex,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.blackForestLabs, "flux-2-flex"),
       inputSlots: [ createFlux2ReferenceSlot("Flux 2 Flex") ],
+      output: { formats: MAGNIFIC_JPEG_PNG_FORMATS },
       properties:
         {
           ...createDimensionsProperties(256),
           [PARAMETER_KEYS.guidance]: createGuidanceProperty(1.5, 10, 4.5),
           [PARAMETER_KEYS.steps]: createStepsProperty(),
           [PARAMETER_KEYS.safetyTolerance]: createSafetyToleranceProperty(),
-          [PARAMETER_KEYS.outputFormat]: createOutputFormatProperty(Object.values(Ttif2fRequestContentOutputFormatEnum), Ttif2fRequestContentOutputFormatEnum.Png),
           [PARAMETER_KEYS.promptUpsampling]: createPromptUpsamplingProperty(),
           [PARAMETER_KEYS.seed]: createSeedProperty()
         },
+      requiredParameters: [ PARAMETER_KEYS.width, PARAMETER_KEYS.height ],
       submitCall: async (api, context) => await api.createImageFlux2Flex({
         ttif2fRequestContent:
           {
@@ -670,7 +669,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
             guidance: readOptionalNumber(context.parameters, PARAMETER_KEYS.guidance),
             steps: readOptionalNumber(context.parameters, PARAMETER_KEYS.steps),
             safetyTolerance: readOptionalNumber(context.parameters, PARAMETER_KEYS.safetyTolerance),
-            outputFormat: readOptionalString<Ttif2fRequestContentOutputFormatEnum>(context.parameters, PARAMETER_KEYS.outputFormat),
+            outputFormat: mapOutputFormatToMagnificFormat<Ttif2fRequestContentOutputFormatEnum>(context.request.outputFormat),
             promptUpsampling: readOptionalBoolean(context.parameters, PARAMETER_KEYS.promptUpsampling),
             seed: readOptionalNumber(context.parameters, PARAMETER_KEYS.seed),
             ...extractFluxInputImages(context, false)
@@ -682,14 +681,15 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       technicalId: MagnificModelTechnicalId.Flux2Klein,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.blackForestLabs, "flux-2-klein"),
       inputSlots: [ createFlux2ReferenceSlot("Flux 2 Klein") ],
+      output: { formats: MAGNIFIC_JPEG_PNG_FORMATS },
       properties:
         {
           [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(Object.values(Ttif2kRequestContentAspectRatioEnum), Ttif2kRequestContentAspectRatioEnum.Square11),
           [PARAMETER_KEYS.resolution]: createResolutionProperty(Object.values(Ttif2kRequestContentResolutionEnum), Ttif2kRequestContentResolutionEnum._1k),
           [PARAMETER_KEYS.safetyTolerance]: createSafetyToleranceProperty(),
-          [PARAMETER_KEYS.outputFormat]: createOutputFormatProperty(Object.values(Ttif2kRequestContentOutputFormatEnum), Ttif2kRequestContentOutputFormatEnum.Png),
           [PARAMETER_KEYS.seed]: createSeedProperty()
         },
+      requiredParameters: [ PARAMETER_KEYS.aspectRatio, PARAMETER_KEYS.resolution ],
       submitCall: async (api, context) => await api.createImageFlux2Klein({
         ttif2kRequestContent:
           {
@@ -697,7 +697,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
             aspectRatio: readOptionalString<Ttif2kRequestContentAspectRatioEnum>(context.parameters, PARAMETER_KEYS.aspectRatio),
             resolution: readOptionalString<Ttif2kRequestContentResolutionEnum>(context.parameters, PARAMETER_KEYS.resolution),
             safetyTolerance: readOptionalNumber(context.parameters, PARAMETER_KEYS.safetyTolerance),
-            outputFormat: readOptionalString<Ttif2kRequestContentOutputFormatEnum>(context.parameters, PARAMETER_KEYS.outputFormat),
+            outputFormat: mapOutputFormatToMagnificFormat<Ttif2kRequestContentOutputFormatEnum>(context.request.outputFormat),
             seed: readOptionalNumber(context.parameters, PARAMETER_KEYS.seed),
             ...extractFluxInputImages(context, false)
           }
@@ -707,14 +707,15 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
     createAsyncTextToImageDescriptor({
       technicalId: MagnificModelTechnicalId.Flux2Turbo,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.blackForestLabs, "flux-2-turbo"),
+      output: { formats: MAGNIFIC_JPEG_PNG_FORMATS },
       properties:
         {
           ...createDimensionsProperties(512),
           [PARAMETER_KEYS.guidanceScale]: createGuidanceScaleProperty(),
-          [PARAMETER_KEYS.outputFormat]: createOutputFormatProperty(Object.values(Ttif2tRequestContentOutputFormatEnum), Ttif2tRequestContentOutputFormatEnum.Png),
           [PARAMETER_KEYS.enableSafetyChecker]: createSafetyCheckerProperty(),
           [PARAMETER_KEYS.seed]: createSeedProperty()
         },
+      requiredParameters: [ PARAMETER_KEYS.width, PARAMETER_KEYS.height ],
       submitCall: async (api, context) =>
       {
         const width = readOptionalNumber(context.parameters, PARAMETER_KEYS.width);
@@ -725,7 +726,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
               prompt: getRequiredPrompt(context),
               guidanceScale: readOptionalNumber(context.parameters, PARAMETER_KEYS.guidanceScale),
               imageSize: width !== undefined || height !== undefined ? { width, height } : undefined,
-              outputFormat: readOptionalString<Ttif2tRequestContentOutputFormatEnum>(context.parameters, PARAMETER_KEYS.outputFormat),
+              outputFormat: mapOutputFormatToMagnificFormat<Ttif2tRequestContentOutputFormatEnum>(context.request.outputFormat),
               enableSafetyChecker: readOptionalBoolean(context.parameters, PARAMETER_KEYS.enableSafetyChecker),
               seed: readOptionalNumber(context.parameters, PARAMETER_KEYS.seed)
             }
@@ -737,10 +738,9 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       technicalId: MagnificModelTechnicalId.FluxKontextPro,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.blackForestLabs, "flux-kontext-pro"),
       inputSlots: [ createReferenceSlot(0, 1, "Optional input image for context-aware editing.") ],
-      properties: createFluxKontextProperties(
-        Object.values(TtifkpRequestContentAspectRatioEnum),
-        Object.values(TtifkpRequestContentOutputFormatEnum)
-      ),
+      output: { formats: MAGNIFIC_JPEG_PNG_FORMATS },
+      properties: createFluxKontextProperties(Object.values(TtifkpRequestContentAspectRatioEnum)),
+      requiredParameters: [ PARAMETER_KEYS.aspectRatio ],
       submitCall: async (api, context) =>
       {
         const { inputImage } = extractFluxInputImages(context, false);
@@ -753,7 +753,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
               guidance: readOptionalNumber(context.parameters, PARAMETER_KEYS.guidance),
               steps: readOptionalNumber(context.parameters, PARAMETER_KEYS.steps),
               safetyTolerance: readOptionalNumber(context.parameters, PARAMETER_KEYS.safetyTolerance),
-              outputFormat: readOptionalString<TtifkpRequestContentOutputFormatEnum>(context.parameters, PARAMETER_KEYS.outputFormat),
+              outputFormat: mapOutputFormatToMagnificFormat<TtifkpRequestContentOutputFormatEnum>(context.request.outputFormat),
               promptUpsampling: readOptionalBoolean(context.parameters, PARAMETER_KEYS.promptUpsampling),
               seed: readOptionalNumber(context.parameters, PARAMETER_KEYS.seed)
             }
@@ -765,10 +765,9 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       technicalId: MagnificModelTechnicalId.FluxKontextMax,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.blackForestLabs, "flux-kontext-max"),
       inputSlots: [ createReferenceSlot(1, 4, "Input images for Flux Kontext Max editing.") ],
-      properties: createFluxKontextProperties(
-        Object.values(TtifkmRequestContentAspectRatioEnum),
-        Object.values(TtifkmRequestContentOutputFormatEnum)
-      ),
+      output: { formats: MAGNIFIC_JPEG_PNG_FORMATS },
+      properties: createFluxKontextProperties(Object.values(TtifkmRequestContentAspectRatioEnum)),
+      requiredParameters: [ PARAMETER_KEYS.aspectRatio ],
       submitCall: async (api, context) =>
       {
         const inputs = extractFluxInputImages(context, true);
@@ -784,7 +783,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
               guidance: readOptionalNumber(context.parameters, PARAMETER_KEYS.guidance),
               steps: readOptionalNumber(context.parameters, PARAMETER_KEYS.steps),
               safetyTolerance: readOptionalNumber(context.parameters, PARAMETER_KEYS.safetyTolerance),
-              outputFormat: readOptionalString<TtifkmRequestContentOutputFormatEnum>(context.parameters, PARAMETER_KEYS.outputFormat),
+              outputFormat: mapOutputFormatToMagnificFormat<TtifkmRequestContentOutputFormatEnum>(context.request.outputFormat),
               promptUpsampling: readOptionalBoolean(context.parameters, PARAMETER_KEYS.promptUpsampling),
               seed: readOptionalNumber(context.parameters, PARAMETER_KEYS.seed)
             }
@@ -795,21 +794,22 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
     createAsyncTextToImageDescriptor({
       technicalId: MagnificModelTechnicalId.FluxProV11,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.blackForestLabs, "flux-pro-v1-1"),
+      output: { formats: MAGNIFIC_JPEG_PNG_FORMATS },
       properties:
         {
           [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(Object.values(Ttifpv11RequestContentAspectRatioEnum), Ttifpv11RequestContentAspectRatioEnum.Square11),
           [PARAMETER_KEYS.safetyTolerance]: createSafetyToleranceProperty(),
-          [PARAMETER_KEYS.outputFormat]: createOutputFormatProperty(Object.values(Ttifpv11RequestContentOutputFormatEnum), Ttifpv11RequestContentOutputFormatEnum.Png),
           [PARAMETER_KEYS.promptUpsampling]: createPromptUpsamplingProperty(),
           [PARAMETER_KEYS.seed]: createSeedProperty()
         },
+      requiredParameters: [ PARAMETER_KEYS.aspectRatio ],
       submitCall: async (api, context) => await api.createImageFromTextFluxProV11({
         ttifpv11RequestContent:
           {
             prompt: getRequiredPrompt(context),
             aspectRatio: readOptionalString<Ttifpv11RequestContentAspectRatioEnum>(context.parameters, PARAMETER_KEYS.aspectRatio),
             safetyTolerance: readOptionalNumber(context.parameters, PARAMETER_KEYS.safetyTolerance),
-            outputFormat: readOptionalString<Ttifpv11RequestContentOutputFormatEnum>(context.parameters, PARAMETER_KEYS.outputFormat),
+            outputFormat: mapOutputFormatToMagnificFormat<Ttifpv11RequestContentOutputFormatEnum>(context.request.outputFormat),
             promptUpsampling: readOptionalBoolean(context.parameters, PARAMETER_KEYS.promptUpsampling),
             seed: readOptionalNumber(context.parameters, PARAMETER_KEYS.seed)
           }
@@ -824,6 +824,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
           [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(Object.values(TtifdRequestContentAspectRatioEnum), TtifdRequestContentAspectRatioEnum.Square11),
           [PARAMETER_KEYS.seed]: createSeedProperty()
         },
+      requiredParameters: [ PARAMETER_KEYS.aspectRatio ],
       submitCall: async (api, context) => await api.createImageFromTextFlux({
         ttifdRequestContent:
           {
@@ -842,6 +843,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
           [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(Object.values(RequestContent1AspectRatioEnum), RequestContent1AspectRatioEnum.Square11),
           [PARAMETER_KEYS.seed]: createSeedProperty()
         },
+      requiredParameters: [ PARAMETER_KEYS.aspectRatio ],
       submitCall: async (api, context) => await api.v1AiTextToImageHyperfluxPost({
         requestContent1:
           {
@@ -1009,6 +1011,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
           [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(decodeAspectRatioValues(Object.values(TtiNanoBananaProRequestAspectRatioEnum)), AUTO_VALUE),
           [PARAMETER_KEYS.resolution]: createResolutionProperty(Object.values(TtiNanoBananaProRequestResolutionEnum), TtiNanoBananaProRequestResolutionEnum._2K)
         },
+      requiredParameters: [ PARAMETER_KEYS.aspectRatio, PARAMETER_KEYS.resolution ],
       submitCall: async (api, context) => await api.createImageFromTextNanoBananaPro({
         ttiNanoBananaProRequest:
           {
@@ -1030,6 +1033,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
           [PARAMETER_KEYS.resolution]: createResolutionProperty(Object.values(TtiNanoBananaProFlashRequestResolutionEnum), TtiNanoBananaProFlashRequestResolutionEnum._2K),
           [PARAMETER_KEYS.useGoogleSearchTool]: createGoogleSearchProperty()
         },
+      requiredParameters: [ PARAMETER_KEYS.aspectRatio, PARAMETER_KEYS.resolution ],
       submitCall: async (api, context) => await api.createImageFromTextNanoBananaProFlash({
         ttiNanoBananaProFlashRequest:
           {
@@ -1053,6 +1057,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
           [PARAMETER_KEYS.thinkingLevel]: createThinkingLevelProperty(Object.values(TtiNanoBanana21RequestThinkingLevelEnum), TtiNanoBanana21RequestThinkingLevelEnum.Medium),
           [PARAMETER_KEYS.useGoogleSearchTool]: createGoogleSearchProperty()
         },
+      requiredParameters: [ PARAMETER_KEYS.aspectRatio, PARAMETER_KEYS.resolution ],
       submitCall: async (api, context) =>
       {
         const base64References = getSlotBase64Images(context, GenerationInputSlotRole.Reference);
@@ -1096,7 +1101,6 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       resolutions: Object.values(Ttigi2RequestContentResolutionEnum),
       aspectRatios: Object.values(Ttigi2RequestContentAspectRatioEnum),
       qualities: Object.values(Ttigi2RequestContentQualityEnum),
-      outputFormats: Object.values(Ttigi2RequestContentOutputFormatEnum),
       backgrounds: Object.values(Ttigi2RequestContentBackgroundEnum),
       moderations: Object.values(Ttigi2RequestContentModerationEnum),
       submitCall: async (api, payload) => await api.createImageFromTextGptImage2({
@@ -1111,7 +1115,6 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       resolutions: Object.values(Ttigi2EditRequestContentResolutionEnum),
       aspectRatios: Object.values(Ttigi2EditRequestContentAspectRatioEnum),
       qualities: Object.values(Ttigi2EditRequestContentQualityEnum),
-      outputFormats: Object.values(Ttigi2EditRequestContentOutputFormatEnum),
       backgrounds: Object.values(Ttigi2EditRequestContentBackgroundEnum),
       moderations: Object.values(Ttigi2EditRequestContentModerationEnum),
       submitCall: async (api, payload) => await api.editImageFromTextGptImage2({
@@ -1127,7 +1130,6 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       resolutions: Object.values(Ttigi25RequestContentResolutionEnum),
       aspectRatios: Object.values(Ttigi25RequestContentAspectRatioEnum),
       qualities: Object.values(Ttigi25RequestContentQualityEnum),
-      outputFormats: Object.values(Ttigi25RequestContentOutputFormatEnum),
       backgrounds: Object.values(Ttigi25RequestContentBackgroundEnum),
       moderations: Object.values(Ttigi25RequestContentModerationEnum),
       submitCall: async (api, payload) => await api.createImageFromTextGptImage25({
@@ -1143,7 +1145,6 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       resolutions: Object.values(Ttigi25EditRequestContentResolutionEnum),
       aspectRatios: Object.values(Ttigi25EditRequestContentAspectRatioEnum),
       qualities: Object.values(Ttigi25EditRequestContentQualityEnum),
-      outputFormats: Object.values(Ttigi25EditRequestContentOutputFormatEnum),
       backgrounds: Object.values(Ttigi25EditRequestContentBackgroundEnum),
       moderations: Object.values(Ttigi25EditRequestContentModerationEnum),
       submitCall: async (api, payload) => await api.editImageFromTextGptImage25({
@@ -1159,11 +1160,15 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       properties:
         {
           [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(decodeAspectRatioValues(Object.values(TtiIdeogram4RequestAspectRatioEnum)), "1:1"),
-          [PARAMETER_KEYS.renderingSpeed]: createEnumProperty("Rendering speed", "Controls speed versus rendering quality.", Object.values(TtiIdeogram4RequestRenderingSpeedEnum), TtiIdeogram4RequestRenderingSpeedEnum.Default, true),
+          [PARAMETER_KEYS.renderingSpeed]: createRenderingSpeedProperty(
+            Object.values(TtiIdeogram4RequestRenderingSpeedEnum),
+            TtiIdeogram4RequestRenderingSpeedEnum.Default
+          ),
           [PARAMETER_KEYS.magicPrompt]: createMagicPromptProperty(Object.values(TtiIdeogram4RequestMagicPromptEnum), TtiIdeogram4RequestMagicPromptEnum.Auto),
           [PARAMETER_KEYS.negativePrompt]: createNegativePromptProperty(),
           [PARAMETER_KEYS.seed]: createSeedProperty()
         },
+      requiredParameters: [ PARAMETER_KEYS.aspectRatio ],
       submitCall: async (api, context) => await api.createImageFromTextIdeogram4({
         ttiIdeogram4Request:
           {
@@ -1188,6 +1193,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
           [PARAMETER_KEYS.magicPrompt]: createMagicPromptProperty(Object.values(TtiIdeogram45RequestMagicPromptEnum), TtiIdeogram45RequestMagicPromptEnum.Auto),
           [PARAMETER_KEYS.seed]: createSeedProperty()
         },
+      requiredParameters: [ PARAMETER_KEYS.aspectRatio ],
       submitCall: async (api, context) =>
       {
         const images = getSlotBase64Images(context, GenerationInputSlotRole.Reference);
@@ -1297,9 +1303,12 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       maximumPromptLength: 1_000,
       properties:
         {
-          [PARAMETER_KEYS.ratio]: withSemanticRole(
-            createEnumProperty("Ratio", "Output resolution ratio.", Object.values(TtirunwayRequestContentRatioEnum), TtirunwayRequestContentRatioEnum._10241024),
-            GenerationParameterRole.AspectRatio
+          [PARAMETER_KEYS.ratio]: createEnumProperty(
+            "Ratio",
+            "Output resolution ratio.",
+            Object.values(TtirunwayRequestContentRatioEnum),
+            TtirunwayRequestContentRatioEnum._10241024,
+            { widget: "radio", role: GenerationParameterRole.AspectRatio }
           ),
           [PARAMETER_KEYS.seed]: createSeedProperty()
         },
@@ -1317,27 +1326,28 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
     createAsyncTextToImageDescriptor({
       technicalId: MagnificModelTechnicalId.ZImage,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.magnific, "z-image"),
+      output: { formats: MAGNIFIC_JPEG_PNG_FORMATS },
       properties:
         {
-          [PARAMETER_KEYS.imageSize]: withSemanticRole(
-            createEnumProperty("Image size", "Output image size preset.", Object.values(TtiziRequestContentImageSizeEnum), TtiziRequestContentImageSizeEnum.SquareHd),
-            GenerationParameterRole.AspectRatio
+          [PARAMETER_KEYS.imageSize]: createEnumProperty(
+            "Image size",
+            "Output image size preset.",
+            Object.values(TtiziRequestContentImageSizeEnum),
+            TtiziRequestContentImageSizeEnum.SquareHd,
+            { widget: "radio", role: GenerationParameterRole.AspectRatio }
           ),
-          [PARAMETER_KEYS.numInferenceSteps]: withSemanticRole(
-            createIntegerRangeProperty("Inference steps", "Number of denoising inference steps.", 1, 50, 8),
-            GenerationParameterRole.InferenceSteps
-          ),
-          [PARAMETER_KEYS.outputFormat]: createOutputFormatProperty(Object.values(TtiziRequestContentOutputFormatEnum), TtiziRequestContentOutputFormatEnum.Png),
+          [PARAMETER_KEYS.numInferenceSteps]: createIntegerRangeProperty("Inference steps", "Number of denoising inference steps.", 1, 50, 8, GenerationParameterRole.InferenceSteps),
           [PARAMETER_KEYS.enableSafetyChecker]: createSafetyCheckerProperty(),
           [PARAMETER_KEYS.seed]: createSeedProperty()
         },
+      requiredParameters: [ PARAMETER_KEYS.imageSize ],
       submitCall: async (api, context) => await api.createImageFromTextZImage({
         ttiziRequestContent:
           {
             prompt: getRequiredPrompt(context),
             imageSize: readOptionalString<TtiziRequestContentImageSizeEnum>(context.parameters, PARAMETER_KEYS.imageSize),
             numInferenceSteps: readOptionalNumber(context.parameters, PARAMETER_KEYS.numInferenceSteps),
-            outputFormat: readOptionalString<TtiziRequestContentOutputFormatEnum>(context.parameters, PARAMETER_KEYS.outputFormat),
+            outputFormat: mapOutputFormatToMagnificFormat<TtiziRequestContentOutputFormatEnum>(context.request.outputFormat),
             enableSafetyChecker: readOptionalBoolean(context.parameters, PARAMETER_KEYS.enableSafetyChecker),
             seed: readOptionalNumber(context.parameters, PARAMETER_KEYS.seed)
           }
@@ -1349,14 +1359,17 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       executionMode: GenerationExecutionMode.Synchronous,
       prompt: { required: true },
       inputSlots: [],
-      parameters: createObjectSchema({
-        [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(Object.values(AspectRatio), AspectRatio.Square11),
-        [PARAMETER_KEYS.negativePrompt]: createNegativePromptProperty(),
-        [PARAMETER_KEYS.guidanceScale]: createGuidanceScaleProperty(2, 1, "Prompt fidelity from 0.0 to 2.0."),
-        [PARAMETER_KEYS.numImages]: createNumImagesProperty(),
-        [PARAMETER_KEYS.seed]: createSeedProperty(),
-        [PARAMETER_KEYS.filterNsfw]: createBooleanProperty("Filter NSFW", "Enables NSFW content filtering.", true)
-      }),
+      output: { maximumCount: MAXIMUM_MULTI_OUTPUT_COUNT },
+      parameters: createObjectSchema(
+        {
+          [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(Object.values(AspectRatio), AspectRatio.Square11),
+          [PARAMETER_KEYS.negativePrompt]: createNegativePromptProperty(),
+          [PARAMETER_KEYS.guidanceScale]: createGuidanceScaleProperty(2, 1, "Prompt fidelity from 0.0 to 2.0.", 0.25),
+          [PARAMETER_KEYS.seed]: createSeedProperty(),
+          [PARAMETER_KEYS.filterNsfw]: createBooleanProperty("Filter NSFW", "Enables NSFW content filtering.", true)
+        },
+        [ PARAMETER_KEYS.aspectRatio ]
+      ),
       resolveRecipeModelTag: () => createRecipeTag(RECIPE_TAG_PREFIX.magnific, "classic-fast"),
       submit: async context =>
       {
@@ -1366,7 +1379,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
           negativePrompt: readOptionalString(context.parameters, PARAMETER_KEYS.negativePrompt),
           guidanceScale: readOptionalNumber(context.parameters, PARAMETER_KEYS.guidanceScale),
           image: aspectRatio === undefined ? undefined : { size: aspectRatio },
-          numImages: readOptionalNumber(context.parameters, PARAMETER_KEYS.numImages),
+          numImages: context.request.outputCount > 1 ? context.request.outputCount : undefined,
           seed: readOptionalNumber(context.parameters, PARAMETER_KEYS.seed),
           filterNsfw: readOptionalBoolean(context.parameters, PARAMETER_KEYS.filterNsfw)
         });

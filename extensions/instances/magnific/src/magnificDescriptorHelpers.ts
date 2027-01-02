@@ -9,6 +9,7 @@ import {
   type GenerationExecutionMode,
   GenerationInputSlotRole,
   GenerationParameterRole,
+  ImageFormat,
   type ImageGenerationRequest
 } from "@picteus/extension-sdk";
 
@@ -54,6 +55,15 @@ export interface MagnificRecipeUiField
 
 }
 
+export interface MagnificOutputSpecification
+{
+
+  readonly formats?: readonly ImageFormat[];
+
+  readonly maximumCount?: number;
+
+}
+
 export interface MagnificModelDescriptor
 {
 
@@ -65,6 +75,8 @@ export interface MagnificModelDescriptor
 
   readonly inputSlots: readonly AiModelGenerationInputSlot[];
 
+  readonly output?: MagnificOutputSpecification;
+
   readonly parameters?: Record<string, unknown>;
 
   readonly resolveRecipeModelTag: (request: ImageGenerationRequest) => string;
@@ -73,6 +85,26 @@ export interface MagnificModelDescriptor
 
   readonly poll?: (client: MagnificClient, taskId: string) => Promise<MagnificTaskStatus>;
 
+}
+
+export const MAGNIFIC_JPEG_PNG_FORMATS: readonly ImageFormat[] = [ ImageFormat.Png, ImageFormat.Jpeg ];
+export const MAGNIFIC_ALL_OUTPUT_FORMATS: readonly ImageFormat[] = [ ImageFormat.Png, ImageFormat.Jpeg, ImageFormat.Webp ];
+
+export function mapOutputFormatToMagnificFormat<FormatType extends string = string>(
+  outputFormat: ImageFormat | undefined
+): FormatType | undefined
+{
+  switch (outputFormat)
+  {
+    case ImageFormat.Png:
+      return "png" as FormatType;
+    case ImageFormat.Jpeg:
+      return "jpeg" as FormatType;
+    case ImageFormat.Webp:
+      return "webp" as FormatType;
+    default:
+      return undefined;
+  }
 }
 
 export const SOURCE_SLOT_ID = "source";
@@ -223,23 +255,99 @@ export function createSourceSlot(description: string): AiModelGenerationInputSlo
   return createSlot(SOURCE_SLOT_ID, "Source image", GenerationInputSlotRole.Source, 1, 1, description);
 }
 
+const MAGNIFIC_ENUM_LABELS: Readonly<Record<string, string>> =
+  {
+    "3d_cartoon": "3D cartoon",
+    "3d_renders": "3D renders",
+    art_n_illustration: "Art & illustration",
+    auto: "Auto",
+    contrasted_n_hdr: "Contrasted & HDR",
+    donotstyle: "Do not style",
+    donotstyle_sharp: "Do not style (sharp)",
+    films_n_photography: "Films & photography",
+    gen_z: "Gen Z",
+    magnific_illusio: "Illusio",
+    magnific_sharpy: "Sharpy",
+    magnific_sparkle: "Sparkle",
+    nature_n_landscapes: "Nature & landscapes",
+    no_make_up: "No make-up",
+    original: "Original",
+    photo_denoiser: "Photo denoiser",
+    science_fiction_n_horror: "Sci-fi & horror",
+    square: "Square",
+    square_hd: "Square HD",
+    videogame_assets: "Video game assets",
+    xhigh: "Extra high"
+  };
+
+function formatMagnificEnumLabel(value: string | number, labelSuffix?: string): string
+{
+  if (typeof value === "number")
+  {
+    return labelSuffix !== undefined ? `${value}${labelSuffix}` : String(value);
+  }
+  const normalizedKey = value.toLowerCase();
+  const explicitLabel = MAGNIFIC_ENUM_LABELS[normalizedKey];
+  if (explicitLabel !== undefined)
+  {
+    return explicitLabel;
+  }
+  const ratioSuffixMatch = /^.+_(\d+)_(\d+)$/.exec(value);
+  if (ratioSuffixMatch !== null)
+  {
+    return `${ratioSuffixMatch[1]}:${ratioSuffixMatch[2]}`;
+  }
+  const kiloMatch = /^(\d+(?:\.\d+)?)k$/i.exec(value);
+  if (kiloMatch !== null)
+  {
+    return `${kiloMatch[1]}K`;
+  }
+  if (/^\d+:\d+$/.test(value) === true)
+  {
+    return value;
+  }
+  const words = normalizedKey.replaceAll("_", " ");
+  return words.length > 0 ? `${words.charAt(0).toUpperCase()}${words.slice(1)}` : value;
+}
+
+const MAXIMUM_SEGMENTED_OPTIONS = 3;
+
+export function resolveCompactEnumWidget(values: readonly (string | number)[]): "radio" | "segmented"
+{
+  return values.length <= MAXIMUM_SEGMENTED_OPTIONS ? "segmented" : "radio";
+}
+
+export interface MagnificEnumPropertyOptions
+{
+
+  readonly widget?: "radio" | "segmented";
+
+  readonly role?: GenerationParameterRole;
+
+  readonly labelSuffix?: string;
+
+}
+
 export function createIntegerRangeProperty(
   title: string,
   description: string,
   minimum: number,
   maximum: number,
-  defaultValue: number
+  defaultValue: number,
+  role?: GenerationParameterRole
 ): Record<string, unknown>
 {
-  return {
-    type: "integer",
-    title,
-    description,
-    minimum,
-    maximum,
-    default: defaultValue,
-    ui: { widget: "range" }
-  };
+  const schema: Record<string, unknown> =
+    {
+      type: "integer",
+      title,
+      description,
+      minimum,
+      maximum,
+      default: defaultValue,
+      ui: { widget: "range" }
+    };
+  return withSemanticRole(schema, role);
 }
 
 export function createNumberRangeProperty(
@@ -247,17 +355,22 @@ export function createNumberRangeProperty(
   description: string,
   minimum: number,
   maximum: number,
-  defaultValue: number
+  defaultValue: number,
+  role?: GenerationParameterRole,
+  multipleOf?: number
 ): Record<string, unknown>
 {
-  return {
-    type: "number",
-    title,
-    description,
-    minimum,
-    maximum,
-    default: defaultValue
-  };
+  const schema: Record<string, unknown> =
+    {
+      type: "number",
+      title,
+      description,
+      minimum,
+      maximum,
+      default: defaultValue,
+      ...(multipleOf === undefined ? {} : { multipleOf })
+    };
+  return withSemanticRole(schema, role);
 }
 
 export function createEnumProperty(
@@ -265,25 +378,76 @@ export function createEnumProperty(
   description: string,
   values: readonly (string | number)[],
   defaultValue?: string | number,
-  isInlineRadio = false
+  options: MagnificEnumPropertyOptions = {}
 ): Record<string, unknown>
 {
+  const labeledOptions = values.map(value => ({
+    const: value,
+    title: formatMagnificEnumLabel(value, options.labelSuffix)
+  }));
+  const constraint = labeledOptions.every(option => option.title === String(option.const)) === true
+    ? { enum: [ ...values ] }
+    : { oneOf: labeledOptions };
+
   const schema: Record<string, unknown> =
     {
       type: typeof values[0] === "number" ? "integer" : "string",
       title,
       description,
-      enum: [ ...values ]
+      ...constraint
     };
   if (defaultValue !== undefined)
   {
     schema["default"] = defaultValue;
   }
-  if (isInlineRadio === true)
+  if (options.widget === "radio")
   {
     schema["ui"] = { widget: "radio", inline: true };
   }
-  return schema;
+  else if (options.widget === "segmented")
+  {
+    schema["ui"] = { widget: "segmented" };
+  }
+  return withSemanticRole(schema, options.role);
+}
+
+export function createAspectRatioProperty(
+  values: readonly string[],
+  defaultValue = values[0],
+  description = "Output image aspect ratio."
+): Record<string, unknown>
+{
+  return createEnumProperty("Aspect ratio", description, values, defaultValue, {
+    widget: "radio",
+    role: GenerationParameterRole.AspectRatio
+  });
+}
+
+export function createResolutionProperty(
+  values: readonly string[],
+  defaultValue = values[0],
+  description = "Output resolution tier."
+): Record<string, unknown>
+{
+  return createEnumProperty("Resolution", description, values, defaultValue, {
+    widget: resolveCompactEnumWidget(values),
+    role: GenerationParameterRole.Resolution
+  });
+}
+
+export function createRenderingSpeedProperty(values: readonly string[], defaultValue: string): Record<string, unknown>
+{
+  return createEnumProperty("Rendering speed", "Controls speed versus rendering quality.", values, defaultValue, {
+    widget: "segmented",
+    role: GenerationParameterRole.Quality
+  });
+}
+
+export function createMagicPromptProperty(values: readonly string[], defaultValue: string): Record<string, unknown>
+{
+  return createEnumProperty("Magic prompt", "Controls automatic prompt enhancement.", values, defaultValue, {
+    widget: "segmented"
+  });
 }
 
 export function createBooleanProperty(title: string, description: string, defaultValue: boolean): Record<string, unknown>
@@ -296,8 +460,15 @@ export function createBooleanProperty(title: string, description: string, defaul
   };
 }
 
-export function withSemanticRole(schema: Record<string, unknown>, role: GenerationParameterRole): Record<string, unknown>
+export function withSemanticRole(
+  schema: Record<string, unknown>,
+  role?: GenerationParameterRole
+): Record<string, unknown>
 {
+  if (role === undefined)
+  {
+    return schema;
+  }
   return {
     ...schema,
     semantics: { role }

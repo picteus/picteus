@@ -510,7 +510,8 @@ test("Executes synchronous Remove Background and asynchronous Change Camera and 
         const result = await generator.generateImage(
           client,
           createGenerationRequest(MagnificModelTechnicalId.ClassicFast, {
-            parameters: { prompt: "Minimalist ceramic vase", aspectRatio: "widescreen_16_9", numImages: 2, guidanceScale: 1.5 }
+            outputCount: 2,
+            parameters: { prompt: "Minimalist ceramic vase", aspectRatio: "widescreen_16_9", guidanceScale: 1.5 }
           }),
           createGenerationContext()
         );

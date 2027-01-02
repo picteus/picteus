@@ -4,10 +4,12 @@ import { test } from "node:test";
 
 import {
   type AiModel,
+  type AiModelImageGenerationSpecification,
   AiModelModality,
   type ApiHelper,
   AssetKind,
   GenerationApiHelper,
+  GenerationError,
   GenerationErrorCode,
   GenerationExecutionMode,
   GenerationInputSlotRole,
@@ -100,6 +102,25 @@ function createMockApiHelper(
   return { apiHelper, storedCalls };
 }
 
+interface ParametersSchema
+{
+
+  readonly properties?: Record<string, Record<string, unknown>>;
+
+  readonly required?: readonly string[];
+
+}
+
+function getParametersSchema(specification: AiModelImageGenerationSpecification): ParametersSchema | undefined
+{
+  return specification.parameters as ParametersSchema | undefined;
+}
+
+function isInvalidParametersError(error: unknown): boolean
+{
+  return error instanceof GenerationError && error.code === GenerationErrorCode.InvalidParameters;
+}
+
 function createRequest(
   technicalId: BflModelTechnicalId,
   overrides: Partial<ImageGenerationRequest> = {}
@@ -151,10 +172,7 @@ test("Computes valid asynchronous specifications under 64 KB for every declared 
       assert.deepEqual(slot.acceptedAssets, [ { kind: AssetKind.Image } ]);
     }
 
-    const parametersSchema = specification.parameters as {
-      readonly properties?: Record<string, Record<string, unknown>>;
-      readonly required?: readonly string[];
-    } | undefined;
+    const parametersSchema = getParametersSchema(specification);
     const properties = parametersSchema?.properties;
     const required = parametersSchema?.required ?? [];
     if (properties !== undefined)
@@ -360,4 +378,101 @@ test("Polls pending, SafetyFilter moderated, and completed jobs with storage pro
   assert.equal(storedCalls[0].providerJobId, "bfl-task-99");
   assert.equal(storedCalls[0].withSelfTag, true);
   assert.deepEqual(storedCalls[0].bytes, OUTPUT_IMAGE_BYTES);
+});
+
+test("Enforces BFL schema defaults and cross-field dimension and mask constraints", async () =>
+{
+  const { apiHelper } = createMockApiHelper();
+  const generator = new BflImageGenerator(apiHelper);
+  const fetchFunction: typeof fetch = async () =>
+  {
+    throw new Error("Expected local validation error before contacting the API");
+  };
+  const client = new BflClient("test-key", BflEndpointRegion.GLOBAL, { fetchFunction });
+
+  // We verify updated OpenAPI defaults and bounds on FLUX 3.1 Image, FLUX 3 Image Klein, and FLUX.2 Flex.
+  {
+    const flux31Parameters = getParametersSchema(generator.computeSpecification(BflModelTechnicalId.FLUX_3_1_IMAGE));
+    assert.equal(flux31Parameters?.properties?.[PARAMETER_KEYS.grounding]["default"], "off");
+    assert.equal(flux31Parameters?.properties?.[PARAMETER_KEYS.width]["minimum"], 177);
+    assert.equal(flux31Parameters?.properties?.[PARAMETER_KEYS.width]["maximum"], 11_600);
+
+    const flux3KleinParameters = getParametersSchema(generator.computeSpecification(BflModelTechnicalId.FLUX_3_IMAGE_KLEIN));
+    assert.equal(flux3KleinParameters?.properties?.[PARAMETER_KEYS.resolution]["default"], undefined);
+    assert.equal(flux3KleinParameters?.required?.includes(PARAMETER_KEYS.resolution), false);
+
+    const flux2FlexParameters = getParametersSchema(generator.computeSpecification(BflModelTechnicalId.FLUX_2_FLEX));
+    assert.equal(flux2FlexParameters?.properties?.[PARAMETER_KEYS.guidance]["default"], 5);
+    assert.equal(flux2FlexParameters?.properties?.[PARAMETER_KEYS.width]["maximum"], 4_096);
+  }
+
+  // We verify paired-dimension, area, aspect ratio, and mask-reference validation errors before submission.
+  {
+    await assert.rejects(
+      () => generator.submitImageGeneration(client, createRequest(BflModelTechnicalId.FLUX_2_PRO, {
+        parameters: { width: 1024 }
+      })),
+      isInvalidParametersError
+    );
+
+    await assert.rejects(
+      () => generator.submitImageGeneration(client, createRequest(BflModelTechnicalId.FLUX_2_PRO, {
+        parameters: { width: 4096, height: 2048 }
+      })),
+      isInvalidParametersError
+    );
+
+    await assert.rejects(
+      () => generator.submitImageGeneration(client, createRequest(BflModelTechnicalId.FLUX_3_1_IMAGE, {
+        parameters: { width: 200, height: 200 }
+      })),
+      isInvalidParametersError
+    );
+
+    await assert.rejects(
+      () => generator.submitImageGeneration(client, createRequest(BflModelTechnicalId.FLUX_3_1_IMAGE, {
+        parameters: { width: 4000, height: 400 }
+      })),
+      isInvalidParametersError
+    );
+
+    const maskOnlyHelper = createMockApiHelper({
+      [GenerationInputSlotRole.Mask]: [ { imageId: "mask-1", bytes: SAMPLE_MASK_BYTES } ]
+    });
+    await assert.rejects(
+      () => new BflImageGenerator(maskOnlyHelper.apiHelper).submitImageGeneration(
+        client,
+        createRequest(BflModelTechnicalId.FLUX_3_1_IMAGE, { modality: AiModelModality.ImageInpainting })
+      ),
+      isInvalidParametersError
+    );
+
+    const flux3ReferenceHelper = createMockApiHelper({
+      [GenerationInputSlotRole.Reference]: [ { imageId: "ref-1", bytes: SAMPLE_IMAGE_BYTES } ]
+    });
+    await assert.rejects(
+      () => new BflImageGenerator(flux3ReferenceHelper.apiHelper).submitImageGeneration(
+        client,
+        createRequest(BflModelTechnicalId.FLUX_3_IMAGE, {
+          modality: AiModelModality.ImageEditing,
+          parameters: { width: 3000, height: 3000 }
+        })
+      ),
+      isInvalidParametersError
+    );
+
+    const outpaintingHelper = createMockApiHelper({
+      [GenerationInputSlotRole.Source]: [ { imageId: "src-1", bytes: SAMPLE_IMAGE_BYTES } ]
+    });
+    await assert.rejects(
+      () => new BflImageGenerator(outpaintingHelper.apiHelper).submitImageGeneration(
+        client,
+        createRequest(BflModelTechnicalId.FLUX_TOOLS_OUTPAINTING_V1, {
+          modality: AiModelModality.ImageOutpainting,
+          parameters: { width: 3000, height: 3000 }
+        })
+      ),
+      isInvalidParametersError
+    );
+  }
 });

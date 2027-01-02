@@ -101,8 +101,15 @@ export class OpenAiImageGenerator
                   type: "string",
                   title: "Size",
                   description: "Output image dimensions, or 'auto' to let the model decide.",
-                  enum: [ "auto", "1024x1024", "1536x1024", "1024x1536" ],
+                  oneOf:
+                    [
+                      { const: "auto", title: "Auto" },
+                      { const: "1024x1024", title: "1024 × 1024" },
+                      { const: "1536x1024", title: "1536 × 1024" },
+                      { const: "1024x1536", title: "1024 × 1536" }
+                    ],
                   default: "auto",
+                  ui: { widget: "radio", inline: true },
                   semantics: { role: GenerationParameterRole.Dimensions }
                 },
               [OpenAiImageGenerator.qualityParameterName]:
@@ -110,8 +117,15 @@ export class OpenAiImageGenerator
                   type: "string",
                   title: "Quality",
                   description: "Rendering quality of the generated image.",
-                  enum: [ "auto", "low", "medium", "high" ],
+                  oneOf:
+                    [
+                      { const: "auto", title: "Auto" },
+                      { const: "low", title: "Low" },
+                      { const: "medium", title: "Medium" },
+                      { const: "high", title: "High" }
+                    ],
                   default: "auto",
+                  ui: { widget: "segmented" },
                   semantics: { role: GenerationParameterRole.Quality }
                 },
               [OpenAiImageGenerator.backgroundParameterName]:
@@ -119,8 +133,14 @@ export class OpenAiImageGenerator
                   type: "string",
                   title: "Background",
                   description: "Background transparency mode (transparent requires PNG or WebP output).",
-                  enum: [ "auto", "opaque", "transparent" ],
+                  oneOf:
+                    [
+                      { const: "auto", title: "Auto" },
+                      { const: "opaque", title: "Opaque" },
+                      { const: "transparent", title: "Transparent" }
+                    ],
                   default: "auto",
+                  ui: { widget: "segmented" },
                   semantics: { role: GenerationParameterRole.Background }
                 },
               [OpenAiImageGenerator.outputCompressionParameterName]:

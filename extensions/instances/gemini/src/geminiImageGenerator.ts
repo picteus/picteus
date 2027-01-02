@@ -91,6 +91,7 @@ export class GeminiImageGenerator
                   description: "The aspect ratio of the generated image.",
                   enum: [ ...GeminiImageGenerator.supportedAspectRatios ],
                   default: GeminiImageGenerator.defaultAspectRatio,
+                  ui: { widget: "radio", inline: true },
                   semantics: { role: GenerationParameterRole.AspectRatio }
                 }
             },
