@@ -15,7 +15,7 @@ The application is made of six components:
    - a "core" TypeScript module which is injected as a dependency to the "back-end", "front-end" and "electron" components ;
    - a "back-end" Node.js module which is injected as a dependency to both the "back-end" and "electron" components ;
    - a "front-end" TypeScript module which is injected as a dependency to both the "front-end" and "electron" components ;
-   - a "specification-factory" module containing TypeSpec grammar specifications and code emitters for ViewKit, React views, Python and TypeScript SDK data models, and JSON Schemas ;
+   - a "specification-factory" module containing TypeSpec grammar specifications and code emitters for ViewKit, React views, Intents, generation parameter roles, Python and TypeScript SDK data models, and JSON Schemas ;
 2. "back-end": the Node.js HTTP server back-end application, capable of running extensions ;
 3. "extensions/sdk": the Python and TypeScript SDKs ;
 4. "extensions/instances": the built-in extensions for the back-end ;
@@ -148,10 +148,10 @@ Its source-code and scripts are located under the `shared` directory. It compris
 - `shared/core`: core TypeScript utilities and shared data structures ;
 - `shared/back-end`: Node.js code shared between the "back-end" and "electron" modules ;
 - `shared/front-end`: front-end components and utilities shared with the "electron" module ;
-- `shared/specification-factory`: TypeSpec grammar specifications and multi-language code generation factory for ViewKit schemas and React views, Intent models and schemas, and extension SDK shared models (`src/sdk/index.tsp`).
+- `shared/specification-factory`: TypeSpec grammar specifications and multi-language code generation factory for ViewKit schemas and React views, Intent models and schemas, generation parameter roles (`src/generation/index.tsp`), and extension SDK shared models (`src/sdk/index.tsp`).
 
 - To build all shared submodules, run the `npm run shared:build` script from the root directory.
-- To compile ViewKit, Intents, and SDK grammars and run code generation or tests independently, navigate to `shared/specification-factory` and run `npm run build` or `npm run test`.
+- To compile ViewKit, Intents, generation parameter roles, and SDK grammars and run code generation or tests independently, navigate to `shared/specification-factory` and run `npm run build` or `npm run test`.
 
 #### Electron
 
@@ -218,6 +218,7 @@ All CI/CD automation scripts adhere to a unified naming convention using the `:c
 
 #### 3. Docker container pipeline
 
+- **`npm run install:docker:ci`**: installs only the workspaces required for building the container prerequisites from the root `package-lock.json` via scoped `npm ci` ;
 - **`npm run prerequisites:docker:ci`**: initializes the `build/` symlink, builds the `shared/*` workspaces, generates the OpenAPI clients, builds the extensions, and builds the front-end web distribution required for embedding inside the container ;
 - **`npm run build:docker:ci`**: executes the container image build via Docker ;
 - **`npm run deploy:docker:ci`**: pushes the tagged container image to Docker Hub.
@@ -242,8 +243,9 @@ All CI/CD automation scripts adhere to a unified naming convention using the `:c
 The repository defines automated CI workflows using GitHub Actions:
 - **Back-end CI** via `.github/workflows/back-end.yml`: installs scoped back-end workspace dependencies, builds prerequisites and source code, and executes unit tests on pull requests and commits to the `master` branch ;
 - **Electron CI** via `.github/workflows/electron.yml`: installs all workspace dependencies via `npm ci`, then builds, codesigns, notarizes, and deploys multi-platform desktop releases ;
-- **OpenAPI Client Libraries CI** via `.github/workflows/ws-client.yml`: triggered manually via `workflow_dispatch`, installs scoped `@picteus/back-end` workspace dependencies, generates and packages the OpenAPI client libraries via `openApi:generateAndPackage`, and publishes [`@picteus/ws-client`](https://www.npmjs.com/package/@picteus/ws-client) on npm and [`picteus-ws-client`](https://pypi.org/project/picteus-ws-client/) on PyPI via `wsClient:publish` — requiring the `NODE_AUTH_TOKEN` and `TWINE_PASSWORD` repository secrets ;
-- **SDKs CI** via `.github/workflows/sdk.yml`: triggered manually via `workflow_dispatch`, installs scoped `@picteus/specification-factory`, `@picteus/back-end`, and `@picteus/extension` workspace dependencies, generates the TypeSpec models and OpenAPI clients, builds the public SDKs via `sdk:public:build`, and publishes [`@picteus/extension-sdk`](https://www.npmjs.com/package/@picteus/extension-sdk) on npm and [`picteus-extension-sdk`](https://pypi.org/project/picteus-extension-sdk) on PyPI via `sdk:publish` — requiring the `NODE_AUTH_TOKEN` and `TWINE_PASSWORD` repository secrets.
+- **Docker CI** via `.github/workflows/docker.yml`: triggered manually via `workflow_dispatch`, installs scoped workspace dependencies via `install:docker:ci`, builds the prerequisites, extensions, and front-end via `prerequisites:docker:ci`, builds the Docker image via `build:docker:ci`, logs in to Docker Hub, and publishes the tagged image via `deploy:docker:ci` — requiring the `PICTEUS_CHROME_EXTENSIONS_TOKEN`, `DOCKERHUB_USERNAME`, and `DOCKERHUB_TOKEN` repository secrets ;
+- **OpenAPI Client Libraries CI** via `.github/workflows/ws-client.yml`: triggered manually via `workflow_dispatch`, installs scoped `@picteus/back-end` workspace dependencies, generates and packages the OpenAPI client libraries via `openApi:generateAndPackage`, upgrades to `npm@11` for npm OIDC trusted publishing (`id-token: write`), and publishes [`@picteus/ws-client`](https://www.npmjs.com/package/@picteus/ws-client) on npm and [`picteus-ws-client`](https://pypi.org/project/picteus-ws-client/) on PyPI via `wsClient:publish` — requiring the `TWINE_PASSWORD` repository secret for PyPI;
+- **SDKs CI** via `.github/workflows/sdk.yml`: triggered manually via `workflow_dispatch`, installs scoped `@picteus/specification-factory`, `@picteus/back-end`, and `@picteus/extension` workspace dependencies, generates the TypeSpec models and OpenAPI clients, builds the public SDKs via `sdk:public:build`, upgrades to `npm@11` for npm OIDC trusted publishing (`id-token: write`), and publishes [`@picteus/extension-sdk`](https://www.npmjs.com/package/@picteus/extension-sdk) on npm and [`picteus-extension-sdk`](https://pypi.org/project/picteus-extension-sdk) on PyPI via `sdk:publish` — requiring the `TWINE_PASSWORD` repository secret for PyPI.
 
 #### Repository secrets
 
@@ -251,12 +253,13 @@ The following GitHub Actions repository secrets must be configured for the workf
 
 | Secret | Workflow | Definition & usage |
 | --- | --- | --- |
-| `PICTEUS_CHROME_EXTENSIONS_TOKEN` | `electron.yml` | GitHub personal access token — PAT — with read access to the private GitHub repository containing the Chrome extensions. Required on all OSes to configure Git authentication before building the Electron application. |
+| `PICTEUS_CHROME_EXTENSIONS_TOKEN` | `electron.yml`, `docker.yml` | GitHub personal access token — PAT — with read access to the private GitHub repository containing the Chrome extensions. Required on all OSes to configure Git authentication before building the extensions. |
 | `MACOS_APPLICATION_CERTIFICATE_BASE64_CONTENT` | `electron.yml` | Base64-encoded content of the macOS "Developer ID Application" certificate in `.p12` format — obtained via `base64 -i <certificate.p12>`. Imported into a temporary keychain to code-sign macOS builds. |
 | `MACOS_APPLICATION_CERTIFICATE_PASSWORD` | `electron.yml` | Password unlocking the `.p12` application certificate above, used when importing the certificate into the macOS keychain for code-signing. |
 | `MACOS_NOTARIZE_APPLICATION_PASSWORD` | `electron.yml` | [Apple application-specific password](https://discussions.apple.com/thread/254805086?sortBy=rank) associated with the `Picteus` entry, used by `notarytool` to notarize the macOS distribution archive. |
 | `GCP_GCS_SERVICE_ACCOUNT_CREDENTIALS` | `electron.yml` | JSON key of a Google Cloud Platform service account with write permissions on the destination Google Cloud Storage bucket, used to authenticate `gcloud` when deploying release artifacts and update feeds. |
-| `NODE_AUTH_TOKEN` | `ws-client.yml`, `sdk.yml` | npm access token with publish permissions for the `@picteus` scope, mapped to `NODE_AUTH_TOKEN` to publish [`@picteus/ws-client`](https://www.npmjs.com/package/@picteus/ws-client) and [`@picteus/extension-sdk`](https://www.npmjs.com/package/@picteus/extension-sdk) on npm. |
+| `DOCKERHUB_USERNAME` | `docker.yml` | Docker Hub username used by `docker/login-action` to authenticate before pushing the container image. |
+| `DOCKERHUB_TOKEN` | `docker.yml` | Docker Hub personal access token with write permissions on the `koppasoft/picteus` repository, used by `docker/login-action` to push the container image. |
 | `TWINE_PASSWORD` | `ws-client.yml`, `sdk.yml` | PyPI API token — created at `https://pypi.org/manage/account/token/` —, passed alongside `TWINE_USERNAME=__token__` to `twine upload` to publish [`picteus-ws-client`](https://pypi.org/project/picteus-ws-client/) and [`picteus-extension-sdk`](https://pypi.org/project/picteus-extension-sdk) on PyPI. |
 
 #### Simulating workflows locally with `act`
@@ -271,13 +274,17 @@ You can simulate the GitHub Actions execution locally using [act](https://github
   ```bash
   act --workflows .github/workflows/electron.yml --container-architecture linux/amd64 -P macos-26=catthehacker/ubuntu:act-latest
   ```
+- **Docker CI workflow**:
+  ```bash
+  act workflow_dispatch --workflows .github/workflows/docker.yml --container-architecture linux/amd64 -s PICTEUS_CHROME_EXTENSIONS_TOKEN="<github-pat>" -s DOCKERHUB_USERNAME="<dockerhub-user>" -s DOCKERHUB_TOKEN="<dockerhub-token>"
+  ```
 - **OpenAPI Client Libraries CI workflow**:
   ```bash
-  act workflow_dispatch --workflows .github/workflows/ws-client.yml --container-architecture linux/amd64 -s NODE_AUTH_TOKEN="<npm-token>" -s TWINE_PASSWORD="<pypi-token>"
+  act workflow_dispatch --workflows .github/workflows/ws-client.yml --container-architecture linux/amd64 -s TWINE_PASSWORD="<pypi-token>"
   ```
 - **SDKs CI workflow**:
   ```bash
-  act workflow_dispatch --workflows .github/workflows/sdk.yml --container-architecture linux/amd64 -s NODE_AUTH_TOKEN="<npm-token>" -s TWINE_PASSWORD="<pypi-token>"
+  act workflow_dispatch --workflows .github/workflows/sdk.yml --container-architecture linux/amd64 -s TWINE_PASSWORD="<pypi-token>"
   ```
 
 ##### Useful `act` execution flags
@@ -383,12 +390,12 @@ A core strength of the extension SDK is that it embeds the entirety of the back-
 > : when your extension runs, the `PicteusExtension` base class automatically initializes all REST clients with the server's base URL and authentication credentials (`apiKey`). You do not need to configure HTTP headers, tokens, serialization, or base URLs manually — every back-end service is instantly accessible through typed methods and models.
 
 Your extension can interact with any capability and resource provided by the back-end:
-- search, filter, sort, and paginate through image libraries ;
-- download binary image blobs in various formats (`JPEG`, `PNG`, `WEBP`, `GIF`, `AVIF`, `HEIC`) with on-the-fly resizing and metadata stripping ;
-- ingest and store new images into repositories, preserving parent/child transformation lineages ;
-- extract, attach, and query structured features, tags, and vector embeddings ;
-- inspect and manage collections and storage repositories ;
-- access secure third-party credentials managed within the application via the API Secret service.
+- search, filter, sort, and paginate through image libraries;
+- download binary image blobs in various formats — `JPEG`, `PNG`, `WEBP`, `GIF`, `AVIF`, `HEIC` — with on-the-fly resizing and metadata stripping;
+- ingest and store new images into repositories, preserving parent/child transformation lineages;
+- extract, attach, and query structured features, tags, and vector embeddings;
+- inspect and manage collections and storage repositories;
+- access secure third-party credentials managed within the application via the API secret service.
 
 For the full functional description of all available endpoints and services, see the [Web services API](../../manual/webservicesapi/index.md) documentation.
 
@@ -402,45 +409,44 @@ For the most common extension operations — downloading resized images, attachi
 
 `ApiHelper` is composed of four domain sub-helpers:
 
-#### `images` sub-helper (`ImagesApiHelper`)
+#### `images` sub-helper — `ImagesApiHelper`
 
 | Method (TypeScript) | Method (Python) | Behavior |
 |:---|:---|:---|
 | `images.get(imageId)` | `await images.get(image_id)` | Fetches the `Image` DTO. |
 | `images.downloadBlob(imageId, options?)` | — | Downloads the image as a `Blob`. Passing `edge` defaults `width`/`height` to that edge, `resizeRender` to `Outbox`, and `stripMetadata` to `true`. |
-| `images.downloadBytes(imageId, options?)` | `await images.download_bytes(image_id, ...)` | Downloads the image as a `Buffer` (TypeScript) or `bytes` (Python), supporting `edge`. |
-| `images.downloadBase64(imageId, options?)` | `await images.download_base64(image_id, ...)` | Downloads the image and returns `{ base64, mimeType }` (`DownloadedImageBase64`). |
+| `images.downloadBytes(imageId, options?)` | `await images.download_bytes(image_id, ...)` | Downloads the image as a `Buffer` in TypeScript or `bytes` in Python, supporting `edge`. |
+| `images.downloadBase64(imageId, options?)` | `await images.download_base64(image_id, ...)` | Downloads the image and returns `DownloadedImageBase64` with `base64` and `mimeType`. |
 | `images.getTags(imageId)` | `await images.get_tags(image_id)` | Lists tags owned by this extension on the image. |
-| `images.setTags(imageId, tags)` / `ensureTags(imageId, tags)` | `await images.set_tags(image_id, tags)` / `ensure_tags(image_id, tags)` | Replaces or merges deduplicated tags for this extension (`ensure*` is a no-op when empty). |
+| `images.setTags(imageId, tags)` / `ensureTags(imageId, tags)` | `await images.set_tags(image_id, tags)` / `ensure_tags(image_id, tags)` | Replaces or merges deduplicated tags for this extension — `ensure*` is a no-op when empty. |
 | `images.setSelfTag(imageId, isEnabled)` | `await images.set_self_tag(image_id, is_enabled)` | Sets `[extensionId]` when enabled or `[]` when disabled. |
 | `images.getFeatures(imageId)` | `await images.get_features(image_id)` | Lists features owned by this extension on the image. |
 | `images.setFeatures(imageId, features)` / `ensureFeatures(imageId, features)` | `await images.set_features(image_id, features)` / `ensure_features(image_id, features)` | Replaces or merges structured `ImageFeature` items for this extension. |
 | `images.setCaptions(imageId, captions)` / `ensureCaptions(imageId, captions)` | `await images.set_captions(image_id, captions)` / `ensure_captions(image_id, captions)` | Writes `ImageFeatureType.Caption` string features from `{ modelTechnicalId, value }` inputs, skipping empty values. |
 | `images.setRecipe(imageId, recipe, options?)` / `ensureRecipe(imageId, recipe, options?)` | `await images.set_recipe(image_id, recipe, ...)` / `ensure_recipe(image_id, recipe, ...)` | Serializes a `GenerationRecipe` JSON feature, optional ViewKit `UiContainer` UI feature, and any `extraFeatures`. |
 | `images.ensureEmbeddings(imageId, embeddings)` | `await images.ensure_embeddings(image_id, embeddings)` | Upserts `ImageEmbedding` vectors for this extension. |
-| `images.getMetadata(imageId)` / `getMetadataJson(imageId)` | `await images.get_metadata(image_id)` / `get_metadata_json(image_id)` | Fetches `ImageMetadata` or parses `metadata.all` into a JSON object (`undefined` / `None` when absent). |
+| `images.getMetadata(imageId)` / `getMetadataJson(imageId)` | `await images.get_metadata(image_id)` / `get_metadata_json(image_id)` | Fetches `ImageMetadata` or parses `metadata.all` into a JSON object — `undefined` or `None` when absent. |
 | `images.getApplicationMetadata(imageId)` | `await images.get_application_metadata(image_id)` | Fetches the `ApplicationMetadata` embedded on the image. |
 
-#### `repositories` sub-helper (`RepositoriesApiHelper`)
+#### `repositories` sub-helper — `RepositoriesApiHelper`
 
 | Method (TypeScript) | Method (Python) | Behavior |
 |:---|:---|:---|
 | `repositories.get(repositoryId)` | `await repositories.get(repository_id)` | Fetches a `Repository` by ID. |
 | `repositories.ensureExtensionRepository(options?)` | `await repositories.ensure_extension_repository(...)` | Ensures the extension's repository — defaulting `name` to `manifest.name` and `comment` to `The <name> repository` — and caches it in memory unless `shouldForceRefresh` / `should_force_refresh` is set. |
-| `repositories.resolveSourceImageLocation(imageIdOrImage)` | `await repositories.resolve_source_image_location(image_id_or_image)` | Resolves `SourceImageLocation` (`repository`, `repositoryId`, `relativeDirectoryPath`, `nameWithoutExtension`) for storing derived images beside a source image. |
-| `repositories.storeImage(options)` | `await repositories.store_image(...)` | Stores image bytes into a repository — wrapping `recipe` or `applicationMetadataValue` into `ApplicationMetadata` — and optionally attaches tags, self-tag, JSON/UI recipe features, and `extraFeatures`. Errors from the back-end propagate directly without silent fallback. |
+| `repositories.resolveSourceImageLocation(imageIdOrImage)` | `await repositories.resolve_source_image_location(image_id_or_image)` | Resolves `SourceImageLocation` — `repository`, `repositoryId`, `relativeDirectoryPath`, and `nameWithoutExtension` — for storing derived images beside a source image. |
+| `repositories.storeImage(options)` | `await repositories.store_image(...)` | Stores image bytes into a repository — wrapping `recipe` or `applicationMetadataValue` into `ApplicationMetadata`, embedding `ApplicationMetadataGeneration` provenance and deriving `jobId` when `generationRequest` / `generation_request` is supplied — and optionally attaches tags, self-tag, JSON/UI recipe features, and `extraFeatures`. Errors from the back-end propagate directly without silent fallback. |
 
-#### `extension` sub-helper (`ExtensionApiHelper`)
+#### `extension` sub-helper — `ExtensionApiHelper`
 
 | Method (TypeScript) | Method (Python) | Behavior |
 |:---|:---|:---|
 | `extension.setReport(diagnostics, information?)` | `await extension.set_report(diagnostics, information=None)` | Publishes an extension health report; accepts either a plain Markdown string or an `Information` object. |
 | `extension.addDiagnostics(diagnostics)` / `addDiagnostic(diagnostic)` | `await extension.add_diagnostics(diagnostics)` / `add_diagnostic(diagnostic)` | Appends keyed runtime diagnostics. |
 | `extension.deleteDiagnostics(key?)` | `await extension.delete_diagnostics(key=None)` | Deletes keyed diagnostics or all execution diagnostics when `key` is omitted. |
-| `extension.setAiModels(models, options?)` | `await extension.set_ai_models(models, ...)` | Registers declared AI models and clears the `ExtensionDiagnosticKey.AiModels` (`"aiModels"`) diagnostic by default. |
-| `extension.declareAiModels(loader, options?)` | `await extension.declare_ai_models(loader, ...)` | Runs an async model-discovery loader, calls `setAiModels` on success, or records a keyed `ExtensionDiagnosticKey.AiModels` error diagnostic on failure while preserving previously declared models. |
+| `extension.setAiModels(models)` | `await extension.set_ai_models(models)` | Registers declared AI models for this extension and returns the stored `ExtensionAiModel[]`. |
 
-#### `generation` sub-helper (`GenerationApiHelper`)
+#### `generation` sub-helper — `GenerationApiHelper`
 
 | Method (TypeScript) | Method (Python) | Behavior |
 |:---|:---|:---|
@@ -448,7 +454,12 @@ For the most common extension operations — downloading resized images, attachi
 | `generation.getPrimarySourceImageId(request)` | `generation.get_primary_source_image_id(request)` | Returns the first `source` slot image ID, or the first non-`mask` image ID when no `source` slot is populated. |
 | `generation.resolveTargetRepositoryId(request, options?)` | `await generation.resolve_target_repository_id(request, ...)` | Resolves the output repository ID in priority order: `request.targetRepositoryId`, source image's repository when `shouldPreferSourceRepository` / `should_prefer_source_repository` is enabled, `fallbackRepositoryId` / `fallback_repository_id`, or the extension's repository via `ensureExtensionRepository`. |
 | `generation.downloadSlotImages(request, role, options?)` | `await generation.download_slot_images(request, role, ...)` | Downloads all images in slots matching `role` as `DownloadedSlotImage[]`. |
-| `generation.buildRecipe(request, options)` | `generation.build_recipe(request, ...)` | Builds a schema v2 `GenerationRecipe` populated with `software`, `jobId`, deduplicated `inputAssets`, and either a `textual` or `instructions` prompt. |
+| `generation.getPrompt(request)` | `generation.get_prompt(request)` | Returns the first non-empty parameter value declared with `semantics: { role: "prompt" }`, or `undefined` / `None`. |
+| `generation.getAspectRatio(request)` | `generation.get_aspect_ratio(request)` | Derives a 4-decimal numeric aspect ratio from `aspectRatio`, `dimensions`, or `width`/`height` semantic parameters, returning `undefined` / `None` for non-numeric presets such as `"auto"`. |
+| `generation.buildRecipe(request, options)` | `generation.build_recipe(request, ...)` | Builds a schema v2 `GenerationRecipe` populated with `software`, `jobId`, deduplicated `inputAssets`, either a `textual` or `instructions` prompt, and an automatically derived `aspectRatio` when not explicitly provided. |
+| `GenerationApiHelper.orderParameterProperties(properties, required?)` | `GenerationApiHelper.order_parameter_properties(properties, required=())` | Static helper that orders JSON Schema properties with mandatory `prompt`-role parameters first, followed by other required parameters, then optional parameters, returning aligned `properties` and `required`. |
+| `GenerationApiHelper.createParametersSchema(properties, required?)` | `GenerationApiHelper.create_parameters_schema(properties, required=())` | Static helper that builds an ordered Draft-07 `object` JSON Schema using `orderParameterProperties` / `order_parameter_properties`. |
+| `GenerationApiHelper.withPromptParameter(parameters, promptOptions)` | `GenerationApiHelper.with_prompt_parameter(parameters, ...)` | Static helper that injects a `prompt`-role string parameter — adding `minLength: 1` when required — and reorders `properties` and `required` consistently. |
 | `GenerationApiHelper.pollUntil(check, options?)` | `await GenerationApiHelper.poll_until(check, ...)` | Static helper that polls an async check with exponential backoff — 1.5x up to `maximumIntervalMilliseconds` — and respects timeouts and `signal` / `cancel_event`, throwing `GenerationError` with `Timeout` or `Cancelled`. |
 
 ---
@@ -464,13 +475,13 @@ When you need an endpoint that is not wrapped by `ApiHelper` — such as complex
 | `this.getCollectionApi()` | `self.get_collection_api()` | **Collections**: query, create, inspect, and organize user collections of images. |
 | `this.getExtensionApi()` | `self.get_extension_api()` | **Extensions**: manage extension-related state and query user settings stored on the server. |
 | `this.getGenerationApi()` | `self.get_generation_api()` | **Generations**: inspect generation jobs or submit/report asynchronous job status directly when not using the SDK generation hooks. |
-| `this.getApiSecretApi()` | `self.get_api_secret_api()` | **API Secrets**: securely retrieve encrypted API keys and external access tokens configured in the UI. |
+| `this.getApiSecretApi()` | `self.get_api_secret_api()` | **API secrets**: securely retrieve encrypted API keys and external access tokens configured in the UI. |
 | `this.getImageAttachmentApi()` | `self.get_image_attachment_api()` | **Attachments**: upload, download, and manage arbitrary binary attachment files associated with images. |
-| `this.getMiscellaneousApi()` | `self.get_miscellaneous_api()` | **System & Diagnostics**: query system health, runtime parameters, and server utility endpoints. |
+| `this.getMiscellaneousApi()` | `self.get_miscellaneous_api()` | **System & diagnostics**: query system health, runtime parameters, and server utility endpoints. |
 
 ---
 
-### API usage examples (TypeScript and Python)
+### API usage examples — TypeScript and Python
 
 #### 1. Searching images and querying metadata
 
@@ -624,56 +635,43 @@ await images_helper.set_features(
 ````carousel
 ```typescript
 // TypeScript example: reporting health and declaring dynamic AI models
-import { AiModelModality, DiagnosticConcern } from "@picteus/extension-sdk";
+import { AiModelModality } from "@picteus/extension-sdk";
 
 const extensionHelper = this.getApiHelper().extension;
 
 // Publish a clean health report from onAssess
 await extensionHelper.setReport([], "Connected to the **Provider** API.");
 
-// Discover and declare AI models from onDeclareAiModels (records keyed "aiModels" diagnostic on failure)
-await extensionHelper.declareAiModels(
-  async () =>
-  {
-    const remoteModels = await client.listModels();
-    return remoteModels.map((model) => ({
-      technicalId: model.id,
-      name: model.name,
-      modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
-    }));
-  },
-  {
-    classifyConcern: (error: unknown) =>
-      isAuthError(error) ? DiagnosticConcern.Authentication : DiagnosticConcern.Connectivity
-  }
+// Discover and register AI models from onDeclareAiModels (errors propagate synchronously to the caller)
+const remoteModels = await client.listModels();
+await extensionHelper.setAiModels(
+  remoteModels.map((model) => ({
+    technicalId: model.id,
+    name: model.name,
+    modalities: [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
+  }))
 );
 ```
 <!-- slide -->
 ```python
 # Python example: reporting health and declaring dynamic AI models
-from picteus_ws_client import AiModel, AiModelModality, DiagnosticConcern
+from picteus_ws_client import AiModel, AiModelModality
 
 extension_helper = self.get_api_helper().extension
 
 # Publish a clean health report from on_assess
 await extension_helper.set_report([], "Connected to the **Provider** API.")
 
-# Discover and declare AI models from on_declare_ai_models
-async def load_models() -> list[AiModel]:
-    remote_models = await client.list_models()
-    return [
-        AiModel(
-            technicalId=model.id,
-            name=model.name,
-            modalities=[AiModelModality.IMAGE_DOT_CAPTIONS, AiModelModality.IMAGE_DOT_ELIGIBLE_TAGS]
-        )
-        for model in remote_models
-    ]
-
-await extension_helper.declare_ai_models(
-    load_models,
-    classify_concern=lambda error: DiagnosticConcern.AUTHENTICATION if is_auth_error(error) else DiagnosticConcern.CONNECTIVITY
-)
+# Discover and register AI models from on_declare_ai_models (errors propagate synchronously to the caller)
+remote_models = await client.list_models()
+await extension_helper.set_ai_models([
+    AiModel(
+        technicalId=model.id,
+        name=model.name,
+        modalities=[AiModelModality.IMAGE_DOT_CAPTIONS, AiModelModality.IMAGE_DOT_ELIGIBLE_TAGS]
+    )
+    for model in remote_models
+])
 ```
 ````
 
@@ -704,7 +702,7 @@ protected async onGenerateImage(
 
   await context.reportProgress({ percentage: 25, message: "Generating image" });
   const generatedBytes: Buffer = await providerClient.generate({
-    prompt: request.prompt,
+    prompt: apiHelper.generation.getPrompt(request),
     sourceBytes: sourceImages[0]?.bytes,
     signal: context.signal
   });
@@ -716,6 +714,7 @@ protected async onGenerateImage(
     repositoryId: targetRepositoryId,
     parentId: apiHelper.generation.getPrimarySourceImageId(request),
     bytes: generatedBytes,
+    generationRequest: request,
     recipe,
     withSelfTag: true
   });
@@ -749,7 +748,7 @@ async def on_generate_image(
 
     await context.report_progress(percentage=25, message="Generating image")
     generated_bytes: bytes = await provider_client.generate(
-        prompt=request.get("prompt"),
+        prompt=api_helper.generation.get_prompt(request),
         source_bytes=source_images[0].bytes_data if source_images else None,
         cancel_event=context.cancel_event
     )
@@ -762,6 +761,7 @@ async def on_generate_image(
         repository_id=target_repository_id,
         parent_id=api_helper.generation.get_primary_source_image_id(request),
         bytes_data=generated_bytes,
+        generation_request=request,
         recipe=recipe,
         with_self_tag=True
     )
@@ -821,20 +821,20 @@ if __name__ == "__main__":
 
 The base class provides several lifecycle methods that your implementation class can override to handle startup, configuration, health assessment, updates, and graceful shutdown:
 
-| Method (TypeScript) | Method (Python) | Trigger & Responsibility |
+| Method (TypeScript) | Method (Python) | Trigger & responsibility |
 |:---|:---|:---|
 | `onInitialize(): Promise<boolean>` | `async on_initialize(self) -> bool` | Called at process startup before socket connection. Return `true` to establish the WebSocket connection, or `false` for standalone jobs. |
-| `onUpgrade(communicator: Communicator, versions: Versions): Promise<void>` | `async on_upgrade(self, communicator: Communicator, versions: Versions) -> None` | Triggered when the extension version is installed or upgraded (`versions.previous` vs `versions.current`). |
-| `onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>` | `async on_setup(self, communicator: Communicator, value: SettingsValue, reason: SetupReason) -> None` | Called on startup when the server sends `extension.ready` (`SetupReason.Start` / `SetupReason.START`) and whenever the user updates extension settings (`SetupReason.Settings` / `SetupReason.SETTINGS`), receiving the settings directly without calling `getSettings()`. |
-| `onDeclareAiModels(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_declare_ai_models(self, communicator: Communicator, value: SettingsValue) -> None` | Called automatically by the back-end after `onSetup` succeeds on startup (`SetupReason.Start` / `SetupReason.START`) and on demand via `PUT /extension/{id}/declareAiModels` for extensions declaring at least one AI model capability — `image.features` with `caption: true`, `image.tags` with `eligibleTags: true`, `image.embeddings`, `text.embeddings`, or `image.generation`. Use it to discover and register available AI models via `extensionSetAiModels` / `extension_set_ai_models`. When settings change (`SetupReason.Settings` / `SetupReason.SETTINGS`), it is the extension's responsibility in `onSetup` to invoke `onDeclareAiModels` whenever a model-affecting setting changed. |
-| `onAssess(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_assess(self, communicator: Communicator, value: SettingsValue) -> None` | Triggered on demand when the server sends `extension.assess` (via `PUT /extension/{id}/assess`) to re-evaluate the extension's configuration and publish a fresh report via `setReport`. |
+| `onUpgrade(communicator: Communicator, versions: Versions): Promise<void>` | `async on_upgrade(self, communicator: Communicator, versions: Versions) -> None` | Triggered when the extension version is installed or upgraded — comparing `versions.previous` and `versions.current`. |
+| `onSetup(communicator: Communicator, value: SettingsValue, reason: SetupReason): Promise<void>` | `async on_setup(self, communicator: Communicator, value: SettingsValue, reason: SetupReason) -> None` | Called on startup when the server sends `extension.ready` — `SetupReason.Start` / `SetupReason.START` — and whenever the user updates extension settings — `SetupReason.Settings` / `SetupReason.SETTINGS` —, receiving the settings directly without calling `getSettings()`. |
+| `onDeclareAiModels(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_declare_ai_models(self, communicator: Communicator, value: SettingsValue) -> None` | Called automatically by the back-end after `onSetup` succeeds on startup — `SetupReason.Start` / `SetupReason.START` — and after `onSetup` succeeds on settings changes — `SetupReason.Settings` / `SetupReason.SETTINGS` —, as well as synchronously on demand via `PUT /extension/{id}/declareAiModels`, for extensions declaring at least one AI model capability — `image.features` with `caption: true`, `image.tags` with `eligibleTags: true`, `image.embeddings`, `text.embeddings`, or `image.generation`. Use it to discover and register available AI models via `setAiModels` / `set_ai_models`. Extensions do not need to invoke `onDeclareAiModels` manually from `onSetup`. |
+| `onAssess(communicator: Communicator, value: SettingsValue): Promise<void>` | `async on_assess(self, communicator: Communicator, value: SettingsValue) -> None` | Called automatically by the SDK after `onSetup` succeeds on startup and on settings updates, as well as synchronously on demand when the server sends `extension.assess` via `PUT /extension/{id}/assess`, to evaluate the extension's configuration and publish a fresh report via `setReport`. |
 | `onTerminate(): Promise<void>` | `async on_terminate(self) -> None` | Called when the process receives `SIGTERM`. Use for resource cleanup — closing database handles, releasing child processes. |
 
-If `onSetup` throws an unhandled error on startup (`SetupReason.Start` / `SetupReason.START`), the SDK publishes a fallback error report via `setReport` before terminating the process with exit code `3`; the back-end retains that crash report until the extension is stopped or restarted. If `onSetup` throws on a settings update (`SetupReason.Settings` / `SetupReason.SETTINGS`), if `onAssess` throws, or if `onDeclareAiModels` throws when triggered via `extension.declareAiModels`, the SDK publishes a fallback error report via `setReport` and keeps the extension process running; `PUT /extension/{id}/declareAiModels` returns `204 No Content` immediately without waiting for `onDeclareAiModels` to complete. When a dynamic extension has no configured client — for example, a missing API key or server URL — `onDeclareAiModels` should return early without calling `extensionSetAiModels` / `extension_set_ai_models`; when a configured dynamic extension fails to query its upstream provider or server, it should abort without calling `extensionSetAiModels` / `extension_set_ai_models` and record a keyed execution-origin diagnostic under key `"aiModels"` via `extensionAddDiagnostics` / `extension_add_diagnostics` — clearing it via `extensionDeleteDiagnostics` / `extension_delete_diagnostics` on success — so previously declared models, capability instructions, and `setReport` information are preserved.
+If `onSetup` throws an unhandled error on startup — `SetupReason.Start` / `SetupReason.START` —, the SDK publishes a fallback error report via `setReport` before terminating the process with exit code `3`; the back-end retains that crash report until the extension is stopped or restarted. If `onSetup` throws on a settings update — `SetupReason.Settings` / `SetupReason.SETTINGS` —, the SDK publishes a fallback error report via `setReport`, skips the subsequent `onAssess` and automatic `onDeclareAiModels` calls, and keeps the extension process running. If `onAssess` throws, the SDK publishes a fallback error report via `setReport` and keeps the extension process running — `PUT /extension/{id}/assess` returns that fallback `ExtensionReport`. If `onDeclareAiModels` throws, the SDK returns the failure message synchronously to the back-end without modifying the runtime report and keeps the extension process running — `PUT /extension/{id}/declareAiModels` returns an error response while preserving previously declared models and capability instructions. When a dynamic extension has no configured client — for example, a missing API key or server URL — `onDeclareAiModels` should return early without calling `setAiModels` / `set_ai_models`; when querying an upstream provider or server fails, it should throw so the error is surfaced to the caller without overwriting previously declared models.
 
 ---
 
-### The Communicator
+### The `Communicator`
 
 The SDK passes a `Communicator` instance to lifecycle hooks and event handlers that accept one. Use it to send
 user-visible logs and notifications or to launch an intent that requests a user interaction. In TypeScript, the
@@ -901,12 +901,12 @@ Extensions declaring the `image.generation` capability and subscribing to `image
 
 | Method (TypeScript) | Method (Python) | Description |
 |:---|:---|:---|
-| `onGenerateImage(communicator, request, context)` | `on_generate_image(self, communicator, request, context)` | Triggered on `image.generate` in `"execute"` mode for `synchronous` models. Receives `ImageGenerationContext` — exposing `signal` (TypeScript `AbortSignal`) or `cancel_event` (Python `asyncio.Event`) and `reportProgress` / `report_progress` — and returns `ImageGenerationResult` (`outputImageIds` and optional `usage`). |
-| `onSubmitImageGeneration(communicator, request)` | `on_submit_image_generation(self, communicator, request)` | Triggered on `image.generate` in `"submit"` mode for `asynchronous` models. Returns `ImageGenerationSubmitResult` with `status: "submitted"` (`providerJobId`, optional `providerState`, `pollIntervalMilliseconds`, `progress`) or `status: "completed"` (`outputImageIds`, optional `usage`). |
+| `onGenerateImage(communicator, request, context)` | `on_generate_image(self, communicator, request, context)` | Triggered on `image.generate` in `"execute"` mode for `synchronous` models. Receives `ImageGenerationContext` — exposing `signal` as `AbortSignal` in TypeScript or `cancel_event` as `asyncio.Event` in Python, plus `reportProgress` / `report_progress` — and returns `ImageGenerationResult` with `outputImageIds` and optional `usage`. |
+| `onSubmitImageGeneration(communicator, request)` | `on_submit_image_generation(self, communicator, request)` | Triggered on `image.generate` in `"submit"` mode for `asynchronous` models. Returns `ImageGenerationSubmitResult` with `status: "submitted"` — `providerJobId`, optional `providerState`, `pollIntervalMilliseconds`, `progress` — or `status: "completed"` — `outputImageIds`, optional `usage`. |
 | `onPollImageGeneration(communicator, request, providerJobId, providerState?)` | `on_poll_image_generation(self, communicator, request, provider_job_id, provider_state=None)` | Triggered on `image.generate.poll` by the back-end poller. Returns `ImageGenerationPollResult` with `status: "pending"`, `"completed"`, or `"failed"`. |
 | `onCancelImageGeneration(communicator, jobId, providerJobId?, providerState?)` | `on_cancel_image_generation(self, communicator, job_id, provider_job_id=None, provider_state=None)` | Triggered on `image.generate.cancel`. Synchronous models may rely on `context.signal` / `context.cancel_event` without overriding this method; asynchronous models declaring `supportsCancel: true` should override it to cancel the remote provider job. |
 
-See [Image generation](../../manual/generation.md) for the end-to-end job lifecycle and [`GenerationApiHelper`](./api.md#generation-sub-helper-generationapihelper) for slot, repository, recipe, and polling utilities.
+See [Image generation](../../manual/generation.md) for the end-to-end job lifecycle and [`GenerationApiHelper`](./api.md#generation-sub-helper--generationapihelper) for slot, repository, recipe, and polling utilities.
 
 #### Command execution handlers
 
@@ -926,23 +926,60 @@ The base class provides several static and instance helper methods to simplify c
 - `PicteusExtension.getSdkVersion()` / `PicteusExtension.get_sdk_version()`: returns the SDK version string ;
 - `PicteusExtension.getExtensionHomeDirectoryPath()` / `PicteusExtension.get_extension_home_directory_path()`: returns the extension's working root path ;
 - `PicteusExtension.getCacheDirectoryPath()` / `PicteusExtension.get_cache_directory_path()`: returns the path to the `.cache` directory ;
-- `await this.getSettings()` (TypeScript, async) / `self.get_settings()` (Python, synchronous): retrieves the current persistent user settings for this extension ;
-- `await self.run_in_executor(fn)` *(Python only)*: runs a synchronous or CPU-bound callable in the extension's thread pool executor so it does not block the `asyncio` event loop ;
-- `this.logger` / `self.logger`: process logger with leveled logging (`debug`, `info`, `warn`, `error` in TypeScript; standard `logging.Logger` in Python with `debug`, `info`, `warning`, `error`).
+- `await this.getSettings()` — async in TypeScript — / `self.get_settings()` — synchronous in Python —: retrieves the current persistent user settings for this extension;
+- `await self.run_in_executor(operation)` — Python only —: runs a synchronous or CPU-bound callable in the extension's thread pool executor so it does not block the `asyncio` event loop;
+- `this.logger` / `self.logger`: process logger with leveled logging — `debug`, `info`, `warn`, `error` in TypeScript; standard `logging.Logger` with `debug`, `info`, `warning`, `error` in Python.
 
 ---
 
 ### Error handling
 
-The SDK defines a structured error hierarchy rooted at `PicteusError` — separated into host-originated errors (`HostError`) and extension-originated errors (`ExtensionError`):
+The SDK defines a structured error hierarchy rooted at `PicteusError`, separated into host-originated errors — `HostError` — and extension-originated errors — `ExtensionError`:
 
 - **`HostError`** — errors originating from Picteus host interactions:
-  - **`ApiCallError`**: thrown when a back-end REST API call returns an HTTP status $\ge 400$, exposing structured `details` (`status`, `code`, `message`) ;
-  - **`InstructionReturnedError`**: thrown when an intent launched via `communicator.launchIntent` / `communicator.launch_intent` is canceled by the user (`reason: InstructionReturnedErrorCause.Cancel` / `CANCEL`) or rejected due to a back-end error (`reason: InstructionReturnedErrorCause.Error` / `ERROR`).
-- **`ExtensionError`** — errors thrown by extension code, accepting optional declarative `diagnostic` (`ExtensionErrorDiagnostic`) and `toast` (`ExtensionErrorToast`) options processed automatically by the SDK on lifecycle and command channels:
-  - **`CommandError`**: subclass of `ExtensionError` defaulting `toast` to `{ type: "error" }`. Throw it during `onImagesCommand` or `onProcessCommand` so the SDK displays an error toast notification to the user automatically ;
-  - **`GenerationError`**: subclass of `ExtensionError` carrying a normalized `code: GenerationErrorCode` (`invalidParameters`, `authentication`, `quota`, `safetyFilter`, `providerError`, `timeout`, `extensionDisconnected`, `cancelled`, `internal`). When thrown inside an image generation hook, the SDK reports that normalized error code directly on the generation job ;
+  - **`ApiCallError`**: thrown when a back-end REST API call returns an HTTP status $\ge 400$, exposing structured `details` with `status`, `code`, and `message`;
+  - **`InstructionReturnedError`**: thrown when an intent launched via `communicator.launchIntent` / `communicator.launch_intent` is canceled by the user — `reason: InstructionReturnedErrorCause.Cancel` / `CANCEL` — or rejected due to a back-end error — `reason: InstructionReturnedErrorCause.Error` / `ERROR`;
+- **`ExtensionError`** — errors thrown by extension code, accepting optional declarative `diagnostic` — `ExtensionErrorDiagnostic` — and `toast` — `ExtensionErrorToast` — options processed automatically by the SDK on lifecycle and command channels:
+  - **`CommandError`**: subclass of `ExtensionError` defaulting `toast` to `{ type: "error" }`. Throw it during `onImagesCommand` or `onProcessCommand` so the SDK displays an error toast notification to the user automatically;
+  - **`GenerationError`**: subclass of `ExtensionError` carrying a normalized `code: GenerationErrorCode` — `invalidParameters`, `authentication`, `quota`, `safetyFilter`, `providerError`, `timeout`, `extensionDisconnected`, `cancelled`, or `internal`. When thrown inside an image generation hook, the SDK reports that normalized error code directly on the generation job;
   - **`CallbackNotImplementedError`**: thrown by default base-class domain handlers when an extension subscribes to an event without overriding the corresponding method.
+
+---
+
+## Generation parameter roles reference
+
+Canonical semantic roles for image generation parameters.
+
+Defines the shared GenerationParameterRole enum and its JSON Schema type and value constraints used by both AI model parameter schemas and ViewKit recipe presentations.
+
+### GenerationParameterRole
+
+Canonical semantic roles for properties participating in image generation instructions.
+
+Identifies the meaning of a generation parameter in AiModelImageGenerationSpecification.parameters (via semantics.role) and in ViewKit recipe elements (via role). Every role maps to a single JSON Schema type and optional universal value constraints.
+
+| Member | Wire value | JSON Schema type | Constraints | Description |
+| --- | --- | --- | --- | --- |
+| `Prompt` | `prompt` | `string` | — | Primary or secondary textual prompt instruction. |
+| `NegativePrompt` | `negativePrompt` | `string` | — | Text describing elements or traits to exclude from the generated image. |
+| `PromptEnhancement` | `promptEnhancement` | `boolean` | — | Whether the provider rewrites or expands the prompt before generation. |
+| `AspectRatio` | `aspectRatio` | `string` | — | Target width-to-height proportion (for example "16:9", "1:1"), independent of pixel count. Recommended canonical format is "W:H" or "auto", though provider-specific named presets are also permitted. |
+| `Dimensions` | `dimensions` | `string` | pattern: `^(auto\|[1-9]\d*x[1-9]\d*)$` | Single combined width-by-height preset fixing both size and aspect ratio together (for example "1024x1024", "1536x1024", "auto"). |
+| `Width` | `width` | `integer` | minimum: `1` | Explicit output image width in pixels (paired with Height). |
+| `Height` | `height` | `integer` | minimum: `1` | Explicit output image height in pixels (paired with Width). |
+| `Resolution` | `resolution` | `string` | — | Output pixel-area or density tier independent of aspect ratio (for example "1k", "2k", "4k", "auto"). |
+| `Quality` | `quality` | `string` | — | Generation fidelity versus speed or cost tier (for example "low", "medium", "high", "quality", "fast"). |
+| `Seed` | `seed` | `integer` | — | Deterministic random number generator seed for reproducible outputs. |
+| `InferenceSteps` | `inferenceSteps` | `integer` | minimum: `1` | Number of iterative denoising or sampling steps. |
+| `GuidanceScale` | `guidanceScale` | `number` | minimum: `0` | Strength of adherence to the prompt (classifier-free guidance / CFG scale). |
+| `Strength` | `strength` | `number` | minimum: `0` | Transformation or denoising intensity when editing or transforming an input image. |
+| `Sampler` | `sampler` | `string` | — | Sampling algorithm used during image synthesis. |
+| `Scheduler` | `scheduler` | `string` | — | Noise schedule controlling step progression during synthesis. |
+| `Style` | `style` | `string` | — | Visual style preset or artistic rendering mode. |
+| `OutputFormat` | `outputFormat` | `string` | — | Encoded image file format (for example "png", "jpeg", "webp"). |
+| `Background` | `background` | `string` | — | Background rendering mode (for example "transparent", "opaque", "auto"). |
+| `SafetyTolerance` | `safetyTolerance` | `integer` | — | Numeric content moderation or safety filtering tolerance level. |
+| `UpscaleFactor` | `upscaleFactor` | `number` | exclusiveMinimum: `0` | Numeric magnification multiplier for upscaling models (for example 2, 4, 1.5). Extensions whose upstream API expects string labels such as "2x" convert at the request boundary. |
 
 ---
 
@@ -2451,7 +2488,7 @@ For TypeScript extensions, the `package.json` file is **mandatory**. It must:
     "build": "tsc"
   },
   "dependencies": {
-    "@picteus/extension-sdk": "0.24.0"
+    "@picteus/extension-sdk": "0.25.0"
   },
   "devDependencies": {
     "typescript": "5.9.2",
@@ -2551,7 +2588,7 @@ my-py-extension/
 For Python extensions, the `requirements.txt` file is **mandatory**. It lists all Python package dependencies required by the extension (including `picteus-extension-sdk`):
 
 ```text
-picteus-extension-sdk == 0.24.0
+picteus-extension-sdk == 0.25.0
 ```
 
 ##### 3. `main.py`
@@ -2692,9 +2729,9 @@ represent extracted or computed values that can be indexed, compared, searched, 
 ViewKit does not replace those values and is not an image embedding. It is a structured view of feature information for
 people.
 
-> See its ["ViewKit" v4 JSON Schema](https://picteus.github.io/picteus/jsonschema/viewkit-v4.schema.json), which may be
+> See its ["ViewKit" v5 JSON Schema](https://picteus.github.io/picteus/jsonschema/viewkit-v5.schema.json), which may be
 > used to validate ViewKit documents — its source file being located at [
-`docs/static/jsonschema/viewkit-v4.schema.json`](https://raw.githubusercontent.com/picteus/picteus/refs/heads/main/docs/static/jsonschema/viewkit-v4.schema.json).
+`docs/static/jsonschema/viewkit-v5.schema.json`](https://raw.githubusercontent.com/picteus/picteus/refs/heads/main/docs/static/jsonschema/viewkit-v5.schema.json).
 >
 > See its generated ["ViewKit" model reference](./models-reference.md) for the TypeSpec models and UI metadata.
 
@@ -2736,41 +2773,41 @@ Each element has a `type` discriminator.
 
 #### Values and content
 
-| Type               | Purpose                                                                                                                                                                         |
-|:-------------------|:--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `string`           | Textual content with configurable `representation` (`plain`, `chip`, or `multiline`).                                                                                           |
-| `strings`          | Sequence of strings rendered inline or as chips with configurable `separator` (`bar`, `comma`, `dot`, `slash`, `dash`, `space`).                                                |
-| `string-code`      | Formatted code with optional `xml`, `json`, or `yaml` language highlighting.                                                                                                    |
-| `xml`              | XML markup content.                                                                                                                                                             |
-| `json`             | JSON data or structure.                                                                                                                                                         |
-| `string-url`       | A URL with optional custom link text.                                                                                                                                           |
-| `identifier`       | A semantic identifier, generally rendered in monospace.                                                                                                                         |
-| `ratio`            | An aspect ratio numeric decimal expression (e.g., `1.7778` or `1.3333`).                                                                                                        |
-| `dimensions`       | Image width and height in pixels, formatted with thousands separators (e.g. `3,840 x 2,160`).                                                                                   |
-| `color`            | A hexadecimal color code with configurable `shape` (`circle`, `square`), `size` (`small`, `medium`, `large`), optional `label`, `showText` display toggle, and copy affordance. |
-| `number-unbounded` | A numeric value with an optional unit.                                                                                                                                          |
-| `number-stars`     | A bounded numeric rating rendered as stars.                                                                                                                                     |
-| `number-meter`     | A bounded numeric value rendered as a read-only meter.                                                                                                                          |
-| `boolean`          | A boolean value rendered as plain text or as a colored badge (`neutral`, `success`, `warning`, `danger`) with optional custom labels.                                           |
-| `timestamp`        | A date or time integer in milliseconds rendered as `datetime`, `date`, `time`, or `relative`.                                                                                   |
-| `image-ref`        | An image thumbnail with alternative text, aspect ratio, and fallback placeholder.                                                                                               |
-| `markdown`         | Markdown content rendered with the application's typography.                                                                                                                    |
-| `html`             | Sandboxed HTML content for cases not covered by the other elements.                                                                                                             |
+| Type | Purpose |
+|:---|:---|
+| `string` | Textual content with configurable `representation` — `plain`, `badge`, `token`, or `multiline`. |
+| `strings` | Sequence of strings rendered inline or as badges with configurable `separator` — `bar`, `comma`, `dot`, `slash`, `dash`, or `space`. |
+| `string-url` | A URL with optional custom link text. |
+| `ratio` | An aspect ratio numeric decimal expression — such as `1.7778` or `1.3333` — with optional `plain` or `badge` representation. |
+| `dimensions` | Image width and height in pixels, formatted with thousands separators — such as `3,840 x 2,160` — with optional `plain` or `badge` representation. |
+| `color` | A hexadecimal color code with configurable `shape` — `circle` or `square` —, `size` — `small`, `medium`, or `large` —, optional `label`, `showText` display toggle, and copy affordance. |
+| `number-unbounded` | A numeric value with an optional unit and `plain` or `badge` representation. |
+| `number-stars` | A bounded numeric rating rendered as stars. |
+| `number-meter` | A bounded numeric value rendered as a read-only meter. |
+| `boolean` | A boolean value rendered as `plain` text or as a colored `badge` — `neutral`, `success`, `warning`, or `danger` — with optional custom labels. |
+| `timestamp` | A date or time integer in milliseconds rendered as `datetime`, `date`, `time`, or `relative`. |
+| `image-ref` | An image thumbnail with alternative text, aspect ratio, and fallback placeholder. |
+| `code` | Monospace code block or formatted snippet with optional `xml`, `json`, or `yaml` syntax highlighting hint and copy affordance. |
+| `markdown` | Markdown content rendered with the application's typography. |
+| `html` | Sandboxed HTML content for cases not covered by the other elements. |
 
-Primitive elements can use modifiers such as text intensity (`low`, `medium`, `high`), weight (`thin`, `normal`,
-`heavy`), truncation (`limit`, `mode`, `showMore`), monospace rendering, or copy support.
+Primitive elements can use modifiers such as text intensity — `low`, `medium`, `high` —, weight — `thin`, `normal`,
+`heavy` —, truncation — `limit`, `mode`, `position` among `start`, `middle`, and `end`, and `showMore` —, monospace
+rendering, or copy support. Recipe-bearing primitives also accept an optional semantic `role` matching a
+`GenerationParameterRole` — see [Generation parameter roles reference](../generation/parameter-roles.md).
 
 #### Layout and grouping
 
-| Type                | Purpose                                                                                         |
-|:--------------------|:------------------------------------------------------------------------------------------------|
-| `multi-slot`        | Horizontal row with slots. Each slot has an optional label, alignment, and width from 1 to 100. |
-| `flowing`           | Flowing inline layout container with automatic line wrapping for child elements.                |
-| `label-value`       | Label on the left and a rendered value on the right, optionally separated by a divider.         |
-| `table`             | Structured rows and optional columns, headers, striping, and separators.                        |
-| `repeating-group`   | Repeated entries sharing a common structure and retaining their labels.                         |
-| `collapsible-group` | Expandable section with a title, summary, and nested elements.                                  |
-| `divider`           | A visual separator with `hairline`, `solid`, or `dashed` styling.                               |
+| Type | Purpose |
+|:---|:---|
+| `multi-slot` | Horizontal row with slots. Each slot has an optional label, alignment, and width from 1 to 100. |
+| `flowing` | Flowing inline layout container with automatic line wrapping for child elements. |
+| `label-value` | Label on the left and a rendered value on the right, optionally separated by a divider. |
+| `table` | Structured rows and optional columns, headers, striping, and separators. |
+| `repeating-group` | Repeated entries sharing a common structure and retaining their labels. |
+| `collapsible-group` | Expandable section with a title, summary, and nested elements. |
+| `surface` | Visual surface container grouping child elements with an optional `title` and `variant` — `plain`, `subtle`, or `outlined`. |
+| `divider` | A visual separator with `hairline`, `solid`, or `dashed` styling. |
 
 Layout elements contain other `UiElement` values where appropriate. Their order is significant: the front-end renders
 the elements in the order in which they occur in the document.
@@ -2791,7 +2828,7 @@ The following document presents a feature with a confidence meter, a label-value
       "value": {
         "type": "string",
         "value": "Bicycle",
-        "representation": "chip"
+        "representation": "badge"
       }
     },
     {
@@ -2851,7 +2888,7 @@ Root container holding an ordered list of visual elements.
 
 Provides the shared root content collection inherited by cards and other root models. The order of elements is significant and is preserved by the renderer.
 
-Extends [Envelop](#envelop).
+Extends [Envelope](#envelope).
 
 - Layout: `repeating-group`
 
@@ -2882,9 +2919,9 @@ Extends [UiContainer](#uicontainer).
 
 #### StringElement
 
-Text value primitive with selectable inline, chip, or multiline presentation.
+Text value primitive with selectable inline, badge, token, or multiline presentation.
 
-Use this primitive for one textual value when a structured label/value row is unnecessary. Choose multiline for content whose line breaks should remain visible; modifiers apply presentation traits without changing the underlying value.
+Use this primitive for one textual value when a structured label/value row is unnecessary. Choose token for compact shaded identifiers/hashes and multiline for content whose line breaks should remain visible; modifiers apply presentation traits without changing the underlying value.
 
 Extends [UiElement](#uielement).
 
@@ -2894,12 +2931,13 @@ Extends [UiElement](#uielement).
 | --- | --- | --- | --- | --- |
 | `type` | "string" | Yes |  | Discriminator type |
 | `value` | string | Yes |  | Text value Text to render. Supply plain text; this field is not a Markdown or HTML document. |
-| `representation` | [StringRepresentation](#stringrepresentation) | No | `plain` | Display representation mode Selects inline, chip, or multiline rendering. The default is plain, so callers can omit this for ordinary text. |
+| `representation` | [StringRepresentation](#stringrepresentation) | No | `plain` | Display representation mode Selects inline, badge, token, or multiline rendering. The default is plain, so callers can omit this for ordinary text. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 #### StringsElement
 
-Collection of textual values rendered as an inline sequence or chips.
+Collection of textual values rendered as an inline sequence or badges.
 
 Use this primitive when several related strings should be rendered as one compact sequence. The client preserves the array order and inserts the selected separator between values.
 
@@ -2910,64 +2948,11 @@ Extends [UiElement](#uielement).
 | Property | Type | Required | Default | Details |
 | --- | --- | --- | --- | --- |
 | `type` | "strings" | Yes |  | Discriminator type |
-| `values` | string[] | Yes |  | Array of string values Values to render in order. Each array entry remains a distinct item for chip presentation and is not parsed as a delimited string. |
-| `representation` | [StringRepresentation](#stringrepresentation) | No | `plain` | Display representation mode (plain text or visual chips) Selects whether values appear as ordinary inline text or as separate visual chips. The default uses the plain representation. |
+| `values` | string[] | Yes |  | Array of string values Values to render in order. Each array entry remains a distinct item for badge presentation and is not parsed as a delimited string. |
+| `representation` | [StringRepresentation](#stringrepresentation) | No | `plain` | Display representation mode (plain text, badges, or tokens) Selects whether values appear as ordinary inline text or as separate visual badges/tokens. The default uses the plain representation. |
 | `separator` | [Separator](#separator) | No |  | Optional visual separator rendered between sequential values Separator inserted between adjacent values in plain representation. It does not become part of any value. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
-
-#### StringCodeElement
-
-Monospace code block or formatted code snippet representation.
-
-Use for source-like or preformatted textual content that should be rendered in a code-oriented style. The language is a presentation hint; the content is not parsed or validated as code by this contract.
-
-Extends [UiElement](#uielement).
-
-- Widget: `string-code`
-- Uses a custom renderer.
-
-| Property | Type | Required | Default | Details |
-| --- | --- | --- | --- | --- |
-| `type` | "string-code" | Yes |  | Discriminator type |
-| `value` | string | Yes |  | Text value Code or text snippet to display. Include any desired line breaks in this string. |
-| `language` | [CodeLanguage](#codelanguage) | No |  | Optional syntax highlighting language identifier Optional syntax hint for the renderer. Supported values describe highlighting modes and do not validate the snippet's syntax. |
-| `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
-
-#### XmlElement
-
-XML markup code block element.
-
-Specialized code-oriented element for XML content. It uses the custom XML renderer rather than requiring consumers to construct a generic code block.
-
-Extends [UiElement](#uielement).
-
-- Widget: `xml`
-- Aliases: `xml`
-- Uses a custom renderer.
-
-| Property | Type | Required | Default | Details |
-| --- | --- | --- | --- | --- |
-| `type` | "xml" | Yes |  | Discriminator type |
-| `value` | string | Yes |  | XML content value XML markup to render. The contract carries the source text; it does not guarantee that the document is well-formed. |
-| `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
-
-#### JsonElement
-
-JSON data or structure representation element.
-
-Specialized representation for JSON text. Supply serialized JSON when consumers should display a JSON document; this field is a string and is not structurally validated here.
-
-Extends [UiElement](#uielement).
-
-- Widget: `json`
-- Aliases: `json`
-- Uses a custom renderer.
-
-| Property | Type | Required | Default | Details |
-| --- | --- | --- | --- | --- |
-| `type` | "json" | Yes |  | Discriminator type |
-| `value` | string | Yes |  | JSON content value Serialized JSON text to render. No parsing or schema validation is implied by this element. |
-| `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 #### StringUrlElement
 
@@ -2986,22 +2971,6 @@ Extends [UiElement](#uielement).
 | `label` | string | No |  | Optional custom anchor text label |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
 
-#### IdentifierElement
-
-Monospace semantic identifier representation.
-
-Use for identifiers, hashes, and other machine-oriented strings that benefit from monospace styling. The value remains text and is not resolved as a Picteus entity.
-
-Extends [UiElement](#uielement).
-
-- Widget: `identifier`
-
-| Property | Type | Required | Default | Details |
-| --- | --- | --- | --- | --- |
-| `type` | "identifier" | Yes |  | Discriminator type |
-| `value` | string | Yes |  | Identifier string value Identifier text to display, such as an opaque ID or hash. Avoid embedding presentation markup in the value. |
-| `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
-
 #### RatioElement
 
 Aspect ratio representation (e.g. "16:9", "4:3", "1:1").
@@ -3017,6 +2986,8 @@ Extends [UiElement](#uielement).
 | `type` | "ratio" | Yes |  | Discriminator type |
 | `value` | float | Yes |  | Aspect ratio numerical expression Numeric ratio value used by the renderer to produce an aspect-ratio display. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
+| `representation` | [Representation](#representation) | No | `plain` | Display representation mode Selects ordinary inline text or a badge pill. Defaults to plain when omitted. |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 #### DimensionsElement
 
@@ -3034,8 +3005,10 @@ Extends [UiElement](#uielement).
 | `width` | int | Yes |  | Width in pixels Horizontal pixel count. Values below one are rejected by the schema constraint. |
 | `height` | int | Yes |  | Height in pixels Vertical pixel count. Values below one are rejected by the schema constraint. |
 | `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
+| `representation` | [Representation](#representation) | No | `plain` | Display representation mode Selects ordinary inline text or a badge pill. Defaults to plain when omitted. |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
-#### ColourElement
+#### ColorElement
 
 Single color representation with hex value, shape/size styling, text display toggle, and copy affordance.
 
@@ -3072,6 +3045,8 @@ Extends [UiElement](#uielement).
 | `value` | float | Yes |  | Numeric value Number to display. Its meaning and any valid range are defined by the producing feature. |
 | `unit` | string | No |  | Optional unit suffix (e.g. "px", "ms", "MB") Short unit label appended or otherwise associated with the displayed value. Include only the unit text, not a second copy of the number. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
+| `representation` | [Representation](#representation) | No | `plain` | Display representation mode Selects ordinary inline text or a badge pill. Defaults to plain when omitted. |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 #### NumberBoundedStarsElement
 
@@ -3111,12 +3086,13 @@ Extends [UiElement](#uielement).
 | `label` | string | No |  | Optional custom text label override (e.g. "68 / 100") Optional readout text to use instead of a renderer-generated value and range label. — Meter bound: `label` |
 | `unit` | string | No |  | Optional unit suffix (e.g. "%") Unit associated with the value, such as a percent sign. This affects display only and does not convert the numeric value. — Meter bound: `unit` |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 #### BooleanElement
 
 Boolean value primitive with text or badge presentation.
 
-Displays a boolean state using text or a badge. The representation determines whether true/false labels or a colored badge are used; configured labels and variant are presentation choices only.
+Displays a boolean state using text or a badge. The representation determines whether true/false labels or a colored badge are used; configured labels and tone are presentation choices only.
 
 Extends [UiElement](#uielement).
 
@@ -3126,11 +3102,12 @@ Extends [UiElement](#uielement).
 | --- | --- | --- | --- | --- |
 | `type` | "boolean" | Yes |  | Discriminator type |
 | `value` | boolean | Yes |  | Boolean state value State to display. This remains a boolean value in the data model even when the renderer substitutes custom labels. |
-| `representation` | [BooleanRepresentation](#booleanrepresentation) | No | `plain` | Display representation mode Selects ordinary text or a badge pill. Badge color applies only to badge presentation. |
-| `trueLabel` | string | No | `true` | Custom display label when true (defaults to "true") Text used for the true state in plain representation. Defaults to the literal text true. |
-| `falseLabel` | string | No | `false` | Custom display label when false (defaults to "false") Text used for the false state in plain representation. Defaults to the literal text false. |
-| `variant` | [BadgeVariant](#badgevariant) | No | `neutral` | Badge color tone when rendered as badge Semantic color treatment for badge presentation; it has no effect in plain representation. |
+| `trueLabel` | string | No | `true` | Custom display label when true (defaults to "true") Text used for the true state. Defaults to the literal text true. |
+| `falseLabel` | string | No | `false` | Custom display label when false (defaults to "false") Text used for the false state. Defaults to the literal text false. |
+| `tone` | [Tone](#tone) | No | `neutral` | Semantic color tone when rendered as badge Semantic color treatment for badge presentation; it has no effect in plain representation. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
+| `representation` | [Representation](#representation) | No | `plain` | Display representation mode Selects ordinary inline text or a badge pill. Defaults to plain when omitted. |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 #### TimestampElement
 
@@ -3171,6 +3148,25 @@ Extends [UiElement](#uielement).
 | `openable` | boolean | No | `false` | Whether clicking the image invokes the provider image click handler |
 | `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
 
+#### CodeElement
+
+Monospace code block or formatted code snippet representation.
+
+Use for source-like or preformatted textual content (including XML, JSON, and YAML) that should be rendered in a code-oriented style. The language is a presentation hint; the content is not parsed or validated as code by this contract.
+
+Extends [UiElement](#uielement).
+
+- Widget: `code`
+- Aliases: `code`
+- Uses a custom renderer.
+
+| Property | Type | Required | Default | Details |
+| --- | --- | --- | --- | --- |
+| `type` | "code" | Yes |  | Discriminator type |
+| `value` | string | Yes |  | Raw block text or markup value Source text or markup consumed by the client renderer. The schema treats it as an opaque string and does not validate syntax. |
+| `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
+| `language` | [CodeLanguage](#codelanguage) | No |  | Optional syntax highlighting language identifier Optional syntax hint for the renderer. Supported values describe highlighting modes and do not validate the snippet's syntax. |
+
 #### MarkdownBlockElement
 
 Full Markdown fallback block rendered with core typographic hierarchy, spacing, and styling.
@@ -3186,7 +3182,7 @@ Extends [UiElement](#uielement).
 | Property | Type | Required | Default | Details |
 | --- | --- | --- | --- | --- |
 | `type` | "markdown" | Yes |  | Discriminator type |
-| `content` | string | Yes |  | Raw Markdown markup content Markdown source consumed by the client renderer. The schema treats it as an opaque string and does not validate the markup or its links. |
+| `value` | string | Yes |  | Raw block text or markup value Source text or markup consumed by the client renderer. The schema treats it as an opaque string and does not validate syntax. |
 | `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
 
 #### HtmlBlockElement
@@ -3204,7 +3200,7 @@ Extends [UiElement](#uielement).
 | Property | Type | Required | Default | Details |
 | --- | --- | --- | --- | --- |
 | `type` | "html" | Yes |  | Discriminator type |
-| `content` | string | Yes |  | Raw HTML markup content HTML source passed to the custom renderer. This is an opaque string, not a typed or sanitized DOM structure. |
+| `value` | string | Yes |  | Raw block text or markup value Source text or markup consumed by the client renderer. The schema treats it as an opaque string and does not validate syntax. |
 | `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
 
 #### MultiSlotElement
@@ -3326,6 +3322,24 @@ Extends [UiElement](#uielement).
 | `type` | "divider" | Yes |  | Discriminator type |
 | `style` | [DividerStyle](#dividerstyle) | No | `hairline` | Line styling Visual stroke treatment for the separator. Defaults to a subtle hairline. |
 
+#### SurfaceElement
+
+Visual surface container grouping child elements inside an optional titled panel.
+
+Groups one or more elements with an optional section title and surface treatment. Use plain for a titled section without a box, subtle for low-emphasis metadata/common-field blocks, and outlined for bordered panels.
+
+Extends [UiElement](#uielement).
+
+- Layout: `surface`
+- Aliases: `surface`
+
+| Property | Type | Required | Default | Details |
+| --- | --- | --- | --- | --- |
+| `type` | "surface" | Yes |  | Discriminator type |
+| `title` | string | No |  | Optional section title displayed above the surface Short heading rendered above the grouped elements. |
+| `variant` | [SurfaceVariant](#surfacevariant) | No | `subtle` | Visual surface treatment Controls whether the container renders plain, with a subtle filled background, or with an outlined border. Defaults to subtle. |
+| `elements` | [UiElement](#uielement)[] | Yes |  | Nested content elements rendered inside the surface Ordered child elements displayed within the surface. |
+
 ### Action elements
 
 #### ButtonActionElement
@@ -3377,6 +3391,16 @@ Every concrete visual element carries a type discriminator whose literal value s
 | --- | --- | --- | --- | --- |
 | `type` | string | Yes |  | Discriminator property identifying the concrete visual component Concrete element tag. Derived models narrow this string to a literal such as string, table, or image-ref; it is used for polymorphic decoding and renderer selection. |
 
+#### BaseModifiers
+
+Base modifier traits for elements that support copy affordance.
+
+Common optional presentation traits shared by primitive values and content renderers. Modifiers affect how content is displayed or copied; they do not transform the source value.
+
+| Property | Type | Required | Default | Details |
+| --- | --- | --- | --- | --- |
+| `copyable` | boolean | No |  | Adds an interactive copy button/action next to the rendered value When true, exposes a copy affordance for the associated value where supported by the renderer. |
+
 #### UiAction
 
 Polymorphic base model for interactive actions.
@@ -3392,23 +3416,14 @@ Shared action contract for user-invokable card controls. Concrete action models 
 
 Truncation configuration for long textual content with optional expand affordance.
 
-Controls how a renderer abbreviates long text. When mode is characters, limit represents maximum character count; when mode is lines, limit represents visual line count.
+Controls how a renderer abbreviates long text. When mode is characters, limit represents maximum character count and position controls where the ellipsis is placed; when mode is lines, limit represents visual line count.
 
 | Property | Type | Required | Default | Details |
 | --- | --- | --- | --- | --- |
 | `limit` | int | Yes |  | Maximum threshold limit before truncating Threshold after which the renderer can shorten the displayed text. When mode is characters, this represents character count; when mode is lines, this represents visual line count. |
 | `mode` | [TruncateMode](#truncatemode) | No | `lines` | Truncation measurement mode (characters or lines) Whether limit represents character count or line count. Defaults to lines. |
+| `position` | [TruncatePosition](#truncateposition) | No | `end` | Position of the ellipsis when truncating by characters Selects start, middle, or end truncation for character-based truncation. Defaults to end. |
 | `showMore` | boolean | No | `true` | Whether to render a "Show more" / "Show less" toggle affordance When true, permits an expand/collapse control for text beyond the truncation threshold. Defaults to true. |
-
-#### BaseModifiers
-
-Base modifier traits for elements that support copy affordance.
-
-Common optional presentation traits shared by primitive values and content renderers. Modifiers affect how content is displayed or copied; they do not transform the source value.
-
-| Property | Type | Required | Default | Details |
-| --- | --- | --- | --- | --- |
-| `copyable` | boolean | No |  | Adds an interactive copy button/action next to the rendered value When true, exposes a copy affordance for the associated value where supported by the renderer. |
 
 #### PrimitiveModifiers
 
@@ -3473,7 +3488,7 @@ A repeating entry carries a stable display label and either one primary value or
 | `value` | [UiElement](#uielement) | No |  | Primary entry value or nested elements Optional primary visual value for a compact entry. Use elements for a multi-part structured entry. |
 | `elements` | [UiElement](#uielement)[] | No |  | Nested elements for structured entries Optional ordered content for entries that require more than one value element. |
 
-#### Envelop
+#### Envelope
 
 Base envelope containing the schema version.
 
@@ -3484,6 +3499,15 @@ All root ViewKit documents extend this envelope so consumers can identify the sc
 | `schemaVersion` | "1.0" | Yes | `1.0` | Schema specification version Version of the ViewKit envelope contract. It is a literal value and should be preserved when serializing or forwarding a document. |
 
 ### Enums
+
+#### Representation
+
+Display representation mode for scalar values.
+
+| Member | Value | Description |
+| --- | --- | --- |
+| `plain` | `plain` | Standard inline text rendering |
+| `badge` | `badge` | Visual badge pill representation |
 
 #### TextWeight
 
@@ -3504,6 +3528,30 @@ Visual text color intensity and contrast.
 | `low` | `low` | Low visual contrast / subdued text color |
 | `medium` | `medium` | Standard text color |
 | `high` | `high` | High visual contrast / intense text color |
+
+#### Tone
+
+Semantic color tone for badges and status elements.
+
+| Member | Value | Description |
+| --- | --- | --- |
+| `neutral` | `neutral` | Neutral gray tone |
+| `success` | `success` | Success green tone |
+| `warning` | `warning` | Warning yellow/orange tone |
+| `danger` | `danger` | Danger red tone |
+
+#### Separator
+
+Visual separator rendered between sequential elements or items.
+
+| Member | Value | Description |
+| --- | --- | --- |
+| `bar` | `bar` | Vertical dividing bar |
+| `comma` | `comma` | Comma separator |
+| `dot` | `dot` | Bullet dot separator |
+| `slash` | `slash` | Forward slash separator |
+| `dash` | `dash` | Dash separator |
+| `space` | `space` | Space separator |
 
 #### Shape
 
@@ -3533,6 +3581,16 @@ Measurement unit for text truncation.
 | `characters` | `characters` | Truncate by total character count |
 | `lines` | `lines` | Truncate by number of rendered lines |
 
+#### TruncatePosition
+
+Position where ellipsis is placed when truncating text.
+
+| Member | Value | Description |
+| --- | --- | --- |
+| `start` | `start` | Truncate at the start of the text (e.g. "…/outputs/ComfyUI") |
+| `middle` | `middle` | Truncate in the middle of the text (e.g. "3f9c2e1a…7b07d") |
+| `end` | `end` | Truncate at the end of the text |
+
 #### StringRepresentation
 
 Visual presentation style for string values.
@@ -3540,51 +3598,9 @@ Visual presentation style for string values.
 | Member | Value | Description |
 | --- | --- | --- |
 | `plain` | `plain` | Standard inline text rendering |
-| `chip` | `chip` | Visual chip / tag pill representation |
-| `multiline` | `multiline` | Multiline text with preserved whitespace and line breaks |
-
-#### Separator
-
-Visual separator rendered between sequential elements or items.
-
-| Member | Value | Description |
-| --- | --- | --- |
-| `bar` | `bar` | Vertical dividing bar |
-| `comma` | `comma` | Comma separator |
-| `dot` | `dot` | Bullet dot separator |
-| `slash` | `slash` | Forward slash separator |
-| `dash` | `dash` | Dash separator |
-| `space` | `space` | Space separator |
-
-#### CodeLanguage
-
-Supported syntax highlighting languages for formatted code blocks.
-
-| Member | Value | Description |
-| --- | --- | --- |
-| `xml` | `xml` | XML markup syntax |
-| `json` | `json` | JSON format syntax |
-| `yaml` | `yaml` | YAML format syntax |
-
-#### BooleanRepresentation
-
-Visual presentation style for boolean values.
-
-| Member | Value | Description |
-| --- | --- | --- |
-| `plain` | `plain` | Standard inline text rendering (e.g. "true" / "false" or custom labels) |
 | `badge` | `badge` | Visual badge pill representation |
-
-#### BadgeVariant
-
-Visual color tone variants for badge pill representations.
-
-| Member | Value | Description |
-| --- | --- | --- |
-| `neutral` | `neutral` | Neutral gray tone |
-| `success` | `success` | Success green tone |
-| `warning` | `warning` | Warning yellow/orange tone |
-| `danger` | `danger` | Danger red tone |
+| `token` | `token` | Compact shaded inline token (e.g. identifier, hash, seed) |
+| `multiline` | `multiline` | Multiline text with preserved whitespace and line breaks |
 
 #### TimestampFormat
 
@@ -3617,6 +3633,16 @@ Visual style variants for interactive button actions.
 | `secondary` | `secondary` | Secondary standard button style |
 | `subtle` | `subtle` | Subtle low-contrast button style |
 | `danger` | `danger` | Destructive / dangerous action button style |
+
+#### CodeLanguage
+
+Supported syntax highlighting languages for formatted code blocks.
+
+| Member | Value | Description |
+| --- | --- | --- |
+| `xml` | `xml` | XML markup syntax |
+| `json` | `json` | JSON format syntax |
+| `yaml` | `yaml` | YAML format syntax |
 
 #### TableColumnAlign
 
@@ -3653,6 +3679,16 @@ Selects the visual stroke treatment used by DividerElement.
 | `solid` | `solid` | Solid standard divider line |
 | `dashed` | `dashed` | Dashed separator line |
 
+#### SurfaceVariant
+
+Visual surface treatment for grouped elements.
+
+| Member | Value | Description |
+| --- | --- | --- |
+| `plain` | `plain` | Plain transparent section without box background or border |
+| `subtle` | `subtle` | Subtle filled rounded surface |
+| `outlined` | `outlined` | Bordered rounded surface |
+
 ### UiElement variants
 
 Polymorphic root model for visual UI elements.
@@ -3665,25 +3701,17 @@ Discriminator property: `type`.
 
 | --- | --- | --- |
 
-| [StringElement](#stringelement) | `string` | Text value primitive with selectable inline, chip, or multiline presentation. Use this primitive for one textual value when a structured label/value row is unnecessary. Choose multiline for content whose line breaks should remain visible; modifiers apply presentation traits without changing the underlying value. |
+| [StringElement](#stringelement) | `string` | Text value primitive with selectable inline, badge, token, or multiline presentation. Use this primitive for one textual value when a structured label/value row is unnecessary. Choose token for compact shaded identifiers/hashes and multiline for content whose line breaks should remain visible; modifiers apply presentation traits without changing the underlying value. |
 
-| [StringsElement](#stringselement) | `strings` | Collection of textual values rendered as an inline sequence or chips. Use this primitive when several related strings should be rendered as one compact sequence. The client preserves the array order and inserts the selected separator between values. |
-
-| [StringCodeElement](#stringcodeelement) | `string-code` | Monospace code block or formatted code snippet representation. Use for source-like or preformatted textual content that should be rendered in a code-oriented style. The language is a presentation hint; the content is not parsed or validated as code by this contract. |
-
-| [XmlElement](#xmlelement) | `xml` | XML markup code block element. Specialized code-oriented element for XML content. It uses the custom XML renderer rather than requiring consumers to construct a generic code block. |
-
-| [JsonElement](#jsonelement) | `json` | JSON data or structure representation element. Specialized representation for JSON text. Supply serialized JSON when consumers should display a JSON document; this field is a string and is not structurally validated here. |
+| [StringsElement](#stringselement) | `strings` | Collection of textual values rendered as an inline sequence or badges. Use this primitive when several related strings should be rendered as one compact sequence. The client preserves the array order and inserts the selected separator between values. |
 
 | [StringUrlElement](#stringurlelement) | `string-url` | Hyperlink representation for external or internal URL navigation. Use this element when displayed text should also behave as a link. Unlike StringElement, the value is a navigation destination and may be paired with a separate human-readable label. |
-
-| [IdentifierElement](#identifierelement) | `identifier` | Monospace semantic identifier representation. Use for identifiers, hashes, and other machine-oriented strings that benefit from monospace styling. The value remains text and is not resolved as a Picteus entity. |
 
 | [RatioElement](#ratioelement) | `ratio` | Aspect ratio representation (e.g. "16:9", "4:3", "1:1"). Displays a numeric aspect ratio as a ratio expression. Provide a positive value meaningful to the surrounding content; this type does not encode the source image dimensions. |
 
 | [DimensionsElement](#dimensionselement) | `dimensions` | Image dimensions representation displaying formatted width and height in pixels. Displays a width/height pair as image dimensions. Both values are positive pixel counts; together they describe dimensions, not an aspect ratio or a resize request. |
 
-| [ColourElement](#colourelement) | `color` | Single color representation with hex value, shape/size styling, text display toggle, and copy affordance. Displays one color swatch with configurable geometry and optional adjacent text. Supply the color as a hexadecimal string; the schema leaves exact accepted hex formats to the renderer. |
+| [ColorElement](#colorelement) | `color` | Single color representation with hex value, shape/size styling, text display toggle, and copy affordance. Displays one color swatch with configurable geometry and optional adjacent text. Supply the color as a hexadecimal string; the schema leaves exact accepted hex formats to the renderer. |
 
 | [NumberUnboundedElement](#numberunboundedelement) | `number-unbounded` | Plain unbounded numeric value primitive element. Displays a numeric value without a progress scale or rating interpretation. Use unit to communicate the measurement context; no range is imposed by this model. |
 
@@ -3691,11 +3719,13 @@ Discriminator property: `type`.
 
 | [NumberBoundedMeterElement](#numberboundedmeterelement) | `number-meter` | Bounded numeric meter representation (read-only progress / score bar). Displays a scalar value against a minimum-to-maximum range. Supply comparable bounds and a value in that range; optional label and unit customize the textual readout without changing the meter scale. |
 
-| [BooleanElement](#booleanelement) | `boolean` | Boolean value primitive with text or badge presentation. Displays a boolean state using text or a badge. The representation determines whether true/false labels or a colored badge are used; configured labels and variant are presentation choices only. |
+| [BooleanElement](#booleanelement) | `boolean` | Boolean value primitive with text or badge presentation. Displays a boolean state using text or a badge. The representation determines whether true/false labels or a colored badge are used; configured labels and tone are presentation choices only. |
 
 | [TimestampElement](#timestampelement) | `timestamp` | Formatted date and time representation. Displays an epoch timestamp using a selected date/time format. The input is a count of milliseconds, not seconds; relative formatting is interpreted by the consumer. |
 
 | [ImageReferenceElement](#imagereferenceelement) | `image-ref` | Image reference with configurable fit, dimensions, and URL actions. References an image source for rendering at the supplied pixel dimensions. The client displays a loading state while the image loads and can optionally expose URL copy and click actions. |
+
+| [CodeElement](#codeelement) | `code` | Monospace code block or formatted code snippet representation. Use for source-like or preformatted textual content (including XML, JSON, and YAML) that should be rendered in a code-oriented style. The language is a presentation hint; the content is not parsed or validated as code by this contract. |
 
 | [MarkdownBlockElement](#markdownblockelement) | `markdown` | Full Markdown fallback block rendered with core typographic hierarchy, spacing, and styling. Use this custom-renderer escape hatch when the structured ViewKit elements cannot express the required rich text. Markdown rendering is a presentation fallback; prefer typed elements when consumers need to inspect individual values. |
 
@@ -3714,6 +3744,8 @@ Discriminator property: `type`.
 | [CollapsibleGroupElement](#collapsiblegroupelement) | `collapsible-group` | Collapsible disclosure container (accordion) with summary badge. Groups nested content behind a disclosure control. The title names the group, summary can provide a compact status indicator, and defaultExpanded controls only the initial state. |
 
 | [DividerElement](#dividerelement) | `divider` | Visual hairline separator separating sections or element groups. A standalone visual separator for dividing adjacent sections or element groups. Use the divider flags on tables or rows when the separator is part of that structure. |
+
+| [SurfaceElement](#surfaceelement) | `surface` | Visual surface container grouping child elements inside an optional titled panel. Groups one or more elements with an optional section title and surface treatment. Use plain for a titled section without a box, subtle for low-emphasis metadata/common-field blocks, and outlined for bordered panels. |
 
 ### UiAction variants
 
@@ -3845,6 +3877,7 @@ Each item is owned by an extension:
 |:---|:---|
 | `extensionId` | The identifier of the extension that owns the item. |
 | `value` | A generation recipe or an extension-specific free-form JSON object. |
+| `generation` | Optional `ApplicationMetadataGeneration` provenance recording `aiModelTechnicalId` and optional `inputSlots` used to generate the image, enabling remixing even without a local generation job record. |
 
 An item's `value` must be a JSON object. Objects containing `modelTags` are validated as a
 [generation recipe](recipe.md) — capturing provenance such as the model, prompt, software, and input assets — while
@@ -3903,6 +3936,149 @@ formats, which requires stripping metadata — embedded metadata is removed from
 application metadata.
 
 The complete request and response schemas are available in the [generated API reference](webservicesapi/reference/picteus).
+
+---
+
+## Collections
+
+A **collection** is a named, persistent image grouping defined by a `SearchFilter` specification. Instead of duplicating
+files or maintaining rigid folder hierarchies, a collection stores filter criteria, an optional origin scope, and
+sorting rules in the relational database and evaluates them against the indexed library whenever queried.
+
+---
+
+### Two types of collections: "smart" and "manual"
+
+Picteus supports two distinct types of collections within a single model: **"smart"** collections and **"manual"**
+collections.
+
+| Aspect | "Smart" collection | "Manual" collection |
+|:---|:---|:---|
+| Definition | Query-driven filter over formats, keywords, [tags](tags.md), [features](features.md), and technical properties, optionally scoped to specific [repositories](repositories.md). | Explicit list of image identifiers — `origin.kind` set to `"images"`. |
+| Membership | Computed dynamically whenever the collection is evaluated. | Explicitly curated by adding or removing image identifiers. |
+| Evolution over time | Automatically includes newly indexed or newly enriched images that satisfy the criteria, and drops images that no longer match. | Changes only when its image list is edited or when a referenced image is deleted. |
+| Sorting | Applies the configured `SearchSorting` rules. | Applies the configured `SearchSorting` rules. |
+
+#### Why both types exist
+
+Smart and manual collections address two complementary ways of organizing an image library:
+
+- **why "smart" collections exist**: large or fast-growing image libraries change continuously as new images are
+  indexed, generated, tagged, or analyzed. Maintaining groupings by hand does not scale when membership depends on
+  objective properties — such as a tag, a feature threshold, a file format, a date range, or a set of repositories.
+  Smart collections express those rules once and stay up to date automatically without manual upkeep;
+- **why "manual" collections exist**: not every grouping can be expressed as a query rule. Editorial selections,
+  moodboards, project shortlists, delivery sets, or hand-picked favorites rely on human judgment rather than shared
+  metadata or facets. Manual collections capture an explicit set of image identifiers so those selections remain stable
+  regardless of future tagging or metadata changes;
+- **why both share one model**: representing both smart and manual collections through the same `SearchFilter` contract
+  gives every collection uniform storage, sorting, pagination, and search evaluation — without duplicating image files
+  on disk or preventing an image from belonging to multiple collections at once.
+
+---
+
+### The role of collections
+
+Beyond distinguishing smart and manual groupings, collections serve two structural purposes:
+
+- **virtual organization without file duplication**: images remain in their [repositories](repositories.md), and a
+  single image can belong to any number of smart or manual collections simultaneously without copying files on disk;
+- **reusable query definitions**: image searches and batch capability operations can reference a saved collection by
+  identifier instead of repeating the full filter payload, making collections reusable across extensions, automation
+  scripts, and external consumers.
+
+---
+
+### Anatomy of a collection
+
+Every collection is persisted as a `Collection` record in the relational SQLite database — see
+[Databases](databases.md) — with the following properties:
+
+| Property | Type | Constraints & description |
+|:---|:---|:---|
+| `id` | `integer` | Auto-incrementing unique identifier. |
+| `name` | `string` | Unique display name — 1 to 128 characters. |
+| `comment` | `string` | Optional description — 1 to 1,024 characters. |
+| `filter` | `SearchFilter` | JSON specification defining the collection's origin scope, search criteria, and sorting rules. |
+| `creationDate` | `integer` | Creation timestamp. |
+| `modificationDate` | `integer` | Last modification timestamp. |
+
+---
+
+### Anatomy of a collection filter
+
+The `filter` object follows the `SearchFilter` contract shared across image search operations and comprises three
+optional top-level properties: `origin`, `criteria`, and `sorting`.
+
+#### 1. Origin
+
+The `origin` property restricts the candidate set of images evaluated by the collection and is discriminated by `kind`:
+
+| Origin kind | Schema | Behavior |
+|:---|:---|:---|
+| `repositories` | `SearchRepositoriesOrigin` | Restricts matches to images belonging to the listed repository `ids` — used to scope a smart collection. |
+| `images` | `SearchImagesOrigin` | Restricts matches to an explicit set of unique image `ids` — defining a manual collection. |
+
+When `origin` is omitted, a smart collection evaluates across all images in non-disabled repositories. Disabled
+repositories are always excluded from evaluation.
+
+#### 2. Criteria
+
+The `criteria` object — `SearchCriteria` — is used by smart collections to combine up to five optional filter
+dimensions:
+
+| Property | Schema | Matching behavior |
+|:---|:---|:---|
+| `formats` | `ImageFormat[]` | Matches images whose format is one of the listed values — `png`, `jpeg`, `webp`, `gif`, `avif`, `heif`. |
+| `keyword` | `SearchKeyword` | Matches substring `text` across any enabled combination of `inName`, `inMetadata`, and `inFeatures` — at least one flag must be `true`. |
+| `tags` | `SearchTags` | Matches images carrying at least one tag listed in `values`. |
+| `features` | `SearchFeatures` | Evaluates a logical tree combining `operator` — `and`, `or`, or `not` —, `conditions` as `SearchFeatureCondition[]`, and optional nested `features`. Each condition targets optional `extensionId`, optional `type`, required `format`, optional `name`, a comparison `operator` — `equals`, `different`, `contains`, `greaterThan`, `greaterThanOrEqual`, `lessThan`, or `lessThanOrEqual` —, and a typed `value`. |
+| `properties` | `SearchProperties` | Applies optional `minimum` / `maximum` integer `SearchPropertyRange` bounds to `width`, `height`, `weightInBytes`, `creationDate`, and `modificationDate` — dates expressed in Unix milliseconds. |
+
+#### 3. Sorting
+
+The `sorting` object — `SearchSorting` — defines result ordering for both smart and manual collections:
+
+- `property` — `SearchSortingProperty` —: one of `name`, `creationDate`, `modificationDate`, `importDate`,
+  `updateDate`, `binarySize`, `width`, or `height` — defaults to `name` when omitted;
+- `isAscending` — `boolean` —: ascending order when `true` or omitted, descending order when `false`.
+
+---
+
+### Evaluation, membership, and lifecycle
+
+#### Evaluating a collection
+
+When an image search or batch capability operation references a collection via `collectionId`, Picteus loads the
+collection's stored `filter` and evaluates it against the current database state, applying any requested `skip` and
+`take` pagination range.
+
+#### Direct image membership
+
+Reverse membership lookup for a single image considers **manual collections** — those whose `filter.origin.kind` is
+`"images"` — and returns the identifiers of manual collections that explicitly list the image, ordered by collection
+name ascending. Smart collections are excluded from this lookup because their membership is computed dynamically from
+criteria on query.
+
+#### Referential integrity and deletion
+
+Picteus keeps collection origin references consistent as library entities change:
+
+- **when an image is deleted**: its identifier is automatically removed from any manual collection — `origin.kind` set
+  to `"images"` — that references it;
+- **when a repository is deleted**: its identifier is automatically removed from any smart collection — `origin.kind`
+  set to `"repositories"` — scoped to that repository;
+- **when a collection is deleted**: only the `Collection` record is removed — no images, enrichment facets, or
+  repositories are modified or deleted.
+
+---
+
+### Related documentation
+
+- [Web services API — Collections](webservicesapi/collections.md) — HTTP endpoints and permissions;
+- [Web services API — Images](webservicesapi/images.md) — image search and capability endpoints supporting `collectionId`;
+- [Repositories](repositories.md) — registered image storage sources scoped by collections;
+- [Databases](databases.md) — SQLite storage of the `Collection` entity.
 
 ---
 
@@ -4109,8 +4285,8 @@ The schema defines the following core entities:
 | `ExtensionSettings` | Per-extension persistent user configuration JSON payloads, capability instructions — captions, eligible tags, and embeddings —, and extension version tracking metadata. |
 | `AiModel` | AI models declared by extensions, storing technical identifiers, display names, optional comments, supported modalities, modality-specific JSON specifications — such as image generation contracts —, and creation timestamps. Each `(extensionId, technicalId)` pair is unique. |
 | `GenerationJob` | AI image generation jobs, storing target extension and model identifiers, modality, execution mode, lifecycle status, progress snapshots, prompts, input slots, validated parameters, asynchronous provider polling handles and opaque state, output asset references, usage metrics, error details, and lifecycle timestamps. |
-| `Repository` | Physical image storage repositories, storing filesystem path URLs, extension associations, operating modes, availability, state, and modification dates. Repository URLs and extension associations are unique. |
-| `Collection` | User-defined image collections, storing collection names, descriptions, and dynamic JSON search query filters. |
+| `Repository` | Physical image storage [repositories](repositories.md), storing filesystem path URLs, extension associations, operating modes, availability, state, and modification dates. Repository URLs and extension associations are unique. |
+| `Collection` | User-defined image [collections](collections.md), storing collection names, descriptions, and JSON `SearchFilter` specifications. |
 | `Image` | Core image records, capturing file properties — width, height, byte size, format, URL, creation/modification timestamps —, repository relationships, and parent/child precedence links for transformed images. Image URLs and internal identifiers are unique. |
 | `ImageMetadata` | Raw and structured metadata extracted from image files, including EXIF, IPTC, XMP, ICC color profiles, and Photoshop TIFF tags. |
 | `ImageFeature` | Structured features extracted by extensions, supporting string or floating-point numeric values, categorized by feature type and format. |
@@ -4418,8 +4594,8 @@ Categorical tags are flat, lightweight textual keywords attached to an image and
 - **Role and capabilities**:
     - **Fast taxonomic filtering**: tag pills in the front-end allow rapid multi-select inclusion and exclusion queries
       across repositories;
-    - **Smart collections**: user-defined smart collections can incorporate tag filters, automatically collecting newly
-      indexed images that receive matching tags;
+    - **Smart collections**: [collections](collections.md) can incorporate tag filters, automatically matching newly
+      indexed images that receive those tags;
     - **Extension command gating**: extension manifests can declare `withTags` constraints on commands, ensuring that
       specialized actions — such as loading a generation workflow in ComfyUI — are only presented on images with the
       corresponding tag.
@@ -5232,10 +5408,9 @@ front-end can render model-specific controls:
 |:---|:---|
 | `executionMode` | Declares whether the extension runs jobs in `synchronous` or `asynchronous` mode. |
 | `supportsCancel` | Indicates whether the extension supports cooperative or remote cancellation of in-flight jobs. |
-| `prompt` | Specifies whether a textual prompt is required and its optional `maximumLength`. |
-| `inputSlots` | Declares typed input media slots — each with an `id`, display `label`, semantic `role` (`source`, `reference`, `mask`, `style`, `character`, `control`, `lighting`, `background`, `other`), accepted media formats, and `minimumCount` / `maximumCount` bounds. |
+| `inputSlots` | Declares typed input media slots — each with an `id`, display `label`, semantic `role` among `source`, `reference`, `mask`, `style`, `character`, `control`, `lighting`, `background`, and `other`, accepted media formats, and `minimumCount` / `maximumCount` bounds. |
 | `output` | Lists supported output `ImageFormat` values and the `maximumCount` of images produced per job. |
-| `parameters` | Defines model-specific parameters using the shared JSON Schema form contract. |
+| `parameters` | Defines model-specific parameters using the shared JSON Schema form contract — including textual prompts declared with `semantics: { role: "prompt" }` and other canonical semantic roles such as `negativePrompt`, `aspectRatio`, `dimensions`, `seed`, and `quality`; see [Generation parameter roles reference](../extensions/reference/generation/parameter-roles.md). The back-end extracts the first non-empty `prompt`-role parameter value onto `GenerationJob.prompt` for job summaries and search. |
 
 ---
 
@@ -5243,13 +5418,13 @@ front-end can render model-specific controls:
 
 Generative models operate in one of two execution modes:
 
-- **synchronous (`synchronous`)**: the back-end dispatches an `image.generate` event in `"execute"` mode. The extension
-  runs the generation, optionally reports intermediate progress, stores output images into a repository, and reports
-  completion or failure;
-- **asynchronous (`asynchronous`)**: the back-end dispatches an `image.generate` event in `"submit"` mode. The
-  extension submits the task to a remote provider and calls `PUT /generation/{id}/submit` with a `providerJobId` and
-  optional opaque `providerState` — up to 16 KB serialized —, releasing its execution slot. The back-end poller then
-  periodically dispatches `image.generate.poll` events until the extension reports completion or failure.
+- **`synchronous` mode**: the back-end dispatches an `image.generate` event in `"execute"` mode. The extension runs the
+  generation, optionally reports intermediate progress, stores output images into a repository, and reports completion
+  or failure;
+- **`asynchronous` mode**: the back-end dispatches an `image.generate` event in `"submit"` mode. The extension submits
+  the task to a remote provider and calls `PUT /generation/{id}/submit` with a `providerJobId` and optional opaque
+  `providerState` — up to 16 KB serialized —, releasing its execution slot. The back-end poller then periodically
+  dispatches `image.generate.poll` events until the extension reports completion or failure.
 
 ---
 
@@ -5295,8 +5470,10 @@ The back-end enforces lifecycle guarantees across restarts, disconnections, and 
 
 Generated images are stored into the caller's `targetRepositoryId` or a repository chosen by the extension — typically
 the source image's repository or the extension's dedicated repository. Extensions record generation provenance as a
-[generation recipe](recipe.md) and, when supported by the image format, embed it in the file's
-[application metadata](application-metadata.md) along with parent image lineage.
+[generation recipe](recipe.md) and, when supported by the image format, embed it together with
+`ApplicationMetadataGeneration` provenance — `aiModelTechnicalId` and optional `inputSlots` — in the file's
+[application metadata](application-metadata.md) along with parent image lineage, enabling remixing even without a local
+`GenerationJob` record.
 
 Every job creation, state transition, progress update, and deletion emits `generation.created`, `generation.updated`,
 and `generation.deleted` Socket.IO events so the front-end updates active jobs, history, and newly produced assets in
@@ -5311,8 +5488,10 @@ real time.
 - [Databases](databases.md) — `GenerationJob` and `AiModel` persistence in SQLite;
 - [Extension class reference](../extensions/reference/class.md#image-generation-handlers) — SDK hooks for implementing
   synchronous and asynchronous image generation;
-- [Extension API reference](../extensions/reference/api.md#generation-sub-helper-generationapihelper) —
-  `GenerationApiHelper` utilities for input slots, target repositories, recipes, and polling.
+- [Extension API reference](../extensions/reference/api.md#generation-sub-helper--generationapihelper) —
+  `GenerationApiHelper` utilities for input slots, target repositories, recipes, and polling;
+- [Generation parameter roles reference](../extensions/reference/generation/parameter-roles.md) — canonical semantic
+  roles and constraints shared by model parameter schemas and ViewKit recipe elements.
 
 ---
 
@@ -5429,6 +5608,175 @@ endpoint behavior and contract.
 
 ---
 
+## Repositories
+
+A **repository** is a registered image storage source that Picteus indexes, monitors, and exposes for search,
+enrichment, and generation workflows. Rather than importing copies of existing image libraries into a proprietary store,
+Picteus records each repository's storage location and indexes the image files in place.
+
+---
+
+### The role of repositories
+
+Repositories form the storage boundary between image files and the Picteus metadata, search, and extension subsystems:
+
+- **local-first, non-destructive indexing**: Picteus reads and indexes files directly from their existing directories
+  without moving or duplicating user-owned image files into the application folder — see
+  [Files](../setup/files.md#your-images-files) for folder locations and backup separation;
+- **independent lifecycle control**: each repository can be enabled, watched for file changes, synchronized on demand,
+  disabled, or removed independently of other repositories;
+- **extension-managed storage**: extensions can provision a dedicated repository to store generated, transformed, or
+  captured images without altering user-managed directories;
+- **search and discovery scoping**: repositories serve as an origin boundary for image searches and
+  [collections](collections.md), and disabled repositories are automatically excluded from search, capability runs, and
+  repository-wide discovery of tags, feature names, and embedding names.
+
+---
+
+### Anatomy of a repository
+
+Every repository is persisted as a `Repository` record in the relational SQLite database — see
+[Databases](databases.md) — with the following properties:
+
+| Property | Type | Constraints & description |
+|:---|:---|:---|
+| `id` | `string` | Unique UUID identifying the repository. |
+| `extensionId` | `string` | Optional identifier — 1 to 32 characters — binding the repository to one installed extension. Unique across repositories. |
+| `type` | `RepositoryLocationType` | Storage location type. Currently `file`. |
+| `url` | `string` | Normalized `file://` URI — up to 4,096 characters — pointing to the storage directory. Unique across repositories. |
+| `name` | `string` | Human-readable display name — 1 to 128 characters. |
+| `comment` | `string` | Optional free-text description — 1 to 1,024 characters. |
+| `mode` | `RepositoryMode` | Configured operating mode: `disabled`, `enabled`, or `watching`. |
+| `available` | `boolean` | Runtime flag indicating whether the underlying back-end storage directory is accessible. |
+| `state` | `RepositoryState` | Synchronization state: `unindexed`, `indexing`, or `ready`. |
+| `creationDate` | `integer` | Creation timestamp. |
+| `modificationDate` | `integer` | Last modification timestamp. |
+
+#### Path validation and non-overlapping locations
+
+When a `file` repository is created, the back-end resolves the directory path and enforces the following constraints:
+
+- the target path must exist and resolve to a directory — symbolic links pointing to a directory are accepted, while
+  broken links or non-directory targets are rejected;
+- trailing slashes are normalized so duplicate `url` values are rejected;
+- nested repositories are rejected: a new repository cannot point to a subdirectory inside an already registered
+  repository.
+
+---
+
+### Operating modes, availability, and state
+
+Picteus distinguishes a repository's configured operating mode from its runtime availability and synchronization state:
+
+#### Operating modes
+
+| Mode | Behavior |
+|:---|:---|
+| `disabled` | Stops repository operations and excludes the repository's images from searches, capability processing, and repository-wide tag, feature, and embedding discovery. |
+| `enabled` | Makes the repository active and synchronizes it when activated or when synchronization is explicitly requested, without continuous filesystem monitoring. |
+| `watching` | Makes the repository active, synchronizes it if not yet indexed, and monitors its directory continuously for filesystem changes. Supported for `file` repositories. |
+
+#### Runtime status
+
+| Property | Values | Meaning |
+|:---|:---|:---|
+| `available` | `true`, `false` | Whether the underlying storage directory is currently accessible on disk. |
+| `state` | `unindexed`, `indexing`, `ready` | Synchronization progress: `unindexed` when never indexed yet, `indexing` while scanning, or `ready` once synchronized. |
+| activity kind | `none`, `synchronizing`, `watching` | Live runtime activity of the repository. |
+
+A repository created in `disabled` mode starts in state `unindexed`; a repository created in `enabled` or `watching`
+mode starts in state `indexing` and immediately launches synchronization.
+
+Write and mutation operations on a repository's images — storing an image, renaming an image, or writing
+[application metadata](application-metadata.md) — require the repository to be **operable**: its mode must not be
+`disabled`, `available` must be `true`, and it must not currently be `indexing`.
+
+---
+
+### Synchronization and file watching
+
+#### Synchronization
+
+Synchronizing a repository scans its directory recursively for supported image formats and reconciles the database with
+the files on disk:
+
+- newly discovered image files are indexed with their technical properties, built-in metadata, and any embedded
+  [application metadata](application-metadata.md);
+- modified image files are re-indexed;
+- database records whose physical files are no longer present on disk are deleted together with their Chroma DB vector
+  embeddings.
+
+If a repository is being watched when manual synchronization starts, its watcher is paused for the duration of the scan
+and restarted once synchronization completes.
+
+#### File watching
+
+In `watching` mode, the back-end attaches a filesystem watcher to the repository directory for supported image file
+extensions. File changes are debounced so partially written files settle before indexing. When Picteus itself writes or
+renames a file inside a repository, the watcher temporarily ignores those paths to prevent redundant re-indexing.
+
+#### Startup and shutdown lifecycle
+
+On back-end startup, Picteus checks disk availability for every registered `file` repository. Active repositories whose
+`state` is not `ready` automatically resume synchronization; `watching` repositories start their filesystem watchers
+once `ready`. On shutdown, all active watchers are stopped cleanly.
+
+---
+
+### Extension-attached repositories
+
+An installed extension can own at most one dedicated repository, identified by its unique `extensionId`:
+
+- extensions ensure their dedicated repository exists before storing assets;
+- when created, the back-end provisions a directory under the application's internal `repositories/<extensionId>` folder
+  with `type: "file"` and initial `mode: "watching"`;
+- the initial `name` and optional `comment` are applied only on creation and do not overwrite an existing repository's
+  name or comment;
+- the operating mode can be changed afterward independently of creation.
+
+---
+
+### Image storage, renaming, and repository deletion
+
+#### Storing images
+
+Storing an image writes a binary file into an operable repository and indexes it immediately:
+
+- validates that the payload is a supported image format within the maximum allowed binary size;
+- accepts an optional relative subdirectory path via `relativeDirectoryPath` and base file name via
+  `nameWithoutExtension` — defaulting to `image-<uuid>` —, with file name collisions controlled by `collisionStrategy`
+  — `rename` by default to append a unique suffix, or `fail` to reject collisions with an existing file;
+- supports optional provenance attributes: `parentId` — referencing an existing image in a non-disabled repository —,
+  `sourceUrl`, `inceptionDate`, and `applicationMetadata` — validated against installed extensions and merged with any
+  application metadata already embedded in the binary.
+
+#### Renaming and moving images
+
+Renaming or moving an image within the same operable repository preserves its file extension and updates the persisted
+image record without triggering redundant watcher churn. File name collisions in the target directory are controlled by
+`collisionStrategy` — `fail` by default to reject collisions, or `rename` to append a unique suffix automatically.
+
+#### Deleting a repository
+
+Deleting a repository unregisters it from Picteus without deleting any physical image files on disk:
+
+- rejected if the repository is currently synchronizing;
+- stops any active filesystem watcher;
+- removes the repository identifier from any [collections](collections.md) referencing it in a `repositories` origin;
+- deletes all Chroma DB vector embeddings for images in the repository and deletes the `Repository` record — cascading
+  to its `Image`, `ImageMetadata`, `ImageTag`, `ImageFeature`, and `ImageAttachment` records in SQLite.
+
+---
+
+### Related documentation
+
+- [Web services API — Repositories](webservicesapi/repositories.md) — HTTP endpoints, query parameters, and permissions;
+- [Collections](collections.md) — virtual image groupings scoped across repositories;
+- [Databases](databases.md) — SQLite schema and backup procedures;
+- [Files](../setup/files.md) — application folder layout and separation from user image directories.
+
+---
+
 ## Schemas
 
 Important Picteus concepts are captured through formal contracts embodied in schemas. These schemas define the shape,
@@ -5517,16 +5865,17 @@ The ViewKit schema defines declarative user-interface structures used to render 
 It provides a normalized representation for groups, layouts, visual elements, and the values or controls presented
 around an image feature.
 
-The current ViewKit schema version is 4:
+The current ViewKit schema version is 5:
 
-- [ViewKit version 4 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v4.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v4.schema.json);
+- [ViewKit version 5 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v5.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v5.schema.json);
 - [Generated ViewKit model reference](../extensions/reference/viewkit/models-reference.md).
 
 Previous ViewKit schema versions remain available for compatibility:
 
-- [ViewKit version 1 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v1.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v1.schema.json);
-- [ViewKit version 2 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v2.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v2.schema.json);
-- [ViewKit version 3 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v3.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v3.schema.json).
+- [ViewKit version 1 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v1.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v1.schema.json) ;
+- [ViewKit version 2 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v2.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v2.schema.json) ;
+- [ViewKit version 3 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v3.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v3.schema.json) ;
+- [ViewKit version 4 on GitHub](https://github.com/picteus/picteus/blob/main/docs/static/jsonschema/viewkit-v4.schema.json) — [published schema](https://picteus.github.io/picteus/jsonschema/viewkit-v4.schema.json).
 
 See the [ViewKit overview](../extensions/reference/viewkit/index.md) for the visual grammar and extension usage.
 
@@ -5555,7 +5904,7 @@ Image tags address these needs:
 
 - **Augmenting the metadata corpus**: tags attach discrete, searchable labels to images without altering the underlying image binary or file-level headers ;
 - **Enabling high-speed filtering**: because tags are simple textual strings indexed in the relational database, they allow instantaneous set-based filtering across millions of records ;
-- **Powering dynamic smart collections**: user-defined collections in Picteus store search query specifications rather than static lists of image IDs; collections configured with tag filters automatically populate as new images are tagged ;
+- **Powering smart collections**: [collections](collections.md) configured with tag criteria (`criteria.tags`) automatically include newly tagged images ;
 - **Gating contextual extension commands**: extensions can restrict commands to images with specific tags, ensuring that specialized workflows (such as editing a ComfyUI workflow or invoking a targeted upscaler) are only presented to users when relevant.
 
 ---
@@ -5685,26 +6034,11 @@ The Picteus web interface provides direct support for tag-based filtering:
 - **Dynamic Tag List**: The panel retrieves all active tags across the media library via the `GET /repository/tags` endpoint, grouping and displaying them with their authoring extension badges ;
 - **Multi-select Pills**: Users can select one or more tags. When active, tag pills appear in the filter summary bar, enabling instant tag removal or combination with other search criteria.
 
-#### Smart collections
+#### Tag-based collections
 
-In Picteus, collections are fundamentally **smart collections**:
-
-- **Dynamic queries instead of static lists**: When a user creates or updates a collection, Picteus stores the active `SearchFilter` specification (including repository scope, date ranges, feature queries, and tag criteria) rather than an immutable list of image IDs ;
-- **Prisma persistence**: Stored in the `Collection` table under the `filter` JSON column ;
-- **Automatic population**: When a collection is saved with a tag filter (for instance, `tags: { values: ["comfyui", "portrait"] }`), any new image added to any repository that is subsequently analyzed and tagged with those keywords will automatically appear in that collection without requiring manual curation.
-
-```json title="Example collection filter specification"
-{
-  "criteria": {
-    "tags": {
-      "values": [
-        "comfyui",
-        "portrait"
-      ]
-    }
-  }
-}
-```
+Collections can include a `criteria.tags` filter so that any image carrying one of the listed tags matches automatically
+without manual curation. For the full `SearchFilter` anatomy, storage model, and evaluation rules, see
+[Collections](collections.md).
 
 ---
 
@@ -6038,7 +6372,7 @@ Secret values and permission policies are returned according to the security rul
 
 ---
 
-## Collections
+## Collections (Webservicesapi)
 
 Collections store reusable image search definitions and expose the following endpoints:
 
@@ -6050,7 +6384,14 @@ Collections store reusable image search definitions and expose the following end
 | `PUT` | `/collection/{id}/update` | Updates a collection. |
 | `DELETE` | `/collection/{id}/delete` | Deletes a collection. |
 
-Request and response schemas, collection filters, and security requirements are defined in [`back-end/openapi.json`](https://github.com/picteus/picteus/blob/main/back-end/openapi.json).
+Request and response schemas, `SearchFilter` payloads, and security requirements — `collection:read` and
+`collection:write` — are defined in [`back-end/openapi.json`](https://github.com/picteus/picteus/blob/main/back-end/openapi.json)
+and the [generated API reference](reference/picteus).
+
+Saved collections can be evaluated directly by passing `collectionId` to image search and capability endpoints — see
+[Images](images.md) —, and `GET /image/{id}/collectionIds` lists manual collections explicitly referencing an image.
+For the collection data model, smart vs. manual collections, filter anatomy, and lifecycle rules, see
+[Collections](../collections.md).
 
 ---
 
@@ -6076,12 +6417,12 @@ Extension endpoints install, build, compile, configure, run, and remove Picteus 
 | `PUT` | `/extension/{id}/resetSettings` | Resets extension settings. |
 | `GET` | `/extension/listAiModels` | Lists AI models declared by installed extensions. |
 | `PUT` | `/extension/{id}/setAiModels` | Sets the AI models declared by an extension. |
-| `PUT` | `/extension/{id}/declareAiModels` | Requests an enabled, connected extension with AI model capabilities to re-declare its AI models. |
-| `GET` | `/extension/listReports` | Lists runtime reports (information and diagnostics) published by installed extensions. |
-| `PUT` | `/extension/{id}/setReport` | Sets an extension's runtime report (information and report-origin diagnostics). |
+| `PUT` | `/extension/{id}/declareAiModels` | Requests an enabled, connected extension with AI model capabilities to re-declare its AI models and returns them. |
+| `GET` | `/extension/listReports` | Lists runtime reports — information and diagnostics — published by installed extensions. |
+| `PUT` | `/extension/{id}/setReport` | Sets an extension's runtime report — information and report-origin diagnostics. |
 | `PUT` | `/extension/{id}/addDiagnostics` | Adds or updates keyed execution-origin diagnostics reported by an extension. |
 | `DELETE` | `/extension/{id}/deleteDiagnostics` | Deletes execution-origin diagnostics reported by an extension. |
-| `PUT` | `/extension/{id}/assess` | Requests an enabled, connected extension to re-assess its configuration and refresh its report. |
+| `PUT` | `/extension/{id}/assess` | Requests an enabled, connected extension to re-assess its configuration and returns the updated report. |
 | `GET` | `/extension/{id}/getCaptionInstructions` | Gets the extension's caption instructions. |
 | `PUT` | `/extension/{id}/setCaptionInstructions` | Sets the extension's caption instructions. |
 | `GET` | `/extension/{id}/getEligibleTagsInstructions` | Gets the extension's eligible-tag instructions. |
@@ -6097,7 +6438,7 @@ See the [extensions documentation](../../extensions/guide.md) for extension auth
 
 ### AI models and capability instructions
 
-Extensions that declare at least one AI model capability — captions, eligible tags, image embeddings, text embeddings, or image generation (`image.generation`) — register their available AI models and supported modalities via `PUT /extension/{id}/setAiModels`. Models declaring a generation modality (`image.generation`, `image.editing`, `image.inpainting`, `image.outpainting`, `image.upscaling`, or `image.backgroundRemoval`) must include an `imageGeneration` entry under `specifications` — up to 64 KB serialized — describing their execution mode, prompt rules, typed input slots, output constraints, and parameter schema; see [Image generation](../generation.md). `PUT /extension/{id}/declareAiModels` asks an enabled, connected extension with AI model capabilities to re-declare its models; it dispatches the `extension.declareAiModels` event asynchronously and returns `204 No Content` without waiting for completion. When `setAiModels` changes the stored model set or prunes instructions referencing removed models, the back-end emits an `extension.aiModels` Socket.IO event carrying `{ id }`. Extension API keys receive `extension:aimodels:write` scoped to their own extension identifier; listing AI models requires `extension:aimodels:read`, and triggering declaration requires `extension:manage`. See [lifecycle methods to override](../../extensions/reference/class.md#lifecycle-methods-to-override) for the `onDeclareAiModels` / `on_declare_ai_models` hook behavior.
+Extensions that declare at least one AI model capability — captions, eligible tags, image embeddings, text embeddings, or `image.generation` — register their available AI models and supported modalities via `PUT /extension/{id}/setAiModels`. Models declaring a generation modality — `image.generation`, `image.editing`, `image.inpainting`, `image.outpainting`, `image.upscaling`, or `image.backgroundRemoval` — must include an `imageGeneration` entry under `specifications` — up to 64 KB serialized — describing their execution mode, typed input slots, output constraints, and parameter schema with canonical semantic roles; see [Image generation](../generation.md). `PUT /extension/{id}/declareAiModels` asks an enabled, connected extension with AI model capabilities to re-declare its models synchronously: it dispatches `extension.declareAiModels`, waits for completion, and returns `200 OK` with the declared `ExtensionAiModel[]` — or an error response if declaration fails. The back-end also triggers AI model declaration automatically after `onSetup` succeeds on startup and when settings change. When `setAiModels` changes the stored model set or prunes instructions referencing removed models, the back-end emits an `extension.aiModels` Socket.IO event carrying `{ id }`. Extension API keys receive `extension:aimodels:write` scoped to their own extension identifier; listing AI models requires `extension:aimodels:read`, and triggering declaration requires `extension:manage`. See [lifecycle methods to override](../../extensions/reference/class.md#lifecycle-methods-to-override) for the `onDeclareAiModels` / `on_declare_ai_models` hook behavior.
 
 For an extension that supports captions, eligible tags, or embeddings, the corresponding instruction endpoints get or replace its configured model instructions. Instructions include the selected model and whether it is enabled and should run automatically during image indexing. Caption and eligible-tag instructions also include their question; eligible-tag instructions include the candidate tags.
 
@@ -6107,17 +6448,19 @@ For embedding behavior and model modalities, see [Embeddings](../embedding.md#mo
 
 Running extensions can publish ephemeral runtime reports held in memory by the back-end and listed across installed extensions via `GET /extension/listReports`. Each extension report combines optional Markdown **information** with two isolated diagnostic buckets distinguished by `origin`:
 
-- **report-origin diagnostics (`origin: "report"`)** — published together with optional Markdown information via `PUT /extension/{id}/setReport` (up to 8 items). Each `setReport` call atomically replaces the extension's information (omitting `information` clears it) and its `report`-origin diagnostics while leaving `execution`-origin diagnostics untouched ;
-- **execution-origin diagnostics (`origin: "execution"`)** — structured warnings and errors carrying a mandatory `key`, appended or overwritten in place by `key` via `PUT /extension/{id}/addDiagnostics` (up to 32 distinct keys) and removed selectively (by `key` and/or `concern`) or in full via `DELETE /extension/{id}/deleteDiagnostics`. Neither `addDiagnostics` nor `deleteDiagnostics` ever modifies `information` or `report`-origin diagnostics.
+- **report-origin diagnostics** — `origin: "report"`, up to 8 items — published together with optional Markdown information via `PUT /extension/{id}/setReport`. Each `setReport` call atomically replaces the extension's information — omitting `information` clears it — and its `report`-origin diagnostics while leaving `execution`-origin diagnostics untouched; publishing an empty report still records a report snapshot with its `date` timestamp;
+- **execution-origin diagnostics** — `origin: "execution"`, up to 32 distinct keys — structured warnings and errors carrying a mandatory `key`, appended or overwritten in place by `key` via `PUT /extension/{id}/addDiagnostics` and removed selectively — by `key`, `concern`, or both — or in full via `DELETE /extension/{id}/deleteDiagnostics`. Neither `addDiagnostics` nor `deleteDiagnostics` ever modifies `information` or `report`-origin diagnostics.
 
-`PUT /extension/{id}/assess` asks an enabled, connected extension to re-evaluate its configuration (`onAssess` / `on_assess`) and publish a fresh report. All stored report state is cleared when an extension stops, restarts, or is uninstalled — and on back-end shutdown — while reports published before an unexpected process crash are retained until the extension is stopped or restarted. Extension API keys receive `extension:report:write` scoped to their own extension identifier; listing reports requires `extension:report:read`, and triggering assessment requires `extension:manage`. Endpoint payloads, limits, and scopes are defined in the [generated API reference](reference/picteus).
+`PUT /extension/{id}/assess` asks an enabled, connected extension to re-evaluate its configuration via `onAssess` / `on_assess` synchronously, waits for completion, and returns `200 OK` with the updated `ExtensionReport` — failing with an internal error if the extension completes without publishing a report. All stored report state is cleared when an extension stops, restarts, or is uninstalled — and on back-end shutdown — while reports published before an unexpected process crash are retained until the extension is stopped or restarted. Extension API keys receive `extension:report:write` scoped to their own extension identifier; listing reports requires `extension:report:read`, and triggering assessment requires `extension:manage`. Endpoint payloads, limits, and scopes are defined in the [generated API reference](reference/picteus).
 
 ### Extension synchronization
 
 `PUT /extension/{id}/synchronize` asks the enabled extension to process library images for its declared image
-capabilities. The back-end schedules image capability events for images that do not yet have results from that
-extension. See [Computing and updating enrichment facets](../facets.md#computing-and-updating-enrichment-facets) for
-how the extension computes and writes those results.
+capabilities. Installing, updating, or enabling an extension does not synchronize existing library images automatically —
+synchronization runs only when explicitly requested. The back-end schedules image capability events for images that do
+not yet have results from that extension. See
+[Computing and updating enrichment facets](../facets.md#computing-and-updating-enrichment-facets) for how the extension
+computes and writes those results.
 
 ### Installing and updating extensions
 
@@ -6140,18 +6483,24 @@ and security requirements are defined in [`back-end/openapi.json`](https://githu
 | Method | Endpoint | Permission | Purpose |
 |:---|:---|:---|:---|
 | `POST` | `/generation` | `generation:write` | Validates the request against the declared AI model specification, persists a queued job, and schedules dispatch. |
-| `GET` | `/generation/list` | `generation:read` | Lists generation jobs ordered by creation date descending, with optional filtering and pagination. |
+| `POST` | `/generation/search` | `generation:read` | Searches generation jobs with multi-value filters, free-text search, sorting, and range pagination. |
+| `POST` | `/generation/counts` | `generation:read` | Returns disjunctive facet counts grouped by status, extension, AI model, and modality. |
 | `GET` | `/generation/{id}` | `generation:read` | Gets a single generation job by identifier. |
 | `PUT` | `/generation/{id}/cancel` | `generation:write` | Cancels a `queued`, `running`, or `polling` generation job. |
 | `POST` | `/generation/{id}/retry` | `generation:write` | Clones a `failed` or `cancelled` generation job into a new `queued` job. |
-| `DELETE` | `/generation/{id}` | `generation:write` | Deletes a terminal (`completed`, `failed`, or `cancelled`) generation job record without removing stored assets. |
+| `DELETE` | `/generation/{id}` | `generation:write` | Deletes a terminal generation job record — `completed`, `failed`, or `cancelled` — without removing stored assets. |
 | `PUT` | `/generation/{id}/submit` | `generation:report` | Hands off an asynchronous provider task identifier and optional opaque state to the back-end poller. |
 | `PUT` | `/generation/{id}/report` | `generation:report` | Reports progress, completion with output assets, or failure for a generation job. |
 
-### Listing and filtering jobs
+### Searching and counting jobs
 
-`GET /generation/list` supports filtering by `status`, `extensionId`, `aiModelTechnicalId`, `modality`, `outputAssetId`,
-and `outputAssetKind`, along with pagination via `skip` and `take` — defaulting to 50 items, with a maximum of 200.
+`POST /generation/search` accepts a `GenerationJobSearchParameters` JSON body containing:
+
+- `filter` — optional multi-value `statuses`, `extensionIds`, `aiModelTechnicalIds`, and `modalities`, along with `inputAssetId`, `outputAssetId`, `outputAssetKind`, and free-text `search`;
+- `sorting` — optional sort property among `creationDate`, `model`, `duration`, and `status`, plus an `isAscending` direction flag;
+- `range` — optional `skip` and `take`, defaulting to 20 items with a maximum of 1,000.
+
+`POST /generation/counts` accepts a `GenerationJobCountsParameters` JSON body containing the same optional `filter` object — without sorting or paging — and returns disjunctive counts per facet value across `statuses`, `extensions`, `aiModels`, and `modalities`, where each dimension applies all active filters except its own.
 
 ### Extension submission and status reporting
 
@@ -6233,6 +6582,7 @@ The image service provides access to image records, binary representations, meta
 | `PUT` | `/image/closestEmbeddingsImages` | Finds images nearest to supplied embeddings. |
 | `GET` | `/image/{id}/closestImages` | Finds images closest to a given image. |
 | `GET` | `/image/{id}/collectionIds` | Lists collections containing an image. |
+| `GET` | `/image/{id}/references` | Gets references to an image from child images, recipes, and generation jobs. |
 | `PUT` | `/image/{id}/runCapabilities` | Runs extension capabilities for one image. |
 | `PUT` | `/image/search/runCapabilities` | Runs extension capabilities for matching images. |
 
@@ -6700,7 +7050,7 @@ Adds execution-origin diagnostics for an extension, updating existing entries wi
 
 ## Requests an extension to reassess its health and report
 
-Sends an assessment request to an extension so it can re-evaluate its runtime status and publish a fresh report.
+Sends an assessment request to an extension so it can re-evaluate its runtime status and publish a fresh report, and returns the updated report.
 
   Request
 
@@ -6780,7 +7130,7 @@ Compiles an unpacked extension.
 
 ## Requests an extension to declare its AI models
 
-Sends a declaration request to an extension so it can discover and register its available AI models.
+Sends a declaration request to an extension so it can discover and register its available AI models, and returns the declared AI models.
 
   Request
 
@@ -7318,6 +7668,26 @@ Cancels a queued, running, or polling generation job.
 
 ---
 
+## Counts generation jobs per facet value
+
+Returns disjunctive facet counts grouped by status, extension, AI model, and modality for the provided filter criteria.
+
+  Request
+
+<ParamsDetails
+  {...require("./generation-counts.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./generation-counts.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./generation-counts.StatusCodes.json")}
+>
+
+---
+
 ## Creates a new generation job
 
 Validates the request against the declared AI model specifications, persists a queued generation job, and schedules dispatch to the owning extension.
@@ -7378,26 +7748,6 @@ Returns a single generation job by its identifier.
 
 ---
 
-## Lists generation jobs
-
-Returns a paginated list of persisted generation jobs ordered by creation date descending.
-
-  Request
-
-<ParamsDetails
-  {...require("./generation-list.ParamsDetails.json")}
->
-
-<RequestSchema
-  {...require("./generation-list.RequestSchema.json")}
->
-
-<StatusCodes
-  {...require("./generation-list.StatusCodes.json")}
->
-
----
-
 ## Reports progress, completion, or failure for a generation job
 
 This is an unified extension status-reporting callback accepting a discriminated GenerationJobReport payload.
@@ -7434,6 +7784,26 @@ Clones a failed or cancelled generation job into a fresh queued job.
 
 <StatusCodes
   {...require("./generation-retry.StatusCodes.json")}
+>
+
+---
+
+## Searches generation jobs
+
+Returns a paginated, sorted list of generation jobs matching the provided filter criteria.
+
+  Request
+
+<ParamsDetails
+  {...require("./generation-search.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./generation-search.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./generation-search.StatusCodes.json")}
 >
 
 ---
@@ -7814,6 +8184,26 @@ Returns all the metadata of an image available in its representation file.
 
 <StatusCodes
   {...require("./image-get-metadata.StatusCodes.json")}
+>
+
+---
+
+## Gets the references to an image
+
+Returns the identifiers of images and generation jobs referencing this image.
+
+  Request
+
+<ParamsDetails
+  {...require("./image-get-references.ParamsDetails.json")}
+>
+
+<RequestSchema
+  {...require("./image-get-references.RequestSchema.json")}
+>
+
+<StatusCodes
+  {...require("./image-get-references.StatusCodes.json")}
 >
 
 ---
@@ -8696,16 +9086,6 @@ A typed input media slot declared by a generative AI model
 
 ---
 
-## AiModelGenerationPromptSpecification
-
-Prompt configuration for a generative AI model
-
-<Schema
-  {...require("./aimodelgenerationpromptspecification.Schema.json")}
->
-
----
-
 ## AiModelImageGenerationOutputSpecification
 
 Output configuration for an image generation AI model
@@ -8796,6 +9176,16 @@ The application metadata
 
 ---
 
+## ApplicationMetadataGeneration
+
+Image generation provenance stored alongside an extension's application metadata
+
+<Schema
+  {...require("./applicationmetadatageneration.Schema.json")}
+>
+
+---
+
 ## ApplicationMetadataItem
 
 The application metadata item specific to an extension
@@ -8822,6 +9212,16 @@ Media kind accepted by the input slot
 
 <Schema
   {...require("./assetkind.Schema.json")}
+>
+
+---
+
+## AssetReference
+
+Typed reference to a media asset
+
+<Schema
+  {...require("./assetreference.Schema.json")}
 >
 
 ---
@@ -9186,12 +9586,10 @@ The state of the extension
 
 ---
 
-## GenerationAssetReference
-
-Typed reference to a media asset consumed or produced by a generation job
+## FileNameCollisionStrategy
 
 <Schema
-  {...require("./generationassetreference.Schema.json")}
+  {...require("./filenamecollisionstrategy.Schema.json")}
 >
 
 ---
@@ -9216,6 +9614,16 @@ Execution model used by the extension for this model
 
 ---
 
+## GenerationInputSlot
+
+Input media assets assigned to an AI model input slot
+
+<Schema
+  {...require("./generationinputslot.Schema.json")}
+>
+
+---
+
 ## GenerationInputSlotRole
 
 Semantic role of the input slot
@@ -9236,12 +9644,42 @@ A generation job
 
 ---
 
+## GenerationJobAiModelCount
+
+Generation job count for a single AI model
+
+<Schema
+  {...require("./generationjobaimodelcount.Schema.json")}
+>
+
+---
+
 ## GenerationJobCompletedReport
 
 Completion report submitted by an extension with stored output media asset references
 
 <Schema
   {...require("./generationjobcompletedreport.Schema.json")}
+>
+
+---
+
+## GenerationJobCountsParameters
+
+Filtering parameters when counting generation jobs per facet value
+
+<Schema
+  {...require("./generationjobcountsparameters.Schema.json")}
+>
+
+---
+
+## GenerationJobCountsResult
+
+Disjunctive facet counts for generation jobs
+
+<Schema
+  {...require("./generationjobcountsresult.Schema.json")}
 >
 
 ---
@@ -9256,6 +9694,16 @@ Structured terminal error details of a failed or cancelled generation job
 
 ---
 
+## GenerationJobExtensionCount
+
+Generation job count for a single extension
+
+<Schema
+  {...require("./generationjobextensioncount.Schema.json")}
+>
+
+---
+
 ## GenerationJobFailedReport
 
 Failure report submitted by an extension
@@ -9266,12 +9714,22 @@ Failure report submitted by an extension
 
 ---
 
-## GenerationJobInputSlot
+## GenerationJobFilter
 
-Input media assets assigned to a declared model input slot
+Filtering criteria for searching or counting generation jobs
 
 <Schema
-  {...require("./generationjobinputslot.Schema.json")}
+  {...require("./generationjobfilter.Schema.json")}
+>
+
+---
+
+## GenerationJobModalityCount
+
+Generation job count for a single modality
+
+<Schema
+  {...require("./generationjobmodalitycount.Schema.json")}
 >
 
 ---
@@ -9306,6 +9764,16 @@ Report discriminator
 
 ---
 
+## GenerationJobSearchParameters
+
+Filtering, sorting, and range parameters when searching generation jobs
+
+<Schema
+  {...require("./generationjobsearchparameters.Schema.json")}
+>
+
+---
+
 ## GenerationJobSearchResult
 
 Paginated list of generation jobs
@@ -9316,12 +9784,42 @@ Paginated list of generation jobs
 
 ---
 
+## GenerationJobSorting
+
+Sorting specification for searching generation jobs
+
+<Schema
+  {...require("./generationjobsorting.Schema.json")}
+>
+
+---
+
+## GenerationJobSortingProperty
+
+The property by which generation jobs should be sorted
+
+<Schema
+  {...require("./generationjobsortingproperty.Schema.json")}
+>
+
+---
+
 ## GenerationJobStatus
 
 Current lifecycle state of the generation job
 
 <Schema
   {...require("./generationjobstatus.Schema.json")}
+>
+
+---
+
+## GenerationJobStatusCount
+
+Generation job count for a single lifecycle status
+
+<Schema
+  {...require("./generationjobstatuscount.Schema.json")}
 >
 
 ---
@@ -9342,6 +9840,26 @@ Optional provider-reported execution, token, credit, and cost telemetry
 
 <Schema
   {...require("./generationjobusage.Schema.json")}
+>
+
+---
+
+## GenerationParameterRole
+
+Canonical semantic role of this generation parameter
+
+<Schema
+  {...require("./generationparameterrole.Schema.json")}
+>
+
+---
+
+## GenerationParameterSemantics
+
+Semantic role metadata of an AI model generation parameter
+
+<Schema
+  {...require("./generationparametersemantics.Schema.json")}
 >
 
 ---
@@ -9456,6 +9974,16 @@ Accepted image formats for this input slot
 
 ---
 
+## ImageMaximumBinaryWeightInBytes
+
+The maximum binary weight of an image in bytes
+
+<Schema
+  {...require("./imagemaximumbinaryweightinbytes.Schema.json")}
+>
+
+---
+
 ## ImageMediaUrl
 
 The medial URL of an image
@@ -9472,6 +10000,16 @@ The image metadata
 
 <Schema
   {...require("./imagemetadata.Schema.json")}
+>
+
+---
+
+## ImageReferences
+
+References to an image from other images and generation jobs
+
+<Schema
+  {...require("./imagereferences.Schema.json")}
 >
 
 ---
@@ -10016,7 +10554,7 @@ The minimal and maximal value of a technical property when searching for images
 
 ## SearchRange
 
-A range of images to return when searching for images, i.e. how to restrict the number of entities following a search
+A range of items to return when searching, i.e. how to restrict the number of entities following a search
 
 <Schema
   {...require("./searchrange.Schema.json")}
@@ -10174,7 +10712,7 @@ This enables to tune the application settings.
 
 ---
 
-## Repositories
+## Repositories (Webservicesapi)
 
 Repository endpoints manage image storage locations, synchronization, monitoring, and repository-wide facet discovery. The complete schemas and security requirements are defined in [`back-end/openapi.json`](https://github.com/picteus/picteus/blob/main/back-end/openapi.json).
 
@@ -10197,38 +10735,24 @@ Repository endpoints manage image storage locations, synchronization, monitoring
 | `GET` | `/repository/featureNames` | Lists repository feature names. |
 | `GET` | `/repository/embeddingsNames` | Lists repository embedding names. |
 
-### Repository modes
+### Managing modes and synchronization
 
-A repository has one of three operating modes:
-
-| Mode | Behavior |
-|:---|:---|
-| `disabled` | The repository is excluded from search and capability processing. |
-| `enabled` | The repository is available and is synchronized once when its configuration is applied. |
-| `watching` | The repository is available and its file location is monitored for ongoing changes. |
-
-Use `PUT /repository/{id}/setMode` to change the mode. Switching to `disabled` stops repository operations; switching
-to `enabled` or `watching` starts synchronization. The `watching` mode is supported for file repositories.
-
-### Repository availability and state
-
-The repository response distinguishes the configured operating mode from the runtime status:
-
-| Property | Description |
-|:---|:---|
-| `mode` | The configured operating mode: `disabled`, `enabled`, or `watching`. |
-| `available` | Whether the repository back-end storage is accessible. |
-| `state` | The synchronization state: `unindexed`, `indexing`, or `ready`. |
+Use `PUT /repository/{id}/setMode` to switch between `disabled`, `enabled`, and `watching`, `PUT /repository/{id}/synchronize`
+to trigger an on-demand scan, and `PUT /repository/startOrStop` to start or stop repository operations. See
+[Operating modes, availability, and state](../repositories.md#operating-modes-availability-and-state) and
+[Synchronization and file watching](../repositories.md#synchronization-and-file-watching) for mode semantics, runtime
+states, and operability rules.
 
 ### Extension-attached repositories
 
-Extensions can create or retrieve a dedicated repository with `PUT /repository/ensure`. The request identifies the
-extension with `extensionId`, and the repository stores that association. Repository names and comments remain user-
-visible configuration fields. The location type is `file`, and a newly created repository starts in `watching` mode.
-The `name` and optional `comment` query parameters are applied when the repository is created; they do not change an
-existing repository. Use `PUT /repository/{id}/setMode` to change the mode afterward.
+Extensions create or retrieve their dedicated repository idempotently with `PUT /repository/ensure` using `extensionId`,
+`name`, and optional `comment` — the `name` and `comment` parameters apply only when the repository is created. See
+[Extension-attached repositories](../repositories.md#extension-attached-repositories) for directory provisioning and
+ownership rules.
 
-The OpenAPI specification is authoritative for parameters, payloads, permissions, and response schemas. See [Images](images.md) for image-level enrichment endpoints.
+The OpenAPI specification is authoritative for parameters, payloads, permissions, and response schemas — see the
+[generated API reference](reference/picteus). For conceptual behavior, storage rules, and lifecycle details, see
+[Repositories](../repositories.md); see [Images](images.md) for image-level enrichment endpoints.
 
 ---
 
@@ -10253,6 +10777,8 @@ The user manual explains the conceptual entities that make up Picteus and how to
 
 - [Web services API](manual/webservicesapi/index.md) — use the shared API guidance and navigate to endpoint documentation by domain;
 - [Databases](manual/databases.md) — understand the relational and vector databases used to persist Picteus data;
+- [Repositories](manual/repositories.md) — register, synchronize, watch, and manage image storage locations;
+- [Collections](manual/collections.md) — organize images with reusable smart and manual `SearchFilter` definitions;
 - [Facets](manual/facets.md) — understand built-in metadata, application metadata, and the enrichment model;
 - [Application metadata](manual/application-metadata.md) — store and extract structured, extension-owned data in image files;
 - [Tags](manual/tags.md) — configure and use categorical image tags;
@@ -10265,7 +10791,7 @@ The user manual explains the conceptual entities that make up Picteus and how to
 
 ### Guidance
 
-Start with [Facets](manual/facets.md) to understand the conceptual entities and data model. Use [Application metadata](manual/application-metadata.md), [Tags](manual/tags.md), [Features](manual/features.md), and [Embeddings](manual/embedding.md) for the corresponding data mechanisms, [Image generation](manual/generation.md) for AI image generation and transformation workflows, and consult [Databases](manual/databases.md) when storage or maintenance details matter.
+Start with [Repositories](manual/repositories.md) and [Collections](manual/collections.md) to understand how Picteus indexes and groups images, then read [Facets](manual/facets.md) for the conceptual metadata and enrichment model. Use [Application metadata](manual/application-metadata.md), [Tags](manual/tags.md), [Features](manual/features.md), and [Embeddings](manual/embedding.md) for the corresponding data mechanisms, [Image generation](manual/generation.md) for AI image generation and transformation workflows, and consult [Databases](manual/databases.md) when storage or maintenance details matter.
 
 The [Web services API](manual/webservicesapi/index.md) is the entry point for programmatic access. Its overview contains conventions shared by all services, while its domain documentation describes the available endpoint groups. Use [Container](manual/container.md) for deployment-specific instructions.
 
@@ -10299,9 +10825,13 @@ Application logs are stored separately from this folder. See [Traces](traces.md#
 
 ### Your images files
 
-Image repositories are folders on your computer that you add to Picteus. Picteus indexes files in those folders and stores repository paths and image records in its database; it does not generally copy the original images into the application's folder. Keep the original image folders if you want to retain access to those images, and back them up separately.
+Picteus indexes image files in place from registered [repositories](../manual/repositories.md) and stores repository
+paths and image records in its database rather than copying user image folders into the application's folder. Keep the
+original image folders if you want to retain access to those images, and back them up separately.
 
-Some extensions create or manage files in the internal `repositories` folder. Those files are distinct from the original images in repositories that you added from elsewhere on your computer.
+Extensions may create dedicated repositories under the internal `repositories` folder — see
+[Extension-attached repositories](../manual/repositories.md#extension-attached-repositories). Those files are stored
+inside the application's folder and are distinct from user-managed image folders elsewhere on your computer.
 
 ### Backing up and restoring
 

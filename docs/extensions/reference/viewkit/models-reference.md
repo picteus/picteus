@@ -12,7 +12,7 @@ Root container holding an ordered list of visual elements.
 
 Provides the shared root content collection inherited by cards and other root models. The order of elements is significant and is preserved by the renderer.
 
-Extends [Envelop](#envelop).
+Extends [Envelope](#envelope).
 
 - Layout: `repeating-group`
 
@@ -43,9 +43,9 @@ Extends [UiContainer](#uicontainer).
 
 ### StringElement
 
-Text value primitive with selectable inline, chip, or multiline presentation.
+Text value primitive with selectable inline, badge, token, or multiline presentation.
 
-Use this primitive for one textual value when a structured label/value row is unnecessary. Choose multiline for content whose line breaks should remain visible; modifiers apply presentation traits without changing the underlying value.
+Use this primitive for one textual value when a structured label/value row is unnecessary. Choose token for compact shaded identifiers/hashes and multiline for content whose line breaks should remain visible; modifiers apply presentation traits without changing the underlying value.
 
 Extends [UiElement](#uielement).
 
@@ -55,12 +55,13 @@ Extends [UiElement](#uielement).
 | --- | --- | --- | --- | --- |
 | `type` | "string" | Yes |  | Discriminator type |
 | `value` | string | Yes |  | Text value Text to render. Supply plain text; this field is not a Markdown or HTML document. |
-| `representation` | [StringRepresentation](#stringrepresentation) | No | `plain` | Display representation mode Selects inline, chip, or multiline rendering. The default is plain, so callers can omit this for ordinary text. |
+| `representation` | [StringRepresentation](#stringrepresentation) | No | `plain` | Display representation mode Selects inline, badge, token, or multiline rendering. The default is plain, so callers can omit this for ordinary text. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 ### StringsElement
 
-Collection of textual values rendered as an inline sequence or chips.
+Collection of textual values rendered as an inline sequence or badges.
 
 Use this primitive when several related strings should be rendered as one compact sequence. The client preserves the array order and inserts the selected separator between values.
 
@@ -71,64 +72,11 @@ Extends [UiElement](#uielement).
 | Property | Type | Required | Default | Details |
 | --- | --- | --- | --- | --- |
 | `type` | "strings" | Yes |  | Discriminator type |
-| `values` | string[] | Yes |  | Array of string values Values to render in order. Each array entry remains a distinct item for chip presentation and is not parsed as a delimited string. |
-| `representation` | [StringRepresentation](#stringrepresentation) | No | `plain` | Display representation mode (plain text or visual chips) Selects whether values appear as ordinary inline text or as separate visual chips. The default uses the plain representation. |
+| `values` | string[] | Yes |  | Array of string values Values to render in order. Each array entry remains a distinct item for badge presentation and is not parsed as a delimited string. |
+| `representation` | [StringRepresentation](#stringrepresentation) | No | `plain` | Display representation mode (plain text, badges, or tokens) Selects whether values appear as ordinary inline text or as separate visual badges/tokens. The default uses the plain representation. |
 | `separator` | [Separator](#separator) | No |  | Optional visual separator rendered between sequential values Separator inserted between adjacent values in plain representation. It does not become part of any value. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
-
-### StringCodeElement
-
-Monospace code block or formatted code snippet representation.
-
-Use for source-like or preformatted textual content that should be rendered in a code-oriented style. The language is a presentation hint; the content is not parsed or validated as code by this contract.
-
-Extends [UiElement](#uielement).
-
-- Widget: `string-code`
-- Uses a custom renderer.
-
-| Property | Type | Required | Default | Details |
-| --- | --- | --- | --- | --- |
-| `type` | "string-code" | Yes |  | Discriminator type |
-| `value` | string | Yes |  | Text value Code or text snippet to display. Include any desired line breaks in this string. |
-| `language` | [CodeLanguage](#codelanguage) | No |  | Optional syntax highlighting language identifier Optional syntax hint for the renderer. Supported values describe highlighting modes and do not validate the snippet's syntax. |
-| `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
-
-### XmlElement
-
-XML markup code block element.
-
-Specialized code-oriented element for XML content. It uses the custom XML renderer rather than requiring consumers to construct a generic code block.
-
-Extends [UiElement](#uielement).
-
-- Widget: `xml`
-- Aliases: `xml`
-- Uses a custom renderer.
-
-| Property | Type | Required | Default | Details |
-| --- | --- | --- | --- | --- |
-| `type` | "xml" | Yes |  | Discriminator type |
-| `value` | string | Yes |  | XML content value XML markup to render. The contract carries the source text; it does not guarantee that the document is well-formed. |
-| `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
-
-### JsonElement
-
-JSON data or structure representation element.
-
-Specialized representation for JSON text. Supply serialized JSON when consumers should display a JSON document; this field is a string and is not structurally validated here.
-
-Extends [UiElement](#uielement).
-
-- Widget: `json`
-- Aliases: `json`
-- Uses a custom renderer.
-
-| Property | Type | Required | Default | Details |
-| --- | --- | --- | --- | --- |
-| `type` | "json" | Yes |  | Discriminator type |
-| `value` | string | Yes |  | JSON content value Serialized JSON text to render. No parsing or schema validation is implied by this element. |
-| `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 ### StringUrlElement
 
@@ -147,22 +95,6 @@ Extends [UiElement](#uielement).
 | `label` | string | No |  | Optional custom anchor text label |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
 
-### IdentifierElement
-
-Monospace semantic identifier representation.
-
-Use for identifiers, hashes, and other machine-oriented strings that benefit from monospace styling. The value remains text and is not resolved as a Picteus entity.
-
-Extends [UiElement](#uielement).
-
-- Widget: `identifier`
-
-| Property | Type | Required | Default | Details |
-| --- | --- | --- | --- | --- |
-| `type` | "identifier" | Yes |  | Discriminator type |
-| `value` | string | Yes |  | Identifier string value Identifier text to display, such as an opaque ID or hash. Avoid embedding presentation markup in the value. |
-| `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
-
 ### RatioElement
 
 Aspect ratio representation (e.g. "16:9", "4:3", "1:1").
@@ -178,6 +110,8 @@ Extends [UiElement](#uielement).
 | `type` | "ratio" | Yes |  | Discriminator type |
 | `value` | float | Yes |  | Aspect ratio numerical expression Numeric ratio value used by the renderer to produce an aspect-ratio display. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
+| `representation` | [Representation](#representation) | No | `plain` | Display representation mode Selects ordinary inline text or a badge pill. Defaults to plain when omitted. |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 ### DimensionsElement
 
@@ -195,8 +129,10 @@ Extends [UiElement](#uielement).
 | `width` | int | Yes |  | Width in pixels Horizontal pixel count. Values below one are rejected by the schema constraint. |
 | `height` | int | Yes |  | Height in pixels Vertical pixel count. Values below one are rejected by the schema constraint. |
 | `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
+| `representation` | [Representation](#representation) | No | `plain` | Display representation mode Selects ordinary inline text or a badge pill. Defaults to plain when omitted. |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
-### ColourElement
+### ColorElement
 
 Single color representation with hex value, shape/size styling, text display toggle, and copy affordance.
 
@@ -233,6 +169,8 @@ Extends [UiElement](#uielement).
 | `value` | float | Yes |  | Numeric value Number to display. Its meaning and any valid range are defined by the producing feature. |
 | `unit` | string | No |  | Optional unit suffix (e.g. "px", "ms", "MB") Short unit label appended or otherwise associated with the displayed value. Include only the unit text, not a second copy of the number. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
+| `representation` | [Representation](#representation) | No | `plain` | Display representation mode Selects ordinary inline text or a badge pill. Defaults to plain when omitted. |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 ### NumberBoundedStarsElement
 
@@ -272,12 +210,13 @@ Extends [UiElement](#uielement).
 | `label` | string | No |  | Optional custom text label override (e.g. "68 / 100") Optional readout text to use instead of a renderer-generated value and range label. — Meter bound: `label` |
 | `unit` | string | No |  | Optional unit suffix (e.g. "%") Unit associated with the value, such as a percent sign. This affects display only and does not convert the numeric value. — Meter bound: `unit` |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 ### BooleanElement
 
 Boolean value primitive with text or badge presentation.
 
-Displays a boolean state using text or a badge. The representation determines whether true/false labels or a colored badge are used; configured labels and variant are presentation choices only.
+Displays a boolean state using text or a badge. The representation determines whether true/false labels or a colored badge are used; configured labels and tone are presentation choices only.
 
 Extends [UiElement](#uielement).
 
@@ -287,11 +226,12 @@ Extends [UiElement](#uielement).
 | --- | --- | --- | --- | --- |
 | `type` | "boolean" | Yes |  | Discriminator type |
 | `value` | boolean | Yes |  | Boolean state value State to display. This remains a boolean value in the data model even when the renderer substitutes custom labels. |
-| `representation` | [BooleanRepresentation](#booleanrepresentation) | No | `plain` | Display representation mode Selects ordinary text or a badge pill. Badge color applies only to badge presentation. |
-| `trueLabel` | string | No | `true` | Custom display label when true (defaults to "true") Text used for the true state in plain representation. Defaults to the literal text true. |
-| `falseLabel` | string | No | `false` | Custom display label when false (defaults to "false") Text used for the false state in plain representation. Defaults to the literal text false. |
-| `variant` | [BadgeVariant](#badgevariant) | No | `neutral` | Badge color tone when rendered as badge Semantic color treatment for badge presentation; it has no effect in plain representation. |
+| `trueLabel` | string | No | `true` | Custom display label when true (defaults to "true") Text used for the true state. Defaults to the literal text true. |
+| `falseLabel` | string | No | `false` | Custom display label when false (defaults to "false") Text used for the false state. Defaults to the literal text false. |
+| `tone` | [Tone](#tone) | No | `neutral` | Semantic color tone when rendered as badge Semantic color treatment for badge presentation; it has no effect in plain representation. |
 | `modifiers` | [PrimitiveModifiers](#primitivemodifiers) | No |  | Optional visual modifiers (copyable, truncate, emphasis, monospace) — UI modifiers |
+| `representation` | [Representation](#representation) | No | `plain` | Display representation mode Selects ordinary inline text or a badge pill. Defaults to plain when omitted. |
+| `role` | [GenerationParameterRole](../generation/parameter-roles.md#generationparameterrole) | No |  | Optional semantic generation parameter role. Identifies which canonical image generation parameter this element represents in a recipe presentation. |
 
 ### TimestampElement
 
@@ -332,6 +272,25 @@ Extends [UiElement](#uielement).
 | `openable` | boolean | No | `false` | Whether clicking the image invokes the provider image click handler |
 | `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
 
+### CodeElement
+
+Monospace code block or formatted code snippet representation.
+
+Use for source-like or preformatted textual content (including XML, JSON, and YAML) that should be rendered in a code-oriented style. The language is a presentation hint; the content is not parsed or validated as code by this contract.
+
+Extends [UiElement](#uielement).
+
+- Widget: `code`
+- Aliases: `code`
+- Uses a custom renderer.
+
+| Property | Type | Required | Default | Details |
+| --- | --- | --- | --- | --- |
+| `type` | "code" | Yes |  | Discriminator type |
+| `value` | string | Yes |  | Raw block text or markup value Source text or markup consumed by the client renderer. The schema treats it as an opaque string and does not validate syntax. |
+| `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
+| `language` | [CodeLanguage](#codelanguage) | No |  | Optional syntax highlighting language identifier Optional syntax hint for the renderer. Supported values describe highlighting modes and do not validate the snippet's syntax. |
+
 ### MarkdownBlockElement
 
 Full Markdown fallback block rendered with core typographic hierarchy, spacing, and styling.
@@ -347,7 +306,7 @@ Extends [UiElement](#uielement).
 | Property | Type | Required | Default | Details |
 | --- | --- | --- | --- | --- |
 | `type` | "markdown" | Yes |  | Discriminator type |
-| `content` | string | Yes |  | Raw Markdown markup content Markdown source consumed by the client renderer. The schema treats it as an opaque string and does not validate the markup or its links. |
+| `value` | string | Yes |  | Raw block text or markup value Source text or markup consumed by the client renderer. The schema treats it as an opaque string and does not validate syntax. |
 | `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
 
 ### HtmlBlockElement
@@ -365,7 +324,7 @@ Extends [UiElement](#uielement).
 | Property | Type | Required | Default | Details |
 | --- | --- | --- | --- | --- |
 | `type` | "html" | Yes |  | Discriminator type |
-| `content` | string | Yes |  | Raw HTML markup content HTML source passed to the custom renderer. This is an opaque string, not a typed or sanitized DOM structure. |
+| `value` | string | Yes |  | Raw block text or markup value Source text or markup consumed by the client renderer. The schema treats it as an opaque string and does not validate syntax. |
 | `modifiers` | [BaseModifiers](#basemodifiers) | No |  | Optional visual modifiers (copyable) — UI modifiers |
 
 ### MultiSlotElement
@@ -487,6 +446,24 @@ Extends [UiElement](#uielement).
 | `type` | "divider" | Yes |  | Discriminator type |
 | `style` | [DividerStyle](#dividerstyle) | No | `hairline` | Line styling Visual stroke treatment for the separator. Defaults to a subtle hairline. |
 
+### SurfaceElement
+
+Visual surface container grouping child elements inside an optional titled panel.
+
+Groups one or more elements with an optional section title and surface treatment. Use plain for a titled section without a box, subtle for low-emphasis metadata/common-field blocks, and outlined for bordered panels.
+
+Extends [UiElement](#uielement).
+
+- Layout: `surface`
+- Aliases: `surface`
+
+| Property | Type | Required | Default | Details |
+| --- | --- | --- | --- | --- |
+| `type` | "surface" | Yes |  | Discriminator type |
+| `title` | string | No |  | Optional section title displayed above the surface Short heading rendered above the grouped elements. |
+| `variant` | [SurfaceVariant](#surfacevariant) | No | `subtle` | Visual surface treatment Controls whether the container renders plain, with a subtle filled background, or with an outlined border. Defaults to subtle. |
+| `elements` | [UiElement](#uielement)[] | Yes |  | Nested content elements rendered inside the surface Ordered child elements displayed within the surface. |
+
 ## Action elements
 
 ### ButtonActionElement
@@ -538,6 +515,16 @@ Every concrete visual element carries a type discriminator whose literal value s
 | --- | --- | --- | --- | --- |
 | `type` | string | Yes |  | Discriminator property identifying the concrete visual component Concrete element tag. Derived models narrow this string to a literal such as string, table, or image-ref; it is used for polymorphic decoding and renderer selection. |
 
+### BaseModifiers
+
+Base modifier traits for elements that support copy affordance.
+
+Common optional presentation traits shared by primitive values and content renderers. Modifiers affect how content is displayed or copied; they do not transform the source value.
+
+| Property | Type | Required | Default | Details |
+| --- | --- | --- | --- | --- |
+| `copyable` | boolean | No |  | Adds an interactive copy button/action next to the rendered value When true, exposes a copy affordance for the associated value where supported by the renderer. |
+
 ### UiAction
 
 Polymorphic base model for interactive actions.
@@ -553,23 +540,14 @@ Shared action contract for user-invokable card controls. Concrete action models 
 
 Truncation configuration for long textual content with optional expand affordance.
 
-Controls how a renderer abbreviates long text. When mode is characters, limit represents maximum character count; when mode is lines, limit represents visual line count.
+Controls how a renderer abbreviates long text. When mode is characters, limit represents maximum character count and position controls where the ellipsis is placed; when mode is lines, limit represents visual line count.
 
 | Property | Type | Required | Default | Details |
 | --- | --- | --- | --- | --- |
 | `limit` | int | Yes |  | Maximum threshold limit before truncating Threshold after which the renderer can shorten the displayed text. When mode is characters, this represents character count; when mode is lines, this represents visual line count. |
 | `mode` | [TruncateMode](#truncatemode) | No | `lines` | Truncation measurement mode (characters or lines) Whether limit represents character count or line count. Defaults to lines. |
+| `position` | [TruncatePosition](#truncateposition) | No | `end` | Position of the ellipsis when truncating by characters Selects start, middle, or end truncation for character-based truncation. Defaults to end. |
 | `showMore` | boolean | No | `true` | Whether to render a "Show more" / "Show less" toggle affordance When true, permits an expand/collapse control for text beyond the truncation threshold. Defaults to true. |
-
-### BaseModifiers
-
-Base modifier traits for elements that support copy affordance.
-
-Common optional presentation traits shared by primitive values and content renderers. Modifiers affect how content is displayed or copied; they do not transform the source value.
-
-| Property | Type | Required | Default | Details |
-| --- | --- | --- | --- | --- |
-| `copyable` | boolean | No |  | Adds an interactive copy button/action next to the rendered value When true, exposes a copy affordance for the associated value where supported by the renderer. |
 
 ### PrimitiveModifiers
 
@@ -634,7 +612,7 @@ A repeating entry carries a stable display label and either one primary value or
 | `value` | [UiElement](#uielement) | No |  | Primary entry value or nested elements Optional primary visual value for a compact entry. Use elements for a multi-part structured entry. |
 | `elements` | [UiElement](#uielement)[] | No |  | Nested elements for structured entries Optional ordered content for entries that require more than one value element. |
 
-### Envelop
+### Envelope
 
 Base envelope containing the schema version.
 
@@ -645,6 +623,15 @@ All root ViewKit documents extend this envelope so consumers can identify the sc
 | `schemaVersion` | "1.0" | Yes | `1.0` | Schema specification version Version of the ViewKit envelope contract. It is a literal value and should be preserved when serializing or forwarding a document. |
 
 ## Enums
+
+### Representation
+
+Display representation mode for scalar values.
+
+| Member | Value | Description |
+| --- | --- | --- |
+| `plain` | `plain` | Standard inline text rendering |
+| `badge` | `badge` | Visual badge pill representation |
 
 ### TextWeight
 
@@ -665,6 +652,30 @@ Visual text color intensity and contrast.
 | `low` | `low` | Low visual contrast / subdued text color |
 | `medium` | `medium` | Standard text color |
 | `high` | `high` | High visual contrast / intense text color |
+
+### Tone
+
+Semantic color tone for badges and status elements.
+
+| Member | Value | Description |
+| --- | --- | --- |
+| `neutral` | `neutral` | Neutral gray tone |
+| `success` | `success` | Success green tone |
+| `warning` | `warning` | Warning yellow/orange tone |
+| `danger` | `danger` | Danger red tone |
+
+### Separator
+
+Visual separator rendered between sequential elements or items.
+
+| Member | Value | Description |
+| --- | --- | --- |
+| `bar` | `bar` | Vertical dividing bar |
+| `comma` | `comma` | Comma separator |
+| `dot` | `dot` | Bullet dot separator |
+| `slash` | `slash` | Forward slash separator |
+| `dash` | `dash` | Dash separator |
+| `space` | `space` | Space separator |
 
 ### Shape
 
@@ -694,6 +705,16 @@ Measurement unit for text truncation.
 | `characters` | `characters` | Truncate by total character count |
 | `lines` | `lines` | Truncate by number of rendered lines |
 
+### TruncatePosition
+
+Position where ellipsis is placed when truncating text.
+
+| Member | Value | Description |
+| --- | --- | --- |
+| `start` | `start` | Truncate at the start of the text (e.g. "…/outputs/ComfyUI") |
+| `middle` | `middle` | Truncate in the middle of the text (e.g. "3f9c2e1a…7b07d") |
+| `end` | `end` | Truncate at the end of the text |
+
 ### StringRepresentation
 
 Visual presentation style for string values.
@@ -701,51 +722,9 @@ Visual presentation style for string values.
 | Member | Value | Description |
 | --- | --- | --- |
 | `plain` | `plain` | Standard inline text rendering |
-| `chip` | `chip` | Visual chip / tag pill representation |
-| `multiline` | `multiline` | Multiline text with preserved whitespace and line breaks |
-
-### Separator
-
-Visual separator rendered between sequential elements or items.
-
-| Member | Value | Description |
-| --- | --- | --- |
-| `bar` | `bar` | Vertical dividing bar |
-| `comma` | `comma` | Comma separator |
-| `dot` | `dot` | Bullet dot separator |
-| `slash` | `slash` | Forward slash separator |
-| `dash` | `dash` | Dash separator |
-| `space` | `space` | Space separator |
-
-### CodeLanguage
-
-Supported syntax highlighting languages for formatted code blocks.
-
-| Member | Value | Description |
-| --- | --- | --- |
-| `xml` | `xml` | XML markup syntax |
-| `json` | `json` | JSON format syntax |
-| `yaml` | `yaml` | YAML format syntax |
-
-### BooleanRepresentation
-
-Visual presentation style for boolean values.
-
-| Member | Value | Description |
-| --- | --- | --- |
-| `plain` | `plain` | Standard inline text rendering (e.g. "true" / "false" or custom labels) |
 | `badge` | `badge` | Visual badge pill representation |
-
-### BadgeVariant
-
-Visual color tone variants for badge pill representations.
-
-| Member | Value | Description |
-| --- | --- | --- |
-| `neutral` | `neutral` | Neutral gray tone |
-| `success` | `success` | Success green tone |
-| `warning` | `warning` | Warning yellow/orange tone |
-| `danger` | `danger` | Danger red tone |
+| `token` | `token` | Compact shaded inline token (e.g. identifier, hash, seed) |
+| `multiline` | `multiline` | Multiline text with preserved whitespace and line breaks |
 
 ### TimestampFormat
 
@@ -778,6 +757,16 @@ Visual style variants for interactive button actions.
 | `secondary` | `secondary` | Secondary standard button style |
 | `subtle` | `subtle` | Subtle low-contrast button style |
 | `danger` | `danger` | Destructive / dangerous action button style |
+
+### CodeLanguage
+
+Supported syntax highlighting languages for formatted code blocks.
+
+| Member | Value | Description |
+| --- | --- | --- |
+| `xml` | `xml` | XML markup syntax |
+| `json` | `json` | JSON format syntax |
+| `yaml` | `yaml` | YAML format syntax |
 
 ### TableColumnAlign
 
@@ -814,6 +803,16 @@ Selects the visual stroke treatment used by DividerElement.
 | `solid` | `solid` | Solid standard divider line |
 | `dashed` | `dashed` | Dashed separator line |
 
+### SurfaceVariant
+
+Visual surface treatment for grouped elements.
+
+| Member | Value | Description |
+| --- | --- | --- |
+| `plain` | `plain` | Plain transparent section without box background or border |
+| `subtle` | `subtle` | Subtle filled rounded surface |
+| `outlined` | `outlined` | Bordered rounded surface |
+
 ## UiElement variants
 
 Polymorphic root model for visual UI elements.
@@ -826,25 +825,17 @@ Discriminator property: `type`.
 
 | --- | --- | --- |
 
-| [StringElement](#stringelement) | `string` | Text value primitive with selectable inline, chip, or multiline presentation. Use this primitive for one textual value when a structured label/value row is unnecessary. Choose multiline for content whose line breaks should remain visible; modifiers apply presentation traits without changing the underlying value. |
+| [StringElement](#stringelement) | `string` | Text value primitive with selectable inline, badge, token, or multiline presentation. Use this primitive for one textual value when a structured label/value row is unnecessary. Choose token for compact shaded identifiers/hashes and multiline for content whose line breaks should remain visible; modifiers apply presentation traits without changing the underlying value. |
 
-| [StringsElement](#stringselement) | `strings` | Collection of textual values rendered as an inline sequence or chips. Use this primitive when several related strings should be rendered as one compact sequence. The client preserves the array order and inserts the selected separator between values. |
-
-| [StringCodeElement](#stringcodeelement) | `string-code` | Monospace code block or formatted code snippet representation. Use for source-like or preformatted textual content that should be rendered in a code-oriented style. The language is a presentation hint; the content is not parsed or validated as code by this contract. |
-
-| [XmlElement](#xmlelement) | `xml` | XML markup code block element. Specialized code-oriented element for XML content. It uses the custom XML renderer rather than requiring consumers to construct a generic code block. |
-
-| [JsonElement](#jsonelement) | `json` | JSON data or structure representation element. Specialized representation for JSON text. Supply serialized JSON when consumers should display a JSON document; this field is a string and is not structurally validated here. |
+| [StringsElement](#stringselement) | `strings` | Collection of textual values rendered as an inline sequence or badges. Use this primitive when several related strings should be rendered as one compact sequence. The client preserves the array order and inserts the selected separator between values. |
 
 | [StringUrlElement](#stringurlelement) | `string-url` | Hyperlink representation for external or internal URL navigation. Use this element when displayed text should also behave as a link. Unlike StringElement, the value is a navigation destination and may be paired with a separate human-readable label. |
-
-| [IdentifierElement](#identifierelement) | `identifier` | Monospace semantic identifier representation. Use for identifiers, hashes, and other machine-oriented strings that benefit from monospace styling. The value remains text and is not resolved as a Picteus entity. |
 
 | [RatioElement](#ratioelement) | `ratio` | Aspect ratio representation (e.g. "16:9", "4:3", "1:1"). Displays a numeric aspect ratio as a ratio expression. Provide a positive value meaningful to the surrounding content; this type does not encode the source image dimensions. |
 
 | [DimensionsElement](#dimensionselement) | `dimensions` | Image dimensions representation displaying formatted width and height in pixels. Displays a width/height pair as image dimensions. Both values are positive pixel counts; together they describe dimensions, not an aspect ratio or a resize request. |
 
-| [ColourElement](#colourelement) | `color` | Single color representation with hex value, shape/size styling, text display toggle, and copy affordance. Displays one color swatch with configurable geometry and optional adjacent text. Supply the color as a hexadecimal string; the schema leaves exact accepted hex formats to the renderer. |
+| [ColorElement](#colorelement) | `color` | Single color representation with hex value, shape/size styling, text display toggle, and copy affordance. Displays one color swatch with configurable geometry and optional adjacent text. Supply the color as a hexadecimal string; the schema leaves exact accepted hex formats to the renderer. |
 
 | [NumberUnboundedElement](#numberunboundedelement) | `number-unbounded` | Plain unbounded numeric value primitive element. Displays a numeric value without a progress scale or rating interpretation. Use unit to communicate the measurement context; no range is imposed by this model. |
 
@@ -852,11 +843,13 @@ Discriminator property: `type`.
 
 | [NumberBoundedMeterElement](#numberboundedmeterelement) | `number-meter` | Bounded numeric meter representation (read-only progress / score bar). Displays a scalar value against a minimum-to-maximum range. Supply comparable bounds and a value in that range; optional label and unit customize the textual readout without changing the meter scale. |
 
-| [BooleanElement](#booleanelement) | `boolean` | Boolean value primitive with text or badge presentation. Displays a boolean state using text or a badge. The representation determines whether true/false labels or a colored badge are used; configured labels and variant are presentation choices only. |
+| [BooleanElement](#booleanelement) | `boolean` | Boolean value primitive with text or badge presentation. Displays a boolean state using text or a badge. The representation determines whether true/false labels or a colored badge are used; configured labels and tone are presentation choices only. |
 
 | [TimestampElement](#timestampelement) | `timestamp` | Formatted date and time representation. Displays an epoch timestamp using a selected date/time format. The input is a count of milliseconds, not seconds; relative formatting is interpreted by the consumer. |
 
 | [ImageReferenceElement](#imagereferenceelement) | `image-ref` | Image reference with configurable fit, dimensions, and URL actions. References an image source for rendering at the supplied pixel dimensions. The client displays a loading state while the image loads and can optionally expose URL copy and click actions. |
+
+| [CodeElement](#codeelement) | `code` | Monospace code block or formatted code snippet representation. Use for source-like or preformatted textual content (including XML, JSON, and YAML) that should be rendered in a code-oriented style. The language is a presentation hint; the content is not parsed or validated as code by this contract. |
 
 | [MarkdownBlockElement](#markdownblockelement) | `markdown` | Full Markdown fallback block rendered with core typographic hierarchy, spacing, and styling. Use this custom-renderer escape hatch when the structured ViewKit elements cannot express the required rich text. Markdown rendering is a presentation fallback; prefer typed elements when consumers need to inspect individual values. |
 
@@ -875,6 +868,8 @@ Discriminator property: `type`.
 | [CollapsibleGroupElement](#collapsiblegroupelement) | `collapsible-group` | Collapsible disclosure container (accordion) with summary badge. Groups nested content behind a disclosure control. The title names the group, summary can provide a compact status indicator, and defaultExpanded controls only the initial state. |
 
 | [DividerElement](#dividerelement) | `divider` | Visual hairline separator separating sections or element groups. A standalone visual separator for dividing adjacent sections or element groups. Use the divider flags on tables or rows when the separator is part of that structure. |
+
+| [SurfaceElement](#surfaceelement) | `surface` | Visual surface container grouping child elements inside an optional titled panel. Groups one or more elements with an optional section title and surface treatment. Use plain for a titled section without a box, subtle for low-emphasis metadata/common-field blocks, and outlined for bordered panels. |
 
 ## UiAction variants
 

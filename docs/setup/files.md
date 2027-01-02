@@ -26,9 +26,13 @@ Application logs are stored separately from this folder. See [Traces](traces.md#
 
 ## Your images files
 
-Image repositories are folders on your computer that you add to Picteus. Picteus indexes files in those folders and stores repository paths and image records in its database; it does not generally copy the original images into the application's folder. Keep the original image folders if you want to retain access to those images, and back them up separately.
+Picteus indexes image files in place from registered [repositories](../manual/repositories.md) and stores repository
+paths and image records in its database rather than copying user image folders into the application's folder. Keep the
+original image folders if you want to retain access to those images, and back them up separately.
 
-Some extensions create or manage files in the internal `repositories` folder. Those files are distinct from the original images in repositories that you added from elsewhere on your computer.
+Extensions may create dedicated repositories under the internal `repositories` folder — see
+[Extension-attached repositories](../manual/repositories.md#extension-attached-repositories). Those files are stored
+inside the application's folder and are distinct from user-managed image folders elsewhere on your computer.
 
 ## Backing up and restoring
 

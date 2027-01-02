@@ -12,7 +12,7 @@ Image tags address these needs:
 
 - **Augmenting the metadata corpus**: tags attach discrete, searchable labels to images without altering the underlying image binary or file-level headers ;
 - **Enabling high-speed filtering**: because tags are simple textual strings indexed in the relational database, they allow instantaneous set-based filtering across millions of records ;
-- **Powering dynamic smart collections**: user-defined collections in Picteus store search query specifications rather than static lists of image IDs; collections configured with tag filters automatically populate as new images are tagged ;
+- **Powering smart collections**: [collections](collections.md) configured with tag criteria (`criteria.tags`) automatically include newly tagged images ;
 - **Gating contextual extension commands**: extensions can restrict commands to images with specific tags, ensuring that specialized workflows (such as editing a ComfyUI workflow or invoking a targeted upscaler) are only presented to users when relevant.
 
 ---
@@ -142,26 +142,11 @@ The Picteus web interface provides direct support for tag-based filtering:
 - **Dynamic Tag List**: The panel retrieves all active tags across the media library via the `GET /repository/tags` endpoint, grouping and displaying them with their authoring extension badges ;
 - **Multi-select Pills**: Users can select one or more tags. When active, tag pills appear in the filter summary bar, enabling instant tag removal or combination with other search criteria.
 
-### Smart collections
+### Tag-based collections
 
-In Picteus, collections are fundamentally **smart collections**:
-
-- **Dynamic queries instead of static lists**: When a user creates or updates a collection, Picteus stores the active `SearchFilter` specification (including repository scope, date ranges, feature queries, and tag criteria) rather than an immutable list of image IDs ;
-- **Prisma persistence**: Stored in the `Collection` table under the `filter` JSON column ;
-- **Automatic population**: When a collection is saved with a tag filter (for instance, `tags: { values: ["comfyui", "portrait"] }`), any new image added to any repository that is subsequently analyzed and tagged with those keywords will automatically appear in that collection without requiring manual curation.
-
-```json title="Example collection filter specification"
-{
-  "criteria": {
-    "tags": {
-      "values": [
-        "comfyui",
-        "portrait"
-      ]
-    }
-  }
-}
-```
+Collections can include a `criteria.tags` filter so that any image carrying one of the listed tags matches automatically
+without manual curation. For the full `SearchFilter` anatomy, storage model, and evaluation rules, see
+[Collections](collections.md).
 
 ---
 

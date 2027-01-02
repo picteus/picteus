@@ -39,6 +39,7 @@
 | `PUT` | `/image/closestEmbeddingsImages` | Finds images nearest to supplied embeddings. |
 | `GET` | `/image/{id}/closestImages` | Finds images closest to a given image. |
 | `GET` | `/image/{id}/collectionIds` | Lists collections containing an image. |
+| `GET` | `/image/{id}/references` | Gets references to an image from child images, recipes, and generation jobs. |
 | `PUT` | `/image/{id}/runCapabilities` | Runs extension capabilities for one image. |
 | `PUT` | `/image/search/runCapabilities` | Runs extension capabilities for matching images. |
 

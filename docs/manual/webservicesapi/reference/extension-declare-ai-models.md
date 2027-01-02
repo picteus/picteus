@@ -1,6 +1,6 @@
 # Requests an extension to declare its AI models
 
-> Sends a declaration request to an extension so it can discover and register its available AI models.
+> Sends a declaration request to an extension so it can discover and register its available AI models, and returns the declared AI models.
 
 Request
 

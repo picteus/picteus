@@ -8,18 +8,24 @@
 | Method | Endpoint | Permission | Purpose |
 |:---|:---|:---|:---|
 | `POST` | `/generation` | `generation:write` | Validates the request against the declared AI model specification, persists a queued job, and schedules dispatch. |
-| `GET` | `/generation/list` | `generation:read` | Lists generation jobs ordered by creation date descending, with optional filtering and pagination. |
+| `POST` | `/generation/search` | `generation:read` | Searches generation jobs with multi-value filters, free-text search, sorting, and range pagination. |
+| `POST` | `/generation/counts` | `generation:read` | Returns disjunctive facet counts grouped by status, extension, AI model, and modality. |
 | `GET` | `/generation/{id}` | `generation:read` | Gets a single generation job by identifier. |
 | `PUT` | `/generation/{id}/cancel` | `generation:write` | Cancels a `queued`, `running`, or `polling` generation job. |
 | `POST` | `/generation/{id}/retry` | `generation:write` | Clones a `failed` or `cancelled` generation job into a new `queued` job. |
-| `DELETE` | `/generation/{id}` | `generation:write` | Deletes a terminal (`completed`, `failed`, or `cancelled`) generation job record without removing stored assets. |
+| `DELETE` | `/generation/{id}` | `generation:write` | Deletes a terminal generation job record — `completed`, `failed`, or `cancelled` — without removing stored assets. |
 | `PUT` | `/generation/{id}/submit` | `generation:report` | Hands off an asynchronous provider task identifier and optional opaque state to the back-end poller. |
 | `PUT` | `/generation/{id}/report` | `generation:report` | Reports progress, completion with output assets, or failure for a generation job. |
 
-## Listing and filtering jobs
+## Searching and counting jobs
 
-`GET /generation/list` supports filtering by `status`, `extensionId`, `aiModelTechnicalId`, `modality`, `outputAssetId`,
-and `outputAssetKind`, along with pagination via `skip` and `take` — defaulting to 50 items, with a maximum of 200.
+`POST /generation/search` accepts a `GenerationJobSearchParameters` JSON body containing:
+
+- `filter` — optional multi-value `statuses`, `extensionIds`, `aiModelTechnicalIds`, and `modalities`, along with `inputAssetId`, `outputAssetId`, `outputAssetKind`, and free-text `search`;
+- `sorting` — optional sort property among `creationDate`, `model`, `duration`, and `status`, plus an `isAscending` direction flag;
+- `range` — optional `skip` and `take`, defaulting to 20 items with a maximum of 1,000.
+
+`POST /generation/counts` accepts a `GenerationJobCountsParameters` JSON body containing the same optional `filter` object — without sorting or paging — and returns disjunctive counts per facet value across `statuses`, `extensions`, `aiModels`, and `modalities`, where each dimension applies all active filters except its own.
 
 ## Extension submission and status reporting
 

@@ -13,6 +13,7 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [Guide](https://picteus.github.io/picteus/docs/extensions/guide.md): This documentation walks you through the development of a Picteus extension.
 - [API](https://picteus.github.io/picteus/docs/extensions/reference/api.md): Picteus extension SDKs embed the entirety of the back-end REST web services API, completely generated from OpenAPI specifications. Extensions can i...
 - [Class](https://picteus.github.io/picteus/docs/extensions/reference/class.md): Every Picteus extension must define an implementation class that inherits from the `PicteusExtension` base class provided by the official SDK. This...
+- [Generation parameter roles reference](https://picteus.github.io/picteus/docs/extensions/reference/generation/parameter-roles.md): Canonical semantic roles for image generation parameters.
 - [Intents overview](https://picteus.github.io/picteus/docs/extensions/reference/intents.md): Intents are at the core of Picteus extensibility: they let extensions request user interactions through Picteus-managed interfaces, without having ...
 - [Intent models](https://picteus.github.io/picteus/docs/extensions/reference/intents/models-reference.md): Intent models describe the payloads sent from an extension to the back-end. An intent always travels through the back-end first, which checks that ...
 - [Manifest](https://picteus.github.io/picteus/docs/extensions/reference/manifest.md): Every extension must include a `manifest.json` file in its root directory. This manifest acts as the formal contract between the application and th...
@@ -23,6 +24,7 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [Unpacked extensions](https://picteus.github.io/picteus/docs/extensions/unpacked.md): This document explains what an "unpacked" extension is and how to leverage unpacked directories during development.
 - [Extensions documentation](https://picteus.github.io/picteus/docs/extensions.md): Extensions are a central part of Picteus because they allow the application to evolve without requiring changes to its core. An extension can add o...
 - [Application metadata](https://picteus.github.io/picteus/docs/manual/application-metadata.md): Application metadata is structured data that Picteus embeds directly inside a supported image file. Unlike the enrichment facets stored in the rela...
+- [Collections](https://picteus.github.io/picteus/docs/manual/collections.md): A **collection** is a named, persistent image grouping defined by a `SearchFilter` specification. Instead of duplicating files or maintaining rigid...
 - [Container image](https://picteus.github.io/picteus/docs/manual/container.md): Picteus can run inside containerized environments — such as Docker, Podman, or LXC / LXD. The container image bundles the back-end REST server, the...
 - [Databases](https://picteus.github.io/picteus/docs/manual/databases.md): The Picteus back-end embeds two distinct, complementary database systems to manage and persist all application data: a relational SQL database for ...
 - [Embeddings](https://picteus.github.io/picteus/docs/manual/embedding.md): An image embedding is a numerical vector produced by an encoder model. Picteus stores image embeddings in its vector database and uses them for ima...
@@ -30,6 +32,7 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [Features](https://picteus.github.io/picteus/docs/manual/features.md): In Picteus, an image **feature** is a structured, typed, and attributed metadata entity attached to an image, generated programmatically by extensi...
 - [Image generation](https://picteus.github.io/picteus/docs/manual/generation.md): Picteus provides a unified image generation framework that orchestrates AI image creation and transformation jobs across installed extensions. Inst...
 - [Image generation recipes](https://picteus.github.io/picteus/docs/manual/recipe.md): An image generation recipe records the instructions and context used to create an AI-generated image. The shared `GenerationRecipe` schema gives ex...
+- [Repositories](https://picteus.github.io/picteus/docs/manual/repositories.md): A **repository** is a registered image storage source that Picteus indexes, monitors, and exposes for search, enrichment, and generation workflows....
 - [Schemas](https://picteus.github.io/picteus/docs/manual/schemas.md): Important Picteus concepts are captured through formal contracts embodied in schemas. These schemas define the shape, required properties, allowed ...
 - [Tags](https://picteus.github.io/picteus/docs/manual/tags.md): In Picteus, an image **tag** is a lightweight, flat, categorical textual label attached to an image and attributed to a specific extension namespac...
 - [Administration](https://picteus.github.io/picteus/docs/manual/webservicesapi/administration.md): Administrative operations are intentionally limited:
@@ -54,11 +57,11 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [Updates a collection](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/collection-update.md): Enables to modify its name, comment and parameters.
 - [Indicates the extension activities](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-activities.md): Returns all the installed and active extensions activities.
 - [Adds execution diagnostics for an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-add-diagnostics.md): Adds execution-origin diagnostics for an extension, updating existing entries with a matching key in place, and returns all execution diagnostics f...
-- [Requests an extension to reassess its health and report](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-assess.md): Sends an assessment request to an extension so it can re-evaluate its runtime status and publish a fresh report.
+- [Requests an extension to reassess its health and report](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-assess.md): Sends an assessment request to an extension so it can re-evaluate its runtime status and publish a fresh report, and returns the updated report.
 - [Builds an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-build.md): Compiles and packages an extension from its source code.
 - [Changes the state of an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-change-state.md): Depending on the state, the extension will be stopped or started.
 - [Compiles an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-compile.md): Compiles an unpacked extension.
-- [Requests an extension to declare its AI models](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-declare-ai-models.md): Sends a declaration request to an extension so it can discover and register its available AI models.
+- [Requests an extension to declare its AI models](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-declare-ai-models.md): Sends a declaration request to an extension so it can discover and register its available AI models, and returns the declared AI models.
 - [Deletes execution diagnostics for an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-delete-diagnostics.md): Removes execution-origin diagnostics previously added by an extension, optionally filtered by key and/or concern.
 - [Generates an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-generate.md): Scaffolds an extension respecting a set of specifications.
 - [Gets the caption instructions for an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-get-caption-instructions.md): Returns the caption instructions declared for an extension.
@@ -85,12 +88,13 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [Uninstalls an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-uninstall.md): Stops the extension and uninstalls it.
 - [Updates an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/extension-update.md): Analyzes the extension and updates it.
 - [Cancels a generation job](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/generation-cancel.md): Cancels a queued, running, or polling generation job.
+- [Counts generation jobs per facet value](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/generation-counts.md): Returns disjunctive facet counts grouped by status, extension, AI model, and modality for the provided filter criteria.
 - [Creates a new generation job](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/generation-create.md): Validates the request against the declared AI model specifications, persists a queued generation job, and schedules dispatch to the owning extension.
 - [Deletes a terminal generation job](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/generation-delete.md): Deletes a completed, failed, or cancelled generation job record from history without deleting stored assets.
 - [Gets a generation job](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/generation-get.md): Returns a single generation job by its identifier.
-- [Lists generation jobs](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/generation-list.md): Returns a paginated list of persisted generation jobs ordered by creation date descending.
 - [Reports progress, completion, or failure for a generation job](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/generation-report.md): This is an unified extension status-reporting callback accepting a discriminated GenerationJobReport payload.
 - [Retries a failed or cancelled generation job](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/generation-retry.md): Clones a failed or cancelled generation job into a fresh queued job.
+- [Searches generation jobs](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/generation-search.md): Returns a paginated, sorted list of generation jobs matching the provided filter criteria.
 - [Submits an asynchronous generation job to back-end polling](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/generation-submit.md): Extension callback handing off an asynchronous provider task handle and opaque state to the back-end poller.
 - [Gets the closest images to some embeddings attached to an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-closest-embeddings-images.md): Returns the closest images given some embeddings and for a given extension.
 - [Gets the image closest images](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-closest-images.md): Returns the image closest images following its specific embedding computed by an extension.
@@ -110,6 +114,7 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [Gets the embeddings of an image](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-get-embeddings.md): Returns the computed embeddings of an image for a given extension.
 - [Gets all the features of an image for an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-get-features.md): Returns the features of an image given an extension.
 - [Gets the metadata of an image](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-get-metadata.md): Returns all the metadata of an image available in its representation file.
+- [Gets the references to an image](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-get-references.md): Returns the identifiers of images and generation jobs referencing this image.
 - [Gets the tags of an image for an extension](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-get-tags.md): Returns the tags of an image given an extension.
 - [Gets an image](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-get.md): Returns the details about an image.
 - [Gets an URL of the image](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/image-media-url.md): Returns the URL of the image, given some given dimensions and format, which may used to display it.
@@ -155,7 +160,6 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [AiModel](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/aimodel.md): An AI model declared by an extension
 - [AiModelGenerationImageInputAsset](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/aimodelgenerationimageinputasset.md): Image asset constraints for a generative AI model input slot
 - [AiModelGenerationInputSlot](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/aimodelgenerationinputslot.md): A typed input media slot declared by a generative AI model
-- [AiModelGenerationPromptSpecification](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/aimodelgenerationpromptspecification.md): Prompt configuration for a generative AI model
 - [AiModelImageGenerationOutputSpecification](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/aimodelimagegenerationoutputspecification.md): Output configuration for an image generation AI model
 - [AiModelImageGenerationSpecification](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/aimodelimagegenerationspecification.md): Image generation specification and parameter schema for an AI model
 - [AiModelModality](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/aimodelmodality.md): The task modalities the AI model is compatible with
@@ -165,9 +169,11 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [ApiSecretType](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/apisecrettype.md): The secret type
 - [ApplicationConfiguration](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/applicationconfiguration.md): The application configuration
 - [ApplicationMetadata](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/applicationmetadata.md): The application metadata
+- [ApplicationMetadataGeneration](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/applicationmetadatageneration.md): Image generation provenance stored alongside an extension's application metadata
 - [ApplicationMetadataItem](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/applicationmetadataitem.md): The application metadata item specific to an extension
 - [ApplicationSettings](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/applicationsettings.md): The application overall settings
 - [AssetKind](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/assetkind.md): Media kind accepted by the input slot
+- [AssetReference](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/assetreference.md): Typed reference to a media asset
 - [CaptionInstruction](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/captioninstruction.md): An instruction for computing captions with an AI model
 - [Collection](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/collection.md): The specifications for defining a collection of images
 - [CommandEntity](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/commandentity.md): The entity the command applies to
@@ -204,22 +210,34 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [ExtensionsConfiguration](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionsconfiguration.md): The extensions' configuration in respect of their capabilities and commands
 - [ExtensionSettings](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionsettings.md): The settings of an extension
 - [ExtensionState](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/extensionstate.md): The state of the extension
-- [GenerationAssetReference](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationassetreference.md): Typed reference to a media asset consumed or produced by a generation job
+- [FileNameCollisionStrategy](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/filenamecollisionstrategy.md)
 - [GenerationErrorCode](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationerrorcode.md): Normalized generation error category
 - [GenerationExecutionMode](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationexecutionmode.md): Execution model used by the extension for this model
+- [GenerationInputSlot](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationinputslot.md): Input media assets assigned to an AI model input slot
 - [GenerationInputSlotRole](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationinputslotrole.md): Semantic role of the input slot
 - [GenerationJob](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjob.md): A generation job
+- [GenerationJobAiModelCount](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobaimodelcount.md): Generation job count for a single AI model
 - [GenerationJobCompletedReport](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobcompletedreport.md): Completion report submitted by an extension with stored output media asset references
+- [GenerationJobCountsParameters](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobcountsparameters.md): Filtering parameters when counting generation jobs per facet value
+- [GenerationJobCountsResult](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobcountsresult.md): Disjunctive facet counts for generation jobs
 - [GenerationJobError](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjoberror.md): Structured terminal error details of a failed or cancelled generation job
+- [GenerationJobExtensionCount](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobextensioncount.md): Generation job count for a single extension
 - [GenerationJobFailedReport](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobfailedreport.md): Failure report submitted by an extension
-- [GenerationJobInputSlot](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobinputslot.md): Input media assets assigned to a declared model input slot
+- [GenerationJobFilter](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobfilter.md): Filtering criteria for searching or counting generation jobs
+- [GenerationJobModalityCount](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobmodalitycount.md): Generation job count for a single modality
 - [GenerationJobProgress](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobprogress.md): Structured progress snapshot of an active generation job
 - [GenerationJobProgressReport](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobprogressreport.md): Intermediate progress report submitted by an extension
 - [GenerationJobReportKind](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobreportkind.md): Report discriminator
+- [GenerationJobSearchParameters](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobsearchparameters.md): Filtering, sorting, and range parameters when searching generation jobs
 - [GenerationJobSearchResult](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobsearchresult.md): Paginated list of generation jobs
+- [GenerationJobSorting](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobsorting.md): Sorting specification for searching generation jobs
+- [GenerationJobSortingProperty](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobsortingproperty.md): The property by which generation jobs should be sorted
 - [GenerationJobStatus](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobstatus.md): Current lifecycle state of the generation job
+- [GenerationJobStatusCount](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobstatuscount.md): Generation job count for a single lifecycle status
 - [GenerationJobSubmit](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobsubmit.md): Submission handshake payload transitioning an asynchronous generation job to polling
 - [GenerationJobUsage](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationjobusage.md): Optional provider-reported execution, token, credit, and cost telemetry
+- [GenerationParameterRole](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationparameterrole.md): Canonical semantic role of this generation parameter
+- [GenerationParameterSemantics](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationparametersemantics.md): Semantic role metadata of an AI model generation parameter
 - [GenerationRecipe](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationrecipe.md): The image generation recipe
 - [GenerationRecipeVersion](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/generationrecipeversion.md): The generation recipe schema version
 - [Image](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/image.md): Comprehensive information about an image, i.e. all the information about an image
@@ -231,8 +249,10 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [ImageFeatureNullValue](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/imagefeaturenullvalue.md): The value to pass to the image search web services to designate a 'non-null' feature value
 - [ImageFeatureType](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/imagefeaturetype.md): All the possible types for an image feature.
 - [ImageFormat](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/imageformat.md): Accepted image formats for this input slot
+- [ImageMaximumBinaryWeightInBytes](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/imagemaximumbinaryweightinbytes.md): The maximum binary weight of an image in bytes
 - [ImageMediaUrl](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/imagemediaurl.md): The medial URL of an image
 - [ImageMetadata](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/imagemetadata.md): The image metadata
+- [ImageReferences](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/imagereferences.md): References to an image from other images and generation jobs
 - [ImageResizeRender](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/imageresizerender.md)
 - [ImageSummary](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/imagesummary.md): Basic information about an image, i.e. a summary information about an image
 - [Information](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/information.md): Runtime information
@@ -287,7 +307,7 @@ This file contains links to documentation sections following the llmstxt.org sta
 - [SearchParameters](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/searchparameters.md): Filtering and range parameters when searching for images
 - [SearchProperties](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/searchproperties.md): Technical properties to match when searching for images, i.e. how an image search should operate regarding the image technical properties
 - [SearchPropertyRange](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/searchpropertyrange.md): The minimal and maximal value of a technical property when searching for images
-- [SearchRange](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/searchrange.md): A range of images to return when searching for images, i.e. how to restrict the number of entities following a search
+- [SearchRange](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/searchrange.md): A range of items to return when searching, i.e. how to restrict the number of entities following a search
 - [SearchRepositoriesOrigin](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/searchrepositoriesorigin.md): A repositories-based search origin, involving that the images should belong to the designed repositories
 - [SearchSorting](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/searchsorting.md): Sorting instructions when searching for images
 - [SearchSortingProperty](https://picteus.github.io/picteus/docs/manual/webservicesapi/reference/schemas/searchsortingproperty.md): Indicates how the search result entities should be sorted
