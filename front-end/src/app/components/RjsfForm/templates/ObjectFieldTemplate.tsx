@@ -18,10 +18,10 @@ import { formatWidgetError } from "../widgets/widgetUtils.ts";
 
 
 export default function ObjectFieldTemplate<
-  T = unknown,
-  S extends StrictRJSFSchema = RJSFSchema,
-  F extends FormContextType = FormContextType
->(props: ObjectFieldTemplateProps<T, S, F>): ReactElement
+  FormDataType = unknown,
+  SchemaType extends StrictRJSFSchema = RJSFSchema,
+  FormContextValueType extends FormContextType = FormContextType
+>(props: ObjectFieldTemplateProps<FormDataType, SchemaType, FormContextValueType>): ReactElement
 {
   const {
     description,
@@ -40,29 +40,31 @@ export default function ObjectFieldTemplate<
     registry
   } = props;
 
-  // We keep the root object borderless by delegating to @rjsf/mantine's default template
+  const uiOptions = getUiOptions<FormDataType, SchemaType, FormContextValueType>(uiSchema, registry.globalUiOptions);
+  const gridColumns = typeof uiOptions?.gridCols === "number" ? uiOptions.gridCols : undefined;
+  const gridSpacing = uiOptions?.gridSpacing as MantineSpacing | undefined;
+  const gridVerticalSpacing = uiOptions?.gridVerticalSpacing as MantineSpacing | undefined;
+  const defaultGridSpacing: MantineSpacing | undefined = gridColumns !== undefined ? "sm" : undefined;
+
+  // We keep the root object borderless; when "gridCols" is set we lay out root fields in a "SimpleGrid", otherwise we delegate to @rjsf/mantine's default template
   const isRootObject = id === registry.globalFormOptions.idPrefix;
-  if (isRootObject === true)
+  if (isRootObject === true && gridColumns === undefined)
   {
     const DefaultObjectFieldTemplate = MantineTemplates.ObjectFieldTemplate;
     return <DefaultObjectFieldTemplate {...props}/>;
   }
 
-  const uiOptions = getUiOptions<T, S, F>(uiSchema, registry.globalUiOptions);
-  const shouldShowOptionalDataControlInTitle = titleDrawsOptionalDataControl<T, S, F>(props);
+  const shouldShowOptionalDataControlInTitle = titleDrawsOptionalDataControl<FormDataType, SchemaType, FormContextValueType>(props);
   const {
     ButtonTemplates: { AddButton }
   } = registry.templates;
   const { schemaUtils } = registry;
-  const gridCols = typeof uiOptions?.gridCols === "number" ? uiOptions.gridCols : undefined;
-  const gridSpacing = uiOptions?.gridSpacing as MantineSpacing | undefined;
-  const gridVerticalSpacing = uiOptions?.gridVerticalSpacing as MantineSpacing | undefined;
-  const errorMessage = formatWidgetError(getErrorsToDraw<T, S, F>(props), false);
+  const errorMessage = formatWidgetError(getErrorsToDraw<FormDataType, SchemaType, FormContextValueType>(props), false);
 
   const explicitTitle = typeof uiOptions?.title === "string" ? uiOptions.title : schema.title;
-  const hasExplicitTitle = uiOptions?.label !== false && typeof explicitTitle === "string" && explicitTitle.length > 0;
-  const hasDescription = typeof description === "string" ? description.length > 0 : Boolean(description);
-  const shouldRenderFieldset = hasExplicitTitle === true || hasDescription === true;
+  const hasExplicitTitle = isRootObject === false && uiOptions?.label !== false && typeof explicitTitle === "string" && explicitTitle.length > 0;
+  const hasDescription = isRootObject === false && (typeof description === "string" ? description.length > 0 : Boolean(description));
+  const shouldRenderFieldset = isRootObject === false && (hasExplicitTitle === true || hasDescription === true);
   const shouldShowOptionalDataControlInLegend = hasExplicitTitle === true && shouldShowOptionalDataControlInTitle === true;
 
   const legendContent = hasExplicitTitle === true ? (
@@ -87,15 +89,15 @@ export default function ObjectFieldTemplate<
         </Text>
       )}
       <SimpleGrid
-        cols={gridCols}
-        spacing={gridSpacing}
-        verticalSpacing={gridVerticalSpacing}
+        cols={gridColumns}
+        spacing={gridSpacing ?? defaultGridSpacing}
+        verticalSpacing={gridVerticalSpacing ?? defaultGridSpacing}
       >
         {shouldShowOptionalDataControlInLegend === false ? optionalDataControl : undefined}
         {properties
           .filter(property => property.hidden === false)
-          .map((element: ObjectFieldTemplatePropertyType<T, S, F>) => (
-            <Box key={element.content.key}>{element.content}</Box>
+          .map((element: ObjectFieldTemplatePropertyType<FormDataType, SchemaType, FormContextValueType>) => (
+            <Box key={element.content.key} miw={0}>{element.content}</Box>
           ))}
       </SimpleGrid>
       {schemaUtils.canExpand(schema, uiSchema, formData) === true && (

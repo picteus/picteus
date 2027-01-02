@@ -1450,6 +1450,7 @@ export default {
       outputFormatPlaceholder: "Model default",
       targetRepositoryLabel: "Target repository",
       targetRepositoryPlaceholder: "Extension default repository",
+      dimensionsSectionTitle: "Dimensions",
       optionalSectionTitle: "Optional",
       generateButton: "Generate",
       slotCountHint: "{{min}}–{{max}} images",
