@@ -50,6 +50,6 @@
     "typescript": "5.9.2"
   },
   "dependencies": {
-    "@picteus/internal-extension-sdk": "0.24.0"
+    "@picteus/internal-extension-sdk": "0.25.0"
   }
 }

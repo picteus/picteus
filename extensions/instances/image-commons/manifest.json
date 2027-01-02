@@ -1,7 +1,7 @@
 {
   "$schema": "https://picteus.github.io/picteus/jsonschema/manifest-v7.schema.json",
   "id": "image-commons",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "name": "Image Commons",
   "description": "Proposes common operations on images.",
   "categories": [
@@ -101,8 +101,14 @@
                 "title": "Resize Render",
                 "description": "If the 'width' or 'height' parameter is provided, whether the final image dimensions should be within the box defined by those parameters.",
                 "oneOf": [
-                  { "const": "inbox", "title": "Inbox" },
-                  { "const": "outbox", "title": "Outbox" }
+                  {
+                    "const": "inbox",
+                    "title": "Inbox"
+                  },
+                  {
+                    "const": "outbox",
+                    "title": "Outbox"
+                  }
                 ],
                 "default": "inbox",
                 "ui": {
