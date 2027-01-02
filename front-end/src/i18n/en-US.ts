@@ -281,7 +281,16 @@ export default {
     repositoryPlaceHolder: "Select a repository",
     tagsPlaceHolder: "Select tags",
     filePlaceHolder: "Select a file",
-    directoryPlaceHolder: "Select a directory"
+    directoryPlaceHolder: "Select a directory",
+    prompt: {
+      characterCount_one: "{{formattedCount}} character",
+      characterCount_other: "{{formattedCount}} characters",
+      charactersLeft: "{{formattedCount}} left",
+      charactersOverLimit: "{{formattedCount}} over limit",
+      minimumLength: "Min {{formattedMinimum}}",
+      minimumLengthNeeded: "Min {{formattedMinimum}} ({{formattedRemaining}} more needed)",
+      typedOfMaximum: "{{formattedCount}} / {{formattedMaximum}}"
+    }
   },
   imagePicker: {
     defaultTitleSingle: "Pick an image",

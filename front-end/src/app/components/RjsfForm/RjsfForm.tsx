@@ -21,6 +21,7 @@ import {
   DirectoryPickerWidget,
   FilePickerWidget,
   ImagePickerWidget,
+  PromptWidget,
   RadioWidget,
   RangeWidget,
   RepositoryWidget,
@@ -78,6 +79,7 @@ const RJSF_WIDGETS: RegistryWidgetsType =
     image: ImagePickerWidget,
     file: FilePickerWidget,
     directory: DirectoryPickerWidget,
+    prompt: PromptWidget,
     range: RangeWidget,
     segmented: SegmentedWidget,
     switch: SwitchWidget,
@@ -163,15 +165,21 @@ function extractPropertySemanticsRole(childProperty: JsonType): GenerationParame
   return role;
 }
 
+function isPromptParameterRole(role: GenerationParameterRole | undefined): boolean
+{
+  return role === GenerationParameterRole.Prompt || role === GenerationParameterRole.NegativePrompt;
+}
+
 function inferWidgetFromRole(role: GenerationParameterRole, propertySchema: JsonType): string | undefined
 {
+  if (isPromptParameterRole(role) === true)
+  {
+    return "prompt";
+  }
   switch (role)
   {
     case GenerationParameterRole.AspectRatio:
       return "aspectRatio";
-    case GenerationParameterRole.Prompt:
-    case GenerationParameterRole.NegativePrompt:
-      return "textarea";
     case GenerationParameterRole.GuidanceScale:
     case GenerationParameterRole.Strength:
     case GenerationParameterRole.InferenceSteps:
@@ -291,14 +299,17 @@ function extractUiSchemaRecursive(schemaNode: JsonType, isRoot: boolean): UiSche
       isExplicitWidgetValid === false && inferredWidgetName === undefined
         ? inferDefaultWidget(schemaNode)
         : undefined;
-    const effectiveWidgetName = isExplicitWidgetValid === true
+    const resolvedWidgetName = isExplicitWidgetValid === true
       ? explicitWidgetName
       : (inferredWidgetName ?? defaultWidgetName);
+    const effectiveWidgetName = resolvedWidgetName === "textarea" && isPromptParameterRole(semanticRole) === true
+      ? "prompt"
+      : resolvedWidgetName;
     const sanitizedOptions: JsonType = isPlainObject(ui) === true ? { ...ui } : {};
     if (effectiveWidgetName !== undefined)
     {
       nodeUiSchema["ui:widget"] = effectiveWidgetName;
-      if (effectiveWidgetName === "textarea" && typeof sanitizedOptions.rows !== "number")
+      if ((effectiveWidgetName === "textarea" || effectiveWidgetName === "prompt") && typeof sanitizedOptions.rows !== "number")
       {
         sanitizedOptions.rows = DEFAULT_TEXTAREA_ROWS;
       }

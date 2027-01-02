@@ -3,6 +3,7 @@ export { default as CollectionWidget } from "./CollectionWidget.tsx";
 export { default as DirectoryPickerWidget } from "./DirectoryPickerWidget.tsx";
 export { default as FilePickerWidget } from "./FilePickerWidget.tsx";
 export { default as ImagePickerWidget } from "./ImagePickerWidget.tsx";
+export { default as PromptWidget } from "./PromptWidget.tsx";
 export { default as RadioWidget } from "./RadioWidget.tsx";
 export { default as RangeWidget } from "./RangeWidget.tsx";
 export { default as RepositoryWidget } from "./RepositoryWidget.tsx";
