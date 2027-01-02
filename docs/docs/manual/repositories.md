@@ -134,15 +134,17 @@ Storing an image writes a binary file into an operable repository and indexes it
 
 - validates that the payload is a supported image format within the maximum allowed binary size;
 - accepts an optional relative subdirectory path via `relativeDirectoryPath` and base file name via
-  `nameWithoutExtension` — defaulting to `image-<uuid>` —, rejecting collisions with existing files;
+  `nameWithoutExtension` — defaulting to `image-<uuid>` —, with file name collisions controlled by `collisionStrategy`
+  — `rename` by default to append a unique suffix, or `fail` to reject collisions with an existing file;
 - supports optional provenance attributes: `parentId` — referencing an existing image in a non-disabled repository —,
   `sourceUrl`, `inceptionDate`, and `applicationMetadata` — validated against installed extensions and merged with any
   application metadata already embedded in the binary.
 
 ### Renaming and moving images
 
-Renaming or moving an image within the same operable repository preserves its file extension, rejects path collisions,
-and updates the persisted image record without triggering redundant watcher churn.
+Renaming or moving an image within the same operable repository preserves its file extension and updates the persisted
+image record without triggering redundant watcher churn. File name collisions in the target directory are controlled by
+`collisionStrategy` — `fail` by default to reject collisions, or `rename` to append a unique suffix automatically.
 
 ### Deleting a repository
 

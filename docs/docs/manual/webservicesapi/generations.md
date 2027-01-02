@@ -13,7 +13,7 @@ and security requirements are defined in [`back-end/openapi.json`](https://githu
 | `GET` | `/generation/{id}` | `generation:read` | Gets a single generation job by identifier. |
 | `PUT` | `/generation/{id}/cancel` | `generation:write` | Cancels a `queued`, `running`, or `polling` generation job. |
 | `POST` | `/generation/{id}/retry` | `generation:write` | Clones a `failed` or `cancelled` generation job into a new `queued` job. |
-| `DELETE` | `/generation/{id}` | `generation:write` | Deletes a terminal (`completed`, `failed`, or `cancelled`) generation job record without removing stored assets. |
+| `DELETE` | `/generation/{id}` | `generation:write` | Deletes a terminal generation job record — `completed`, `failed`, or `cancelled` — without removing stored assets. |
 | `PUT` | `/generation/{id}/submit` | `generation:report` | Hands off an asynchronous provider task identifier and optional opaque state to the back-end poller. |
 | `PUT` | `/generation/{id}/report` | `generation:report` | Reports progress, completion with output assets, or failure for a generation job. |
 
@@ -22,7 +22,7 @@ and security requirements are defined in [`back-end/openapi.json`](https://githu
 `POST /generation/search` accepts a `GenerationJobSearchParameters` JSON body containing:
 
 - `filter` — optional multi-value `statuses`, `extensionIds`, `aiModelTechnicalIds`, and `modalities`, along with `inputAssetId`, `outputAssetId`, `outputAssetKind`, and free-text `search`;
-- `sorting` — optional sort property (`creationDate`, `model`, `duration`, or `status`) and `isAscending` direction flag;
+- `sorting` — optional sort property among `creationDate`, `model`, `duration`, and `status`, plus an `isAscending` direction flag;
 - `range` — optional `skip` and `take`, defaulting to 20 items with a maximum of 1,000.
 
 `POST /generation/counts` accepts a `GenerationJobCountsParameters` JSON body containing the same optional `filter` object — without sorting or paging — and returns disjunctive counts per facet value across `statuses`, `extensions`, `aiModels`, and `modalities`, where each dimension applies all active filters except its own.

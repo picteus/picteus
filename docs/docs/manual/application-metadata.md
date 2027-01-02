@@ -10,6 +10,7 @@ Each item is owned by an extension:
 |:---|:---|
 | `extensionId` | The identifier of the extension that owns the item. |
 | `value` | A generation recipe or an extension-specific free-form JSON object. |
+| `generation` | Optional `ApplicationMetadataGeneration` provenance recording `aiModelTechnicalId` and optional `inputSlots` used to generate the image, enabling remixing even without a local generation job record. |
 
 An item's `value` must be a JSON object. Objects containing `modelTags` are validated as a
 [generation recipe](recipe.md) — capturing provenance such as the model, prompt, software, and input assets — while

@@ -53,41 +53,41 @@ Each element has a `type` discriminator.
 
 ### Values and content
 
-| Type               | Purpose                                                                                                                                                                         |
-|:-------------------|:--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `string`           | Textual content with configurable `representation` (`plain`, `chip`, or `multiline`).                                                                                           |
-| `strings`          | Sequence of strings rendered inline or as chips with configurable `separator` (`bar`, `comma`, `dot`, `slash`, `dash`, `space`).                                                |
-| `string-code`      | Formatted code with optional `xml`, `json`, or `yaml` language highlighting.                                                                                                    |
-| `xml`              | XML markup content.                                                                                                                                                             |
-| `json`             | JSON data or structure.                                                                                                                                                         |
-| `string-url`       | A URL with optional custom link text.                                                                                                                                           |
-| `identifier`       | A semantic identifier, generally rendered in monospace.                                                                                                                         |
-| `ratio`            | An aspect ratio numeric decimal expression (e.g., `1.7778` or `1.3333`).                                                                                                        |
-| `dimensions`       | Image width and height in pixels, formatted with thousands separators (e.g. `3,840 x 2,160`).                                                                                   |
-| `color`            | A hexadecimal color code with configurable `shape` (`circle`, `square`), `size` (`small`, `medium`, `large`), optional `label`, `showText` display toggle, and copy affordance. |
-| `number-unbounded` | A numeric value with an optional unit.                                                                                                                                          |
-| `number-stars`     | A bounded numeric rating rendered as stars.                                                                                                                                     |
-| `number-meter`     | A bounded numeric value rendered as a read-only meter.                                                                                                                          |
-| `boolean`          | A boolean value rendered as plain text or as a colored badge (`neutral`, `success`, `warning`, `danger`) with optional custom labels.                                           |
-| `timestamp`        | A date or time integer in milliseconds rendered as `datetime`, `date`, `time`, or `relative`.                                                                                   |
-| `image-ref`        | An image thumbnail with alternative text, aspect ratio, and fallback placeholder.                                                                                               |
-| `markdown`         | Markdown content rendered with the application's typography.                                                                                                                    |
-| `html`             | Sandboxed HTML content for cases not covered by the other elements.                                                                                                             |
+| Type | Purpose |
+|:---|:---|
+| `string` | Textual content with configurable `representation` — `plain`, `badge`, `token`, or `multiline`. |
+| `strings` | Sequence of strings rendered inline or as badges with configurable `separator` — `bar`, `comma`, `dot`, `slash`, `dash`, or `space`. |
+| `string-url` | A URL with optional custom link text. |
+| `ratio` | An aspect ratio numeric decimal expression — such as `1.7778` or `1.3333` — with optional `plain` or `badge` representation. |
+| `dimensions` | Image width and height in pixels, formatted with thousands separators — such as `3,840 x 2,160` — with optional `plain` or `badge` representation. |
+| `color` | A hexadecimal color code with configurable `shape` — `circle` or `square` —, `size` — `small`, `medium`, or `large` —, optional `label`, `showText` display toggle, and copy affordance. |
+| `number-unbounded` | A numeric value with an optional unit and `plain` or `badge` representation. |
+| `number-stars` | A bounded numeric rating rendered as stars. |
+| `number-meter` | A bounded numeric value rendered as a read-only meter. |
+| `boolean` | A boolean value rendered as `plain` text or as a colored `badge` — `neutral`, `success`, `warning`, or `danger` — with optional custom labels. |
+| `timestamp` | A date or time integer in milliseconds rendered as `datetime`, `date`, `time`, or `relative`. |
+| `image-ref` | An image thumbnail with alternative text, aspect ratio, and fallback placeholder. |
+| `code` | Monospace code block or formatted snippet with optional `xml`, `json`, or `yaml` syntax highlighting hint and copy affordance. |
+| `markdown` | Markdown content rendered with the application's typography. |
+| `html` | Sandboxed HTML content for cases not covered by the other elements. |
 
-Primitive elements can use modifiers such as text intensity (`low`, `medium`, `high`), weight (`thin`, `normal`,
-`heavy`), truncation (`limit`, `mode`, `showMore`), monospace rendering, or copy support.
+Primitive elements can use modifiers such as text intensity — `low`, `medium`, `high` —, weight — `thin`, `normal`,
+`heavy` —, truncation — `limit`, `mode`, `position` among `start`, `middle`, and `end`, and `showMore` —, monospace
+rendering, or copy support. Recipe-bearing primitives also accept an optional semantic `role` matching a
+`GenerationParameterRole` — see [Generation parameter roles reference](../generation/parameter-roles.md).
 
 ### Layout and grouping
 
-| Type                | Purpose                                                                                         |
-|:--------------------|:------------------------------------------------------------------------------------------------|
-| `multi-slot`        | Horizontal row with slots. Each slot has an optional label, alignment, and width from 1 to 100. |
-| `flowing`           | Flowing inline layout container with automatic line wrapping for child elements.                |
-| `label-value`       | Label on the left and a rendered value on the right, optionally separated by a divider.         |
-| `table`             | Structured rows and optional columns, headers, striping, and separators.                        |
-| `repeating-group`   | Repeated entries sharing a common structure and retaining their labels.                         |
-| `collapsible-group` | Expandable section with a title, summary, and nested elements.                                  |
-| `divider`           | A visual separator with `hairline`, `solid`, or `dashed` styling.                               |
+| Type | Purpose |
+|:---|:---|
+| `multi-slot` | Horizontal row with slots. Each slot has an optional label, alignment, and width from 1 to 100. |
+| `flowing` | Flowing inline layout container with automatic line wrapping for child elements. |
+| `label-value` | Label on the left and a rendered value on the right, optionally separated by a divider. |
+| `table` | Structured rows and optional columns, headers, striping, and separators. |
+| `repeating-group` | Repeated entries sharing a common structure and retaining their labels. |
+| `collapsible-group` | Expandable section with a title, summary, and nested elements. |
+| `surface` | Visual surface container grouping child elements with an optional `title` and `variant` — `plain`, `subtle`, or `outlined`. |
+| `divider` | A visual separator with `hairline`, `solid`, or `dashed` styling. |
 
 Layout elements contain other `UiElement` values where appropriate. Their order is significant: the front-end renders
 the elements in the order in which they occur in the document.
@@ -108,7 +108,7 @@ The following document presents a feature with a confidence meter, a label-value
       "value": {
         "type": "string",
         "value": "Bicycle",
-        "representation": "chip"
+        "representation": "badge"
       }
     },
     {

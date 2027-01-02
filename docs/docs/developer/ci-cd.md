@@ -52,8 +52,8 @@ The repository defines automated CI workflows using GitHub Actions:
 - **Back-end CI** via `.github/workflows/back-end.yml`: installs scoped back-end workspace dependencies, builds prerequisites and source code, and executes unit tests on pull requests and commits to the `master` branch ;
 - **Electron CI** via `.github/workflows/electron.yml`: installs all workspace dependencies via `npm ci`, then builds, codesigns, notarizes, and deploys multi-platform desktop releases ;
 - **Docker CI** via `.github/workflows/docker.yml`: triggered manually via `workflow_dispatch`, installs scoped workspace dependencies via `install:docker:ci`, builds the prerequisites, extensions, and front-end via `prerequisites:docker:ci`, builds the Docker image via `build:docker:ci`, logs in to Docker Hub, and publishes the tagged image via `deploy:docker:ci` — requiring the `PICTEUS_CHROME_EXTENSIONS_TOKEN`, `DOCKERHUB_USERNAME`, and `DOCKERHUB_TOKEN` repository secrets ;
-- **OpenAPI Client Libraries CI** via `.github/workflows/ws-client.yml`: triggered manually via `workflow_dispatch`, installs scoped `@picteus/back-end` workspace dependencies, generates and packages the OpenAPI client libraries via `openApi:generateAndPackage`, and publishes [`@picteus/ws-client`](https://www.npmjs.com/package/@picteus/ws-client) on npm and [`picteus-ws-client`](https://pypi.org/project/picteus-ws-client/) on PyPI via `wsClient:publish` — requiring the `NODE_AUTH_TOKEN` and `TWINE_PASSWORD` repository secrets ;
-- **SDKs CI** via `.github/workflows/sdk.yml`: triggered manually via `workflow_dispatch`, installs scoped `@picteus/specification-factory`, `@picteus/back-end`, and `@picteus/extension` workspace dependencies, generates the TypeSpec models and OpenAPI clients, builds the public SDKs via `sdk:public:build`, and publishes [`@picteus/extension-sdk`](https://www.npmjs.com/package/@picteus/extension-sdk) on npm and [`picteus-extension-sdk`](https://pypi.org/project/picteus-extension-sdk) on PyPI via `sdk:publish` — requiring the `NODE_AUTH_TOKEN` and `TWINE_PASSWORD` repository secrets.
+- **OpenAPI Client Libraries CI** via `.github/workflows/ws-client.yml`: triggered manually via `workflow_dispatch`, installs scoped `@picteus/back-end` workspace dependencies, generates and packages the OpenAPI client libraries via `openApi:generateAndPackage`, upgrades to `npm@11` for npm OIDC trusted publishing (`id-token: write`), and publishes [`@picteus/ws-client`](https://www.npmjs.com/package/@picteus/ws-client) on npm and [`picteus-ws-client`](https://pypi.org/project/picteus-ws-client/) on PyPI via `wsClient:publish` — requiring the `TWINE_PASSWORD` repository secret for PyPI;
+- **SDKs CI** via `.github/workflows/sdk.yml`: triggered manually via `workflow_dispatch`, installs scoped `@picteus/specification-factory`, `@picteus/back-end`, and `@picteus/extension` workspace dependencies, generates the TypeSpec models and OpenAPI clients, builds the public SDKs via `sdk:public:build`, upgrades to `npm@11` for npm OIDC trusted publishing (`id-token: write`), and publishes [`@picteus/extension-sdk`](https://www.npmjs.com/package/@picteus/extension-sdk) on npm and [`picteus-extension-sdk`](https://pypi.org/project/picteus-extension-sdk) on PyPI via `sdk:publish` — requiring the `TWINE_PASSWORD` repository secret for PyPI.
 
 ### Repository secrets
 
@@ -68,7 +68,6 @@ The following GitHub Actions repository secrets must be configured for the workf
 | `GCP_GCS_SERVICE_ACCOUNT_CREDENTIALS` | `electron.yml` | JSON key of a Google Cloud Platform service account with write permissions on the destination Google Cloud Storage bucket, used to authenticate `gcloud` when deploying release artifacts and update feeds. |
 | `DOCKERHUB_USERNAME` | `docker.yml` | Docker Hub username used by `docker/login-action` to authenticate before pushing the container image. |
 | `DOCKERHUB_TOKEN` | `docker.yml` | Docker Hub personal access token with write permissions on the `koppasoft/picteus` repository, used by `docker/login-action` to push the container image. |
-| `NODE_AUTH_TOKEN` | `ws-client.yml`, `sdk.yml` | npm access token with publish permissions for the `@picteus` scope, mapped to `NODE_AUTH_TOKEN` to publish [`@picteus/ws-client`](https://www.npmjs.com/package/@picteus/ws-client) and [`@picteus/extension-sdk`](https://www.npmjs.com/package/@picteus/extension-sdk) on npm. |
 | `TWINE_PASSWORD` | `ws-client.yml`, `sdk.yml` | PyPI API token — created at `https://pypi.org/manage/account/token/` —, passed alongside `TWINE_USERNAME=__token__` to `twine upload` to publish [`picteus-ws-client`](https://pypi.org/project/picteus-ws-client/) and [`picteus-extension-sdk`](https://pypi.org/project/picteus-extension-sdk) on PyPI. |
 
 ### Simulating workflows locally with `act`
@@ -89,11 +88,11 @@ You can simulate the GitHub Actions execution locally using [act](https://github
   ```
 - **OpenAPI Client Libraries CI workflow**:
   ```bash
-  act workflow_dispatch --workflows .github/workflows/ws-client.yml --container-architecture linux/amd64 -s NODE_AUTH_TOKEN="<npm-token>" -s TWINE_PASSWORD="<pypi-token>"
+  act workflow_dispatch --workflows .github/workflows/ws-client.yml --container-architecture linux/amd64 -s TWINE_PASSWORD="<pypi-token>"
   ```
 - **SDKs CI workflow**:
   ```bash
-  act workflow_dispatch --workflows .github/workflows/sdk.yml --container-architecture linux/amd64 -s NODE_AUTH_TOKEN="<npm-token>" -s TWINE_PASSWORD="<pypi-token>"
+  act workflow_dispatch --workflows .github/workflows/sdk.yml --container-architecture linux/amd64 -s TWINE_PASSWORD="<pypi-token>"
   ```
 
 #### Useful `act` execution flags

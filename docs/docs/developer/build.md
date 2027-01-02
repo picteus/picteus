@@ -122,10 +122,10 @@ Its source-code and scripts are located under the `shared` directory. It compris
 - `shared/core`: core TypeScript utilities and shared data structures ;
 - `shared/back-end`: Node.js code shared between the "back-end" and "electron" modules ;
 - `shared/front-end`: front-end components and utilities shared with the "electron" module ;
-- `shared/specification-factory`: TypeSpec grammar specifications and multi-language code generation factory for ViewKit schemas and React views, Intent models and schemas, and extension SDK shared models (`src/sdk/index.tsp`).
+- `shared/specification-factory`: TypeSpec grammar specifications and multi-language code generation factory for ViewKit schemas and React views, Intent models and schemas, generation parameter roles (`src/generation/index.tsp`), and extension SDK shared models (`src/sdk/index.tsp`).
 
 - To build all shared submodules, run the `npm run shared:build` script from the root directory.
-- To compile ViewKit, Intents, and SDK grammars and run code generation or tests independently, navigate to `shared/specification-factory` and run `npm run build` or `npm run test`.
+- To compile ViewKit, Intents, generation parameter roles, and SDK grammars and run code generation or tests independently, navigate to `shared/specification-factory` and run `npm run build` or `npm run test`.
 
 ### Electron
 
