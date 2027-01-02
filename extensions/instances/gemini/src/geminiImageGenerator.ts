@@ -25,6 +25,8 @@ export class GeminiImageGenerator
 
   private static readonly promptParameterName = "prompt";
 
+  private static readonly basePromptDescription = "Describe the image to generate or edit";
+
   private static readonly aspectRatioParameterName = "aspectRatio";
 
   private static readonly defaultAspectRatio = "1:1";
@@ -53,10 +55,13 @@ export class GeminiImageGenerator
   {
   }
 
-  public computeSpecification(modelId: string): AiModelImageGenerationSpecification
+  public computeSpecification(modelId: string, inputTokenLimit?: number): AiModelImageGenerationSpecification
   {
     // We allow up to 14 reference images for Gemini 3 models and up to 3 for earlier generations
     const maximumReferenceImagesCount: number = modelId.startsWith("gemini-3") === true ? 14 : 3;
+    const promptDescription: string = inputTokenLimit !== undefined && inputTokenLimit > 0
+      ? `${GeminiImageGenerator.basePromptDescription} (input limit: ${inputTokenLimit.toLocaleString("en-US")} tokens, shared with reference images).`
+      : `${GeminiImageGenerator.basePromptDescription}.`;
     return {
       executionMode: GenerationExecutionMode.Synchronous,
       supportsCancel: true,
@@ -80,7 +85,7 @@ export class GeminiImageGenerator
                 {
                   type: "string",
                   title: "Prompt",
-                  description: "Describe the image to generate or edit.",
+                  description: promptDescription,
                   minLength: 1,
                   semantics: { role: GenerationParameterRole.Prompt }
                 },

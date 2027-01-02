@@ -73,10 +73,10 @@ class GeminiExtension extends PicteusExtension
 
     const models = await client.getAvailableModels();
     await this.getApiHelper().extension.setAiModels(
-      models.map(model =>
-        model.modalities.includes(AiModelModality.ImageGeneration) === true
-          ? { ...model, specifications: { imageGeneration: this.providerImageGenerator.computeSpecification(model.technicalId) } }
-          : model)
+      models.map(({ inputTokenLimit, ...aiModel }) =>
+        aiModel.modalities.includes(AiModelModality.ImageGeneration) === true
+          ? { ...aiModel, specifications: { imageGeneration: this.providerImageGenerator.computeSpecification(aiModel.technicalId, inputTokenLimit) } }
+          : aiModel)
     );
   }
 

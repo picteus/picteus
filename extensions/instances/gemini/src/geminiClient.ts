@@ -147,7 +147,9 @@ export interface TagExtractionResult extends BaseModelResponseResult
 
 }
 
-export type GeminiAiModel = Omit<AiModel, "specifications">;
+export type GeminiAiModel = Omit<AiModel, "specifications"> & {
+  readonly inputTokenLimit?: number;
+};
 
 export interface GeminiApiHealth
 {
@@ -239,6 +241,9 @@ export class GeminiClient
           const isImageGeneration: boolean = this.isImageGenerationModel(cleanId);
           if (isImageGeneration === true || this.isVisionCapableModel(cleanId) === true)
           {
+            const inputTokenLimit: number | undefined = typeof modelInfo.inputTokenLimit === "number" && modelInfo.inputTokenLimit > 0
+              ? modelInfo.inputTokenLimit
+              : undefined;
             retrievedModels.push(
               {
                 technicalId: cleanId,
@@ -246,7 +251,8 @@ export class GeminiClient
                 comment: modelInfo.description ?? (isImageGeneration === true ? `Google Gemini image generation model (${cleanId})` : `Google Gemini model (${cleanId})`),
                 modalities: isImageGeneration === true
                   ? [ AiModelModality.ImageGeneration, AiModelModality.ImageEditing ]
-                  : [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ]
+                  : [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ],
+                ...(inputTokenLimit === undefined ? {} : { inputTokenLimit })
               }
             );
           }

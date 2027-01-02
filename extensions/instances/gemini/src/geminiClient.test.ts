@@ -2,9 +2,15 @@ import { strict as assert } from "node:assert";
 import { Buffer } from "node:buffer";
 import { test } from "node:test";
 
-import { AiModelModality, GenerationErrorCode } from "@picteus/extension-sdk";
+import {
+  type AiModelImageGenerationSpecification,
+  AiModelModality,
+  type ApiHelper,
+  GenerationErrorCode
+} from "@picteus/extension-sdk";
 
 import { GeminiClient, GeminiError, type GenerateImageOptions } from "./geminiClient.js";
+import { GeminiImageGenerator } from "./geminiImageGenerator.js";
 
 
 const TEST_API_KEY = "test-api-key";
@@ -18,6 +24,14 @@ const PNG_MIME_TYPE = "image/png";
 function createJsonResponse(body: unknown, status: number = 200): Response
 {
   return new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+}
+
+function getPromptDescription(specification: AiModelImageGenerationSpecification): string | undefined
+{
+  const parameters = specification.parameters as {
+    readonly properties?: Record<string, { readonly description?: string }>;
+  } | undefined;
+  return parameters?.properties?.["prompt"]?.description;
 }
 
 function createGenerateImageOptions(overrides: Partial<GenerateImageOptions> = {}): GenerateImageOptions
@@ -65,10 +79,10 @@ test("Filters available Gemini models", async () =>
   const modelsResponse = createJsonResponse(
     {
       models: [
-        { name: `${MODEL_NAME_PREFIX}${IMAGE_MODEL_ID}`, displayName: "Gemini 3 Pro Image" },
-        { name: `${MODEL_NAME_PREFIX}${FLASH_IMAGE_MODEL_ID}`, displayName: "Gemini 2.5 Flash Image" },
+        { name: `${MODEL_NAME_PREFIX}${IMAGE_MODEL_ID}`, displayName: "Gemini 3 Pro Image", inputTokenLimit: 65_536 },
+        { name: `${MODEL_NAME_PREFIX}${FLASH_IMAGE_MODEL_ID}`, displayName: "Gemini 2.5 Flash Image", inputTokenLimit: 32_768 },
         { name: `${MODEL_NAME_PREFIX}${NANO_BANANA_MODEL_ID}`, displayName: "Nano Banana Pro" },
-        { name: `${MODEL_NAME_PREFIX}${VISION_MODEL_ID}`, displayName: "Gemini 2.5 Flash" },
+        { name: `${MODEL_NAME_PREFIX}${VISION_MODEL_ID}`, displayName: "Gemini 2.5 Flash", inputTokenLimit: 1_048_576 },
         { name: `${MODEL_NAME_PREFIX}imagen-3.0-generate-002`, displayName: "Imagen 3" },
         { name: `${MODEL_NAME_PREFIX}text-embedding-004`, displayName: "Text Embedding" }
       ]
@@ -81,14 +95,21 @@ test("Filters available Gemini models", async () =>
     const imageModalities = [ AiModelModality.ImageGeneration, AiModelModality.ImageEditing ];
     const visionModalities = [ AiModelModality.ImageCaptions, AiModelModality.ImageEligibleTags ];
     assert.deepEqual(
-      availableModels.map(model => ({ technicalId: model.technicalId, modalities: model.modalities })),
+      availableModels.map(model => ({ technicalId: model.technicalId, modalities: model.modalities, inputTokenLimit: model.inputTokenLimit })),
       [
-        { technicalId: IMAGE_MODEL_ID, modalities: imageModalities },
-        { technicalId: FLASH_IMAGE_MODEL_ID, modalities: imageModalities },
-        { technicalId: NANO_BANANA_MODEL_ID, modalities: imageModalities },
-        { technicalId: VISION_MODEL_ID, modalities: visionModalities }
+        { technicalId: IMAGE_MODEL_ID, modalities: imageModalities, inputTokenLimit: 65_536 },
+        { technicalId: FLASH_IMAGE_MODEL_ID, modalities: imageModalities, inputTokenLimit: 32_768 },
+        { technicalId: NANO_BANANA_MODEL_ID, modalities: imageModalities, inputTokenLimit: undefined },
+        { technicalId: VISION_MODEL_ID, modalities: visionModalities, inputTokenLimit: 1_048_576 }
       ]
     );
+
+    const generator = new GeminiImageGenerator({} as ApiHelper);
+    const proSpecification = generator.computeSpecification(IMAGE_MODEL_ID, availableModels[0].inputTokenLimit);
+    assert.equal(getPromptDescription(proSpecification), "Describe the image to generate or edit (input limit: 65,536 tokens, shared with reference images).");
+
+    const nanoSpecification = generator.computeSpecification(NANO_BANANA_MODEL_ID, availableModels[2].inputTokenLimit);
+    assert.equal(getPromptDescription(nanoSpecification), "Describe the image to generate or edit.");
   });
 });
 

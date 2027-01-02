@@ -152,6 +152,76 @@ test("Declares the Runway API's maximum prompt length and omits prompt on prompt
   }
 });
 
+test("Declares maximum prompt lengths for documented model families", () =>
+{
+  const { apiHelper } = createMockApiHelper();
+  const generator = new MagnificImageGenerator(apiHelper);
+  const promptLengthLimits:
+    readonly { readonly technicalIds: readonly MagnificModelTechnicalId[]; readonly maximumLength: number }[] =
+      [
+        {
+          technicalIds: [ MagnificModelTechnicalId.MagnificOne ],
+          maximumLength: 2_000
+        },
+        {
+          technicalIds:
+            [
+              MagnificModelTechnicalId.SeedreamV45,
+              MagnificModelTechnicalId.SeedreamV45Edit,
+              MagnificModelTechnicalId.SeedreamV5Lite,
+              MagnificModelTechnicalId.SeedreamV5LiteEdit,
+              MagnificModelTechnicalId.SeedreamV5Pro,
+              MagnificModelTechnicalId.SeedreamV5ProEdit,
+              MagnificModelTechnicalId.ZImage
+            ],
+          maximumLength: 4_096
+        },
+        {
+          technicalIds:
+            [
+              MagnificModelTechnicalId.RecraftV4,
+              MagnificModelTechnicalId.RecraftV41,
+              MagnificModelTechnicalId.RecraftV4Pro,
+              MagnificModelTechnicalId.Ideogram4,
+              MagnificModelTechnicalId.Ideogram45,
+              MagnificModelTechnicalId.QwenImage3,
+              MagnificModelTechnicalId.QwenImage3Pro
+            ],
+          maximumLength: 10_000
+        },
+        {
+          technicalIds:
+            [
+              MagnificModelTechnicalId.NanoBananaPro,
+              MagnificModelTechnicalId.NanoBananaProFlash,
+              MagnificModelTechnicalId.NanoBanana21
+            ],
+          maximumLength: 12_000
+        },
+        {
+          technicalIds:
+            [
+              MagnificModelTechnicalId.GptImage2,
+              MagnificModelTechnicalId.GptImage2Edit,
+              MagnificModelTechnicalId.GptImage25,
+              MagnificModelTechnicalId.GptImage25Edit
+            ],
+          maximumLength: 32_000
+        }
+      ];
+
+  for (const promptLengthLimit of promptLengthLimits)
+  {
+    for (const technicalId of promptLengthLimit.technicalIds)
+    {
+      const specification = generator.computeSpecification(technicalId);
+      const promptProperty = getParametersSchema(specification)?.properties?.[PARAMETER_KEYS.prompt];
+
+      assert.equal(promptProperty?.["maxLength"], promptLengthLimit.maximumLength, `Unexpected prompt length limit for '${technicalId}'`);
+    }
+  }
+});
+
 async function withMockedFetch(
   responder: (url: string, requestInit?: RequestInit) => Response,
   callback: (client: MagnificClient) => Promise<void>

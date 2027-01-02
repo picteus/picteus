@@ -130,6 +130,18 @@ import {
 
 const AUTO_VALUE = "auto";
 const MAXIMUM_MULTI_OUTPUT_COUNT = 4;
+const MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY =
+  {
+    runway: 1_000,
+    magnificOne: 2_000,
+    seedream: 4_096,
+    zImage: 4_096,
+    recraft: 10_000,
+    ideogram: 10_000,
+    qwenImage: 10_000,
+    nanoBanana: 12_000,
+    gptImage: 32_000
+  } as const;
 
 const DESCRIPTIONS =
   {
@@ -292,6 +304,7 @@ function createSeedreamDescriptor(options: {
   readonly hasSafetyChecker?: boolean;
   readonly resolutions?: readonly string[];
   readonly thinkingLevels?: readonly string[];
+  readonly maximumPromptLength?: number;
   readonly submitCall: (
     api: TextToImageApi,
     payload: {
@@ -340,6 +353,7 @@ function createSeedreamDescriptor(options: {
     technicalId: options.technicalId,
     recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.seedream, options.modelSlug),
     inputSlots: options.isEdit === true ? [ createEditReferenceSlot("Seedream") ] : [],
+    maximumPromptLength: options.maximumPromptLength,
     properties,
     requiredParameters,
     submitCall: async (api, context) =>
@@ -410,6 +424,7 @@ function createGptImageDescriptor(options: {
     technicalId: options.technicalId,
     recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.openai, options.modelSlug),
     inputSlots: options.isEdit === true ? [ createEditReferenceSlot("GPT Image") ] : [],
+    maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.gptImage,
     output: { formats: MAGNIFIC_ALL_OUTPUT_FORMATS, maximumCount: MAXIMUM_MULTI_OUTPUT_COUNT },
     properties,
     requiredParameters: [ PARAMETER_KEYS.aspectRatio, PARAMETER_KEYS.resolution ],
@@ -511,6 +526,7 @@ function createRecraftDescriptor(options: {
   return createAsyncTextToImageDescriptor({
     technicalId: options.technicalId,
     recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.recraft, options.modelSlug),
+    maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.recraft,
     properties,
     requiredParameters: [ PARAMETER_KEYS.aspectRatio ],
     submitCall: async (api, context) => await options.submitCall(api, {
@@ -563,6 +579,7 @@ function createQwenImage3Descriptor(options: {
   return createAsyncTextToImageDescriptor({
     technicalId: options.technicalId,
     recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.qwen, options.modelSlug),
+    maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.qwenImage,
     inputSlots: [ createReferenceSlot(0, 4, "Optional reference images for editing or guidance.") ],
     properties,
     requiredParameters,
@@ -589,6 +606,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
     createAsyncTextToImageDescriptor({
       technicalId: MagnificModelTechnicalId.MagnificOne,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.magnific, "magnific-one"),
+      maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.magnificOne,
       inputSlots: [ createReferenceSlot(0, 4, "Optional reference images guiding the style and art direction.") ],
       properties:
         {
@@ -895,6 +913,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       technicalId: MagnificModelTechnicalId.SeedreamV45,
       modelSlug: "v4-5",
       isEdit: false,
+      maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.seedream,
       aspectRatios: Object.values(Ttisdv45RequestContentAspectRatioEnum),
       hasSafetyChecker: true,
       submitCall: async (api, payload) => await api.createImageFromTextSeedreamV45({
@@ -912,6 +931,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       technicalId: MagnificModelTechnicalId.SeedreamV45Edit,
       modelSlug: "v4-5-edit",
       isEdit: true,
+      maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.seedream,
       aspectRatios: Object.values(Ttisdv45EditRequestContentAspectRatioEnum),
       hasSafetyChecker: true,
       submitCall: async (api, payload) => await api.createImageEditSeedreamV45({
@@ -930,6 +950,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       technicalId: MagnificModelTechnicalId.SeedreamV5Lite,
       modelSlug: "v5-lite",
       isEdit: false,
+      maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.seedream,
       aspectRatios: Object.values(Ttisdv5lRequestContentAspectRatioEnum),
       hasSafetyChecker: true,
       submitCall: async (api, payload) => await api.createImageFromTextSeedreamV5Lite({
@@ -947,6 +968,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       technicalId: MagnificModelTechnicalId.SeedreamV5LiteEdit,
       modelSlug: "v5-lite-edit",
       isEdit: true,
+      maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.seedream,
       aspectRatios: Object.values(Ttisdv5lEditRequestContentAspectRatioEnum),
       hasSafetyChecker: true,
       submitCall: async (api, payload) => await api.createImageEditSeedreamV5Lite({
@@ -965,6 +987,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       technicalId: MagnificModelTechnicalId.SeedreamV5Pro,
       modelSlug: "v5-pro",
       isEdit: false,
+      maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.seedream,
       aspectRatios: Object.values(Ttisdv5pRequestContentAspectRatioEnum),
       resolutions: Object.values(Ttisdv5pRequestContentResolutionEnum),
       thinkingLevels: Object.values(Ttisdv5pRequestContentThinkingLevelEnum),
@@ -984,6 +1007,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
       technicalId: MagnificModelTechnicalId.SeedreamV5ProEdit,
       modelSlug: "v5-pro-edit",
       isEdit: true,
+      maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.seedream,
       aspectRatios: Object.values(Ttisdv5pEditRequestContentAspectRatioEnum),
       resolutions: Object.values(Ttisdv5pEditRequestContentResolutionEnum),
       thinkingLevels: Object.values(Ttisdv5pEditRequestContentThinkingLevelEnum),
@@ -1005,6 +1029,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
     createAsyncTextToImageDescriptor({
       technicalId: MagnificModelTechnicalId.NanoBananaPro,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.google, "nano-banana-pro"),
+      maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.nanoBanana,
       inputSlots: [ createUploadedReferenceSlot("Nano Banana Pro") ],
       properties:
         {
@@ -1026,6 +1051,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
     createAsyncTextToImageDescriptor({
       technicalId: MagnificModelTechnicalId.NanoBananaProFlash,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.google, "nano-banana-pro-flash"),
+      maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.nanoBanana,
       inputSlots: [ createUploadedReferenceSlot("Nano Banana Pro Flash") ],
       properties:
         {
@@ -1049,6 +1075,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
     createAsyncTextToImageDescriptor({
       technicalId: MagnificModelTechnicalId.NanoBanana21,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.google, "nano-banana-2-1"),
+      maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.nanoBanana,
       inputSlots: [ createOptionalReferenceSlot("Nano Banana 2.1") ],
       properties:
         {
@@ -1157,6 +1184,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
     createAsyncTextToImageDescriptor({
       technicalId: MagnificModelTechnicalId.Ideogram4,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.ideogram, "4"),
+      maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.ideogram,
       properties:
         {
           [PARAMETER_KEYS.aspectRatio]: createAspectRatioProperty(decodeAspectRatioValues(Object.values(TtiIdeogram4RequestAspectRatioEnum)), "1:1"),
@@ -1185,6 +1213,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
     createAsyncTextToImageDescriptor({
       technicalId: MagnificModelTechnicalId.Ideogram45,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.ideogram, "4-5"),
+      maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.ideogram,
       inputSlots: [ createOptionalReferenceSlot("Ideogram 4.5") ],
       properties:
         {
@@ -1300,7 +1329,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
     createAsyncTextToImageDescriptor({
       technicalId: MagnificModelTechnicalId.Runway,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.runway, "text-to-image"),
-      maximumPromptLength: 1_000,
+      maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.runway,
       properties:
         {
           [PARAMETER_KEYS.ratio]: createEnumProperty(
@@ -1326,6 +1355,7 @@ export function createTextToImageModelDescriptors(): readonly MagnificModelDescr
     createAsyncTextToImageDescriptor({
       technicalId: MagnificModelTechnicalId.ZImage,
       recipeModelTag: createRecipeTag(RECIPE_TAG_PREFIX.magnific, "z-image"),
+      maximumPromptLength: MAXIMUM_PROMPT_LENGTH_BY_MODEL_FAMILY.zImage,
       output: { formats: MAGNIFIC_JPEG_PNG_FORMATS },
       properties:
         {
