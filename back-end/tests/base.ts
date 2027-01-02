@@ -1435,9 +1435,9 @@ export class ExtensionBuilder extends ExtensionBasisBuilder
     await this.base.waitForEvent(this.installedListener, EventEntity.Extension, ExtensionEventAction.Installed, { id: this.extensionId });
   }
 
-  checkExtensionProcessStarted(): void
+  async waitUntilExtensionProcessStarted(): Promise<void>
   {
-    this.base.expectEvent(this.processStartedListener, EventEntity.Extension, ExtensionEventAction.Process, { id: this.extensionId }, ActionState.Started);
+    await this.base.waitForEvent(this.processStartedListener, EventEntity.Extension, ExtensionEventAction.Process, { id: this.extensionId }, ActionState.Started);
   }
 
   async checkExtensionRunning(checkStartedFile: boolean = true, checkImageTouchedFile: boolean = true, environment: {

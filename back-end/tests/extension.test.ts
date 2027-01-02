@@ -1871,7 +1871,7 @@ describe("Extensions", () =>
     const builder = new ExtensionBuilder(base, false, undefined, options.id, options.name, options.version);
     const extension = await base.getExtensionController().install(ExtensionState.Enabled, false, await buffer(builtStreamableFile.getStream()));
     await builder.waitUntilExtensionInstalled();
-    builder.checkExtensionProcessStarted();
+    await builder.waitUntilExtensionProcessStarted();
     const copyDirectoryPath = path.join(base.getWorkingDirectoryPath(), "extension-copy");
     await copyDirectoryRecursively(builder.extensionDirectoryPath, copyDirectoryPath, false);
     await base.getExtensionController().uninstall(extension.manifest.id);
@@ -2988,7 +2988,7 @@ describe("Extensions", () =>
     const extension = await base.getExtensionController().install(ExtensionState.Enabled, false, zipBuffer);
     expect(extension.manifest.id).toEqual(options.id);
     await builder.waitUntilExtensionInstalled();
-    builder.checkExtensionProcessStarted();
+    await builder.waitUntilExtensionProcessStarted();
   }, base.xxLargeTimeoutInMilliseconds);
 
   test.each(testEnvironmentAndPublicSdkCartesianProduct)("build for %p environment with public SDK=%p", async (environment: ManifestRuntimeEnvironment, withPublicSdk: boolean) =>
@@ -3013,7 +3013,7 @@ describe("Extensions", () =>
     const extension = await base.getExtensionController().install(ExtensionState.Enabled, false, builtBuffer);
     expect(extension.manifest.id).toEqual(options.id);
     await builder.waitUntilExtensionInstalled();
-    builder.checkExtensionProcessStarted();
+    await builder.waitUntilExtensionProcessStarted();
     await base.wait();
     await builder.checkExtensionRunning(false, false);
   }, base.xxLargeTimeoutInMilliseconds);
@@ -3593,7 +3593,7 @@ describe("Extensions", () =>
     {
       if (state === ExtensionState.Enabled)
       {
-        builder.checkExtensionProcessStarted();
+        await builder.waitUntilExtensionProcessStarted();
       }
       else
       {

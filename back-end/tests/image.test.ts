@@ -2634,10 +2634,11 @@ describe("Image with module", () =>
         ];
       for (const invalidPayload of invalidGenerationMetadataPayloads)
       {
+        const serializedPayload = JSON.stringify(invalidPayload);
         await expect(async () =>
         {
-          await base.getRepositoryController().storeImage(repository.id, undefined, undefined, undefined, JSON.stringify(invalidPayload), undefined, undefined, undefined, base.imageFeeder.readImage(base.imageFeeder.pngImageFileName));
-        }).rejects.toThrow(invalidSchemaError);
+          await base.getRepositoryController().storeImage(repository.id, undefined, undefined, undefined, serializedPayload, undefined, undefined, undefined, base.imageFeeder.readImage(base.imageFeeder.pngImageFileName));
+        }).rejects.toThrow(base.createInvalidParameterError("applicationMetadata", serializedPayload, "it does not comply with the application metadata schema"));
       }
 
       // We verify that malformed embedded application metadata causes getApplicationMetadata to throw a wrapped internal error.
