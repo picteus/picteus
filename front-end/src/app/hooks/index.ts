@@ -54,6 +54,7 @@ export {
 export { default as useExtensionSettingsForm } from "./useExtensionSettingsForm.ts";
 export { default as useModalDiscardGuard } from "./useModalDiscardGuard.ts";
 export { default as useUploadDestinationRepository } from "./useUploadDestinationRepository.ts";
+export { default as useUploadImagesModal } from "./useUploadImagesModal.tsx";
 export {
   default as useUploadImagesToRepository,
   type UploadImageErrorType

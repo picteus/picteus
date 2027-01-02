@@ -75,6 +75,7 @@ export default {
       quickToggles: "Toggles"
     },
     generateImage: "Generate image",
+    uploadImages: "Upload images",
     switchToLight: "Switch to light mode",
     switchToDark: "Switch to dark mode",
     noResults: "No results found",
@@ -329,6 +330,7 @@ export default {
     overflowCount: "+{{count}}"
   },
   imageUpload: {
+    modalTitle: "Upload images",
     repositoryLabel: "Destination repository",
     repositoryPlaceholder: "Select a repository",
     savedImmediatelyHint: "Uploaded files are saved immediately to the selected repository.",
@@ -854,9 +856,6 @@ export default {
     subtitle: "Folders you add, and the ones your extensions fill.",
     addRepository: "Add repository",
     uploadImages: "Upload images",
-    uploadModal: {
-      title: "Upload images"
-    },
     filters: {
       watchingHeading: "Watching",
       watchingLabel: "Watching",

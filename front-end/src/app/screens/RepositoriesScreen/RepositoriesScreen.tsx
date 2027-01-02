@@ -1,7 +1,7 @@
 import { type ReactElement, useCallback, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Stack } from "@mantine/core";
-import { IconFolderSearch, IconUpload } from "@tabler/icons-react";
+import { IconFolderSearch } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
 import { Repository, RepositoryActivity } from "@picteus/ws-client";
@@ -21,7 +21,8 @@ import {
   useOpenWindow,
   useRepositories,
   useRepositoriesImageCounts,
-  useRepositoryActivities
+  useRepositoryActivities,
+  useUploadImagesModal
 } from "app/hooks";
 import { RepositoriesService, StorageService } from "app/services";
 import {
@@ -29,7 +30,6 @@ import {
   CatalogActiveFiltersBar,
   CatalogDetailDrawer,
   CatalogScreenLayout,
-  Common,
   EntityIcons,
   RepositoriesToolbar,
   RepositoryIcon,
@@ -47,8 +47,7 @@ import {
   RepositoriesHeader,
   RepositoriesTable,
   RepositoryDrawerContent,
-  RepositoryDrawerHeader,
-  UploadImagesModal
+  RepositoryDrawerHeader
 } from "./components";
 
 
@@ -69,6 +68,7 @@ function RepositoriesScreenContent(): ReactElement
   const { data: activities = [] } = useRepositoryActivities();
   const [ selectedRepositoryId, setSelectedRepositoryId ] = useState<string>();
   const { addModal } = useActionModalContext();
+  const openUploadImagesModal = useUploadImagesModal();
   const openFolderPicker = useFolderPicker();
   const stackNavigator = useStackNavigator();
   const openWindow = useOpenWindow();
@@ -260,31 +260,6 @@ function RepositoriesScreenContent(): ReactElement
       icon: { icon: <RepositoryIcon size="md"/> },
       size: "m",
       body: <AddOrUpdateRepository initialUrl={initialUrl}/>
-    });
-  }
-
-  function openUploadImagesModal(repository?: Repository): void
-  {
-    if (repository !== undefined)
-    {
-      addModal({
-        title: (
-          <RepositoryModalTitle
-            repository={repository}
-            title={t("repositoryScreen.uploadModal.title")}
-          />
-        ),
-        size: "m",
-        body: <UploadImagesModal repository={repository}/>
-      });
-      return;
-    }
-
-    addModal({
-      title: t("repositoryScreen.uploadModal.title"),
-      icon: { icon: <IconUpload stroke={Common.IconStrokeSize}/> },
-      size: "m",
-      body: <UploadImagesModal/>
     });
   }
 

@@ -7,7 +7,11 @@ import { type Image, type Repository } from "@picteus/ws-client";
 import { useModalContext } from "app/context";
 import { useUploadDestinationRepository, useUploadImagesToRepository } from "app/hooks";
 import { RepositoriesService } from "app/services";
-import { EmptyStateBox, ImageThumbnail, ImageUploadDropzone, ModalActions, RepositorySelect } from "app/components";
+import EmptyStateBox from "../EmptyStateBox/EmptyStateBox.tsx";
+import ImageThumbnail from "../ImageThumbnail/ImageThumbnail.tsx";
+import ImageUploadDropzone from "../ImageUploadDropzone/ImageUploadDropzone.tsx";
+import ModalActions from "../ModalActions/ModalActions.tsx";
+import RepositorySelect from "../RepositorySelect/RepositorySelect.tsx";
 
 
 const UPLOADED_THUMBNAIL_EDGE = 96;

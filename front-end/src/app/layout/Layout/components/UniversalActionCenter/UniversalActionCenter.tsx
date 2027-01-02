@@ -19,7 +19,8 @@ import {
   IconRestore,
   IconSearch,
   IconSparkles,
-  IconSun
+  IconSun,
+  IconUpload
 } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
@@ -27,7 +28,7 @@ import { type ImageSummary, type Manifest } from "@picteus/ws-client";
 
 import type { ProcessCommandType } from "types";
 import { computeDeskRoute, ROUTES } from "utils";
-import { GenerationService, ImageService, StorageService } from "app/services";
+import { GenerationService, ImageService, RepositoriesService, StorageService } from "app/services";
 import { useActionModalContext, useDeskTabsContext } from "app/context";
 import {
   useAiModels,
@@ -35,7 +36,9 @@ import {
   useImageGenerationModal,
   useImageSummariesByIds,
   useMarketplaceExtensions,
-  useProcessCommands
+  useProcessCommands,
+  useRepositories,
+  useUploadImagesModal
 } from "app/hooks";
 import {
   ALL_APP_SCREENS,
@@ -73,6 +76,7 @@ import style from "./UniversalActionCenter.module.scss";
 const TOOLTIP_Z_INDEX = getDefaultZIndex("max") + 1;
 const GENERATE_IMAGE_ACTION_ID = "generate-image";
 const GENERATE_IMAGE_SHORTCUT = "mod+shift+g";
+const UPLOAD_IMAGES_ACTION_ID = "upload-images";
 
 type RecentImageItemType =
   {
@@ -152,10 +156,12 @@ export default function UniversalActionCenter(): ReactElement
   const { colorScheme, setColorScheme } = useMantineColorScheme();
   const { commands } = useProcessCommands();
   const { data: aiModels = [] } = useAiModels();
+  const { data: repositories = [] } = useRepositories();
   const { data: extensions = [] } = useExtensions();
   const { data: marketplaceExtensions = [] } = useMarketplaceExtensions();
   const { modals } = useActionModalContext();
   const openImageGenerationModal = useImageGenerationModal();
+  const openUploadImagesModal = useUploadImagesModal();
   const { addTab } = useDeskTabsContext();
   const actionsListRef = useRef<HTMLDivElement>(null);
   const [ isOpened, setIsOpened ] = useState<boolean>(false);
@@ -175,6 +181,10 @@ export default function UniversalActionCenter(): ReactElement
   const hasGenerationModels = useMemo<boolean>(
     () => GenerationService.filterGenerationModels(aiModels).length > 0,
     [ aiModels ]
+  );
+  const hasOperableUserRepository = useMemo<boolean>(
+    () => repositories.some(RepositoriesService.isOperableUserRepository),
+    [ repositories ]
   );
   const isDark = colorScheme === "dark";
   const iconSize = 18;
@@ -319,9 +329,33 @@ export default function UniversalActionCenter(): ReactElement
           recordUsage("create", GENERATE_IMAGE_ACTION_ID);
           openImageGenerationModal();
         }
+      },
+      {
+        id: UPLOAD_IMAGES_ACTION_ID,
+        label: t("actionsCenter.uploadImages"),
+        description: hasOperableUserRepository === false ? t("imageUpload.noRepositoriesTitle") : undefined,
+        icon: <IconUpload size={iconSize} stroke={Common.IconStrokeSize}/>,
+        isDisabled: hasOperableUserRepository === false,
+        keywords: [ "upload", "import", "add", "image", "files", "repository" ],
+        execute: (): void =>
+        {
+          if (hasOperableUserRepository === false)
+          {
+            return;
+          }
+          recordUsage("create", UPLOAD_IMAGES_ACTION_ID);
+          openUploadImagesModal();
+        }
       }
     ];
-  }, [ hasGenerationModels, openImageGenerationModal, recordUsage, t ]);
+  }, [
+    hasGenerationModels,
+    hasOperableUserRepository,
+    openImageGenerationModal,
+    openUploadImagesModal,
+    recordUsage,
+    t
+  ]);
 
   const toggleActions = useMemo<ActionItemType[]>(() =>
   {

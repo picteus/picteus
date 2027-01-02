@@ -10,4 +10,3 @@ export { default as RepositoryDrawerHeader } from "./RepositoryDrawerHeader/Repo
 export { default as RepositoryMenu } from "./RepositoryMenu/RepositoryMenu.tsx";
 export { default as RepositoryPreviews } from "./RepositoryPreviews/RepositoryPreviews.tsx";
 export { default as RepositoryStatusPill } from "./RepositoryStatusPill/RepositoryStatusPill.tsx";
-export { default as UploadImagesModal } from "./UploadImagesModal/UploadImagesModal.tsx";
