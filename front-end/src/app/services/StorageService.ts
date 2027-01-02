@@ -38,6 +38,7 @@ export const StorageKeys =
     IMAGE_DETAIL_SECTION_HIDDEN_EXTENSIONS: "imageDetailSectionHiddenExtensions",
     IMAGE_DETAIL_SECTIONS_ORDER: "imageDetailSectionsOrder",
     IMAGE_DETAIL_TRAITS: "imageDetailTraits",
+    LAST_GENERATION_AI_MODEL_KEY: "lastGenerationAiModelKey",
     LAST_UPLOAD_REPOSITORY_ID: "lastUploadRepositoryId",
     MAIN_TAB: "mainTab",
     RECENT_IMAGE_IDS: "recentImageIds",
@@ -583,6 +584,22 @@ function addRecentImageId(imageId: string): void
   setRecentImageIds([ imageId, ...[ ...new Set(otherImageIds) ] ].slice(0, 40));
 }
 
+function getLastGenerationAiModelKey(): string | null
+{
+  const modelKey = get(StorageKeys.LAST_GENERATION_AI_MODEL_KEY);
+  return modelKey !== undefined && modelKey.length > 0 ? modelKey : null;
+}
+
+function setLastGenerationAiModelKey(modelKey: string | null): void
+{
+  if (modelKey === null || modelKey.length === 0)
+  {
+    remove(StorageKeys.LAST_GENERATION_AI_MODEL_KEY);
+    return;
+  }
+  set(StorageKeys.LAST_GENERATION_AI_MODEL_KEY, modelKey);
+}
+
 function getLastUploadRepositoryId(): string | null
 {
   const repositoryId = get(StorageKeys.LAST_UPLOAD_REPOSITORY_ID);
@@ -709,6 +726,8 @@ export default {
   setCommandParameters,
   getRecentImageIds,
   addRecentImageId,
+  getLastGenerationAiModelKey,
+  setLastGenerationAiModelKey,
   getLastUploadRepositoryId,
   setLastUploadRepositoryId,
   getImageDeleteShouldDeleteFile,

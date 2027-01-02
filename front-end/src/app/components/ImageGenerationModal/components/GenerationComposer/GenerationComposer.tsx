@@ -1,5 +1,5 @@
 import { type ReactElement, type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Button, Divider, Group, NumberInput, SegmentedControl, Select, Stack, Text } from "@mantine/core";
+import { Alert, Box, Button, Divider, Group, Input, NumberInput, SegmentedControl, Stack, Text } from "@mantine/core";
 import { IconAlertTriangle, IconSparkles } from "@tabler/icons-react";
 import { useTranslation } from "react-i18next";
 
@@ -19,7 +19,7 @@ import {
 import { ImageOrSummary } from "types";
 import { isPlainRecord } from "utils";
 import { useImageSummariesByIds, useRepositories } from "app/hooks";
-import { type GenerationInitialConfigurationType, GenerationService } from "app/services";
+import { type GenerationInitialConfigurationType, GenerationService, StorageService } from "app/services";
 import Common from "../../../Common/Common.ts";
 import ErrorAlert from "../../../ErrorAlert/ErrorAlert.tsx";
 import FlexScrollArea from "../../../FlexScrollArea/FlexScrollArea.tsx";
@@ -33,6 +33,7 @@ import AiModelSelect from "../AiModelSelect/AiModelSelect.tsx";
 
 const EMPTY_INITIAL_PARAMETERS: Readonly<Record<string, unknown>> = {};
 const EMPTY_SEED_IMAGES: readonly ImageOrSummary[] = [];
+const OUTPUT_FORMAT_DEFAULT_VALUE = "";
 
 const ROOT_SCHEMA_COMBINATOR_KEYS: readonly string[] =
   [
@@ -438,11 +439,15 @@ export default function GenerationComposer({
     return map;
   }, [ models ]);
 
+  const storedLastModelKey = useMemo<string | null>(
+    () => StorageService.getLastGenerationAiModelKey(),
+    []
+  );
   const initialModelKey = initialJob !== undefined
     ? GenerationService.getModelKey(initialJob.extensionId, initialJob.aiModelTechnicalId)
     : (requestedInitialModel !== undefined
       ? GenerationService.getModelKey(requestedInitialModel.extensionId, requestedInitialModel.technicalId)
-      : null);
+      : storedLastModelKey);
   const isInitialModelAvailable = initialModelKey !== null && modelsByKey.has(initialModelKey) === true;
   const isInitialModelUnavailable = initialJob !== undefined && initialModelKey !== null && isInitialModelAvailable === false;
   const initialModel = isInitialModelAvailable === true && initialModelKey !== null
@@ -725,6 +730,9 @@ export default function GenerationComposer({
       ...(partitionedParametersSchema !== undefined ? { parameters: mergedParametersData } : {})
     };
 
+    StorageService.setLastGenerationAiModelKey(
+      GenerationService.getModelKey(selectedModel.extensionId, selectedModel.technicalId)
+    );
     await onSubmit(request);
   }, [
     selectedModel,
@@ -881,14 +889,19 @@ export default function GenerationComposer({
                     />
                   )}
                   {outputFormats.length > 0 && (
-                    <Select
-                      label={t("generation.composer.outputFormatLabel")}
-                      placeholder={t("generation.composer.outputFormatPlaceholder")}
-                      clearable
-                      data={outputFormats.map(format => ({ value: format, label: format }))}
-                      value={outputFormat}
-                      onChange={value => setOutputFormat(typeof value === "string" ? value : null)}
-                    />
+                    <Input.Wrapper label={t("generation.composer.outputFormatLabel")}>
+                      <Box mt={4}>
+                        <SegmentedControl
+                          size="xs"
+                          data={[
+                            { value: OUTPUT_FORMAT_DEFAULT_VALUE, label: t("generation.composer.outputFormatPlaceholder") },
+                            ...outputFormats.map(format => ({ value: format, label: format }))
+                          ]}
+                          value={outputFormat ?? OUTPUT_FORMAT_DEFAULT_VALUE}
+                          onChange={value => setOutputFormat(value === OUTPUT_FORMAT_DEFAULT_VALUE ? null : value)}
+                        />
+                      </Box>
+                    </Input.Wrapper>
                   )}
                 </Group>
               )}
